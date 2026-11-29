@@ -6,6 +6,7 @@ import { watch } from "vue";
 import { useSettingsStore } from "../../stores/settings";
 import { boundsError, presetsFor, ZONE_MODEL_INFO, ZONE_MODEL_KEYS, ZONE_PRESETS, type ZoneModelKey } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
+import { zoneColor } from "../../domain/zoneTargets";
 
 const settings = useSettingsStore();
 
@@ -48,11 +49,11 @@ watch(invalidKeys, (keys) => keys.forEach((key) => { const el = detailsEls[key];
       </label>
       <div class="zone-bounds" role="group" :aria-label="`${ZONE_MODEL_INFO[key].label}, ${n} zone: limiti in percentuale`">
         <label v-for="(b, i) in model(key, n).bounds" :key="i" class="field">
-          <span class="field-label">Z{{ i + 1 }} fino a</span>
+          <span class="field-label"><i class="zone-swatch" :style="{ background: zoneColor(i + 1) }" aria-hidden="true"></i>Z{{ i + 1 }} fino a</span>
           <input type="number" step="0.1" :value="b" :aria-invalid="!!boundsError(key, n, model(key, n).bounds)"
             @input="setBound(key, n, i, Number(($event.target as HTMLInputElement).value))" />
         </label>
-        <span class="zone-bounds-last helper-text">Z{{ n }} oltre</span>
+        <span class="zone-bounds-last helper-text"><i class="zone-swatch" :style="{ background: zoneColor(n) }" aria-hidden="true"></i>Z{{ n }} oltre</span>
       </div>
       <p v-if="boundsError(key, n, model(key, n).bounds)" class="error-text helper-text">{{ boundsError(key, n, model(key, n).bounds) }}</p>
       <p v-else-if="presetOf(key, model(key, n).preset)" class="helper-text">Fonte: {{ presetOf(key, model(key, n).preset)!.source }}</p>

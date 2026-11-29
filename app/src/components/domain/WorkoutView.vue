@@ -4,11 +4,11 @@
 // passo), note per l'atleta. Per modificare si passa all'editor con «Modifica».
 import { computed } from "vue";
 import type { WorkoutBlock, WorkoutContent, WorkoutStep } from "@shared/workouts/structure.ts";
-import { peakZone, workoutTotals, zoneLabel } from "@shared/workouts/structure.ts";
+import { workoutTotals, zoneLabel } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { disciplineIcon, disciplineLabel, formatDate } from "../../constants";
 import { ROLE_LABELS, TARGET_LABELS, formatMeters, formatMinutes } from "../../domain/workoutState";
-import { missingScaleNote, scaleFor, targetRange, thresholdLabel, type ZoneScales } from "../../domain/zoneTargets";
+import { missingScaleNote, scaleFor, targetRange, thresholdLabel, zoneColor, type ZoneScales } from "../../domain/zoneTargets";
 import StructureBar from "./StructureBar.vue";
 import { Repeat } from "lucide-vue-next";
 
@@ -37,10 +37,7 @@ function duration(step: WorkoutStep): string {
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 }
 const absolute = (step: WorkoutStep) => targetRange(step.target, props.content.discipline, metric.value, props.scales);
-const stripe = (step: WorkoutStep) => {
-  const z = peakZone(step.target);
-  return z ? `var(--zone-${z})` : "var(--zone-unknown)";
-};
+const stripe = (step: WorkoutStep) => zoneColor(step.target);
 function isRepeat(b: WorkoutBlock): b is Extract<WorkoutBlock, { kind: "repeat" }> {
   return b.kind === "repeat";
 }

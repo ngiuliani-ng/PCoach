@@ -12,6 +12,12 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Modificato
+- Nuovi colori delle zone, con una serie per il tema chiaro e una per lo scuro, applicati ovunque compaiono (righe delle sedute, pannello, editor degli step, Modelli di zone, dove ora c'è il quadratino della zona); nella barra mini le zone vicine sono separate da 2px — Z3 e Z4 erano quasi uguali per chi ha una protanopia, Z4 e Z5 vicine per tutti, Z7 quasi invisibile nel tema scuro, dove Z4 era lo stesso colore dell'avviso ([decisioni/0048](docs/decisioni/0048-colori-di-zona-validati.md)) — docs: design-ui.
+
+### Interno
+- `zoneColor()` in `domain/zoneTargets.ts` al posto delle copie locali; test dei colori di zona in `tokens.test.ts` con gli stessi calcoli dello script di dataviz (luminosità, distanza fra zone vicine anche simulando protanopia e deuteranopia, distanza da accento e stati, contrasto) e dell'uguaglianza dei due blocchi del tema scuro.
+
 ## [1.9.0] — 2026-11-27
 
 La seduta si apre in visualizzazione, con «Modifica» per entrare nell'editor; accanto a ogni zona i watt o il passo, calcolati con la soglia valida nel giorno della seduta ([decisioni/0047](docs/decisioni/0047-seduta-in-visualizzazione-e-target-assoluti.md)).

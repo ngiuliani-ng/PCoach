@@ -1,7 +1,7 @@
 // Test della traduzione delle zone in watt e passo (ADR 0047).
 import { describe, expect, it } from "vitest";
 import { defaultZoneModels } from "@shared/workouts/zoneModels.ts";
-import { missingScaleNote, targetRange, thresholdLabel, zoneScalesOf } from "./zoneTargets";
+import { missingScaleNote, targetRange, thresholdLabel, zoneColor, zoneScalesOf } from "./zoneTargets";
 
 const thresholds = (opts: { run?: string; runSystem?: string; ftp?: number; css?: string }) => ({
   running: { zone_system: opts.runSystem ?? "7-zone", thresholds_log: opts.run ? [{ date: "2026-01-01", threshold_pace_per_km: "9:00" }, { date: "2026-09-30", threshold_pace_per_km: opts.run }] : [] },
@@ -95,5 +95,14 @@ describe("senza traduzione", () => {
     expect(missingScaleNote("running", "pace", scales)).toBe("Senza passo di soglia nella scheda: solo zone.");
     expect(missingScaleNote("cycling", "hr", scales)).toBeNull();
     expect(missingScaleNote("cycling", "power", zoneScalesOf(thresholds({ ftp: 250 }), models))).toBeNull();
+  });
+});
+
+describe("zoneColor", () => {
+  it("usa la zona piu' alta del target, o il colore delle zone non riconosciute", () => {
+    expect(zoneColor({ zone: 2 })).toBe("var(--zone-2)");
+    expect(zoneColor({ zone: 2, zone_to: 4 })).toBe("var(--zone-4)");
+    expect(zoneColor(7)).toBe("var(--zone-7)");
+    expect(zoneColor(null)).toBe("var(--zone-unknown)");
   });
 });

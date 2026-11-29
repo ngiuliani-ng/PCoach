@@ -4,7 +4,8 @@
 // Modifica in place la struttura ricevuta, che appartiene alla bozza del pannello. I campi di ogni
 // step sono in StepFields.vue.
 import type { StepRole, WorkoutBlock, WorkoutStep, WorkoutStructure, ZoneTarget } from "@shared/workouts/structure.ts";
-import { STEP_ROLES, peakZone } from "@shared/workouts/structure.ts";
+import { STEP_ROLES } from "@shared/workouts/structure.ts";
+import { zoneColor } from "../../domain/zoneTargets";
 import StepFields from "./StepFields.vue";
 import { ArrowDown, ArrowUp, Plus, Repeat, Trash2 } from "lucide-vue-next";
 
@@ -32,10 +33,6 @@ function move(list: unknown[], i: number, delta: number) {
   const [item] = list.splice(i, 1);
   list.splice(j, 0, item);
 }
-function swatch(step: WorkoutStep) {
-  const z = peakZone(step.target);
-  return z ? `var(--zone-${z})` : "var(--zone-unknown)";
-}
 // Primo step di un gruppo (in cima, o dopo una ripetuta): porta le etichette dei campi su desktop.
 const startsGroup = (i: number) => i === 0 || props.structure.steps[i - 1].kind === "repeat";
 const REPEAT_ROLES: StepRole[] = ["work", "recovery", "steady"];
@@ -62,7 +59,7 @@ function isRepeat(b: WorkoutBlock): b is Extract<WorkoutBlock, { kind: "repeat" 
         </div>
         <p v-if="errors[`step:${i}`]" class="helper-text error-text">{{ errors[`step:${i}`] }}</p>
         <div v-for="(step, j) in block.steps" :key="j" class="step-row">
-          <span class="step-swatch" :style="{ background: swatch(step) }" aria-hidden="true"></span>
+          <span class="step-swatch" :style="{ background: zoneColor(step.target) }" aria-hidden="true"></span>
           <StepFields :step="step" :roles="REPEAT_ROLES" :readonly="readonly" :max-zone="maxZone" :target-text="targetText" :first="j === 0"
             :duration-invalid="!!errors[`step:${i}.${j}`] && !(step.duration.type === 'time' ? step.duration.seconds : step.duration.meters)"
             :zone-invalid="!!errors[`step:${i}.${j}`] && !step.target" />
@@ -77,7 +74,7 @@ function isRepeat(b: WorkoutBlock): b is Extract<WorkoutBlock, { kind: "repeat" 
       </div>
 
       <div v-else class="step-row">
-        <span class="step-swatch" :style="{ background: swatch(block) }" aria-hidden="true"></span>
+        <span class="step-swatch" :style="{ background: zoneColor(block.target) }" aria-hidden="true"></span>
         <StepFields :step="block" :roles="STEP_ROLES" :readonly="readonly" :max-zone="maxZone" :target-text="targetText" :first="startsGroup(i)"
           :duration-invalid="!!errors[`step:${i}`] && !(block.duration.type === 'time' ? block.duration.seconds : block.duration.meters)"
           :zone-invalid="!!errors[`step:${i}`] && !block.target" />

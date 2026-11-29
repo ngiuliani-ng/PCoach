@@ -1054,6 +1054,8 @@ button.ghost.danger-text { color: var(--danger); }
 .zone-bounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: var(--sp-2); align-items: end; }
 .zone-bounds .field { margin: 0; }
 .zone-bounds-last { padding-bottom: var(--sp-2); }
+/* Quadratino del colore della zona accanto al suo nome (ADR 0048). */
+.zone-swatch { display: inline-block; width: 10px; height: 10px; margin-right: var(--sp-1); border-radius: 2px; vertical-align: -1px; }
 .review-session-date { min-width: 52px; color: var(--text-muted); }
 .review-caution { color: var(--warning); }
 .review-muted { color: var(--text-muted); }

@@ -26,7 +26,7 @@ Variabili CSS definite in `app/src/styles/tokens.css`, con tema chiaro in `:root
 | `--focus` | Colore del bordo e dell'alone di focus |
 | `--danger`, `--danger-bg`, `--warning`, `--warning-bg` | Stati semantici di errore e attenzione: colore del testo e relativo sfondo |
 | `--chart-ctl`, `--chart-atl`, `--chart-tsb`, `--chart-bar` | Serie del grafico del carico — vedi [§ Grafico del carico](#grafico-del-carico) |
-| `--zone-1`…`--zone-7`, `--zone-unknown` | Colori delle zone di allenamento, da Z1 (recupero) a Z7 (massimale), e delle zone non riconosciute |
+| `--zone-1`…`--zone-7`, `--zone-unknown` | Colori delle zone di allenamento, da Z1 (recupero) a Z7 (massimale), con una serie per tema, e delle zone non riconosciute — vedi [§ Zone e discipline](#zone-e-discipline) |
 | `--font-ui`, `--font-mono` | Stack tipografico dell'interfaccia / delle chiavi, degli identificatori tecnici e del JSON |
 | `--fs-xs` … `--fs-2xl` | Scala tipografica: 12, 13, 14, 16, 20, 28px |
 | `--sp-1` … `--sp-7` | Spaziature: 4, 8, 12, 16, 24, 32, 48px |
@@ -206,8 +206,12 @@ Ogni componente interattivo gestisce esplicitamente: default, hover, focus (visi
 
 ## Zone e discipline
 
-- Colori di zona (Z1-Z7, `--zone-1`…`--zone-7`; gli step senza zona usano `--zone-unknown`) da una scala condivisa, non hardcoded per componente. Il colore di uno step è quello della zona più alta del suo target (`peakZone`).
-- Le tinte di zona sono distinte dall'accento e dai colori semantici. Sono usate come riempimento dei segmenti della barra della struttura (`StructureBar`) e come striscia a sinistra degli step nell'editor, mai come sfondo di testo.
+- Colori di zona (Z1-Z7, `--zone-1`…`--zone-7`; gli step senza zona usano `--zone-unknown`): blu, azzurro, verde, giallo, arancio, rosso, viola, con luminosità alternate fra zone vicine e **una serie per tema** ([decisioni/0048](decisioni/0048-colori-di-zona-validati.md)). `styles/tokens.test.ts` verifica con i calcoli dello script di dataviz che zone vicine si distinguano a vista normale e con protanopia o deuteranopia, e che nessuna zona somigli all'accento o a un colore semantico.
+- Un solo punto dà il colore a una zona: `zoneColor()` (`domain/zoneTargets.ts`), la zona più alta del target (`peakZone`). Le zone sono solo riempimenti, mai testo né sfondo di testo:
+  - segmenti della barra della struttura (`StructureBar`, grande e mini);
+  - striscia a sinistra degli step, nella visualizzazione e nell'editor;
+  - quadratino accanto a «Z1 fino a…» in Impostazioni › Modelli di zone.
+- Il colore non è mai l'unico indizio della zona (alcune zone sono sotto 3:1 con la superficie): la barra grande ha l'altezza per zona, gli step la scritta «Z4», i segmenti della barra mini sono separati da 2px del colore della superficie.
 - **Barra della struttura**: è l'elemento visivamente forte della tab Piano.
   - Mini (8px, piatta, decorativa) nelle righe delle sedute.
   - Grande nel pannello: 64px, larghezza proporzionale alla durata, altezza crescente con la zona, `role="img"` con un `aria-label` riassuntivo.

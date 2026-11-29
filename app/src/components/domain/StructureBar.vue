@@ -5,6 +5,7 @@
 import { computed } from "vue";
 import type { Discipline, WorkoutStructure } from "@shared/workouts/structure.ts";
 import { flattenSteps, peakZone, stepSeconds } from "@shared/workouts/structure.ts";
+import { zoneColor } from "../../domain/zoneTargets";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { formatMinutes } from "../../domain/workoutState";
 
@@ -17,7 +18,7 @@ const segments = computed(() => {
     const zone = peakZone(s.target);
     return {
       grow: (stepSeconds(s, props.discipline, props.pace) / total) * 100,
-      color: zone ? `var(--zone-${zone})` : "var(--zone-unknown)",
+      color: zoneColor(zone),
       height: zone ? 18 + zone * 12 : 14
     };
   });
@@ -50,7 +51,8 @@ const label = computed(() => {
   background: var(--surface-2);
 }
 .structure-mini span { min-width: 3px; }
-.structure-mini span + span { border-left: 1px solid var(--surface); }
+/* 2px nel colore della superficie fra zone vicine (ADR 0048): si distinguono anche a 8px. */
+.structure-mini span + span { border-left: 2px solid var(--surface); }
 .structure-bar {
   display: flex;
   align-items: flex-end;

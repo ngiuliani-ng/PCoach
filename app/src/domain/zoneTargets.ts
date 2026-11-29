@@ -5,6 +5,7 @@
 // valori non si salvano e non vanno a Claude né a Intervals.icu. La FC resta in zone (la scheda non ha
 // una FC di soglia della bici).
 import type { Discipline, TargetMetric, ZoneTarget } from "@shared/workouts/structure.ts";
+import { peakZone } from "@shared/workouts/structure.ts";
 import { currentThresholds, formatPace } from "@shared/workouts/thresholds.ts";
 import type { ZoneModels } from "@shared/workouts/zoneModels.ts";
 import { zoneCountOf } from "@shared/workouts/zones.ts";
@@ -116,4 +117,13 @@ export function missingScaleNote(discipline: Discipline, metric: TargetMetric, s
   if (discipline === "running" && metric === "pace") return "Senza passo di soglia nella scheda: solo zone.";
   if (discipline === "swimming" && metric === "pace") return "Senza CSS nella scheda: solo zone.";
   return null;
+}
+
+/**
+ * Colore di uno step: quello della zona piu' alta del target, oppure quello delle zone non riconosciute
+ * (ADR 0048). Unico punto da cui barre, strisce e quadratini prendono il colore di una zona.
+ */
+export function zoneColor(target: ZoneTarget | number | null | undefined): string {
+  const z = typeof target === "number" ? target : peakZone(target);
+  return z ? `var(--zone-${z})` : "var(--zone-unknown)";
 }

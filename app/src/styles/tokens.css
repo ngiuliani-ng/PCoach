@@ -28,16 +28,17 @@
   --chart-int-low: #A8D5CE;
   --chart-int-mid: #4FA396;
   --chart-int-high: #0F6E64;
-  /* Zone di allenamento 1 (recupero) -> 7 (massimale); usate come swatch/bordo,
-     non come sfondo testo, cosi' non serve una tonalita' per-tema. Tinte distinte
-     dall'accento e dai colori semantici: una zona non deve sembrare uno stato. */
-  --zone-1: #2F6FED;
-  --zone-2: #2FA7ED;
-  --zone-3: #6DB33F;
-  --zone-4: #D9A441;
-  --zone-5: #E07B39;
-  --zone-6: #D1453D;
-  --zone-7: #8E1F5C;
+  /* Zone di allenamento 1 (recupero) -> 7 (massimale), solo come riempimento (barre, strisce,
+     quadratini), mai come testo (ADR 0048). Validate con lo script di dataviz per ogni tema: zone
+     vicine distinte anche per protanopi e deuteranopi (ΔE ≥ 8) e a vista normale (ΔE ≥ 15), lontane
+     da accento e colori semantici (tokens.test.ts). Le luminosita' si alternano fra zone vicine. */
+  --zone-1: #0051E9;
+  --zone-2: #00B5F2;
+  --zone-3: #009635;
+  --zone-4: #CEB40A;
+  --zone-5: #E07400;
+  --zone-6: #E6002C;
+  --zone-7: #9900A3;
   --zone-unknown: var(--text-muted);
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -84,6 +85,14 @@
     --chart-int-low: #1E5A52;
     --chart-int-mid: #2E9C8C;
     --chart-int-high: #7ADCCB;
+    /* Zone: serie propria per lo sfondo scuro (ADR 0048). */
+    --zone-1: #1263FF;
+    --zone-2: #00A2DA;
+    --zone-3: #2B8641;
+    --zone-4: #A69300;
+    --zone-5: #AA5600;
+    --zone-6: #F74857;
+    --zone-7: #9E00A9;
   }
 }
 :root[data-theme="dark"] {
@@ -107,6 +116,13 @@
   --chart-int-low: #1E5A52;
   --chart-int-mid: #2E9C8C;
   --chart-int-high: #7ADCCB;
+  --zone-1: #1263FF;
+  --zone-2: #00A2DA;
+  --zone-3: #2B8641;
+  --zone-4: #A69300;
+  --zone-5: #AA5600;
+  --zone-6: #F74857;
+  --zone-7: #9E00A9;
 }
 
 /* Altezza della barra di trascinamento quando la PWA desktop usa Window Controls Overlay
