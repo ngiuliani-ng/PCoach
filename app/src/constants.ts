@@ -195,6 +195,14 @@ export function formatDate(value: string | null | undefined, withYear = true): s
   ).format(d);
 }
 
+/** Data per esteso con il giorno della settimana: «Sabato 29 novembre 2026». */
+export function formatLongDate(value: string | null | undefined): string {
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? "");
+  if (!ymd) return value ?? "";
+  const text = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(+ymd[1], +ymd[2] - 1, +ymd[3]));
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 // Numero con segno esplicito e vero segno meno ("+4", "−12", "0"), per valori come il TSB
 // dove il segno e' l'informazione principale.
 export function formatSigned(n: number): string {

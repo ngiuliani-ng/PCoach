@@ -301,10 +301,11 @@ export const useWorkoutsStore = defineStore("workouts", {
       return { ok: true, value: undefined };
     },
 
-    async setCompleted(id: string, completed: boolean) {
+    /** Svolta a mano, con l'RPE indicato dal coach (ADR 0049), oppure non svolta. */
+    async setCompleted(id: string, completed: boolean, rpe: number | null = null) {
       const noActivity = { completed_activity_id: null, completion_outcome: null, completion_ratio: null, activity_minutes: null, activity_meters: null, activity_load: null, activity_rpe: null };
       return this.update(id, completed
-        ? { ...noActivity, completed_at: new Date().toISOString(), completion_source: "manual" }
+        ? { ...noActivity, activity_rpe: rpe, completed_at: new Date().toISOString(), completion_source: "manual" }
         : { ...noActivity, completed_at: null, completion_source: null });
     },
 

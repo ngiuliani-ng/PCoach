@@ -106,8 +106,9 @@ App.vue
      │    │              └─ domain/FeedbackWeekData.vue (volume, intensità, benessere e carico)
      │    ├─ Piano: domain/PlanTab.vue          (settimana o storico filtrabile)
      │    │    ├─ domain/WorkoutRow.vue         (riga di una seduta: StructureBar mini + WorkoutBadges)
-     │    │    ├─ domain/WorkoutDrawer.vue      (pannello della seduta: visualizzazione o modifica, testo per Intervals.icu, cronologia)
-     │    │    │    ├─ domain/WorkoutView.vue   (seduta in sola lettura; zone in watt e passo da domain/zoneTargets.ts)
+     │    │    ├─ domain/WorkoutDrawer.vue      (pannello della seduta: visualizzazione o modifica, frecce della settimana, esecuzione, testo per Intervals.icu in modifica, cronologia)
+     │    │    │    ├─ domain/WorkoutView.vue   (seduta in sola lettura: cifre, struttura collegata alla barra, tempo per zona; zone in watt e passo da domain/zoneTargets.ts)
+     │    │    │    ├─ domain/MarkDoneDialog.vue (conferma di «Segna come svolta» con l'RPE)
      │    │    │    └─ domain/StepEditor.vue    (editor della struttura, StepFields per ogni step)
      │    │    ├─ domain/RegenerateDialog.vue   (genera o ripianifica: parametri, proposta di Claude, anteprima delle differenze)
      │    │    └─ domain/SyncWeekDialog.vue     (Sincronizza settimana: anteprima, scelte, esito per riga)
@@ -138,7 +139,7 @@ Il drawer della sidebar su mobile (backdrop cliccabile, Esc, scroll-lock, gestio
 | `#/atleta/nuovo` | bozza di un nuovo atleta |
 | `#/atleta/:id/:tab` | scheda, con `tab` fra `panoramica`, `piano`, `feedback`, `profilo` e `anomalie`; `panoramica?feedback=<id>`, dei link salvati prima, apre la tab Feedback |
 
-Il pannello della seduta, i dialoghi del piano e la guida sono parametri di query (`?seduta=<id>`, `?dialogo=genera|prosegui|ripianifica|sincronizza`, `?guida=<gruppo>`, composable `useQueryLayer`): «indietro» li chiude e un ricaricamento li riapre. Altri parametri portano a un punto della pagina: `?feedback=<id>` (una settimana del feedback), `?sezione=<id>` (una sezione del Profilo o delle Impostazioni), `?settimana=<data>` (la settimana del Piano).
+Il pannello della seduta, i dialoghi del piano e la guida sono parametri di query (`?seduta=<id>`, `?dialogo=genera|prosegui|ripianifica|sincronizza`, `?guida=<gruppo>`, composable `useQueryLayer`): «indietro» li chiude e un ricaricamento li riapre. Passare a un'altra seduta dal pannello (frecce della settimana, link a una seduta sostitutiva) sostituisce il parametro senza una nuova voce della cronologia. Altri parametri portano a un punto della pagina: `?feedback=<id>` (una settimana del feedback), `?sezione=<id>` (una sezione del Profilo o delle Impostazioni), `?settimana=<data>` (la settimana del Piano).
 
 La guardia globale (`router.ts`) chiede «Salva e continua / Esci senza salvare / Resta» quando si lascia una scheda o le Impostazioni con modifiche non salvate; «Esci» fa la stessa domanda. Con «Resta» o con un salvataggio rifiutato la navigazione non avviene e la scheda, anche la bozza di un nuovo atleta, resta com'era: la bozza si chiude solo in `afterEach` di una navigazione completata (vue-router chiama `afterEach` anche per quelle annullate, con `failure`). La chiusura della pagina usa l'avviso del browser (`beforeunload` in `App.vue`). Il pannello della seduta e i dialoghi hanno guardie proprie: conferma per le modifiche della seduta, nessuna chiusura durante generazione, applicazione o sincronizzazione.
 

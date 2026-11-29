@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { addDaysISO, dayKey, isISODate, todayISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
-import { defaultTargetMetric, flattenSteps, parseZones, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
+import { blockSeconds, defaultTargetMetric, flattenSteps, parseZones, timeByZone, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
 import { buildIntervalsEvent, intervalsPayloadHash, intervalsWorkoutText, workoutDocIssue } from "@shared/workouts/intervals.ts";
 import type { SyncRow, SyncableWorkout } from "@shared/workouts/sync.ts";
 import { classifySyncOp, isRunnable, localSyncState } from "@shared/workouts/sync.ts";
@@ -61,6 +61,24 @@ describe("zone e struttura", () => {
     expect(t.seconds).toBe(15 * 60 + 4 * (8 + 3) * 60 + 10 * 60);
     expect(t.allTime).toBe(true);
     expect(t.estimated).toBe(false);
+  });
+
+  it("calcola la durata di una ripetuta con tutte le ripetizioni", () => {
+    const w = bike();
+    expect(blockSeconds(w.structure!.steps[0], "cycling")).toBe(900);
+    expect(blockSeconds(w.structure!.steps[1], "cycling")).toBe(4 * (8 + 3) * 60);
+  });
+
+  it("somma il tempo per zona dalla zona piu' bassa, con la zona piu' alta di ogni step", () => {
+    const w = bike();
+    w.structure!.steps.push({ kind: "step", role: "steady", duration: { type: "time", seconds: 60 }, target: null });
+    expect(timeByZone(w)).toEqual([
+      { zone: 1, seconds: 4 * 3 * 60 + 10 * 60 },
+      { zone: 2, seconds: 900 },
+      { zone: 4, seconds: 4 * 8 * 60 },
+      { zone: null, seconds: 60 }
+    ]);
+    expect(timeByZone(strength(45))).toEqual([]);
   });
 
   it("segnala step senza durata o zona e ripetute vuote", () => {

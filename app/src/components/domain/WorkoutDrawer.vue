@@ -1,30 +1,37 @@
 <script setup lang="ts">
-// Pannello di una seduta (ADR 0047): si apre in visualizzazione (WorkoutView), con approvazione,
-// annullamento ed esecuzione; «Modifica» passa all'editor di dati e struttura. Sempre visibili
-// l'anteprima del testo per Intervals.icu e la cronologia. Si lavora su una bozza locale; il
-// salvataggio e' condizionato alla revisione (vedi stores/workouts.ts).
-import { computed, nextTick, onMounted, reactive, ref } from "vue";
+// Pannello di una seduta (ADR 0047, 0049): si apre in visualizzazione (WorkoutView), con approvazione,
+// annullamento, esecuzione («Segna come svolta» con l'RPE) e le frecce per le altre sedute della
+// settimana; «Modifica» passa all'editor di dati e struttura, con l'anteprima del testo per
+// Intervals.icu. La cronologia e' in fondo, chiusa. Si lavora su una bozza locale; il salvataggio e'
+// condizionato alla revisione (vedi stores/workouts.ts).
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from "vue-router";
 import type { Discipline, WorkoutContent, ZoneTarget } from "@shared/workouts/structure.ts";
 import { DISCIPLINES, contentOf, defaultTargetMetric, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
 import { intervalsDescription } from "@shared/workouts/intervals.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
+import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
+import { zoneBands } from "@shared/feedback/params.ts";
+import type { ZoneCount } from "@shared/workouts/zones.ts";
 import { useWorkoutsStore, type WorkoutEventRecord } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
+import { useSettingsStore } from "../../stores/settings";
 import { useModalFocus } from "../../composables/useModalFocus";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { showToast } from "../../composables/useToast";
-import { disciplineIcon, disciplineLabel, formatDate, todayISO } from "../../constants";
+import { disciplineIcon, disciplineLabel, formatDate, formatLongDate, todayISO } from "../../constants";
 import { TARGET_LABELS, activitySummary, formatMinutes, formatMeters, execState, isPartlyDone, versionLabel } from "../../domain/workoutState";
 import { hasFtp, zoneIssue, zoneLimits, type ZoneDiscipline } from "../../domain/athlete";
+import { isActiveStatus } from "../../domain/regeneration";
 import { availabilityIssues } from "../../domain/availability";
 import { targetRange } from "../../domain/zoneTargets";
 import StepEditor from "./StepEditor.vue";
 import StructureBar from "./StructureBar.vue";
 import WorkoutBadges from "./WorkoutBadges.vue";
 import WorkoutView from "./WorkoutView.vue";
+import MarkDoneDialog from "./MarkDoneDialog.vue";
 import InfoToggle from "../ui/InfoToggle.vue";
-import { Ban, Check, Pencil, RotateCcw, Trash2, X } from "lucide-vue-next";
+import { Ban, Check, ChevronLeft, ChevronRight, CircleCheck, Pencil, RotateCcw, Trash2, X } from "lucide-vue-next";
 
 const props = defineProps<{ workoutId: string }>();
 const emit = defineEmits<{ (e: "close"): void; (e: "open", id: string): void }>();
@@ -34,6 +41,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
 const store = useWorkoutsStore();
 const athletes = useAthletesStore();
+const settings = useSettingsStore();
 const root = ref<HTMLElement | null>(null);
 const titleInput = ref<HTMLInputElement | null>(null);
 // In visualizzazione il focus va al primo comando (su telefono non apre la tastiera); il campo del
@@ -85,6 +93,61 @@ const dateClash = computed(
   () => draft.planned_date !== original.value.planned_date && store.workouts.some((w) => w.id !== props.workoutId && w.planned_date === draft.planned_date && (w.status === "draft" || w.status === "approved"))
 );
 const canMarkDone = computed(() => original.value.status === "approved" && original.value.planned_date <= todayISO() && original.value.completion_source !== "intervals");
+// Domini di intensita' del sistema di zone dell'atleta, come nel feedback: «Intensita' alta» della vista.
+const bands = computed(() => {
+  const d = draft.discipline;
+  if (d === "strength") return null;
+  return zoneBands(settings.settings.feedback_params, limits.value[d as ZoneDiscipline] as ZoneCount);
+});
+const subtitle = computed(() => `${formatLongDate(draft.planned_date)}, ${disciplineLabel(draft.discipline).toLowerCase()}`);
+
+// ---------- Altre sedute della settimana (ADR 0049) ----------
+// Sedute attive dell'atleta nella settimana della seduta, in ordine di giorno e slot; frecce e tasti
+// ← → passano alla precedente o alla successiva senza chiudere il pannello.
+const siblings = computed(() => {
+  if (!isActiveStatus(original.value.status)) return [];
+  const start = weekStartISO(original.value.planned_date);
+  const end = addDaysISO(start, 6);
+  return store.workouts
+    .filter((w) => w.athlete_id === original.value.athlete_id && isActiveStatus(w.status) && w.planned_date >= start && w.planned_date <= end)
+    .sort((a, b) => a.planned_date.localeCompare(b.planned_date) || a.slot - b.slot);
+});
+const position = computed(() => siblings.value.findIndex((w) => w.id === props.workoutId));
+const previous = computed(() => (position.value > 0 ? siblings.value[position.value - 1] : null));
+const next = computed(() => (position.value >= 0 && position.value < siblings.value.length - 1 ? siblings.value[position.value + 1] : null));
+function go(w: { id: string } | null) {
+  if (w) emit("open", w.id);
+}
+function onArrow(event: KeyboardEvent) {
+  if (editing.value || doneDialog.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  if (document.querySelector(".confirm-overlay")) return;
+  const target = event.target as HTMLElement | null;
+  // Il pannello e' modale: i tasti valgono anche mentre il focus passa da una seduta all'altra.
+  if (target?.closest("input, select, textarea, [contenteditable]")) return;
+  event.preventDefault();
+  go(event.key === "ArrowLeft" ? previous.value : next.value);
+}
+onMounted(() => document.addEventListener("keydown", onArrow));
+onBeforeUnmount(() => document.removeEventListener("keydown", onArrow));
+
+// ---------- Esecuzione ----------
+const showExecution = computed(() => original.value.status === "approved" && (original.value.planned_date <= todayISO() || !!original.value.completed_at));
+const fromIntervals = computed(() => original.value.completion_source === "intervals" && !!original.value.completed_at);
+// Barra «svolto su previsto» come nel feedback: il previsto e' il contorno, lo svolto in accento.
+const doneBar = computed(() => {
+  const planned = totals.value.seconds / 60;
+  const done = original.value.activity_minutes;
+  if (!fromIntervals.value || done == null || planned <= 0) return null;
+  const max = Math.max(planned, done);
+  return { plannedW: (planned / max) * 100, doneW: (done / max) * 100 };
+});
+const doneDialog = ref(false);
+async function confirmDone(rpe: number | null) {
+  doneDialog.value = false;
+  const r = await store.setCompleted(props.workoutId, true, rpe);
+  showToast(r.ok ? "Seduta segnata come svolta." : r.message, r.ok ? "info" : "error");
+}
 
 function onDisciplineChange(value: string) {
   const d = value as Discipline;
@@ -194,8 +257,8 @@ async function onRestore() {
   if (r.ok) Object.assign(draft, editableContent(r.value), { locked: r.value.locked });
 }
 
-async function onToggleDone() {
-  const r = await store.setCompleted(props.workoutId, !original.value.completed_at);
+async function onUndone() {
+  const r = await store.setCompleted(props.workoutId, false);
   if (!r.ok) showToast(r.message, "error");
 }
 
@@ -222,6 +285,12 @@ function diffText(e: WorkoutEventRecord): string {
 function when(at: string): string {
   return new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at));
 }
+const historySummary = computed(() => {
+  const last = events.value[0];
+  if (!last) return "Nessun evento";
+  const count = events.value.length === 1 ? "1 evento" : `${events.value.length} eventi`;
+  return `${count}, ultimo: ${EVENT_LABELS[last.type] || last.type} il ${formatDate(last.at, false)}`;
+});
 const exec = computed(() => execState(original.value, todayISO()));
 </script>
 
@@ -229,19 +298,30 @@ const exec = computed(() => execState(original.value, todayISO()));
   <div class="sheet-backdrop" @click="requestClose"></div>
   <aside ref="root" class="workout-drawer" role="dialog" aria-modal="true" aria-labelledby="wd-title-label">
     <header class="drawer-head">
+      <div v-if="siblings.length > 1 && !editing" class="drawer-nav">
+        <button type="button" class="icon-btn" :disabled="!previous" :aria-label="previous ? `Seduta precedente: ${previous.title}` : 'Nessuna seduta precedente in questa settimana'" @click="go(previous)">
+          <ChevronLeft :size="18" aria-hidden="true" />
+        </button>
+        <button type="button" class="icon-btn" :disabled="!next" :aria-label="next ? `Seduta successiva: ${next.title}` : 'Nessuna seduta successiva in questa settimana'" @click="go(next)">
+          <ChevronRight :size="18" aria-hidden="true" />
+        </button>
+      </div>
       <component :is="disciplineIcon(draft.discipline)" :size="18" class="drawer-icon" role="img" :aria-label="disciplineLabel(draft.discipline)" />
-      <template v-if="editing">
-        <label id="wd-title-label" class="visually-hidden" for="wd-title">Nome della seduta</label>
-        <input id="wd-title" ref="titleInput" v-model="draft.title" class="drawer-title" />
-      </template>
-      <h2 v-else id="wd-title-label" class="drawer-title drawer-title-text">{{ original.title }}</h2>
+      <div class="drawer-heading">
+        <template v-if="editing">
+          <label id="wd-title-label" class="visually-hidden" for="wd-title">Nome della seduta</label>
+          <input id="wd-title" ref="titleInput" v-model="draft.title" class="drawer-title" />
+        </template>
+        <h2 v-else id="wd-title-label" class="drawer-title drawer-title-text">{{ original.title }}</h2>
+        <p class="drawer-subtitle">{{ subtitle }}</p>
+      </div>
       <button type="button" class="icon-btn" aria-label="Chiudi" @click="requestClose"><X :size="18" aria-hidden="true" /></button>
     </header>
 
     <div class="drawer-body">
       <p class="drawer-status">
         <WorkoutBadges :workout="original" :sync="syncRow" />
-        <span class="w-badge plain">{{ versionLabel(original.revision) }}</span>
+        <span v-if="original.revision > 1" class="w-badge plain">{{ versionLabel(original.revision) }}</span>
       </p>
       <p v-if="editing && errors.title" class="helper-text error-text">{{ errors.title }}</p>
 
@@ -309,36 +389,56 @@ const exec = computed(() => execState(original.value, todayISO()));
       <template v-else>
         <div v-if="editable && hasErrors" class="drawer-note warn">La seduta ha campi da correggere prima di approvarla: apri «Modifica».</div>
         <div v-else-if="editable && currentZoneIssue" class="drawer-note warn">{{ currentZoneIssue }}</div>
-        <WorkoutView :content="draft" :pace="pace" :scales="scales" />
+        <WorkoutView :content="draft" :pace="pace" :scales="scales" :bands="bands">
+          <template #execution>
+            <section v-if="showExecution" class="drawer-section">
+              <h2>Esecuzione</h2>
+              <template v-if="fromIntervals">
+                <p class="drawer-exec-state">{{ isPartlyDone(original) ? "Svolta in parte" : "Svolta" }} su Intervals.icu</p>
+                <span v-if="doneBar" class="vol-track drawer-exec-bar" aria-hidden="true">
+                  <span class="vol-planned" :style="{ width: doneBar.plannedW + '%' }"></span>
+                  <span class="vol-done" :style="{ width: doneBar.doneW + '%' }"></span>
+                </span>
+                <p v-if="activitySummary(original, totals.seconds)" class="drawer-done">{{ activitySummary(original, totals.seconds) }}.</p>
+              </template>
+              <p v-else-if="exec === 'done'" class="drawer-done">
+                Segnata come svolta a mano<template v-if="original.activity_rpe != null">, RPE {{ original.activity_rpe }}</template>.
+                <button type="button" class="link-btn" @click="onUndone">Segna come non svolta</button>
+              </p>
+              <p v-else class="drawer-done">Non risulta svolta su Intervals.icu.</p>
+            </section>
+          </template>
+        </WorkoutView>
       </template>
-      <p v-if="original.completion_source === 'intervals' && original.completed_at" class="drawer-done">
-        {{ isPartlyDone(original) ? "Svolta in parte" : "Svolta" }} su Intervals.icu<template v-if="activitySummary(original, totals.seconds)">: {{ activitySummary(original, totals.seconds) }}</template>.
-      </p>
-      <p v-if="canMarkDone" class="drawer-done">
-        {{ exec === "done" ? "Segnata come svolta a mano." : "Non risulta svolta su Intervals.icu." }}
-        <button type="button" class="link-btn" @click="onToggleDone">{{ exec === "done" ? "Segna come non svolta" : "Segna come svolta" }}</button>
-      </p>
 
-      <details class="drawer-section icu-preview">
+      <details v-if="editing" class="drawer-section icu-preview">
         <summary>Testo inviato a Intervals.icu</summary>
         <p class="helper-text">Data {{ formatDate(draft.planned_date) }}, nome «{{ draft.title }}». Le zone si riferiscono a quelle impostate sull'account Intervals.icu dell'atleta.</p>
         <pre class="mono-input icu-text">{{ intervalsText || "Nessun testo: la seduta non ha struttura né note." }}</pre>
       </details>
 
-      <section class="drawer-section">
-        <h2>Cronologia</h2>
-        <p v-if="!events.length" class="helper-text">Nessun evento registrato.</p>
-        <ul v-else class="timeline">
-          <li v-for="e in events" :key="e.id">
-            <time :datetime="e.at">{{ when(e.at) }}</time>
-            <span>
-              <strong>{{ EVENT_LABELS[e.type] || e.type }}</strong>
-              <template v-if="diffText(e)">: {{ diffText(e) }}</template>
-              <template v-if="e.note">. {{ e.note }}</template>
-            </span>
-          </li>
-        </ul>
-      </section>
+      <div class="detail-group drawer-history">
+        <details class="detail">
+          <summary>
+            <ChevronRight :size="16" class="detail-caret" aria-hidden="true" />
+            <span class="detail-title">Cronologia</span>
+            <span class="detail-sum">{{ historySummary }}</span>
+          </summary>
+          <div class="detail-body">
+            <p v-if="!events.length" class="helper-text">Nessun evento registrato.</p>
+            <ul v-else class="timeline">
+              <li v-for="e in events" :key="e.id">
+                <time :datetime="e.at">{{ when(e.at) }}</time>
+                <span>
+                  <strong>{{ EVENT_LABELS[e.type] || e.type }}</strong>
+                  <template v-if="diffText(e)">: {{ diffText(e) }}</template>
+                  <template v-if="e.note">. {{ e.note }}</template>
+                </span>
+              </li>
+            </ul>
+          </div>
+        </details>
+      </div>
     </div>
 
     <footer class="drawer-foot">
@@ -358,6 +458,9 @@ const exec = computed(() => execState(original.value, todayISO()));
         <button v-else type="button" class="ghost danger-text" @click="onCancelWorkout"><Ban :size="16" aria-hidden="true" />Annulla seduta</button>
         <span class="drawer-spacer"></span>
         <button type="button" class="secondary" @click="startEdit"><Pencil :size="16" aria-hidden="true" />Modifica</button>
+        <button v-if="canMarkDone && !original.completed_at" type="button" :class="original.needs_review ? 'secondary' : 'primary'" @click="doneDialog = true">
+          <CircleCheck :size="16" aria-hidden="true" />Segna come svolta
+        </button>
         <button v-if="original.status === 'draft'" type="button" class="primary" :disabled="hasErrors || saving" @click="save(true)">
           <Check :size="16" aria-hidden="true" />Approva
         </button>
@@ -370,5 +473,6 @@ const exec = computed(() => execState(original.value, todayISO()));
         <button type="button" class="secondary" @click="emit('close')">Chiudi</button>
       </template>
     </footer>
+    <MarkDoneDialog v-if="doneDialog" :title="original.title" @confirm="confirmDone" @cancel="doneDialog = false" />
   </aside>
 </template>

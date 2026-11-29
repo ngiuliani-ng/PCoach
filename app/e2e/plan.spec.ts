@@ -1,7 +1,7 @@
 // Flussi principali della tab Piano (ADR 0017), su backend finto: modifica e approvazione,
 // rigenerazione con anteprima, sincronizzazione con errore parziale e nuovo tentativo.
 import { expect, test, type Page } from "@playwright/test";
-import { createState, installMockBackend, type MockState } from "./mockBackend";
+import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
 
 async function openPlan(page: Page, state: MockState) {
   await installMockBackend(page, state);
@@ -27,7 +27,7 @@ test("la seduta si apre in visualizzazione, con le zone tradotte in watt e passo
   const drawer = page.getByRole("dialog");
   await expect(drawer).toHaveAccessibleName("VO2max 5 × 4'");
   await expect(drawer.getByRole("textbox")).toHaveCount(0);
-  await expect(drawer).toContainText("Target in potenza · FTP 230 W, rilevazione del 1 set 2026");
+  await expect(drawer).toContainText("Target in potenza: FTP 230 W, rilevazione del 1 set 2026");
   const steps = drawer.locator(".wv-step");
   await expect(steps.nth(0)).toContainText("Riscaldamento");
   await expect(steps.nth(0)).toContainText("127–173 W");
@@ -53,6 +53,66 @@ test("la seduta si apre in visualizzazione, con le zone tradotte in watt e passo
   await expect(drawer.locator(".wv-step").first()).toContainText("6:09–5:26 /km");
 });
 
+test("vista della seduta: cifre, tempo per zona, frecce della settimana, cronologia chiusa (ADR 0049)", async ({ page }) => {
+  const state = createState();
+  await openPlan(page, state);
+
+  await page.getByRole("button", { name: /Apri VO2max/ }).click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer).toContainText("Martedì 13 ottobre 2026, bici");
+  await expect(drawer.locator(".wv-figures")).toContainText("Durata");
+  await expect(drawer.locator(".wv-figures")).toContainText("Intensità alta");
+  await expect(drawer.getByRole("heading", { name: "Tempo per zona" })).toBeVisible();
+  // Il testo per Intervals.icu si vede solo in modifica; la cronologia è chiusa con il riepilogo.
+  await expect(drawer.getByText("Testo inviato a Intervals.icu")).toHaveCount(0);
+  const history = drawer.locator("details.detail", { hasText: "Cronologia" });
+  await expect(history).not.toHaveAttribute("open", "");
+  await expect(history.locator(".detail-sum")).toContainText(/eventi?|Nessun evento/);
+
+  // Frecce e tasti ← → passano alle altre sedute attive della settimana (l'annullata non conta).
+  await drawer.getByRole("button", { name: "Seduta successiva: Tempo" }).click();
+  await expect(drawer).toHaveAccessibleName("Tempo");
+  await page.keyboard.press("ArrowLeft");
+  await expect(drawer).toHaveAccessibleName("VO2max 5 × 4'");
+  await page.keyboard.press("ArrowLeft");
+  await expect(drawer).toHaveAccessibleName("Corsa rigenerativa");
+  await expect(drawer.getByRole("button", { name: "Nessuna seduta precedente in questa settimana" })).toBeDisabled();
+  // «indietro» chiude il pannello: le frecce non aggiungono voci alla cronologia del browser.
+  await page.goBack();
+  await expect(drawer).toBeHidden();
+});
+
+test("«Segna come svolta» chiede l'RPE e lo salva; «Segna come non svolta» lo toglie (ADR 0049)", async ({ page }) => {
+  const state = createState();
+  const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
+  state.tables.workouts.push({ ...base, id: "00000000-0000-4000-8000-000000000999", planned_date: "2026-10-09", title: "Corsa facile" });
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
+
+  await page.getByRole("button", { name: /Apri Corsa facile/ }).click();
+  const drawer = page.getByRole("dialog", { name: "Corsa facile" });
+  await expect(drawer.getByRole("heading", { name: "Esecuzione" })).toBeVisible();
+  await expect(drawer).toContainText("Non risulta svolta su Intervals.icu.");
+  await drawer.getByRole("button", { name: "Segna come svolta" }).click();
+
+  const ask = page.getByRole("dialog", { name: "Segnare «Corsa facile» come svolta?" });
+  await expect(ask.getByRole("button", { name: "Annulla" })).toBeFocused();
+  await expect(ask.getByRole("button", { name: "Senza RPE" })).toHaveAttribute("aria-pressed", "true");
+  await ask.getByRole("button", { name: "7", exact: true }).click();
+  await ask.getByRole("button", { name: "Segna come svolta" }).click();
+  await expect(ask).toBeHidden();
+
+  await expect(page.getByText("Seduta segnata come svolta.")).toBeVisible();
+  await expect(drawer).toContainText("Segnata come svolta a mano, RPE 7.");
+  const saved = state.tables.workouts.find((w) => w.title === "Corsa facile")!;
+  expect(saved.completion_source).toBe("manual");
+  expect(saved.activity_rpe).toBe(7);
+
+  await drawer.getByRole("button", { name: "Segna come non svolta" }).click();
+  await expect(drawer.getByRole("button", { name: "Segna come svolta" })).toBeVisible();
+  expect(state.tables.workouts.find((w) => w.title === "Corsa facile")!.activity_rpe).toBeNull();
+});
+
 test("modifica una bozza e la approva: la revisione sale e lo stato cambia", async ({ page }) => {
   const state = createState();
   await openPlan(page, state);
@@ -60,7 +120,7 @@ test("modifica una bozza e la approva: la revisione sale e lo stato cambia", asy
   await page.getByRole("button", { name: /Apri VO2max/ }).click();
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByText("Bozza", { exact: true })).toBeVisible();
-  await expect(drawer.getByText("Serie principale 5x")).toBeAttached();
+  await expect(drawer.getByText("5 × Serie principale")).toBeVisible();
 
   await drawer.getByRole("button", { name: "Modifica" }).click();
   await drawer.getByLabel("Ripetizioni").fill("6");

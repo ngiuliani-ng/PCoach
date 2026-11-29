@@ -43,7 +43,8 @@ test("righe delle sedute con i soli stati da sistemare; storico filtrato da un s
   await row.click();
   await expect(page.getByRole("dialog")).toContainText("Approvata");
   await expect(page.getByRole("dialog")).toContainText("Su Intervals.icu");
-  await expect(page.getByRole("dialog")).toContainText("Versione 1");
+  // Alla prima versione il numero non si mostra (ADR 0049).
+  await expect(page.getByRole("dialog")).not.toContainText("Versione");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Storico" }).click();
   await expect(page.locator(".chip")).toHaveCount(0);

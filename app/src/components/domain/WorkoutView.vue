@@ -1,26 +1,29 @@
 <script setup lang="ts">
-// Seduta in sola lettura (ADR 0047): è come si apre il pannello. Data, disciplina, obiettivo, struttura
-// con la barra delle zone e un elenco di step leggibile (zona e, se la scheda ha la soglia, watt o
-// passo), note per l'atleta. Per modificare si passa all'editor con «Modifica».
-import { computed } from "vue";
+// Seduta in sola lettura (ADR 0047, 0049): è come si apre il pannello. Obiettivo, le cifre della seduta
+// (durata, distanza, intensità alta), la struttura con la barra delle zone collegata all'elenco degli
+// step (zona e, se la scheda ha la soglia, watt o passo), il tempo per zona, l'esecuzione (slot del
+// pannello) e le note per l'atleta. Data e disciplina sono nell'intestazione del pannello.
+import { computed, ref } from "vue";
 import type { WorkoutBlock, WorkoutContent, WorkoutStep } from "@shared/workouts/structure.ts";
-import { workoutTotals, zoneLabel } from "@shared/workouts/structure.ts";
+import { blockSeconds, stepSeconds, timeByZone, workoutTotals, zoneLabel } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
-import { disciplineIcon, disciplineLabel, formatDate } from "../../constants";
+import type { ZoneBands } from "@shared/feedback/params.ts";
+import { formatDate } from "../../constants";
 import { ROLE_LABELS, TARGET_LABELS, formatMeters, formatMinutes } from "../../domain/workoutState";
 import { missingScaleNote, scaleFor, targetRange, thresholdLabel, zoneColor, type ZoneScales } from "../../domain/zoneTargets";
 import StructureBar from "./StructureBar.vue";
-import { Repeat } from "lucide-vue-next";
 
-const props = defineProps<{ content: WorkoutContent; pace?: PaceContext | null; scales?: ZoneScales | null }>();
+const props = defineProps<{
+  content: WorkoutContent;
+  pace?: PaceContext | null;
+  scales?: ZoneScales | null;
+  /** Domini di intensità del sistema di zone dell'atleta (Impostazioni), per «Intensità alta». */
+  bands?: ZoneBands | null;
+}>();
 
+const strength = computed(() => props.content.discipline === "strength");
+const blocks = computed(() => props.content.structure?.steps ?? []);
 const totals = computed(() => workoutTotals(props.content, props.pace));
-const day = computed(() => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(props.content.planned_date ?? "");
-  if (!m) return props.content.planned_date;
-  const text = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(+m[1], +m[2] - 1, +m[3]));
-  return text.charAt(0).toUpperCase() + text.slice(1);
-});
 const metric = computed(() => props.content.primary_target);
 // Soglia usata, con la data della rilevazione: quella valida nel giorno della seduta (ADR 0047).
 const basis = computed(() => {
@@ -30,79 +33,120 @@ const basis = computed(() => {
 });
 const note = computed(() => missingScaleNote(props.content.discipline, metric.value, props.scales));
 
+// ---------- Cifre ----------
+const zoneTimes = computed(() => timeByZone(props.content, props.pace));
+const highSeconds = computed(() => {
+  const b = props.bands;
+  if (strength.value || !b || b.moderate_max >= b.zones || !blocks.value.length) return null;
+  return zoneTimes.value.filter((z) => z.zone !== null && z.zone > b.moderate_max).reduce((t, z) => t + z.seconds, 0);
+});
+const durationText = computed(() => {
+  if (strength.value) return props.content.duration_min ? formatMinutes(props.content.duration_min * 60) : "Non indicata";
+  return formatMinutes(totals.value.seconds);
+});
+
+// ---------- Tempo per zona: una riga per zona presente, dalla più bassa ----------
+const zoneRows = computed(() => {
+  const total = zoneTimes.value.reduce((t, z) => t + z.seconds, 0) || 1;
+  return zoneTimes.value.map((z) => ({
+    key: z.zone ?? "none",
+    name: z.zone ? `Z${z.zone}` : "Senza zona",
+    color: zoneColor(z.zone),
+    minutes: formatMinutes(z.seconds),
+    share: Math.round((z.seconds / total) * 100),
+    width: (z.seconds / total) * 100
+  }));
+});
+
+// ---------- Step ----------
 function duration(step: WorkoutStep): string {
   if (step.duration.type === "distance") return formatMeters(step.duration.meters);
   const s = step.duration.seconds;
   if (s % 60 === 0) return formatMinutes(s);
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 }
+/** Tempo stimato di uno step a distanza: «circa 9 min». */
+function estimate(step: WorkoutStep): string | null {
+  if (step.duration.type !== "distance") return null;
+  return `circa ${formatMinutes(stepSeconds(step, props.content.discipline, props.pace))}`;
+}
 const absolute = (step: WorkoutStep) => targetRange(step.target, props.content.discipline, metric.value, props.scales);
-const stripe = (step: WorkoutStep) => zoneColor(step.target);
+const zoneText = (step: WorkoutStep) => zoneLabel(step.target) || "Senza zona";
 function isRepeat(b: WorkoutBlock): b is Extract<WorkoutBlock, { kind: "repeat" }> {
   return b.kind === "repeat";
+}
+const repeatTitle = (b: Extract<WorkoutBlock, { kind: "repeat" }>) => (b.label ? `${b.count} × ${b.label}` : `${b.count} ×`);
+const repeatTotal = (b: WorkoutBlock) => `${formatMinutes(blockSeconds(b, props.content.discipline, props.pace))} in tutto`;
+
+// Barra ed elenco si evidenziano a vicenda: la chiave è l'indice del blocco, o «blocco.step» in una ripetuta.
+const hoverKey = ref<string | null>(null);
+function describe(step: WorkoutStep): string[] {
+  const abs = absolute(step);
+  return [duration(step), [ROLE_LABELS[step.role], zoneText(step), abs].filter(Boolean).join(", ")];
 }
 </script>
 
 <template>
   <div class="wv">
-    <p class="wv-meta">
-      <span>{{ day }}</span>
-      <span class="wv-dot" aria-hidden="true">·</span>
-      <span class="wv-discipline"><component :is="disciplineIcon(content.discipline)" :size="16" aria-hidden="true" />{{ disciplineLabel(content.discipline) }}</span>
-    </p>
     <p v-if="content.objective" class="wv-objective">{{ content.objective }}</p>
 
-    <section class="drawer-section">
-      <template v-if="content.discipline === 'strength'">
-        <div class="drawer-section-head">
-          <h2>Durata</h2>
-          <span class="muted">{{ content.duration_min ? formatMinutes(content.duration_min * 60) : "Non indicata" }}</span>
-        </div>
-      </template>
-      <template v-else>
-        <div class="drawer-section-head">
-          <h2>Struttura</h2>
-          <span class="muted">{{ formatMinutes(totals.seconds) }}{{ totals.estimated ? " stimati" : "" }}<template v-if="totals.meters">, {{ formatMeters(totals.meters) }} a distanza</template></span>
-        </div>
-        <StructureBar :discipline="content.discipline" :structure="content.structure" :pace="pace" />
-        <p v-if="TARGET_LABELS[metric]" class="wv-basis">
-          Target in {{ TARGET_LABELS[metric].toLowerCase() }}<template v-if="basis"> · {{ basis }}</template><template v-else-if="note"> · {{ note }}</template>
-        </p>
+    <dl class="wv-figures">
+      <div>
+        <dt>Durata</dt>
+        <dd>{{ durationText }}<span v-if="totals.estimated" class="wv-figure-note">stimata</span></dd>
+      </div>
+      <div v-if="totals.meters">
+        <dt>Distanza</dt>
+        <dd>{{ formatMeters(totals.meters) }}</dd>
+      </div>
+      <div v-if="highSeconds !== null">
+        <dt>Intensità alta</dt>
+        <dd>{{ formatMinutes(highSeconds) }}</dd>
+      </div>
+    </dl>
 
-        <p v-if="!content.structure?.steps.length" class="helper-text">Nessuno step.</p>
-        <ol v-else class="wv-list">
-          <li v-for="(block, i) in content.structure.steps" :key="i">
+    <section v-if="!strength" class="drawer-section">
+      <h2>Struttura</h2>
+      <p v-if="!blocks.length" class="helper-text">Nessuno step.</p>
+      <template v-else>
+        <StructureBar :discipline="content.discipline" :structure="content.structure" :pace="pace" interactive
+          :highlight="hoverKey" :describe="describe" @hover="hoverKey = $event" />
+        <p v-if="TARGET_LABELS[metric]" class="wv-basis">
+          Target in {{ TARGET_LABELS[metric].toLowerCase() }}<template v-if="basis">: {{ basis }}</template><template v-else-if="note">. {{ note }}</template>
+        </p>
+        <ol class="wv-list unit">
+          <li v-for="(block, i) in blocks" :key="i">
             <div v-if="isRepeat(block)" class="wv-repeat">
               <p class="wv-repeat-head">
-                <Repeat :size="14" aria-hidden="true" />
-                <strong>{{ block.count }} ×</strong>
-                <span v-if="block.label">{{ block.label }}</span>
+                <strong>{{ repeatTitle(block) }}</strong>
+                <span class="wv-muted">{{ repeatTotal(block) }}</span>
               </p>
-              <ol class="wv-list">
-                <li v-for="(step, j) in block.steps" :key="j" class="wv-step">
-                  <span class="wv-stripe" :style="{ background: stripe(step) }" aria-hidden="true"></span>
+              <ol class="wv-sublist">
+                <li v-for="(step, j) in block.steps" :key="j" class="wv-step" :class="{ on: hoverKey === `${i}.${j}` }"
+                  @pointerenter="hoverKey = `${i}.${j}`" @pointerleave="hoverKey = null">
+                  <span class="wv-stripe" :style="{ background: zoneColor(step.target) }" aria-hidden="true"></span>
+                  <span class="wv-dur">{{ duration(step) }}<span v-if="estimate(step)" class="wv-muted">{{ estimate(step) }}</span></span>
                   <span class="wv-what">
                     <span class="wv-role">{{ ROLE_LABELS[step.role] }}</span>
-                    <span class="wv-dur">{{ duration(step) }}</span>
-                    <span v-if="step.cue" class="wv-cue">{{ step.cue }}</span>
+                    <span v-if="step.cue" class="wv-muted">{{ step.cue }}</span>
                   </span>
                   <span class="wv-target">
-                    <span class="wv-zone">{{ zoneLabel(step.target) || "Senza zona" }}</span>
-                    <span v-if="absolute(step)" class="wv-abs">{{ absolute(step) }}</span>
+                    <span class="wv-zone">{{ zoneText(step) }}</span>
+                    <span v-if="absolute(step)" class="wv-muted">{{ absolute(step) }}</span>
                   </span>
                 </li>
               </ol>
             </div>
-            <div v-else class="wv-step">
-              <span class="wv-stripe" :style="{ background: stripe(block) }" aria-hidden="true"></span>
+            <div v-else class="wv-step" :class="{ on: hoverKey === String(i) }" @pointerenter="hoverKey = String(i)" @pointerleave="hoverKey = null">
+              <span class="wv-stripe" :style="{ background: zoneColor(block.target) }" aria-hidden="true"></span>
+              <span class="wv-dur">{{ duration(block) }}<span v-if="estimate(block)" class="wv-muted">{{ estimate(block) }}</span></span>
               <span class="wv-what">
                 <span class="wv-role">{{ ROLE_LABELS[block.role] }}</span>
-                <span class="wv-dur">{{ duration(block) }}</span>
-                <span v-if="block.cue" class="wv-cue">{{ block.cue }}</span>
+                <span v-if="block.cue" class="wv-muted">{{ block.cue }}</span>
               </span>
               <span class="wv-target">
-                <span class="wv-zone">{{ zoneLabel(block.target) || "Senza zona" }}</span>
-                <span v-if="absolute(block)" class="wv-abs">{{ absolute(block) }}</span>
+                <span class="wv-zone">{{ zoneText(block) }}</span>
+                <span v-if="absolute(block)" class="wv-muted">{{ absolute(block) }}</span>
               </span>
             </div>
           </li>
@@ -110,8 +154,22 @@ function isRepeat(b: WorkoutBlock): b is Extract<WorkoutBlock, { kind: "repeat" 
       </template>
     </section>
 
+    <section v-if="zoneRows.length > 1" class="drawer-section">
+      <h2>Tempo per zona</h2>
+      <ul class="wv-zones">
+        <li v-for="z in zoneRows" :key="z.key">
+          <span class="wv-zone-name">{{ z.name }}</span>
+          <span class="wv-zone-track" aria-hidden="true"><span :style="{ width: z.width + '%', background: z.color }"></span></span>
+          <span class="wv-zone-value">{{ z.minutes }}</span>
+          <span class="wv-zone-share">{{ z.share }}%</span>
+        </li>
+      </ul>
+    </section>
+
+    <slot name="execution" />
+
     <section class="drawer-section">
-      <h2>{{ content.discipline === "strength" ? "Esercizi e istruzioni per l'atleta" : "Note per l'atleta" }}</h2>
+      <h2>{{ strength ? "Esercizi e istruzioni per l'atleta" : "Note per l'atleta" }}</h2>
       <p v-if="content.notes_for_athlete" class="wv-notes">{{ content.notes_for_athlete }}</p>
       <p v-else class="helper-text">Nessuna nota.</p>
     </section>
@@ -120,39 +178,57 @@ function isRepeat(b: WorkoutBlock): b is Extract<WorkoutBlock, { kind: "repeat" 
 
 <style scoped>
 .wv { display: flex; flex-direction: column; gap: var(--sp-4); }
-.wv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0; font-size: var(--fs-sm); color: var(--text-muted); }
-.wv-discipline { display: inline-flex; align-items: center; gap: var(--sp-1); }
-.wv-objective { margin: 0; font-size: var(--fs-md); }
+.wv-objective { margin: 0; max-width: 70ch; }
+.wv-muted { display: block; font-size: var(--fs-sm); font-weight: 400; color: var(--text-muted); }
+
+/* Cifre della seduta: testo sulla pagina, senza riquadri; valori a cifre proporzionali. */
+.wv-figures { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-6); margin: 0; }
+.wv-figures dt { font-size: var(--fs-xs); color: var(--text-muted); }
+.wv-figures dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; line-height: 1.2; font-variant-numeric: proportional-nums; }
+.wv-figure-note { margin-left: var(--sp-1); font-size: var(--fs-sm); font-weight: 400; color: var(--text-muted); }
+
 .wv-basis { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); }
-.wv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+
+/* Elenco degli step: una sola unità, righe separate da filetti; le ripetute sono un gruppo rientrato. */
+.wv-list, .wv-sublist { list-style: none; margin: 0; padding: 0; }
+.wv-list > li + li { border-top: 1px solid var(--border); }
 .wv-step {
   display: grid;
-  grid-template-columns: 4px minmax(0, 1fr) auto;
+  grid-template-columns: 4px 76px minmax(0, 1fr) auto;
   gap: var(--sp-3);
-  align-items: center;
+  align-items: start;
   padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
 }
+.wv-step.on { background: var(--surface-2); }
+.wv-list > li:first-child > .wv-step { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.wv-list > li:last-child > .wv-step { border-radius: 0 0 var(--radius-md) var(--radius-md); }
 .wv-stripe { align-self: stretch; border-radius: 2px; }
-.wv-what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-width: 0; }
+.wv-dur { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wv-what { min-width: 0; }
 .wv-role { font-weight: 600; }
-.wv-dur { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.wv-cue { flex-basis: 100%; font-size: var(--fs-sm); color: var(--text-muted); }
-.wv-target { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.wv-target { text-align: right; }
 .wv-zone { font-weight: 600; font-variant-numeric: tabular-nums; }
-.wv-abs { font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wv-repeat {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface-2) 55%, var(--bg));
+.wv-target .wv-muted { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wv-repeat { padding: var(--sp-2) 0 var(--sp-1); }
+.wv-repeat-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0 var(--sp-3) var(--sp-1); }
+.wv-repeat-head .wv-muted { display: inline; }
+.wv-sublist { margin-left: var(--sp-3); border-left: 2px solid var(--border); }
+.wv-sublist .wv-step { padding-left: var(--sp-3); }
+
+/* Tempo per zona: un elenco a barre, nome e valori scritti sulla riga. */
+.wv-zones { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); }
+.wv-zones li { display: grid; grid-template-columns: 76px minmax(80px, 1fr) 76px 40px; gap: var(--sp-3); align-items: center; }
+.wv-zone-name { font-weight: 600; }
+.wv-zone-track { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.wv-zone-track span { display: block; height: 100%; border-radius: 4px; }
+.wv-zone-value, .wv-zone-share { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wv-zone-share { color: var(--text-muted); }
+
+.wv-notes { margin: 0; max-width: 70ch; white-space: pre-line; }
+
+@media (max-width: 480px) {
+  .wv-step { grid-template-columns: 4px 72px minmax(0, 1fr); row-gap: var(--sp-1); }
+  .wv-target { grid-column: 3; text-align: left; }
+  .wv-target .wv-muted { display: inline; margin-left: var(--sp-2); }
 }
-.wv-repeat-head { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-1); font-size: var(--fs-sm); color: var(--text-muted); }
-.wv-repeat-head strong { color: var(--text); }
-.wv-notes { margin: 0; white-space: pre-line; }
 </style>

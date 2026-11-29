@@ -166,6 +166,25 @@ export function workoutTotals(content: Pick<WorkoutContent, "discipline" | "dura
   };
 }
 
+/** Durata di un blocco: uno step, o una ripetuta con tutte le sue ripetizioni (stimata per gli step a distanza). */
+export function blockSeconds(block: WorkoutBlock, discipline: Discipline, pace?: PaceContext | null): number {
+  if (block.kind === "step") return stepSeconds(block, discipline, pace);
+  return block.count * block.steps.reduce((t, s) => t + stepSeconds(s, discipline, pace), 0);
+}
+
+/**
+ * Tempo per zona (ADR 0049), dalla zona piu' bassa: ogni step conta per la sua zona piu' alta, come il
+ * colore della barra della struttura; gli step senza zona hanno `zone: null`, in fondo.
+ */
+export function timeByZone(content: Pick<WorkoutContent, "discipline" | "structure">, pace?: PaceContext | null): { zone: number | null; seconds: number }[] {
+  const by = new Map<number | null, number>();
+  for (const s of flattenSteps(content.structure)) {
+    const z = peakZone(s.target);
+    by.set(z, (by.get(z) ?? 0) + stepSeconds(s, content.discipline, pace));
+  }
+  return [...by].map(([zone, seconds]) => ({ zone, seconds: Math.round(seconds) })).sort((a, b) => (a.zone ?? 99) - (b.zone ?? 99));
+}
+
 export type ValidationErrors = Record<string, string>;
 
 function validateStep(step: WorkoutStep, path: string, errors: ValidationErrors): void {

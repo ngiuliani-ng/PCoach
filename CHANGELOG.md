@@ -12,11 +12,25 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+La seduta si legge dall'alto: quando, quanto e quanto intensa, poi la struttura collegata alla barra, il tempo per zona e l'esecuzione; «Segna come svolta» chiede l'RPE ([decisioni/0049](docs/decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md)). Nuovi colori delle zone, validati per chi non distingue bene i colori ([decisioni/0048](docs/decisioni/0048-colori-di-zona-validati.md)).
+
+### Aggiunto
+- Nella seduta in visualizzazione, le cifre «Durata», «Distanza» e «Intensità alta» (minuti oltre la media, con la regola del feedback), il «Tempo per zona» in un elenco a barre e la sezione «Esecuzione» con svolto su previsto — durata e intensità erano un testo piccolo accanto alla struttura e andavano calcolate a mano ([decisioni/0049](docs/decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md)) — docs: design-ui.
+- Barra della struttura con l'asse dei minuti e un tooltip per segmento, collegata all'elenco: il segmento sotto il puntatore evidenzia la riga dello step e viceversa — la barra non diceva quale step fosse né dove cadesse nella seduta ([decisioni/0049](docs/decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md)) — docs: design-ui.
+- Frecce nell'intestazione del pannello, e tasti ← →, per passare alle altre sedute della settimana senza chiuderlo; «indietro» chiude ancora il pannello — decisione del coach ([decisioni/0049](docs/decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md)) — docs: design-ui, architettura.
+- «Segna come svolta» chiede la fatica percepita (RPE 1-10, o «Senza RPE»), che arriva a Claude alla generazione successiva come quello di Intervals.icu — decisione del coach ([decisioni/0049](docs/decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md)) — docs: design-ui, modello-dati.
+
 ### Modificato
 - Nuovi colori delle zone, con una serie per il tema chiaro e una per lo scuro, applicati ovunque compaiono (righe delle sedute, pannello, editor degli step, Modelli di zone, dove ora c'è il quadratino della zona); nella barra mini le zone vicine sono separate da 2px — Z3 e Z4 erano quasi uguali per chi ha una protanopia, Z4 e Z5 vicine per tutti, Z7 quasi invisibile nel tema scuro, dove Z4 era lo stesso colore dell'avviso ([decisioni/0048](docs/decisioni/0048-colori-di-zona-validati.md)) — docs: design-ui.
+- Data per esteso e disciplina sotto il nome della seduta; gli step in un solo riquadro con la durata in colonna, le ripetute come gruppo con la durata totale, il tempo stimato accanto agli step a distanza; «Versione N» solo dalla seconda versione — prima veniva lo stato, poi il quando, e ogni step era una card dentro la card della ripetuta ([decisioni/0049](docs/decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md)) — docs: design-ui.
+- «Segna come svolta» è un pulsante nel piede del pannello, non più un link nel corpo; il testo per Intervals.icu si vede solo in modifica; la cronologia è chiusa con un riepilogo — decisione del coach ([decisioni/0049](docs/decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md)) — docs: design-ui, architettura.
+
+### Corretto
+- La barra della struttura di una seduta con Z7 usciva dal riquadro; una seduta senza step diceva «Nessuno step» due volte; «Target in potenza · FTP…» usava un punto mediano — docs: design-ui.
 
 ### Interno
 - `zoneColor()` in `domain/zoneTargets.ts` al posto delle copie locali; test dei colori di zona in `tokens.test.ts` con gli stessi calcoli dello script di dataviz (luminosità, distanza fra zone vicine anche simulando protanopia e deuteranopia, distanza da accento e stati, contrasto) e dell'uguaglianza dei due blocchi del tema scuro.
+- `blockSeconds` e `timeByZone` in `_shared/workouts/structure.ts`, `formatLongDate` in `constants.ts`, con test; e2e della vista (cifre, frecce, cronologia chiusa) e di «Segna come svolta» con l'RPE. Migrazione `0016` di solo commento per `activity_rpe`.
 
 ## [1.9.0] — 2026-11-27
 
