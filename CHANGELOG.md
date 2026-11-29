@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.10.0] — 2026-11-30
+
 La seduta si legge dall'alto: quando, quanto e quanto intensa, poi la struttura collegata alla barra, il tempo per zona e l'esecuzione; «Segna come svolta» chiede l'RPE ([decisioni/0049](docs/decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md)). Nuovi colori delle zone, validati per chi non distingue bene i colori ([decisioni/0048](docs/decisioni/0048-colori-di-zona-validati.md)).
 
 ### Aggiunto
