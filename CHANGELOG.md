@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-11-30
+
+Solo sistemi a 5 e 7 zone; intensità bassa, media e alta ricavate dai Modelli di zone, con la stessa regola in feedback, seduta e generazione del piano. Le cifre della seduta dicono da dove vengono e la distanza è quella totale, stimata dal passo delle zone ([decisioni/0050](docs/decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md), [0051](docs/decisioni/0051-cifre-della-seduta-spiegate.md)).
+
 ### Modificato
 - «Distanza» della seduta e delle righe è la distanza totale: esatta se la seduta è tutta a distanza, «circa 9,2 km» stimata dal passo delle zone per corsa e nuoto con la soglia, assente se non si può stimare; ogni cifra in cima alla seduta ha sotto una riga che dice da dove viene il numero («12 min stimati dai 2 km», «stimata dal passo delle zone», «Z5 e oltre, 20%») — la distanza contava solo gli step prescritti in km («2 km» per una corsa di 9 km) e le stime non dicevano di esserlo ([decisioni/0051](docs/decisioni/0051-cifre-della-seduta-spiegate.md)) — docs: design-ui.
 - Intensità bassa, media e alta ricavate dai Modelli di zone: bassa Z1-Z2, alta le zone che iniziano dalla soglia in su, media le altre; in Impostazioni › Modelli di zone una riga sotto i limiti dice come risulta. Per gli atleti di oggi la Z4 (90-105% dell'FTP, 94-100% della velocità di soglia) passa da alta a media: cambiano i prossimi feedback, non quelli già preparati — l'impostazione per numero di zone era indipendente dai modelli, classificava diversamente lo stesso sforzo a 5 e a 7 zone e contava come alta il lavoro a soglia ([decisioni/0050](docs/decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)) — docs: design-ui, integrazioni, backend.
