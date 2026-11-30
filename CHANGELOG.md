@@ -22,6 +22,7 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 - «Senza RPE» nel dialogo di «Segna come svolta»: era già selezionato all'apertura, quindi cliccarlo non cambiava nulla e sembrava rotto; ora l'RPE è obbligatorio ([decisioni/0054](docs/decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md)) — docs: design-ui.
 
 ### Interno
+- Il comando di pubblicazione delle Edge Function usa `--remote=<ref>` invece di `--project-ref`, deprecato dal CLI di Supabase e destinato a sparire nella v4 — docs: sviluppo-deploy.
 - `_shared/workouts/manualActivity.ts` (carico e attività, con test Vitest) e azione `manual_activity` di `intervals-sync`. E2e in `plan.spec.ts` per il cursore, la registrazione, la rimozione e il nuovo tentativo dopo un errore di Intervals.icu.
 
 ## [1.13.0] — 2026-11-30

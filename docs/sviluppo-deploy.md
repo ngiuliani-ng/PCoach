@@ -86,7 +86,7 @@ Le funzioni in `supabase/functions/` si pubblicano sul progetto Supabase con il 
 
 ```
 npx supabase login        # una volta, da un terminale normale: apre il browser
-npx supabase functions deploy <funzione> [<funzione> ...] --project-ref lykalqkkxckzsphlnhij --use-api
+npx supabase functions deploy <funzione> [<funzione> ...] --remote=lykalqkkxckzsphlnhij --use-api
 ```
 
 `--use-api` impacchetta la funzione sul server, senza Docker, caricando dal disco tutti i moduli importati. Il login va fatto fuori da Claude Code: il comando `!` non ha un terminale interattivo, e un token passato con `--token` resterebbe scritto nella conversazione. Lo strumento di deploy del MCP Supabase richiede invece il contenuto di ogni file nella richiesta: va bene solo per funzioni piccole. `intervals-sync` importa i moduli di `functions/_shared/workouts/` (zone comprese) e di `functions/_shared/feedback/` (abbinamento delle sedute svolte); `weekly-feedback` quelli di `functions/_shared/feedback/` e `functions/_shared/workouts/` (calendario e struttura). Vanno pubblicati insieme alla funzione, con nomi relativi (`../_shared/...`). Il CLI Deno non è installato: i tipi delle funzioni si controllano con `tsc` usando un'interfaccia minima per `Deno`, e la logica vive nei moduli condivisi, testati con Vitest.
