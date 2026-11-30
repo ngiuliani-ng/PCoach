@@ -685,10 +685,12 @@ input[type="checkbox"] {
 .chart-plot { position: relative; }
 .chart-labels { position: absolute; inset: 0; pointer-events: none; font-size: var(--fs-xs); color: var(--text-muted); line-height: 1; }
 .chart-tick { position: absolute; transform: translateY(-50%); white-space: nowrap; }
-.chart-date { position: absolute; bottom: 0; white-space: nowrap; }
+/* Date di inizio e fine sotto la striscia, fuori dall'SVG: non scalano con il grafico (ADR 0055). */
+.chart-dates { display: flex; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-1); font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.2; }
+.chart-date { white-space: nowrap; }
 .load-chart {
   width: 100%;
-  aspect-ratio: 600 / 200;
+  aspect-ratio: 600 / 184;
   height: auto;
   display: block;
   cursor: crosshair;

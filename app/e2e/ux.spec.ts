@@ -470,6 +470,28 @@ test("grafico del carico: nessuna tabella dei valori sotto la legenda (decisione
   await expect(page.locator(".chart-wrap table")).toHaveCount(0);
 });
 
+test("grafico del carico: ultimi 90 giorni, asse stretto sui valori, date sotto il grafico (ADR 0055)", async ({ page }) => {
+  const state = createState();
+  // 200 giorni di log: il grafico mostra solo gli ultimi 90.
+  (state.tables.athletes[0].data as { training_status: { load_metrics_log: unknown[] } }).training_status.load_metrics_log =
+    Array.from({ length: 200 }, (_, i) => {
+      const date = new Date(Date.UTC(2026, 2, 25 + i)).toISOString().slice(0, 10);
+      return { date, ctl: 40 + (i % 20), atl: 45 + (i % 15), tsb: -20 + (i % 18), workouts_count: i % 2 };
+    });
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
+  const chart = page.locator(".chart-wrap");
+  await expect(chart.locator(".load-chart")).toBeVisible();
+  await expect(chart.locator(".chart-date").first()).toHaveText("13 lug 2026");
+  await expect(chart.locator(".chart-date").last()).toHaveText("10 ott 2026");
+  // Valori fra −20 e 59: l'asse va da −20 a 60, non da −50 a 100.
+  await expect(chart.locator(".chart-tick")).toHaveText(["-20", "0", "20", "40", "60"]);
+  // Le date stanno sotto il grafico, a ogni larghezza: non coprono la striscia degli allenamenti.
+  const svg = (await chart.locator(".load-chart").boundingBox())!;
+  const dates = (await chart.locator(".chart-dates").boundingBox())!;
+  expect(dates.y).toBeGreaterThanOrEqual(svg.y + svg.height - 0.5);
+});
+
 // Viste della scheda stabili (ADR 0053): cambiando tab titolo, tab, nuvola e inizio del contenuto restano fermi.
 async function measureView(page: import("@playwright/test").Page) {
   return page.evaluate(() => {

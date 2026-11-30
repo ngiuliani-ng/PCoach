@@ -233,13 +233,14 @@ Ogni componente interattivo gestisce esplicitamente: default, hover, focus (visi
 
 ## Grafico del carico
 
-`LoadMetricsChart.vue`, SVG puro con `aspect-ratio` fisso (nessun salto di layout durante il caricamento):
+`LoadMetricsChart.vue`, SVG puro con `aspect-ratio` fisso (nessun salto di layout durante il caricamento). Mostra gli **ultimi 90 giorni** del log, fino all'ultima voce: il log cresce ogni giorno, il grafico no (`chartWindow` in `domain/loadChart.ts`, [decisioni/0055](decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)).
 
 - **CTL (fitness)**: linea piena spessa in `--chart-ctl` (= `--text`), la serie principale.
 - **ATL (fatica)**: linea sottile in `--chart-atl`, una tinta viola che non compare tra le zone.
 - **TSB (forma)**: banda tra lo zero e il valore in `--chart-tsb` (neutro trasparente); il segno si legge dalla posizione rispetto alla linea dello zero, più marcata delle altre linee di griglia.
 - **Allenamenti al giorno**: barre in `--chart-bar` in una striscia separata sotto il grafico, mai sovrapposte alle serie.
-- Asse y con etichette a passo "tondo" (1, 2, 5 × 10ⁿ); date di inizio e fine sotto la striscia; legenda con l'ultimo valore di CTL, ATL e TSB. Etichette e date sono HTML in `--fs-xs` posizionate sopra l'SVG, non testo SVG: non rimpiccioliscono con il grafico.
+- Asse y stretto sui valori (`chartScale`): lo zero sempre incluso, al massimo 6 tacche, con il passo «tondo» più piccolo che ci sta (1, 2, 5 × 10ⁿ, e 25 × 10ⁿ dalle decine), sempre intero. Con valori fra −20 e 61 l'asse va da −20 a 80, così la banda della forma ha spazio.
+- Legenda con l'ultimo valore di CTL, ATL e TSB. Etichette dell'asse in HTML `--fs-xs` posizionate sopra l'SVG, non testo SVG: non rimpiccioliscono con il grafico. Le date di inizio e fine sono una riga HTML sotto il grafico (`.chart-dates`), fuori dall'SVG: a nessuna larghezza coprono la striscia degli allenamenti.
 - Crosshair e tooltip al passaggio del mouse o al tocco (eventi touch e mouse unificati).
 
 ## Regole mobile

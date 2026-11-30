@@ -12,11 +12,17 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Modificato
+- Il grafico Carico e forma mostra gli ultimi 90 giorni — il log del carico cresce ogni giorno e con il tempo le linee sarebbero diventate illeggibili ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
+
 ### Corretto
+- L'asse y del grafico Carico e forma è stretto sui valori, con al massimo 6 tacche (con valori fra −20 e 61 va da −20 a 80, prima da −50 a 100) — il passo saltava da 20 a 50, metà del grafico restava vuota e la banda della forma era schiacciata ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
+- Le date sotto il grafico Carico e forma stanno in una riga propria — su telefono coprivano le barre degli allenamenti al giorno ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
 - La barra delle zone nelle righe delle sedute è lunga quanto la seduta, rispetto alla più lunga della lista (la settimana, un gruppo dello storico, «Oggi»), con un minimo di 60 minuti. «Approva» passa in alto a destra della riga — la barra era sempre lunga uguale, e su telefono una bozza da 65 minuti appariva più corta delle corse da 45 accanto ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
 
 ### Interno
 - `miniBarScaleSeconds` in `domain/workoutState.ts`, con test Vitest. E2e in `plan.spec.ts` per la proporzione della barra su desktop e telefono.
+- `domain/loadChart.ts` (`chartWindow`, `chartScale`) con test Vitest, al posto del calcolo dell'asse dentro `LoadMetricsChart.vue`. E2e in `ux.spec.ts` per periodo, tacche e posizione delle date.
 
 ## [1.14.0] — 2026-11-30
 

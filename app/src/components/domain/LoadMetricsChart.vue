@@ -5,27 +5,24 @@
 // allenamenti al giorno stanno in una striscia separata sotto il grafico. Crosshair e
 // tooltip al passaggio del mouse o al tocco. Nessun preserveAspectRatio="none": il box CSS
 // mantiene lo stesso rapporto del viewBox (aspect-ratio in base.css), quindi niente distorsione.
+// Mostra gli ultimi 90 giorni, con l'asse y stretto sui valori (ADR 0055).
 import { computed, ref } from "vue";
 import { formatDate, formatSigned } from "../../constants";
+import { chartScale, chartWindow } from "../../domain/loadChart";
 
 type Entry = { date: string; ctl?: number; atl?: number; tsb?: number; workouts_count?: number };
 
 const props = defineProps<{ log: Entry[] }>();
 
-const W = 600, H = 200, padL = 34, padR = 8, padT = 10;
-const STRIP_H = 14, STRIP_GAP = 8, DATE_H = 16;
+// Le date stanno in una riga HTML sotto l'SVG (ADR 0055): dentro il viewBox, su un telefono lo spazio a loro
+// riservato si rimpiccioliva sotto l'altezza del testo e le date coprivano la striscia degli allenamenti.
+const W = 600, H = 184, padL = 34, padR = 8, padT = 10;
+const STRIP_H = 14, STRIP_GAP = 8;
 const innerW = W - padL - padR;
-const innerH = H - padT - STRIP_GAP - STRIP_H - DATE_H;
+const innerH = H - padT - STRIP_GAP - STRIP_H;
 const stripTop = padT + innerH + STRIP_GAP;
 
-const sorted = computed(() => [...props.log].sort((a, b) => (a.date || "").localeCompare(b.date || "")));
-
-// Passo "tondo" (1, 2, 5 × 10^n) per le etichette dell'asse y.
-function niceStep(raw: number): number {
-  const pow = Math.pow(10, Math.floor(Math.log10(raw || 1)));
-  for (const m of [1, 2, 5, 10]) if (m * pow >= raw) return m * pow;
-  return 10 * pow;
-}
+const sorted = computed(() => chartWindow(props.log));
 
 const scale = computed(() => {
   const values: number[] = [];
@@ -34,14 +31,7 @@ const scale = computed(() => {
     if (e.atl != null) values.push(e.atl);
     if (e.tsb != null) values.push(e.tsb);
   });
-  const rawMin = values.length ? Math.min(0, ...values) : -10;
-  const rawMax = values.length ? Math.max(10, ...values) : 10;
-  const step = niceStep((rawMax - rawMin) / 4);
-  const min = Math.floor(rawMin / step) * step;
-  const max = Math.ceil(rawMax / step) * step;
-  const ticks: number[] = [];
-  for (let v = min; v <= max + step / 2; v += step) ticks.push(Math.round(v));
-  return { min, max, ticks };
+  return chartScale(values);
 });
 
 function x(i: number): number {
@@ -178,9 +168,11 @@ function fmt(v: number | undefined): string {
       </svg>
       <div class="chart-labels" aria-hidden="true">
         <span v-for="t in scale.ticks" :key="'label-' + t" class="chart-tick chart-num" :style="{ top: (y(t) / H) * 100 + '%', right: (1 - (padL - 6) / W) * 100 + '%' }">{{ t }}</span>
-        <span class="chart-date" :style="{ left: (padL / W) * 100 + '%' }">{{ formatDate(sorted[0].date) }}</span>
-        <span class="chart-date" :style="{ right: (padR / W) * 100 + '%' }">{{ formatDate(sorted.at(-1)?.date) }}</span>
       </div>
+      </div>
+      <div class="chart-dates" aria-hidden="true" :style="{ paddingLeft: (padL / W) * 100 + '%', paddingRight: (padR / W) * 100 + '%' }">
+        <span class="chart-date">{{ formatDate(sorted[0].date) }}</span>
+        <span class="chart-date">{{ formatDate(sorted.at(-1)?.date) }}</span>
       </div>
       <div class="chart-tooltip" :class="{ visible: hoverEntry }" :style="{ left: tooltipX + '%' }" aria-hidden="true">
         <template v-if="hoverEntry">
