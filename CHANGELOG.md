@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.13.0] — 2026-11-30
+
+La scheda dell'atleta non si sposta più cambiando tab: una sola colonna per tutte le viste, Feedback compreso, testata ferma con la nuvola del salvataggio a destra, tab che non si allargano e che tornano sotto l'intestazione; su telefono la barra delle tab sfuma dove scorre ([decisioni/0053](docs/decisioni/0053-viste-della-scheda-stabili.md)).
+
 ### Aggiunto
 - Su telefono la barra delle tab sfuma dal lato dove ci sono altre tab da scorrere — la barra scorreva senza segni che ci fossero altre tab — docs: design-ui.
 
