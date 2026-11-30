@@ -173,16 +173,29 @@ export function blockSeconds(block: WorkoutBlock, discipline: Discipline, pace?:
 }
 
 /**
- * Tempo per zona (ADR 0049), dalla zona piu' bassa: ogni step conta per la sua zona piu' alta, come il
- * colore della barra della struttura; gli step senza zona hanno `zone: null`, in fondo.
+ * Tempo per zona (ADR 0049, 0050), dalla zona piu' bassa, in secondi non arrotondati. Un intervallo di
+ * zone (Z4-Z5) conta in parti uguali in ciascuna: e' la regola unica del pannello della seduta e del
+ * feedback. Gli step senza zona hanno `zone: null`, in fondo.
  */
 export function timeByZone(content: Pick<WorkoutContent, "discipline" | "structure">, pace?: PaceContext | null): { zone: number | null; seconds: number }[] {
   const by = new Map<number | null, number>();
+  const add = (z: number | null, sec: number) => by.set(z, (by.get(z) ?? 0) + sec);
   for (const s of flattenSteps(content.structure)) {
-    const z = peakZone(s.target);
-    by.set(z, (by.get(z) ?? 0) + stepSeconds(s, content.discipline, pace));
+    const sec = stepSeconds(s, content.discipline, pace);
+    if (!s.target) {
+      add(null, sec);
+      continue;
+    }
+    const from = s.target.zone;
+    const to = Math.max(from, s.target.zone_to ?? from);
+    for (let z = from; z <= to; z++) add(z, sec / (to - from + 1));
   }
-  return [...by].map(([zone, seconds]) => ({ zone, seconds: Math.round(seconds) })).sort((a, b) => (a.zone ?? 99) - (b.zone ?? 99));
+  return [...by].map(([zone, seconds]) => ({ zone, seconds })).sort((a, b) => (a.zone ?? 99) - (b.zone ?? 99));
+}
+
+/** true se almeno uno step ha un intervallo di zone (Z4-Z5). */
+export function hasZoneRange(structure: WorkoutStructure | null | undefined): boolean {
+  return flattenSteps(structure).some((s) => !!s.target?.zone_to && s.target.zone_to > s.target.zone);
 }
 
 export type ValidationErrors = Record<string, string>;

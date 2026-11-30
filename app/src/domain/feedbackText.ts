@@ -56,10 +56,10 @@ export function coachKpis(input: Input | null | undefined): Kpi[] {
   return kpis;
 }
 
-/** Riepilogo di «Volume e intensità» da chiuso: «Corsa 104% · Bici 44%». */
+/** Riepilogo di «Volume e intensità» da chiuso: «Corsa 104%, Bici 44%». */
 export function volumeSummary(input: Input | null | undefined, label: (d: string) => string): string {
   const rows = Object.entries((input?.metrics?.by_discipline ?? {}) as Record<string, Volume>).filter(([, v]) => v.planned_min > 0);
-  return rows.map(([d, v]) => `${label(d)} ${v.volume_ratio === null ? "—" : `${Math.round(v.volume_ratio * 100)}%`}`).join(" · ");
+  return rows.map(([d, v]) => `${label(d)} ${v.volume_ratio === null ? "—" : `${Math.round(v.volume_ratio * 100)}%`}`).join(", ");
 }
 
 /** Riepilogo di «Benessere e carico» da chiuso: le variazioni sulla media di 28 giorni e il CTL. */

@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare come il feedback settimanale divide le zone in intensità bassa, media e alta, o come riconosce le sedute di qualità.
 
-**Stato**: attiva. Completa [0025](0025-sistema-di-zone-e-dati-personali-a-claude.md) (sistema di zone dell'atleta) per l'analisi del feedback ([0019](0019-feedback-analisi-deterministica-approvazione.md)).
+**Stato**: superata da [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md): i domini vengono dai modelli di zone, senza un'impostazione propria. Completava [0025](0025-sistema-di-zone-e-dati-personali-a-claude.md) (sistema di zone dell'atleta) per l'analisi del feedback ([0019](0019-feedback-analisi-deterministica-approvazione.md)).
 
 ## Contesto
 

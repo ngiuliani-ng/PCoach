@@ -6,13 +6,14 @@
 // numeri scritti accanto, cosi' si legge anche senza colori.
 import { computed } from "vue";
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
+import { domainsText, type ZoneBands } from "@shared/workouts/intensity.ts";
 import { disciplineLabel, formatSigned } from "../../constants";
 
 // part: quale voce dei «Dettagli» della settimana (FeedbackWeek.vue) mostrare.
 const props = defineProps<{ input: FeedbackInput; part: "volume" | "wellness" }>();
 
 interface Volume { planned_min: number; matched_min: number; extra_min: number; volume_ratio: number | null }
-interface Intensity { domains: string; planned: number[] | null; observed: number[] | null; basis_min: number; reportable: boolean }
+interface Intensity { domains: string; bands?: ZoneBands; planned: number[] | null; observed: number[] | null; basis_min: number; reportable: boolean }
 interface Compare { week_mean: number; baseline_mean_28d: number | null; change_pct: number | null; week_days: number }
 
 const num = (v: number, digits = 0) => v.toLocaleString("it-IT", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -30,7 +31,7 @@ const volumes = computed(() => {
     doneW: (v.matched_min / max) * 100,
     extraW: (v.extra_min / max) * 100,
     text: v.planned_min > 0
-      ? `${num(v.matched_min)} su ${num(v.planned_min)} min · ${pct(v.volume_ratio)}`
+      ? `${num(v.matched_min)} su ${num(v.planned_min)} min, ${pct(v.volume_ratio)}`
       : "nessuna seduta prevista"
   }));
 });
@@ -40,7 +41,9 @@ const DOMAINS = ["Bassa", "Media", "Alta"] as const;
 const intensities = computed(() => Object.entries((props.input.metrics?.intensity ?? {}) as Record<string, Intensity>)
   .filter(([, v]) => v.planned || v.observed)
   .map(([d, v]) => ({ d, label: disciplineLabel(d), ...v })));
-const shareText = (s: number[] | null) => (s ? s.map((x, i) => `${DOMAINS[i].toLowerCase()} ${Math.round(x * 100)}%`).join(" · ") : "—");
+const shareText = (s: number[] | null) => (s ? s.map((x, i) => `${DOMAINS[i].toLowerCase()} ${Math.round(x * 100)}%`).join(", ") : "—");
+// Domini con cui si e' contato: dal modello di zone (ADR 0050); i feedback precedenti hanno solo il testo salvato.
+const domainsLine = (it: Intensity & { label: string }) => (it.bands ? `${it.bands.model}: ${domainsText(it.bands)}` : `${it.label} (${it.domains})`);
 
 // ---------- Benessere e RPE ----------
 const wellness = computed(() => {
@@ -95,7 +98,7 @@ const trend = computed(() => {
             <span class="vol-done" :style="{ width: v.doneW + '%' }"></span>
             <span v-if="v.extra_min" class="vol-extra" :style="{ left: v.doneW + '%', width: v.extraW + '%' }"></span>
           </span>
-          <span class="vol-text">{{ v.text }}<template v-if="v.extra_min"> · +{{ v.extra_min }} min extra</template></span>
+          <span class="vol-text">{{ v.text }}<template v-if="v.extra_min">, +{{ v.extra_min }} min extra</template></span>
         </li>
       </ul>
       <ul class="chart-legend week-data-legend" aria-hidden="true">
@@ -108,7 +111,7 @@ const trend = computed(() => {
     <div v-if="part === 'volume' && intensities.length" class="week-data-group">
       <p class="week-data-label">Intensità prevista e svolta</p>
       <div v-for="it in intensities" :key="it.d" class="int-block">
-        <p class="int-name">{{ it.label }} <span class="review-muted">· {{ it.domains }}</span></p>
+        <p class="int-name">{{ domainsLine(it) }}</p>
         <div v-for="[name, shares] in ([['Previsto', it.planned], ['Svolto', it.observed]] as const)" :key="name" class="int-row">
           <span class="int-kind">{{ name }}</span>
           <span v-if="shares" class="int-bar" aria-hidden="true">

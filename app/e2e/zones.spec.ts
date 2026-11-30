@@ -65,19 +65,21 @@ test("in Impostazioni si sceglie il modello di zone da un preset o con limiti pr
   await page.goto("./#/impostazioni");
   await openSection(page, "Modelli di zone");
   await page.getByText("Bici, potenza").click();
-  const model3 = page.getByRole("combobox", { name: "Modello a 3 zone" }).first();
-  await expect(model3).toHaveValue("seiler3");
-  const z1 = page.getByRole("group", { name: "Bici, potenza, 3 zone: limiti in percentuale" }).getByLabel("Z1 fino a");
+  // Solo modelli a 5 e 7 zone (ADR 0050).
+  await expect(page.getByRole("combobox", { name: "Modello a 3 zone" })).toHaveCount(0);
+  const model5 = page.getByRole("combobox", { name: "Modello a 5 zone" }).first();
+  await expect(model5).toHaveValue("coggan5");
+  const z1 = page.getByRole("group", { name: "Bici, potenza, 5 zone: limiti in percentuale" }).getByLabel("Z1 fino a");
   await z1.fill("110");
   await expect(page.getByText("I valori devono crescere da una zona alla successiva.")).toBeVisible();
-  await z1.fill("70");
-  await expect(model3).toHaveValue("custom");
+  await z1.fill("50");
+  await expect(model5).toHaveValue("custom");
   await page.getByRole("button", { name: "Salva impostazioni" }).click();
   // I modelli valgono per tutti gli atleti: il salvataggio lo dice e chiede conferma (UX-41).
   await expect(page.getByRole("alertdialog")).toContainText("cambiano la durata stimata degli step a distanza");
   await page.getByRole("alertdialog").getByRole("button", { name: "Salva i modelli" }).click();
   await expect(page.getByText("Impostazioni salvate.")).toBeVisible();
-  expect((state.tables.app_settings[0].zone_models as Record<string, any>).cycling_power[3]).toEqual({ preset: "custom", bounds: [70, 100] });
+  expect((state.tables.app_settings[0].zone_models as Record<string, any>).cycling_power[5]).toEqual({ preset: "custom", bounds: [50, 75, 90, 105] });
 });
 
 test("cambiare il sistema di zone nel Profilo con un piano in corso: conferma, poi le sedute da oggi tornano da verificare", async ({ page }) => {

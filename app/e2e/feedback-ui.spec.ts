@@ -188,3 +188,23 @@ test("atleta senza email: la nota sta prima di «Approva» e porta al Profilo, s
   await expect(page.getByRole("tab", { name: "Profilo" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#sec-identita .section-toggle")).toHaveAttribute("aria-expanded", "true");
 });
+
+test("«Volume e intensità» dice con quali domini si è contato: dal modello di zone, o il testo di un feedback precedente (ADR 0050)", async ({ page }) => {
+  const state = createState();
+  const review = state.tables.weekly_reviews.find((r) => r.id === "review-1")!;
+  const intensity = ((review.input as Record<string, any>).metrics.intensity) as Record<string, any>;
+  intensity.cycling = {
+    metric: "power", domains: "Bici, potenza, 7 zone: bassa Z1-Z2, media Z3-Z4, alta Z5-Z7",
+    bands: { model: "Bici, potenza", zones: 7, low_max: 2, moderate_max: 4 },
+    planned: [0.7, 0.2, 0.1], observed: [0.6, 0.3, 0.1], basis_min: 132, reportable: true
+  };
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/feedback`);
+  const draft = page.locator("#feedback-review-1");
+  const volume = draft.locator("details.detail", { hasText: "Volume e intensità" });
+  await volume.locator("summary").click();
+  const names = volume.locator(".int-name");
+  await expect(names).toHaveText(["Corsa (7 zone: bassa ≤ Z2, media Z3, alta ≥ Z4)", "Bici, potenza: bassa Z1-Z2, media Z3-Z4, alta Z5-Z7"]);
+  await expect(volume.locator(".int-text").first()).toHaveText("bassa 80%, media 10%, alta 10%");
+  await expect(volume).not.toContainText("·");
+});

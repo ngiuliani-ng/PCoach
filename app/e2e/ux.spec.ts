@@ -78,7 +78,9 @@ test("Impostazioni: le regole avanzate partono chiuse con il riepilogo; un ripri
   await installMockBackend(page, createState());
   await page.goto("./#/impostazioni");
   await expect(page.getByRole("heading", { name: "Avanzate" })).toBeVisible();
-  for (const title of ["Classificazione delle sedute", "Intensità per sistema di zone"]) {
+  // Le intensità non si impostano a parte: vengono dai Modelli di zone (ADR 0050).
+  await expect(page.getByRole("button", { name: /^Intensità per sistema di zone/ })).toHaveCount(0);
+  for (const title of ["Classificazione delle sedute"]) {
     const toggle = page.getByRole("button", { name: new RegExp(`^${title}`) });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(toggle).toContainText("Valori predefiniti");

@@ -181,7 +181,7 @@ async function startGeneration() {
   const reviews = await useReviewsStore().analysesBefore(athleteId.value, fromDate.value);
   const prompt = buildPlanPrompt(
     profile.value,
-    { weeks: w, fromDate: fromDate.value, reason: reason.value, fixed: keptWorkouts.value, recent: recentWorkouts.value, reviews, planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value },
+    { weeks: w, fromDate: fromDate.value, reason: reason.value, fixed: keptWorkouts.value, recent: recentWorkouts.value, reviews, planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models },
     preferences
   );
   const maxTokens = planMaxTokens(w);

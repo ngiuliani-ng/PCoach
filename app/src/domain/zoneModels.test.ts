@@ -18,7 +18,7 @@ describe("modelli di zone", () => {
   it("i predefiniti sono i modelli più usati: Coggan per la potenza, Friel per FC e passo", () => {
     const m = defaultZoneModels();
     expect(m.cycling_power[7]).toEqual({ preset: "coggan7", bounds: [55, 75, 90, 105, 120, 150] });
-    expect(m.cycling_power[3]).toEqual({ preset: "seiler3", bounds: [75, 100] });
+    expect(Object.keys(m.cycling_power)).toEqual(["5", "7"]);
     expect(m.cycling_hr[5]).toEqual({ preset: "friel5", bounds: [81, 89, 93, 99] });
     expect(m.running_pace[7]?.bounds).toEqual([77.5, 87.7, 94.3, 100, 103.4, 111.5]);
     expect(Object.keys(m.swimming_pace)).toEqual(["7"]);
@@ -26,16 +26,18 @@ describe("modelli di zone", () => {
   });
 
   it("i limiti sono n-1 valori crescenti nell'intervallo della misura", () => {
-    expect(boundsError("cycling_power", 3, [75, 100])).toBeNull();
-    expect(boundsError("cycling_power", 3, [75])).toMatch(/Servono 2 valori/);
-    expect(boundsError("cycling_power", 3, [100, 75])).toMatch(/crescere/);
-    expect(boundsError("cycling_hr", 3, [20, 99])).toMatch(/da 40 a 130/);
+    expect(boundsError("cycling_power", 5, [55, 75, 90, 105])).toBeNull();
+    expect(boundsError("cycling_power", 5, [55, 75, 90])).toMatch(/Servono 4 valori/);
+    expect(boundsError("cycling_power", 5, [55, 90, 75, 105])).toMatch(/crescere/);
+    expect(boundsError("cycling_hr", 5, [20, 83, 94, 99])).toMatch(/da 40 a 130/);
   });
 
   it("un modello salvato non valido torna al predefinito, uno valido resta", () => {
-    const m = resolveZoneModels({ cycling_power: { 3: { preset: "custom", bounds: [70, 98] }, 5: { preset: "x", bounds: [1] } } });
-    expect(m.cycling_power[3]).toEqual({ preset: "custom", bounds: [70, 98] });
+    const m = resolveZoneModels({ cycling_power: { 3: { preset: "seiler3", bounds: [75, 100] }, 5: { preset: "x", bounds: [1] }, 7: { preset: "custom", bounds: [50, 70, 88, 100, 118, 145] } } });
+    expect(m.cycling_power[7]).toEqual({ preset: "custom", bounds: [50, 70, 88, 100, 118, 145] });
     expect(m.cycling_power[5]?.preset).toBe("coggan5");
+    // I modelli a 3 zone salvati prima di ADR 0050 si ignorano.
+    expect(Object.keys(m.cycling_power)).toEqual(["5", "7"]);
   });
 });
 
@@ -47,6 +49,11 @@ describe("confronto con Intervals.icu", () => {
   it("corsa a 5 zone in PCoach e 7 su Intervals.icu: si può allineare in entrambi i sensi", () => {
     const run = zoneChecks(profile("5-zone"), true, [RIDE, RUN]).find((c) => c.discipline === "running")!;
     expect(run).toMatchObject({ key: "running_pace", pcoach: 5, intervals: 7, aligned: false, canUseIntervals: true, intervalsBlocked: null });
+  });
+
+  it("3 zone su Intervals.icu: PCoach non le adotta (solo 5 o 7, ADR 0050), si allinea Intervals.icu", () => {
+    const run = zoneChecks(profile(), true, [RIDE, { ...RUN, pace_zones: [87.7, 100, 999] }]).find((c) => c.discipline === "running")!;
+    expect(run).toMatchObject({ pcoach: 7, intervals: 3, aligned: false, canUseIntervals: false, intervalsBlocked: null });
   });
 
   it("la bici senza FTP si confronta sulle zone di FC", () => {
@@ -74,8 +81,8 @@ describe("scrittura su Intervals.icu", () => {
   const models = defaultZoneModels();
 
   it("potenza e passo in percentuale, con l'ultima zona aperta (999)", () => {
-    const power = icuZonesUpdate("cycling_power", 3, models, RIDE);
-    expect(power).toMatchObject({ ok: true, body: { power_zones: [75, 100, 999], power_zone_names: ["Sotto LT1", "Fra LT1 e LT2", "Sopra LT2"] } });
+    const power = icuZonesUpdate("cycling_power", 5, models, RIDE);
+    expect(power).toMatchObject({ ok: true, body: { power_zones: [55, 75, 90, 105, 999], power_zone_names: ["Recupero attivo", "Resistenza", "Tempo", "Soglia", "Sopra soglia"] } });
     const pace = icuZonesUpdate("running_pace", 5, models, RUN);
     expect(pace).toMatchObject({ ok: true, body: { pace_zones: [77.5, 87.7, 94.3, 100, 999] } });
   });
@@ -90,7 +97,7 @@ describe("scrittura su Intervals.icu", () => {
   });
 
   it("un modello personalizzato usa nomi generici", () => {
-    const custom = { ...models, cycling_power: { ...models.cycling_power, 3: { preset: "custom", bounds: [70, 95] } } };
-    expect(icuZonesUpdate("cycling_power", 3, custom, RIDE)).toMatchObject({ ok: true, body: { power_zone_names: ["Zona 1", "Zona 2", "Zona 3"] } });
+    const custom = { ...models, cycling_power: { ...models.cycling_power, 5: { preset: "custom", bounds: [50, 70, 88, 100] } } };
+    expect(icuZonesUpdate("cycling_power", 5, custom, RIDE)).toMatchObject({ ok: true, body: { power_zone_names: ["Zona 1", "Zona 2", "Zona 3", "Zona 4", "Zona 5"] } });
   });
 });

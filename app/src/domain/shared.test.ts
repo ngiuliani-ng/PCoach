@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { addDaysISO, dayKey, isISODate, todayISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
-import { blockSeconds, defaultTargetMetric, flattenSteps, parseZones, timeByZone, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
+import { blockSeconds, defaultTargetMetric, flattenSteps, hasZoneRange, parseZones, timeByZone, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
 import { buildIntervalsEvent, intervalsPayloadHash, intervalsWorkoutText, workoutDocIssue } from "@shared/workouts/intervals.ts";
 import type { SyncRow, SyncableWorkout } from "@shared/workouts/sync.ts";
 import { classifySyncOp, isRunnable, localSyncState } from "@shared/workouts/sync.ts";
@@ -69,15 +69,18 @@ describe("zone e struttura", () => {
     expect(blockSeconds(w.structure!.steps[1], "cycling")).toBe(4 * (8 + 3) * 60);
   });
 
-  it("somma il tempo per zona dalla zona piu' bassa, con la zona piu' alta di ogni step", () => {
+  it("somma il tempo per zona dalla zona piu' bassa; un intervallo di zone conta in parti uguali (ADR 0050)", () => {
     const w = bike();
     w.structure!.steps.push({ kind: "step", role: "steady", duration: { type: "time", seconds: 60 }, target: null });
+    // Il riscaldamento e' Z1-Z2 per 15 minuti: 7,5 in Z1 e 7,5 in Z2.
     expect(timeByZone(w)).toEqual([
-      { zone: 1, seconds: 4 * 3 * 60 + 10 * 60 },
-      { zone: 2, seconds: 900 },
+      { zone: 1, seconds: 450 + 4 * 3 * 60 + 10 * 60 },
+      { zone: 2, seconds: 450 },
       { zone: 4, seconds: 4 * 8 * 60 },
       { zone: null, seconds: 60 }
     ]);
+    expect(hasZoneRange(w.structure)).toBe(true);
+    expect(hasZoneRange({ version: 2, steps: [w.structure!.steps[1]] })).toBe(false);
     expect(timeByZone(strength(45))).toEqual([]);
   });
 

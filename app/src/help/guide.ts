@@ -64,11 +64,9 @@ export const GUIDES = {
   "impostazioni-classificazione": { title: "Classificazione delle sedute", entries: [
     { label: "Soglie del feedback", help: "settings.feedback_params" }
   ] },
-  "impostazioni-intensita": { title: "Intensità per sistema di zone", entries: [
-    { label: "Intensità bassa, media e alta", help: "settings.intensity_domains" }
-  ] },
   "impostazioni-modelli": { title: "Modelli di zone", entries: [
-    { label: "Limiti delle zone", help: "settings.zone_models" }
+    { label: "Limiti delle zone", help: "settings.zone_models" },
+    { label: "Intensità bassa, media e alta", help: "settings.intensity_domains" }
   ] }
 } satisfies Record<string, Guide>;
 

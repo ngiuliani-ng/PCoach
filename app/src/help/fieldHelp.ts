@@ -46,8 +46,8 @@ export const FIELD_HELP = {
     claude: "latest_thresholds"
   },
   "physiological_thresholds.running.zone_system": {
-    text: "Le sedute di corsa e di bici usano solo le zone da Z1 a quella indicata, nella generazione e nell'editor. Il nuoto usa sempre 7 zone.",
-    more: "Deve coincidere con il numero di zone impostato su Intervals.icu per l'atleta: le zone delle sedute si riferiscono a quelle del suo account, e se sono diverse feedback e invio si fermano. Cambiarlo con un piano in corso rimette «Da verificare» le sedute da svolgere della disciplina. Una seduta proposta con zone oltre il limite arriva da verificare. Il feedback divide le zone in intensità bassa, media e alta con le soglie di questo sistema (Impostazioni, Avanzate).",
+    text: "5 o 7 zone. Le sedute di corsa e di bici usano solo le zone da Z1 a quella indicata, nella generazione e nell'editor. Il nuoto usa sempre 7 zone.",
+    more: "Deve coincidere con il numero di zone impostato su Intervals.icu per l'atleta: le zone delle sedute si riferiscono a quelle del suo account, e se sono diverse feedback e invio si fermano. Cambiarlo con un piano in corso rimette «Da verificare» le sedute da svolgere della disciplina. Una seduta proposta con zone oltre il limite arriva da verificare. Il feedback divide le zone in intensità bassa, media e alta secondo il modello di zone di questo sistema (Impostazioni › Modelli di zone).",
     claude: "zone_per_disciplina.running"
   },
   "training_status.lifestyle_factors": {
@@ -119,8 +119,8 @@ export const FIELD_HELP = {
     more: "Esempio con i valori predefiniti: una seduta di 60 minuti è svolta da 48 minuti (80%) a 72 (120%), svolta in parte da 30 a 48 (50%), molto più breve sotto i 30. Le stesse soglie decidono «Svolta in parte» nel Piano. Le soglie sulla qualità dei dati decidono quando il feedback può parlare di completamento, RPE, benessere e distribuzione dell'intensità."
   },
   "settings.intensity_domains": {
-    text: "Per ogni sistema di zone, fino a quale zona l'intensità è bassa e fino a quale è media; oltre è alta.",
-    more: "Ogni atleta usa la riga del proprio sistema: corsa e bici come nella scheda, il nuoto sempre 7 zone. Il feedback usa queste fasce per la distribuzione dell'intensità."
+    text: "Ogni modello divide le sue zone in tre intensità: bassa Z1 e Z2; alta le zone che iniziano dalla soglia (100%) in su; media quelle in mezzo. La riga sotto i limiti dice come risulta.",
+    more: "Non c'è un valore da impostare: cambiando i limiti di un modello cambiano anche le sue intensità. Una zona che contiene la soglia (per esempio la Z4 di Coggan, 90-105% dell'FTP) è media. Le usano la distribuzione dell'intensità del feedback, «Intensità alta» della seduta e la generazione del piano. Le sedute di qualità sono quelle con lavoro oltre la Z2."
   },
   "settings.zone_models": {
     text: "Limiti delle zone in percentuale della soglia, per tutti gli atleti. Ogni valore è il limite superiore della zona; l'ultima zona non ha limite.",

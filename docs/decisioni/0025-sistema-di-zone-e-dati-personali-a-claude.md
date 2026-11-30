@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare le zone che Claude può usare, i controlli sulle zone delle sedute o i dati dell'atleta inviati nella generazione.
 
-**Stato**: attiva. Aggiorna [0020](0020-generazione-istruzioni-separate-tracciabilita.md) per il contenuto del contesto (prompt 2.3.0).
+**Stato**: attiva. Aggiorna [0020](0020-generazione-istruzioni-separate-tracciabilita.md) per il contenuto del contesto (prompt 2.3.0). Il sistema a 3 zone è tolto da [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md): restano 5 e 7 zone.
 
 ## Contesto
 

@@ -1,6 +1,6 @@
 // Cambio del sistema di zone con un piano in corso (decisione del coach, ADR 0029): le sedute da
 // svolgere della disciplina, da oggi compreso, tornano «Da verificare», perche' le loro zone vanno
-// adattate a mano al nuovo sistema (la Z3 di 3 zone non e' la Z3 di 7).
+// adattate a mano al nuovo sistema (la Z5 di 5 zone non e' la Z5 di 7).
 import { zoneCountOf, type ZoneCount } from "@shared/workouts/zones.ts";
 
 export type ZoneChangeDiscipline = "running" | "cycling";

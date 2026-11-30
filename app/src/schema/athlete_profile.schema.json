@@ -84,12 +84,12 @@
 
     "physiological_thresholds": {
       "type": "object",
-      "description": "Soglie per ciascuno sport. 'zone_system' è il sistema di zone dell'atleta (3, 5 o 7): le sedute di quello sport usano solo le zone da Z1 a quel numero, come su Intervals.icu; 'thresholds_log' è uno storico datato — il valore corrente è l'ultima voce per data, non un campo a sé da sovrascrivere.",
+      "description": "Soglie per ciascuno sport. 'zone_system' è il sistema di zone dell'atleta (5 o 7): le sedute di quello sport usano solo le zone da Z1 a quel numero, come su Intervals.icu; 'thresholds_log' è uno storico datato — il valore corrente è l'ultima voce per data, non un campo a sé da sovrascrivere.",
       "properties": {
         "running": {
           "type": "object",
           "properties": {
-            "zone_system": { "type": "string", "enum": ["3-zone", "5-zone", "7-zone"] },
+            "zone_system": { "type": "string", "enum": ["5-zone", "7-zone"] },
             "thresholds_log": {
               "type": "array",
               "description": "Una voce per ogni rilevazione/test nel tempo. Il valore attuale è quella con la data più recente.",
@@ -108,7 +108,7 @@
         "cycling": {
           "type": "object",
           "properties": {
-            "zone_system": { "type": "string", "enum": ["3-zone", "5-zone", "7-zone"] },
+            "zone_system": { "type": "string", "enum": ["5-zone", "7-zone"] },
             "thresholds_log": {
               "type": "array",
               "description": "Una voce per ogni test FTP nel tempo. Il valore attuale è quella con la data più recente.",

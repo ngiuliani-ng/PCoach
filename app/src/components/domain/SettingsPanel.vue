@@ -16,7 +16,6 @@ import { useQueryLayer } from "../../composables/useQueryLayer";
 import { DEFAULT_PLAN_PREFERENCES, formatDate } from "../../constants";
 import { SUPPORTED_MODELS } from "@shared/claude/models.ts";
 import { isValidTimeZone } from "@shared/feedback/period.ts";
-import { ZONE_COUNTS } from "@shared/workouts/zones.ts";
 import { defaultZoneModels, zoneModelsErrors } from "@shared/workouts/zoneModels.ts";
 import { isGuideKey, type GuideKey } from "../../help/guide";
 import PasswordField from "../ui/PasswordField.vue";
@@ -43,14 +42,7 @@ const DATA_PARAMS: ParamField[] = [
   ["min_wellness_days", "Giorni con dati di benessere per parlarne (su 7)"],
   ["min_distribution_minutes", "Minuti minimi per la distribuzione dell'intensità"]
 ];
-// Domini d'intensita' per sistema di zone (ADR 0028): una riga per sistema, in tabella.
-const ZONE_PARAMS = ZONE_COUNTS.map((n) => ({
-  zones: n,
-  low: `z${n}_low_max` as keyof FeedbackParams,
-  moderate: `z${n}_moderate_max` as keyof FeedbackParams
-}));
 const CLASSIFICATION_KEYS = [...MAIN_PARAMS, ...DATA_PARAMS].map(([k]) => k);
-const INTENSITY_KEYS = ZONE_PARAMS.flatMap((r) => [r.low, r.moderate]);
 
 // Il feedback parte sempre il lunedi', per la settimana appena conclusa (decisione D-11): si sceglie solo l'ora.
 const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
@@ -65,7 +57,6 @@ const SECTIONS = [
   { id: "imp-claude", title: "Claude e generazione" },
   { id: "imp-feedback", title: "Feedback settimanale" },
   { id: "imp-classificazione", title: "Classificazione delle sedute" },
-  { id: "imp-intensita", title: "Intensità per sistema di zone" },
   { id: "imp-modelli", title: "Modelli di zone" },
   { id: "imp-info", title: "Informazioni" }
 ];
@@ -110,7 +101,6 @@ function customText(n: number, singular: string, plural: string) {
 }
 const customParams = (keys: (keyof FeedbackParams)[]) => keys.filter((k) => settings.settings.feedback_params[k] !== DEFAULT_FEEDBACK_PARAMS[k]).length;
 const classificationSummary = computed(() => customText(customParams(CLASSIFICATION_KEYS), "valore personalizzato", "valori personalizzati"));
-const intensitySummary = computed(() => customText(customParams(INTENSITY_KEYS), "valore personalizzato", "valori personalizzati"));
 const customModels = computed(() => {
   const defaults = defaultZoneModels();
   let n = 0;
@@ -145,7 +135,6 @@ async function resetModels() {
 
 // Una sezione con un valore da correggere si apre da sola (poi si puo' richiudere).
 watch(() => CLASSIFICATION_KEYS.some((k) => paramErrors.value[k]), (bad) => bad && sections.reveal("imp-classificazione"), { immediate: true });
-watch(() => INTENSITY_KEYS.some((k) => paramErrors.value[k]), (bad) => bad && sections.reveal("imp-intensita"), { immediate: true });
 watch(() => !tzValid.value, (bad) => bad && sections.reveal("imp-feedback"), { immediate: true });
 const zoneModelsInvalid = computed(() => Object.keys(zoneModelsErrors(settings.settings.zone_models)).length > 0);
 watch(zoneModelsInvalid, (bad) => bad && sections.reveal("imp-modelli"), { immediate: true });
@@ -246,32 +235,6 @@ async function onSave() {
         </label>
       </div>
       <button type="button" class="link-btn" @click="resetParams(CLASSIFICATION_KEYS, 'le soglie di classificazione e di qualità dei dati')">Ripristina le soglie predefinite</button>
-    </PageSection>
-
-    <PageSection id="imp-intensita" title="Intensità per sistema di zone" :level="3" :open="sections.isOpen('imp-intensita')"
-      :summary="intensitySummary" :attention="INTENSITY_KEYS.some((k) => paramErrors[k])" guide
-      @toggle="sections.toggle('imp-intensita')" @guide="openGuide('impostazioni-intensita')">
-      <table class="intensity-table">
-        <thead>
-          <tr><th scope="col">Sistema</th><th scope="col" id="int-low">Bassa fino alla zona</th><th scope="col" id="int-mod">Media fino alla zona</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in ZONE_PARAMS" :key="row.zones">
-            <th scope="row" :id="`int-${row.zones}`">{{ row.zones }} zone</th>
-            <td>
-              <input type="number" step="1" min="1" :max="row.zones" v-model.number="settings.settings.feedback_params[row.low]"
-                :aria-labelledby="`int-${row.zones} int-low`" :aria-invalid="!!paramErrors[row.low]" />
-              <span v-if="paramErrors[row.low]" class="error-text helper-text">{{ paramErrors[row.low] }}</span>
-            </td>
-            <td>
-              <input type="number" step="1" min="1" :max="row.zones" v-model.number="settings.settings.feedback_params[row.moderate]"
-                :aria-labelledby="`int-${row.zones} int-mod`" :aria-invalid="!!paramErrors[row.moderate]" />
-              <span v-if="paramErrors[row.moderate]" class="error-text helper-text">{{ paramErrors[row.moderate] }}</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <button type="button" class="link-btn" @click="resetParams(INTENSITY_KEYS, 'le fasce d\'intensità')">Ripristina le fasce predefinite</button>
     </PageSection>
 
     <PageSection id="imp-modelli" title="Modelli di zone" :level="3" :open="sections.isOpen('imp-modelli')" :summary="zoneModelsInvalid ? 'Un limite non è valido' : modelsSummary"

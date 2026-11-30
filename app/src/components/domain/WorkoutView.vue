@@ -7,7 +7,7 @@ import { computed, ref } from "vue";
 import type { WorkoutBlock, WorkoutContent, WorkoutStep } from "@shared/workouts/structure.ts";
 import { blockSeconds, stepSeconds, timeByZone, workoutTotals, zoneLabel } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
-import type { ZoneBands } from "@shared/feedback/params.ts";
+import type { ZoneBands } from "@shared/workouts/intensity.ts";
 import { formatDate } from "../../constants";
 import { ROLE_LABELS, TARGET_LABELS, formatMeters, formatMinutes } from "../../domain/workoutState";
 import { missingScaleNote, scaleFor, targetRange, thresholdLabel, zoneColor, type ZoneScales } from "../../domain/zoneTargets";

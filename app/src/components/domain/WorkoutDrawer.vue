@@ -11,7 +11,7 @@ import { DISCIPLINES, contentOf, defaultTargetMetric, validateWorkout, workoutTo
 import { intervalsDescription } from "@shared/workouts/intervals.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
-import { zoneBands } from "@shared/feedback/params.ts";
+import { intensityBands, modelKeyForMetric } from "@shared/workouts/intensity.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
 import { useWorkoutsStore, type WorkoutEventRecord } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
@@ -93,11 +93,11 @@ const dateClash = computed(
   () => draft.planned_date !== original.value.planned_date && store.workouts.some((w) => w.id !== props.workoutId && w.planned_date === draft.planned_date && (w.status === "draft" || w.status === "approved"))
 );
 const canMarkDone = computed(() => original.value.status === "approved" && original.value.planned_date <= todayISO() && original.value.completion_source !== "intervals");
-// Domini di intensita' del sistema di zone dell'atleta, come nel feedback: «Intensita' alta» della vista.
+// Domini d'intensita' dal modello di zone della seduta, come nel feedback (ADR 0050): «Intensita' alta».
 const bands = computed(() => {
   const d = draft.discipline;
-  if (d === "strength") return null;
-  return zoneBands(settings.settings.feedback_params, limits.value[d as ZoneDiscipline] as ZoneCount);
+  if (d === "strength" || draft.primary_target === "none") return null;
+  return intensityBands(settings.settings.zone_models, modelKeyForMetric(d, draft.primary_target), limits.value[d as ZoneDiscipline] as ZoneCount);
 });
 const subtitle = computed(() => `${formatLongDate(draft.planned_date)}, ${disciplineLabel(draft.discipline).toLowerCase()}`);
 

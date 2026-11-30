@@ -7,6 +7,7 @@ import { useSettingsStore } from "../../stores/settings";
 import { boundsError, presetsFor, ZONE_MODEL_INFO, ZONE_MODEL_KEYS, ZONE_PRESETS, type ZoneModelKey } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
 import { zoneColor } from "../../domain/zoneTargets";
+import { domainsText, intensityBands } from "@shared/workouts/intensity.ts";
 
 const settings = useSettingsStore();
 
@@ -56,7 +57,11 @@ watch(invalidKeys, (keys) => keys.forEach((key) => { const el = detailsEls[key];
         <span class="zone-bounds-last helper-text"><i class="zone-swatch" :style="{ background: zoneColor(n) }" aria-hidden="true"></i>Z{{ n }} oltre</span>
       </div>
       <p v-if="boundsError(key, n, model(key, n).bounds)" class="error-text helper-text">{{ boundsError(key, n, model(key, n).bounds) }}</p>
-      <p v-else-if="presetOf(key, model(key, n).preset)" class="helper-text">Fonte: {{ presetOf(key, model(key, n).preset)!.source }}</p>
+      <template v-else>
+        <!-- Domini d'intensita' ricavati dai limiti (ADR 0050): cambiano con il modello. -->
+        <p class="zone-domains">Intensità: {{ domainsText(intensityBands(settings.settings.zone_models, key, n)) }}</p>
+        <p v-if="presetOf(key, model(key, n).preset)" class="helper-text">Fonte: {{ presetOf(key, model(key, n).preset)!.source }}</p>
+      </template>
     </div>
   </details>
 </template>

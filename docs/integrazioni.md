@@ -35,7 +35,7 @@ All'apertura della scheda `useAthleteAnomalies.ts` legge le zone dell'atleta su 
 
 - **Cosa si confronta**: per ogni disciplina praticata, il numero di zone della misura con cui PCoach prescrive le sedute (bici: potenza con l'FTP, altrimenti FC; corsa e nuoto: passo) e il sistema di zone della scheda (il nuoto ne ha sempre 7).
 - **Anomalia**: se una disciplina non coincide, la tab «Anomalie» della scheda ([design-ui.md](design-ui.md#tab-anomalie)) mostra «Zone della corsa diverse da Intervals.icu» (o della bici, del nuoto) con due azioni, ciascuna dopo una conferma:
-  - «Usa N zone in PCoach» cambia il sistema di zone della scheda e la salva. È possibile solo con 3, 5 o 7 zone su Intervals.icu, non per il nuoto, e non con modifiche della scheda non salvate;
+  - «Usa N zone in PCoach» cambia il sistema di zone della scheda e la salva. È possibile solo con 5 o 7 zone su Intervals.icu, non per il nuoto, e non con modifiche della scheda non salvate;
   - «Porta Intervals.icu a N zone» scrive su Intervals.icu i limiti del modello scelto in Impostazioni («Zone su Intervals.icu»), mostrati nella conferma (azione `zones_apply`). La FC si calcola in bpm dalla FC di soglia e dalla FC massima registrate su Intervals.icu.
 - **Errori**: se la lettura non riesce, zone e soglie non compaiono tra le anomalie (una chiave non valida ha la sua); se la scrittura non riesce, l'anomalia resta e compare il messaggio di Intervals.icu.
 - **Feedback settimanale**: parte solo con zone e soglie allineate e con le soglie della scheda presenti; altrimenti la valutazione si ferma con il dettaglio delle discipline e riparte con «Riprova» ([backend.md](backend.md#weekly-feedback-edge-function)).
@@ -99,7 +99,7 @@ Flusso: `RegenerateDialog.vue` → `planPrompt.ts` costruisce il prompt → `ser
 - scarta le sedute fuori dal periodo richiesto;
 - assegna la metrica dei target per disciplina;
 - con `availabilityIssues` (`domain/availability.ts`) segna «da verificare» (`needs_review`) le sedute in un giorno non disponibile, o che fanno superare la durata massima del giorno contando anche le sedute mantenute. Il motivo compare sotto la seduta nell'anteprima, e la seduta non si approva finché il coach non la rivede;
-- segna «da verificare» le sedute con zone oltre il sistema dell'atleta («Usa la zona Z5, oltre le 3 zone impostate per la bici»);
+- segna «da verificare» le sedute con zone oltre il sistema dell'atleta («Usa la zona Z6, oltre le 5 zone impostate per la bici»);
 - segna «da verificare» anche le sedute con la struttura incompleta (step senza durata o zona, seduta senza step), invece di lasciarle passare;
 - con `weeklyIssues` (`domain/planChecks.ts`, decisione in [decisioni/0022](decisioni/0022-gare-tapering-controlli-proposta.md)) aggiunge agli avvisi le settimane complete con un numero di sedute diverso da `sessions_per_week_target` e quelle con una variazione di volume rispetto alla precedente fuori da quella attesa per la fase (percentuali dell'atleta, tolleranza di 5 punti). Sono solo avvisi: tapering, gara e raccordo non si controllano.
 
@@ -113,6 +113,7 @@ Il coach la vede come anteprima delle differenze prima di applicarla (vedi [arch
 - identità ridotta (decisione in [decisioni/0025](decisioni/0025-sistema-di-zone-e-dati-personali-a-claude.md)): solo il nome di battesimo, l'età calcolata dall'anno di nascita, sesso, altezza e peso; né cognome, né anno di nascita, né email. Anche nel messaggio e in `{{nome_atleta}}` l'atleta è chiamato per nome;
 - discipline;
 - `zone_per_disciplina`: il numero di zone del sistema dell'atleta (corsa e bici dal loro `zone_system`, nuoto 7); una regola fissa chiede di usare solo le zone da Z1 a quel numero;
+- `intensita_per_disciplina`: per ogni disciplina, le zone di intensità bassa, media e alta del modello della sua metrica predefinita («bassa Z1-Z2, media Z3-Z4, alta Z5-Z7», [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)); la regola sulla distribuzione dell'intensità chiede di contare le zone così, come le conta il feedback;
 - ultima soglia nota per sport (running/cycling/swimming);
 - stato di allenamento, incluso `detraining_period`, `lifestyle_factors`/`lifestyle_factors_note` e il log CTL/ATL/TSB degli ultimi 30 giorni;
 - obiettivi, vincoli, preferenze metodologiche, note libere;
@@ -170,8 +171,8 @@ Chiamata lato server dentro `weekly-feedback` (contratto in [backend.md](backend
 - **Metriche**:
   - conteggi e tasso di completamento con numeratore, denominatore e flag di comunicabilità;
   - volume e carico per disciplina;
-  - distribuzione dell'intensità in 3 domini (bassa, media, alta), con la stessa metrica della prescrizione; i domini dipendono dal sistema di zone dell'atleta per quella disciplina, con le soglie per sistema di `feedback_params` ([decisioni/0028](decisioni/0028-domini-d-intensita-per-sistema-di-zone.md));
-  - lavoro oltre l'intensità bassa per le sedute di qualità, con le stesse soglie;
+  - distribuzione dell'intensità in 3 domini (bassa, media, alta), con la stessa metrica della prescrizione. I domini vengono dal modello di zone di quella metrica e del sistema dell'atleta (`intensityBands`, `_shared/workouts/intensity.ts`, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)): bassa Z1-Z2, alta le zone che iniziano dalla soglia in su (limite precedente almeno 99%), media le altre. Il contratto salva il testo (`domains`) e i dati (`bands`). Uno step con un intervallo di zone conta in parti uguali in ciascuna (`timeByZone`, la stessa regola del pannello della seduta);
+  - lavoro oltre la Z2 per le sedute di qualità;
   - confronto con la settimana precedente, confrontabile solo se entrambe le settimane sono concluse e dentro un piano, con la variazione attesa ricavata dalle percentuali dell'atleta;
   - CTL e ATL;
   - RPE, HRV, frequenza a riposo e sonno con la loro copertura.

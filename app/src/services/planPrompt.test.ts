@@ -72,6 +72,11 @@ describe("buildPlanPrompt", () => {
     const fiveZones = { ...profile, physiological_thresholds: { ...profile.physiological_thresholds, running: { zone_system: "5-zone" as const, thresholds_log: [] } } };
     expect(buildAthleteContextForPrompt(fiveZones).zone_per_disciplina).toEqual({ running: 5, cycling: 7, swimming: 7 });
     expect(PLAN_RULES).toContain("zone_per_disciplina");
+    // Intensita' di ogni zona come la misura il feedback (ADR 0050): corsa a 5 zone Friel, bici e nuoto a 7.
+    expect(buildAthleteContextForPrompt(fiveZones).intensita_per_disciplina).toEqual({
+      running: "bassa Z1-Z2, media Z3-Z4, alta Z5", cycling: "bassa Z1-Z2, media Z3-Z4, alta Z5-Z7", swimming: "bassa Z1-Z2, media Z3-Z4, alta Z5-Z7"
+    });
+    expect(PLAN_RULES).toContain("intensita_per_disciplina");
   });
 
   it("le regole sul formato degli step sono fisse; le preferenze del coach restano senza nomi di campo (D-07)", () => {

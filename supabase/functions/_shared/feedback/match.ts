@@ -5,8 +5,8 @@
 import { addDaysISO, daysBetween, weekdayName } from "../workouts/calendar.ts";
 import { flattenSteps, stepSeconds, workoutTotals } from "../workouts/structure.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
-import { zoneCountsOf, type ZoneCount, type ZoneDiscipline } from "../workouts/zones.ts";
-import { zoneBands, type FeedbackParams } from "./params.ts";
+import { LOW_MAX } from "../workouts/intensity.ts";
+import type { FeedbackParams } from "./params.ts";
 import type {
   ActivityResult, Confidence, MatchMethod, NormalizedActivity, PlannedWorkout, SessionOutcome, SessionResult
 } from "./types.ts";
@@ -22,8 +22,6 @@ export interface MatchInput {
   params: FeedbackParams;
   /** Scale di passo dell'atleta per la durata degli step a distanza (ADR 0030); senza, stima fissa. */
   pace?: PaceContext | null;
-  /** Sistema di zone dell'atleta per disciplina; senza, 7 zone ovunque. */
-  zones?: Record<ZoneDiscipline, ZoneCount>;
   /** true se il giorno e' coperto da un piano. */
   inPlan: (date: string) => boolean;
 }
@@ -62,20 +60,17 @@ export function outcomeOf(ratio: number | null, p: FeedbackParams): SessionOutco
   return "short";
 }
 
-const ALL_SEVEN = zoneCountsOf(null);
-
 /** Seduta di qualita' e zona da cui si misura il lavoro di qualita' (o null): lavoro oltre
- * l'intensita' bassa del sistema di zone dell'atleta per quella disciplina. */
-export function qualityZone(w: PlannedWorkout, p: FeedbackParams, zones: Record<ZoneDiscipline, ZoneCount> = ALL_SEVEN): number | null {
-  const lowMax = zoneBands(p, zones[w.discipline as ZoneDiscipline] ?? 7).low_max;
+ * l'intensita' bassa, cioe' oltre la Z2 in ogni modello di zone (ADR 0050). */
+export function qualityZone(w: PlannedWorkout): number | null {
   const work = flattenSteps(w.structure)
-    .filter((s) => s.role === "work" && s.target && s.target.zone > lowMax)
+    .filter((s) => s.role === "work" && s.target && s.target.zone > LOW_MAX)
     .map((s) => s.target!.zone);
   return work.length ? Math.min(...work) : null;
 }
 
-function quality(w: PlannedWorkout, acts: NormalizedActivity[], p: FeedbackParams, zones: Record<ZoneDiscipline, ZoneCount>, pace?: PaceContext | null): SessionResult["quality"] {
-  const from = qualityZone(w, p, zones);
+function quality(w: PlannedWorkout, acts: NormalizedActivity[], pace?: PaceContext | null): SessionResult["quality"] {
+  const from = qualityZone(w);
   if (from === null) return null;
   const plannedSec = flattenSteps(w.structure)
     .filter((s) => s.target && s.target.zone >= from)
@@ -99,7 +94,6 @@ function quality(w: PlannedWorkout, acts: NormalizedActivity[], p: FeedbackParam
 
 export function matchWeek(input: MatchInput): MatchResult {
   const { params: p, today } = input;
-  const zones = input.zones ?? ALL_SEVEN;
   const pace = input.pace;
   const workouts = [...input.workouts].sort((a, b) => a.planned_date.localeCompare(b.planned_date) || a.slot - b.slot);
   const usable = input.activities.filter((a) => a.status === "ok" && a.discipline !== "other");
@@ -114,7 +108,7 @@ export function matchWeek(input: MatchInput): MatchResult {
       workout_id: w.id, revision: w.revision, date: w.planned_date, weekday: weekdayName(w.planned_date), discipline: w.discipline, title: w.title,
       outcome: "not_recorded", activity_ids: [], method: null, confidence: null,
       planned_minutes: planned.minutes, planned_meters: planned.meters, done_minutes: null,
-      ratio: null, ratio_basis: null, key_session: qualityZone(w, p, zones) !== null, quality: null
+      ratio: null, ratio_basis: null, key_session: qualityZone(w) !== null, quality: null
     };
   };
   const assign = (w: PlannedWorkout, acts: NormalizedActivity[], method: MatchMethod, confidence: Confidence, outcome?: SessionOutcome) => {
@@ -127,7 +121,7 @@ export function matchWeek(input: MatchInput): MatchResult {
       method, confidence,
       done_minutes: Math.round(acts.reduce((s, a) => s + a.minutes, 0)),
       ratio, ratio_basis: basis,
-      quality: quality(w, acts, p, zones, pace)
+      quality: quality(w, acts, pace)
     });
   };
   const isFree = (w: PlannedWorkout) => !results.has(w.id);

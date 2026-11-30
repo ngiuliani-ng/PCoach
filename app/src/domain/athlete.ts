@@ -16,7 +16,7 @@ export type { ZoneDiscipline } from "@shared/workouts/zones.ts";
 
 /**
  * Zone del sistema impostato per l'atleta (decisione del coach D-UX-3): corsa e bici dal loro
- * `zone_system` (3, 5 o 7 zone), il nuoto senza un sistema proprio usa 7 zone. Le sedute devono
+ * `zone_system` (5 o 7 zone), il nuoto senza un sistema proprio usa 7 zone. Le sedute devono
  * restare entro queste zone, le stesse impostate sull'account Intervals.icu dell'atleta.
  */
 export function zoneLimits(profile: AthleteTrainingProfile | null | undefined): Record<ZoneDiscipline, number> {

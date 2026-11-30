@@ -19,7 +19,7 @@ const THRESHOLD_FIELDS = { running: RUN_THRESHOLD_FIELDS, cycling: BIKE_THRESHOL
 const zoneSystem = computed({
   get: () => (sport.value === "swimming" ? "7-zone" : profile.value.physiological_thresholds?.[sport.value]?.zone_system ?? "7-zone"),
   set: (value) => {
-    if (sport.value !== "swimming") profile.value.physiological_thresholds![sport.value]!.zone_system = value as "3-zone" | "5-zone" | "7-zone";
+    if (sport.value !== "swimming") profile.value.physiological_thresholds![sport.value]!.zone_system = value as "5-zone" | "7-zone";
   }
 });
 </script>
@@ -38,7 +38,6 @@ const zoneSystem = computed({
     <label v-if="sport !== 'swimming'" class="field">
       <span class="field-label">Sistema di zone</span>
       <select v-model="zoneSystem">
-        <option value="3-zone">3 zone</option>
         <option value="5-zone">5 zone</option>
         <option value="7-zone">7 zone</option>
       </select>

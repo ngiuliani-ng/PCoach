@@ -24,7 +24,7 @@ import { completionColumns, completionsIn } from "../_shared/feedback/completion
 import { resolveFeedbackParams } from "../_shared/feedback/params.ts";
 import type { PlannedWorkout, RawActivity } from "../_shared/feedback/types.ts";
 import { type IcuSportSettings, icuZoneCount, icuZonesUpdate, resolveZoneModels, sportSettingsFor, ZONE_MODEL_KEYS, type ZoneModelKey } from "../_shared/workouts/zoneModels.ts";
-import type { ZoneCount, ZoneDiscipline } from "../_shared/workouts/zones.ts";
+import { ZONE_COUNTS, type ZoneCount, type ZoneDiscipline } from "../_shared/workouts/zones.ts";
 import { alignmentProblems, paceContextOf, syncBlockReason, thresholdChecks } from "../_shared/workouts/thresholds.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
 import { athleteCheck, pickZones } from "../_shared/workouts/athleteChecks.ts";
@@ -422,7 +422,7 @@ Deno.serve(async (req: Request) => {
       const discipline = body.discipline as ZoneDiscipline;
       const key = body.key as ZoneModelKey;
       const zones = body.zones as ZoneCount;
-      if (!["running", "cycling", "swimming"].includes(discipline) || !ZONE_MODEL_KEYS.includes(key) || !key.startsWith(`${discipline}_`) || ![3, 5, 7].includes(zones)) {
+      if (!["running", "cycling", "swimming"].includes(discipline) || !ZONE_MODEL_KEYS.includes(key) || !key.startsWith(`${discipline}_`) || !(ZONE_COUNTS as readonly number[]).includes(zones)) {
         return jsonResponse({ error: "Richiesta di allineamento non valida." }, 400);
       }
       return await zonesApply(db, athleteId, discipline, key, zones);

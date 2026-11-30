@@ -190,6 +190,7 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
   ]);
   const now = deps.now();
   const tz = safeTimeZone(settings.weekly_feedback_timezone);
+  const zoneModels = resolveZoneModels(settings.zone_models);
   const input = buildFeedbackInput({
     athlete: {
       id: row.athlete_id,
@@ -212,7 +213,8 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
     plans,
     activities: acts.data,
     wellness: well.data,
-    pace: paceContextOf(profile.physiological_thresholds, resolveZoneModels(settings.zone_models)),
+    pace: paceContextOf(profile.physiological_thresholds, zoneModels),
+    zone_models: zoneModels,
     params: resolveFeedbackParams(settings.feedback_params)
   });
 

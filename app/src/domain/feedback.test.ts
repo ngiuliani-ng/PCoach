@@ -9,6 +9,7 @@ import { athleteMessageProblems, buildFeedbackSchema, validateFeedbackOutput, bu
 import { adherenceOf, athleteAdherenceLine } from "@shared/feedback/adherence.ts";
 import { DEFAULT_FEEDBACK_PARAMS, loadProgressionOf, resolveFeedbackParams, validateFeedbackParams } from "@shared/feedback/params.ts";
 import { zoneCountsOf } from "@shared/workouts/zones.ts";
+import { defaultZoneModels } from "@shared/workouts/zoneModels.ts";
 import { inScheduleWindow, isValidTimeZone, localDayHour, reviewPeriod, safeTimeZone } from "@shared/feedback/period.ts";
 import type { PlannedWorkout, PlanWindow, RawActivity } from "@shared/feedback/types.ts";
 import type { Discipline, TargetMetric, WorkoutBlock, WorkoutStep } from "@shared/workouts/structure.ts";
@@ -89,38 +90,44 @@ describe("parametri", () => {
     expect(loadProgressionOf(undefined)).toEqual({ increase_min_pct: 5, increase_max_pct: 10, deload_decrease_pct: 33 });
   });
 
-  it("legge le soglie salvate prima dei sistemi di zone come quelle a 7 zone", () => {
-    const p = resolveFeedbackParams({ low_zone_max: 3, moderate_zone_max: 5 });
-    expect(p).toMatchObject({ z7_low_max: 3, z7_moderate_max: 5, z3_low_max: 1, z3_moderate_max: 2, z5_low_max: 2, z5_moderate_max: 3 });
-    expect(resolveFeedbackParams({ low_zone_max: 3, z7_low_max: 1 }).z7_low_max).toBe(1);
-  });
-
-  it("valida le soglie di ciascun sistema di zone entro le sue zone", () => {
-    expect(validateFeedbackParams({ ...DEFAULT_FEEDBACK_PARAMS, z3_moderate_max: 4 }).z3_moderate_max).toBeTruthy();
-    expect(validateFeedbackParams({ ...DEFAULT_FEEDBACK_PARAMS, z5_low_max: 3, z5_moderate_max: 3 }).z5_low_max).toBeTruthy();
+  it("ignora le soglie d'intensità salvate prima (ADR 0050): i domini vengono dai modelli di zone", () => {
+    const p = resolveFeedbackParams({ low_zone_max: 3, moderate_zone_max: 5, z7_low_max: 2, z7_moderate_max: 3, z3_low_max: 1 });
+    expect(p).toEqual(DEFAULT_FEEDBACK_PARAMS);
+    expect(Object.keys(p).some((k) => /^z\d_/.test(k))).toBe(false);
     expect(validateFeedbackParams(DEFAULT_FEEDBACK_PARAMS)).toEqual({});
   });
 });
 
-describe("domini d'intensità per sistema di zone", () => {
-  const run = (zone: number) => wk("w1", "2026-10-14", "running", 0, {
-    structure: { version: 2, steps: [{ kind: "step", role: "work", duration: { type: "time", seconds: 150 * 60 }, target: { zone } }] }
+describe("domini d'intensità dai modelli di zone (ADR 0050)", () => {
+  const run = (zone: number, zoneTo?: number) => wk("w1", "2026-10-14", "running", 0, {
+    structure: { version: 2, steps: [{ kind: "step", role: "work", duration: { type: "time", seconds: 150 * 60 }, target: zoneTo ? { zone, zone_to: zoneTo } : { zone } }] }
   });
-  const acts = [act("a1", "2026-10-14T07:00:00", "running", 150, { pace_zone_times: [0, 0, 150 * 60] })];
+  const acts = (zone: number) => {
+    const times = [0, 0, 0, 0, 0, 0, 0];
+    times[zone - 1] = 150 * 60;
+    return [act("a1", "2026-10-14T07:00:00", "running", 150, { pace_zone_times: times })];
+  };
 
-  it("a 3 zone la Z3 è intensità alta e una seduta in Z2 è di qualità", () => {
-    const zones = { ...zoneCountsOf(null), running: 3 as const };
-    const base = input([run(3)], acts);
-    const r = buildFeedbackInput({ ...base, athlete: { ...base.athlete, zone_counts: zones } });
-    expect(r.metrics.intensity.running).toMatchObject({ domains: "3 zone: bassa ≤ Z1, media Z2-Z2, alta ≥ Z3", planned: [0, 0, 1], observed: [0, 0, 1] });
-    const q = buildFeedbackInput({ ...input([run(2)], acts), athlete: { ...base.athlete, zone_counts: zones } });
-    expect(outcome(q, "w1").key_session).toBe(true);
+  it("corsa a 7 zone (Friel): Z3 e Z4 sono intensità media, la Z5 alta; la Z2 non è qualità", () => {
+    const r = buildFeedbackInput(input([run(4)], acts(4)));
+    expect(r.metrics.intensity.running).toMatchObject({
+      domains: "Corsa, passo, 7 zone: bassa Z1-Z2, media Z3-Z4, alta Z5-Z7", planned: [0, 1, 0], observed: [0, 1, 0],
+      bands: { model: "Corsa, passo", zones: 7, low_max: 2, moderate_max: 4 }
+    });
+    expect(buildFeedbackInput(input([run(5)], acts(5))).metrics.intensity.running).toMatchObject({ planned: [0, 0, 1], observed: [0, 0, 1] });
+    expect(outcome(buildFeedbackInput(input([run(2)], acts(2))), "w1").key_session).toBe(false);
+    expect(outcome(buildFeedbackInput(input([run(3)], acts(3))), "w1").key_session).toBe(true);
   });
 
-  it("a 7 zone la stessa Z3 è intensità media e la Z2 non è qualità", () => {
-    const r = buildFeedbackInput(input([run(3)], acts));
-    expect(r.metrics.intensity.running).toMatchObject({ domains: "7 zone: bassa ≤ Z2, media Z3-Z4, alta ≥ Z5", planned: [0, 1, 0], observed: [0, 1, 0] });
-    expect(outcome(buildFeedbackInput(input([run(2)], acts)), "w1").key_session).toBe(false);
+  it("un intervallo di zone conta in parti uguali in ciascuna", () => {
+    expect(buildFeedbackInput(input([run(4, 5)], acts(5))).metrics.intensity.running).toMatchObject({ planned: [0, 0.5, 0.5] });
+  });
+
+  it("i domini seguono i limiti del modello: con la Z4 che inizia alla soglia, la Z4 è alta", () => {
+    const models = defaultZoneModels();
+    models.running_pace[7] = { preset: "custom", bounds: [77.5, 87.7, 100, 103.4, 111.5, 120] };
+    const r = buildFeedbackInput({ ...input([run(4)], acts(4)), zone_models: models });
+    expect(r.metrics.intensity.running).toMatchObject({ domains: "Corsa, passo, 7 zone: bassa Z1-Z2, media Z3, alta Z4-Z7", planned: [0, 0, 1] });
   });
 });
 

@@ -1,9 +1,12 @@
 // Costruzione pura (testabile) del prompt della generazione (ADR 0020): regole fisse e formato nel
 // codice, preferenze metodologiche del coach, dati dell'atleta e calendario calcolati da PCoach.
 import { addDaysISO, todayISO, TRAINING_PLAN_JSON_SHAPE } from "../constants";
-import { zoneLimits } from "../domain/athlete";
+import { hasFtp, zoneLimits, type ZoneDiscipline } from "../domain/athlete";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
-import { workoutTotals, zoneLabel, flattenSteps } from "@shared/workouts/structure.ts";
+import { defaultTargetMetric, workoutTotals, zoneLabel, flattenSteps } from "@shared/workouts/structure.ts";
+import { domainsText, intensityBands, modelKeyForMetric } from "@shared/workouts/intensity.ts";
+import { resolveZoneModels, type ZoneModels } from "@shared/workouts/zoneModels.ts";
+import type { ZoneCount } from "@shared/workouts/zones.ts";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { dayName, planningCalendar } from "../domain/availability";
@@ -101,7 +104,19 @@ function promptIdentity(profile: AthleteTrainingProfile) {
   };
 }
 
-export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, recent: PromptWorkout[] = [], reviews: RecentReview[] = [], pace?: PaceContext | null) {
+/** Intensita' bassa, media e alta di ogni disciplina con zone, dal modello della sua metrica (ADR 0050):
+ * le stesse fasce con cui il feedback misura la distribuzione. */
+function intensityByDiscipline(profile: AthleteTrainingProfile, models: ZoneModels): Record<ZoneDiscipline, string> {
+  const limits = zoneLimits(profile);
+  const ftp = hasFtp(profile);
+  const out = {} as Record<ZoneDiscipline, string>;
+  for (const d of ["running", "cycling", "swimming"] as ZoneDiscipline[]) {
+    out[d] = domainsText(intensityBands(models, modelKeyForMetric(d, defaultTargetMetric(d, ftp)), limits[d] as ZoneCount));
+  }
+  return out;
+}
+
+export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, recent: PromptWorkout[] = [], reviews: RecentReview[] = [], pace?: PaceContext | null, models?: ZoneModels | null) {
   const cutoff = addDaysISO(todayISO(), -30);
   const latestThreshold = <T extends { date: string }>(log: T[] | undefined): T | undefined =>
     log && log.length ? [...log].sort((a, b) => a.date.localeCompare(b.date)).at(-1) : undefined;
@@ -111,6 +126,8 @@ export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, re
     disciplines: profile.disciplines,
     // Sistema di zone dell'atleta (D-UX-3): le sedute restano entro queste zone.
     zone_per_disciplina: zoneLimits(profile),
+    // Intensita' di ogni zona, come la misura il feedback (ADR 0050).
+    intensita_per_disciplina: intensityByDiscipline(profile, models ?? resolveZoneModels(null)),
     latest_thresholds: {
       running: latestThreshold(profile.physiological_thresholds?.running?.thresholds_log),
       cycling: latestThreshold(profile.physiological_thresholds?.cycling?.thresholds_log),
@@ -145,10 +162,12 @@ export interface PlanPromptInput {
   reviews?: RecentReview[];
   /** Scale di passo dell'atleta, per i minuti delle sedute con step a distanza (ADR 0030). */
   pace?: PaceContext | null;
+  /** Modelli di zone (Impostazioni), per le intensita' di ogni disciplina (ADR 0050). */
+  zoneModels?: ZoneModels | null;
 }
 
 /** Versione delle istruzioni fisse e della forma del messaggio: salvata con ogni generazione. */
-export const PLAN_PROMPT_VERSION = "2.5.0";
+export const PLAN_PROMPT_VERSION = "2.6.0";
 
 // Regole e formato fissi nel codice (ADR 0020, decisione del coach D-01): il coach modifica solo le
 // preferenze metodologiche, che non possono togliere a Claude i dati dell'atleta, i vincoli o il formato.
@@ -159,7 +178,7 @@ Regole:
 - La somma delle durate delle sedute di un giorno non deve superare "durata_massima_min" di quel giorno.
 - "attivita_abituale" è ciò che l'atleta fa di solito quel giorno: usala come preferenza per disciplina e tipo di seduta, salvo indicazioni diverse del coach.
 - Rispetta il numero di sedute a settimana dell'atleta (constraints.sessions_per_week_target), se indicato.
-- Rispetta la distribuzione dell'intensità scelta per l'atleta (methodology_preferences.intensity_distribution_model).
+- Rispetta la distribuzione dell'intensità scelta per l'atleta (methodology_preferences.intensity_distribution_model), contando le zone come in "intensita_per_disciplina": è così che il feedback settimanale la misura.
 - Usa in ogni disciplina solo le zone da Z1 al numero indicato in "zone_per_disciplina": è il sistema di zone impostato per l'atleta, lo stesso del suo account Intervals.icu.
 - Rispetta la fase di ogni settimana e la variazione di carico indicate nel calendario ("fase", "variazione_carico"), in ogni disciplina: le percentuali sono quelle scelte dal coach per questo atleta.
 - Le settimane con fase "tapering" o "gara" preparano la gara indicata nel calendario (campo "gara" nel giorno della gara): rispetta la variazione di carico indicata e non pianificare altre sedute nel giorno della gara.
@@ -196,7 +215,7 @@ ${prefs}`
   const user = `Prepara le sedute di ${input.weeks} ${input.weeks === 1 ? "settimana" : "settimane"} per ${name}, dal ${input.fromDate} al ${toDate} compresi.
 
 Dati dell'atleta (profilo, soglie, carico recente, sedute approvate delle ultime due settimane con l'esito, ultime valutazioni settimanali):
-${JSON.stringify(buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace), null, 2)}
+${JSON.stringify(buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace, input.zoneModels), null, 2)}
 
 Motivo della pianificazione indicato dal coach:
 ${input.reason.trim() || "Nessun motivo indicato."}

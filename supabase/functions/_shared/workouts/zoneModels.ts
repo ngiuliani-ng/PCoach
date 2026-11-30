@@ -35,8 +35,6 @@ export interface ZonePreset {
 
 const COGGAN = "Allen e Coggan, Training and Racing with a Power Meter";
 const FRIEL = "Friel, The Cyclist's / Triathlete's Training Bible";
-const SEILER = "Seiler e Kjerland 2006: zona 1 sotto LT1, zona 2 fra LT1 e LT2, zona 3 sopra LT2";
-const SEILER_NAMES = ["Sotto LT1", "Fra LT1 e LT2", "Sopra LT2"];
 
 /** Modelli noti per ogni chiave. Il primo per numero di zone e' il predefinito (il piu' usato). */
 export const ZONE_PRESETS: Record<ZoneModelKey, ZonePreset[]> = {
@@ -44,9 +42,7 @@ export const ZONE_PRESETS: Record<ZoneModelKey, ZonePreset[]> = {
     { id: "coggan7", label: "Coggan, 7 livelli", source: `${COGGAN}. È il modello predefinito di Intervals.icu.`, zones: 7, bounds: [55, 75, 90, 105, 120, 150],
       names: ["Recupero attivo", "Resistenza", "Tempo", "Soglia", "VO2max", "Capacità anaerobica", "Neuromuscolare"] },
     { id: "coggan5", label: "Coggan, livelli 1-5", source: `${COGGAN}: i livelli 5, 6 e 7 diventano una zona.`, zones: 5, bounds: [55, 75, 90, 105],
-      names: ["Recupero attivo", "Resistenza", "Tempo", "Soglia", "Sopra soglia"] },
-    { id: "seiler3", label: "Seiler, 3 zone", source: `${SEILER}. LT1 stimata al 75% dell'FTP (fine della resistenza di Coggan), LT2 all'FTP.`, zones: 3, bounds: [75, 100],
-      names: SEILER_NAMES }
+      names: ["Recupero attivo", "Resistenza", "Tempo", "Soglia", "Sopra soglia"] }
   ],
   cycling_hr: [
     { id: "friel7", label: "Friel, 7 zone", source: `${FRIEL}, bici (zone 1-4, 5a, 5b, 5c). È il modello predefinito di Intervals.icu.`, zones: 7, bounds: [81, 89, 93, 99, 102, 106],
@@ -54,17 +50,13 @@ export const ZONE_PRESETS: Record<ZoneModelKey, ZonePreset[]> = {
     { id: "friel5", label: "Friel, 5 zone", source: `${FRIEL}, bici: le zone 5a, 5b e 5c diventano una zona.`, zones: 5, bounds: [81, 89, 93, 99],
       names: ["Recupero", "Aerobica", "Tempo", "Sotto soglia", "Sopra soglia"] },
     { id: "coggan5hr", label: "Coggan, 5 zone di FC", source: `${COGGAN}, livelli di frequenza cardiaca.`, zones: 5, bounds: [68, 83, 94, 105],
-      names: ["Recupero attivo", "Resistenza", "Tempo", "Soglia", "Sopra soglia"] },
-    { id: "seiler3", label: "Seiler, 3 zone", source: `${SEILER}. LT1 alla fine della zona 2 di Friel (89%), LT2 alla FC di soglia.`, zones: 3, bounds: [89, 99],
-      names: SEILER_NAMES }
+      names: ["Recupero attivo", "Resistenza", "Tempo", "Soglia", "Sopra soglia"] }
   ],
   running_pace: [
     { id: "friel7", label: "Friel, 7 zone", source: `${FRIEL}, corsa (zone 1-4, 5a, 5b, 5c). È il modello predefinito di Intervals.icu.`, zones: 7, bounds: [77.5, 87.7, 94.3, 100, 103.4, 111.5],
       names: ["Zona 1", "Zona 2", "Zona 3", "Zona 4", "Zona 5a", "Zona 5b", "Zona 5c"] },
     { id: "friel5", label: "Friel, 5 zone", source: `${FRIEL}, corsa: le zone 5a, 5b e 5c diventano una zona.`, zones: 5, bounds: [77.5, 87.7, 94.3, 100],
-      names: ["Zona 1", "Zona 2", "Zona 3", "Zona 4", "Zona 5"] },
-    { id: "seiler3", label: "Seiler, 3 zone", source: `${SEILER}. LT1 alla fine della zona 2 di Friel (87,7%), LT2 alla velocità di soglia.`, zones: 3, bounds: [87.7, 100],
-      names: SEILER_NAMES }
+      names: ["Zona 1", "Zona 2", "Zona 3", "Zona 4", "Zona 5"] }
   ],
   swimming_pace: [
     { id: "icu7", label: "Intervals.icu, 7 zone", source: "Modello predefinito di Intervals.icu per il nuoto, sulla velocità di soglia (CSS).", zones: 7, bounds: [77.5, 87.7, 94.3, 100, 103.4, 111.5],
@@ -173,7 +165,7 @@ export interface ZoneCheck {
   /** Zone su Intervals.icu, null se lo sport o le zone di quella misura mancano. */
   intervals: number | null;
   aligned: boolean;
-  /** PCoach puo' adottare il numero di Intervals.icu: solo 3, 5 o 7, e non per il nuoto. */
+  /** PCoach puo' adottare il numero di Intervals.icu: solo 5 o 7 (ADR 0050), e non per il nuoto. */
   canUseIntervals: boolean;
   /** Motivo per cui Intervals.icu non si puo' allineare a PCoach, oppure null. */
   intervalsBlocked: string | null;
@@ -203,7 +195,7 @@ export function zoneChecks(profile: ProfileLike | null | undefined, hasFtp: bool
       label: `${DISCIPLINE_NAME[discipline]} (${metricLabel})`,
       key, pcoach, intervals,
       aligned: intervals === pcoach,
-      canUseIntervals: discipline !== "swimming" && (intervals === 3 || intervals === 5 || intervals === 7),
+      canUseIntervals: discipline !== "swimming" && (ZONE_COUNTS as readonly number[]).includes(intervals ?? 0),
       intervalsBlocked
     });
   }

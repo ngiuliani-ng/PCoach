@@ -136,19 +136,22 @@ test("una valutazione in preparazione si aggiorna senza ricaricare la pagina", a
 
 test("il sistema di zone dell'atleta limita l'editor e chiede conferma per approvare una seduta oltre", async ({ page }) => {
   const state = createState();
-  profileOf(state).physiological_thresholds.cycling.zone_system = "3-zone";
+  profileOf(state).physiological_thresholds.cycling.zone_system = "5-zone";
+  // Il lavoro della VO2max in Z6: oltre le 5 zone della bici.
+  const vo2 = state.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!;
+  ((vo2.structure as Record<string, any>).steps[1].steps[0].target as Record<string, number>).zone = 6;
   await installMockBackend(page, state);
   await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
   await page.getByRole("button", { name: "Settimana successiva" }).click();
   await page.getByRole("button", { name: /Apri VO2max/ }).click();
   const drawer = page.getByRole("dialog");
-  await expect(drawer.getByText(/Usa la zona Z5, oltre le 3 zone impostate per la bici/)).toBeVisible();
-  // L'editor propone solo Z1-Z3, piu' la zona gia' presente segnalata.
+  await expect(drawer.getByText(/Usa la zona Z6, oltre le 5 zone impostate per la bici/)).toBeVisible();
+  // L'editor propone solo Z1-Z5, piu' la zona gia' presente segnalata.
   await drawer.getByRole("button", { name: "Modifica" }).click();
   const zone = drawer.getByRole("combobox", { name: "Zona", exact: true }).first();
-  await expect(zone.locator("option")).toHaveText(["Zona…", "Z1", "Z2", "Z3"]);
+  await expect(zone.locator("option")).toHaveText(["Zona…", "Z1", "Z2", "Z3", "Z4", "Z5"]);
   await drawer.getByRole("button", { name: "Approva" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("Usa la zona Z5, oltre le 3 zone impostate per la bici. Approvarla comunque?");
+  await expect(page.getByRole("alertdialog")).toContainText("Usa la zona Z6, oltre le 5 zone impostate per la bici. Approvarla comunque?");
 });
 
 test("una seduta già approvata ma da verificare si segna verificata dal pannello", async ({ page }) => {
@@ -166,21 +169,25 @@ test("una seduta già approvata ma da verificare si segna verificata dal pannell
   expect(tempo.status).toBe("approved");
 });
 
-test("le intensità del feedback si impostano per sistema di zone; il nuoto mostra 7 zone fisse", async ({ page }) => {
+test("le intensità vengono dai modelli di zone e non si impostano a parte; solo 5 o 7 zone, il nuoto 7 fisse (ADR 0050)", async ({ page }) => {
   const state = createState();
   await installMockBackend(page, state);
   await page.goto("./#/impostazioni");
-  await openSection(page, "Intensità per sistema di zone");
-  const moderate3 = page.getByRole("spinbutton", { name: "3 zone Media fino alla zona" });
-  await moderate3.fill("4");
-  await expect(page.getByText("Valore tra 2 e 3.")).toBeVisible();
-  await moderate3.fill("3");
-  await page.getByRole("button", { name: "Salva impostazioni" }).click();
-  await expect(page.getByText("Impostazioni salvate.")).toBeVisible();
-  expect(state.tables.app_settings[0].feedback_params).toMatchObject({ z3_low_max: 1, z3_moderate_max: 3, z7_low_max: 2, z7_moderate_max: 4 });
+  await expect(page.getByRole("button", { name: /Intensità per sistema di zone/ })).toHaveCount(0);
+  await openSection(page, "Modelli di zone");
+  await page.getByText("Bici, potenza").click();
+  const power7 = page.getByRole("group", { name: "Bici, potenza, 7 zone: limiti in percentuale" });
+  const line = power7.locator("xpath=..").locator(".zone-domains");
+  await expect(line).toHaveText("Intensità: bassa Z1-Z2, media Z3-Z4, alta Z5-Z7");
+  // Una Z4 che inizia alla soglia diventa alta: la riga segue i limiti.
+  await power7.getByLabel("Z3 fino a").fill("100");
+  await power7.getByLabel("Z4 fino a").fill("110");
+  await expect(line).toHaveText("Intensità: bassa Z1-Z2, media Z3, alta Z4-Z7");
 
   await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
+  await page.getByRole("alertdialog").getByRole("button", { name: /Esci senza salvare/ }).click().catch(() => undefined);
   await openSection(page, "Soglie e zone");
+  await expect(page.getByRole("combobox", { name: "Sistema di zone" }).locator("option")).toHaveText(["5 zone", "7 zone"]);
   await page.getByRole("button", { name: "Nuoto" }).click();
   const swim = page.getByRole("combobox", { name: "Sistema di zone" });
   await expect(swim).toBeDisabled();

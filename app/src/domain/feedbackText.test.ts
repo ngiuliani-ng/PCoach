@@ -65,7 +65,7 @@ describe("widget e riepiloghi della settimana (ADR 0046)", () => {
   });
 
   it("riepiloghi dei dettagli da chiusi", () => {
-    expect(volumeSummary(input as never, (d) => ({ running: "Corsa", cycling: "Bici" })[d] ?? d)).toBe("Corsa 104% · Bici 44%");
+    expect(volumeSummary(input as never, (d) => ({ running: "Corsa", cycling: "Bici" })[d] ?? d)).toBe("Corsa 104%, Bici 44%");
     expect(wellnessSummary(input as never)).toBe("HRV +3% · riposo −2% · CTL 43,5");
     expect(volumeSummary(null, (d) => d)).toBe("");
   });

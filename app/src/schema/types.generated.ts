@@ -82,11 +82,11 @@ export interface AthleteTrainingProfile {
     [k: string]: unknown;
   }[];
   /**
-   * Soglie per ciascuno sport. 'zone_system' è il sistema di zone dell'atleta (3, 5 o 7): le sedute di quello sport usano solo le zone da Z1 a quel numero, come su Intervals.icu; 'thresholds_log' è uno storico datato — il valore corrente è l'ultima voce per data, non un campo a sé da sovrascrivere.
+   * Soglie per ciascuno sport. 'zone_system' è il sistema di zone dell'atleta (5 o 7): le sedute di quello sport usano solo le zone da Z1 a quel numero, come su Intervals.icu; 'thresholds_log' è uno storico datato — il valore corrente è l'ultima voce per data, non un campo a sé da sovrascrivere.
    */
   physiological_thresholds?: {
     running?: {
-      zone_system?: "3-zone" | "5-zone" | "7-zone";
+      zone_system?: "5-zone" | "7-zone";
       /**
        * Una voce per ogni rilevazione/test nel tempo. Il valore attuale è quella con la data più recente.
        */
@@ -100,7 +100,7 @@ export interface AthleteTrainingProfile {
       [k: string]: unknown;
     };
     cycling?: {
-      zone_system?: "3-zone" | "5-zone" | "7-zone";
+      zone_system?: "5-zone" | "7-zone";
       /**
        * Una voce per ogni test FTP nel tempo. Il valore attuale è quella con la data più recente.
        */

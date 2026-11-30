@@ -3,12 +3,14 @@
 // denominatori espliciti; il modello non ricalcola nulla.
 import { addDaysISO, daysBetween, weekdayName } from "../workouts/calendar.ts";
 import type { Discipline, TargetMetric, WorkoutStep } from "../workouts/structure.ts";
-import { flattenSteps, stepSeconds } from "../workouts/structure.ts";
+import { flattenSteps, timeByZone } from "../workouts/structure.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
 import { matchWeek } from "./match.ts";
 import { isUnmappedType, normalizeActivities } from "./normalize.ts";
 import type { ZoneCount, ZoneDiscipline } from "../workouts/zones.ts";
-import { zoneBands, type FeedbackParams, type LoadProgression, type ZoneBands } from "./params.ts";
+import { domainOf, domainsLabel, intensityBands, modelKeyForMetric, type ZoneBands } from "../workouts/intensity.ts";
+import { resolveZoneModels, type ZoneModels } from "../workouts/zoneModels.ts";
+import type { FeedbackParams, LoadProgression } from "./params.ts";
 import {
   ANALYSIS_VERSION, type ActivityResult, type Anomaly, type CoachChange, type ForbiddenClaim, type NormalizedActivity,
   type Period, type PlannedWorkout, type PlanWindow, type RawActivity, type RawWellness, type SessionResult, type Topic
@@ -47,6 +49,8 @@ export interface AnalysisInput {
   params: FeedbackParams;
   /** Scale di passo dell'atleta per la durata degli step a distanza (ADR 0030). */
   pace?: PaceContext | null;
+  /** Modelli di zone (Impostazioni): danno i domini d'intensita' (ADR 0050). Senza, i predefiniti. */
+  zone_models?: ZoneModels | null;
 }
 
 const ENDURANCE: Discipline[] = ["running", "cycling", "swimming"];
@@ -70,25 +74,12 @@ function weekMeta(plans: PlanWindow[], weekStart: string) {
   return null;
 }
 
-/** Dominio di intensita' di una zona nel sistema di zone dato: 0 bassa, 1 media, 2 alta. */
-export function domainOf(zone: number, b: ZoneBands): 0 | 1 | 2 {
-  return zone <= b.low_max ? 0 : zone <= b.moderate_max ? 1 : 2;
-}
-
-/** Descrizione dei domini, salvata nel contratto: chi legge sa con quale regola si e' contato. */
-export function domainsLabel(b: ZoneBands): string {
-  const high = b.moderate_max < b.zones ? `, alta ≥ Z${b.moderate_max + 1}` : "";
-  return `${b.zones} zone: bassa ≤ Z${b.low_max}, media Z${b.low_max + 1}-Z${b.moderate_max}${high}`;
-}
-
+/** Tempo previsto per dominio, con la stessa regola del pannello della seduta (`timeByZone`: un
+ * intervallo di zone conta in parti uguali in ciascuna; gli step senza zona non contano). */
 function plannedDomains(steps: WorkoutStep[], discipline: Discipline, b: ZoneBands, pace?: PaceContext | null): number[] {
   const out = [0, 0, 0];
-  for (const s of steps) {
-    if (!s.target) continue;
-    const from = s.target.zone;
-    const to = Math.max(from, s.target.zone_to ?? from);
-    const sec = stepSeconds(s, discipline, pace) / (to - from + 1);
-    for (let z = from; z <= to; z++) out[domainOf(z, b)] += sec;
+  for (const { zone, seconds } of timeByZone({ discipline, structure: { version: 2, steps } }, pace)) {
+    if (zone !== null) out[domainOf(zone, b)] += seconds;
   }
   return out;
 }
@@ -132,7 +123,7 @@ export function buildFeedbackInput(a: AnalysisInput) {
 
   const current = normalizeActivities(a.activities, a.period);
   const previous = normalizeActivities(a.activities, { start: prevStart, end: prevEnd });
-  const { sessions, activities } = matchWeek({ workouts: a.workouts, activities: current, today: a.today, params: p, zones: a.athlete.zone_counts, pace: a.pace, inPlan });
+  const { sessions, activities } = matchWeek({ workouts: a.workouts, activities: current, today: a.today, params: p, pace: a.pace, inPlan });
   const actById = new Map(current.map((x) => [x.id, x]));
   const observedActs = activities.filter((r) => OBSERVED.has(r.classification)).map((r) => actById.get(r.activity_id)!);
 
@@ -184,11 +175,12 @@ export function buildFeedbackInput(a: AnalysisInput) {
 
   // ---------- Distribuzione dell'intensita' (3 domini, stessa metrica) ----------
   const intensity: Record<string, unknown> = {};
+  const models = a.zone_models ?? resolveZoneModels(null);
   for (const d of disciplines.filter((x) => x !== "strength")) {
     const acts = observedActs.filter((x) => x.discipline === d);
     const metric = intensityMetric(d, a.workouts, acts);
     if (!metric || metric === "none") continue;
-    const bands = zoneBands(p, a.athlete.zone_counts[d as ZoneDiscipline]);
+    const bands = intensityBands(models, modelKeyForMetric(d, metric), a.athlete.zone_counts[d as ZoneDiscipline]);
     const plannedSteps = a.workouts
       .filter((w) => w.discipline === d && w.primary_target === metric && sessions.find((s) => s.workout_id === w.id)?.outcome !== "pending")
       .flatMap((w) => flattenSteps(w.structure));
@@ -204,6 +196,7 @@ export function buildFeedbackInput(a: AnalysisInput) {
     intensity[d] = {
       metric,
       domains: domainsLabel(bands),
+      bands,
       planned: shares(planned),
       observed: shares(observed),
       basis_min: Math.round(basisSec / 60),
