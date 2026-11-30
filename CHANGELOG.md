@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.12.0] — 2026-11-30
+
+Niente più email del feedback settimanale: «Approva» fissa il messaggio definitivo, che il coach consegna all'atleta ([decisioni/0052](docs/decisioni/0052-niente-email-del-feedback.md)).
+
 ### Rimosso
 - Invio per email (Resend) del feedback settimanale approvato: via l'impostazione «Invia via email…», la casella «Invia anche questa versione», gli stati «Inviato all'atleta» e «Approvato, email non inviata», «Riprova l'invio» e le anomalie «Manca l'email dell'atleta» e «approvato ma non inviato» (tab Anomalie e pagina «Da fare»); «Approva» fissa il messaggio definitivo, che il coach consegna all'atleta. Il campo Email della scheda resta come recapito. Migrazione `0018`: tolte `app_settings.weekly_feedback_email_enabled` e le colonne `delivery_*` di `weekly_reviews` — l'invio non serviva più e non era mai stato attivato ([decisioni/0052](docs/decisioni/0052-niente-email-del-feedback.md)) — docs: architettura, backend, integrazioni, sicurezza, modello-dati, design-ui, sviluppo-deploy.
 
