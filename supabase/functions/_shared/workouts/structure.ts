@@ -3,7 +3,7 @@
 // La conversione verso Intervals.icu vive in intervals.ts: il testo del workout e' un
 // formato di esportazione, non il modello su cui si lavora.
 import { isISODate } from "./calendar.ts";
-import { distanceSeconds, type PaceContext } from "./thresholds.ts";
+import { distanceSeconds, zoneSpeedPct, type PaceContext } from "./thresholds.ts";
 
 export const DISCIPLINES = ["running", "cycling", "swimming", "strength"] as const;
 export type Discipline = (typeof DISCIPLINES)[number];
@@ -139,6 +139,10 @@ export interface WorkoutTotals {
   allTime: boolean;
   /** true se tutti gli step sono a distanza. */
   allDistance: boolean;
+  /** Secondi stimati degli step a distanza (compresi in `seconds`). */
+  distanceSeconds: number;
+  /** true se la stima viene dalla soglia dell'atleta (passo della zona); false se da un passo fisso. */
+  paceFromThreshold: boolean;
 }
 
 /** Totali di una seduta. `pace` (scale di passo dell'atleta, `paceContextOf`) rende la stima degli
@@ -147,23 +151,58 @@ export function workoutTotals(content: Pick<WorkoutContent, "discipline" | "dura
   const steps = flattenSteps(content.structure);
   if (!steps.length) {
     const seconds = (content.duration_min ?? 0) * 60;
-    return { seconds, meters: 0, estimated: false, allTime: true, allDistance: false };
+    return { seconds, meters: 0, estimated: false, allTime: true, allDistance: false, distanceSeconds: 0, paceFromThreshold: false };
   }
   let seconds = 0;
   let meters = 0;
   let timeCount = 0;
+  let distSeconds = 0;
+  let fromThreshold = true;
+  const scale = paceScaleOf(content.discipline, pace);
   for (const s of steps) {
-    seconds += stepSeconds(s, content.discipline, pace);
-    if (s.duration.type === "distance") meters += s.duration.meters;
-    else timeCount++;
+    const sec = stepSeconds(s, content.discipline, pace);
+    seconds += sec;
+    if (s.duration.type === "distance") {
+      meters += s.duration.meters;
+      distSeconds += sec;
+      if (!scale || !s.target) fromThreshold = false;
+    } else timeCount++;
   }
   return {
     seconds: Math.round(seconds),
     meters,
     estimated: timeCount < steps.length,
     allTime: timeCount === steps.length,
-    allDistance: timeCount === 0
+    allDistance: timeCount === 0,
+    distanceSeconds: Math.round(distSeconds),
+    paceFromThreshold: timeCount < steps.length && fromThreshold
   };
+}
+
+function paceScaleOf(discipline: Discipline, pace?: PaceContext | null) {
+  return discipline === "running" || discipline === "swimming" ? pace?.[discipline] : undefined;
+}
+
+/**
+ * Distanza totale di una seduta (ADR 0051): esatta se tutti gli step sono a distanza; stimata per corsa e
+ * nuoto con la soglia dell'atleta, convertendo gli step a tempo con il passo della loro zona (l'inverso
+ * della stima della durata, ADR 0030); null se non si puo' stimare (bici a tempo, soglia mancante, uno
+ * step senza zona).
+ */
+export function workoutDistance(content: Pick<WorkoutContent, "discipline" | "structure">, pace?: PaceContext | null): { meters: number; estimated: boolean } | null {
+  const steps = flattenSteps(content.structure);
+  if (!steps.length) return null;
+  if (steps.every((s) => s.duration.type === "distance")) {
+    return { meters: steps.reduce((t, s) => t + (s.duration.type === "distance" ? s.duration.meters : 0), 0), estimated: false };
+  }
+  const scale = paceScaleOf(content.discipline, pace);
+  if (!scale || steps.some((s) => !s.target)) return null;
+  let meters = 0;
+  for (const s of steps) {
+    if (s.duration.type === "distance") meters += s.duration.meters;
+    else meters += (s.duration.seconds * zoneSpeedPct(scale.bounds, s.target!.zone, s.target!.zone_to)) / (scale.secondsPerMeter * 100);
+  }
+  return { meters: Math.round(meters), estimated: true };
 }
 
 /** Durata di un blocco: uno step, o una ripetuta con tutte le sue ripetizioni (stimata per gli step a distanza). */

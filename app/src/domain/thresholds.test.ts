@@ -5,7 +5,7 @@ import {
   alignmentProblems, currentThresholds, distanceSeconds, missingThresholds, paceContextOf, parsePace, syncBlockReason, thresholdChecks, zoneSpeedPct
 } from "@shared/workouts/thresholds.ts";
 import { defaultZoneModels, type IcuSportSettings } from "@shared/workouts/zoneModels.ts";
-import { workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
+import { workoutDistance, workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
 
 const FRIEL7 = [77.5, 87.7, 94.3, 100, 103.4, 111.5];
 const RUN: IcuSportSettings = { id: 2, types: ["Run"], threshold_pace: 1000 / 240 };
@@ -69,6 +69,40 @@ describe("stima della durata degli step a distanza", () => {
     expect(pace.running).toBeUndefined();
     expect(distanceSeconds(100, { zone: 4 }, pace.swimming)).toBeCloseTo(12000 / ((94.3 + 100) / 2));
     expect(distanceSeconds(100, { zone: 1 }, pace.swimming)).toBeCloseTo(12000 / 77.5);
+  });
+});
+
+describe("distanza totale della seduta (ADR 0051)", () => {
+  const run = (steps: WorkoutContent["structure"]): WorkoutContent => ({
+    planned_date: "2026-10-14", discipline: "running", title: "Corsa", objective: "", notes_for_athlete: "", duration_min: null, primary_target: "pace", structure: steps
+  });
+  const warm = { kind: "step", role: "warmup", duration: { type: "distance", meters: 2000 }, target: { zone: 2 } } as const;
+  const steady = { kind: "step", role: "steady", duration: { type: "time", seconds: 1800 }, target: { zone: 2 } } as const;
+  const pace = paceContextOf(thresholds("4:00"), defaultZoneModels());
+
+  it("tutta a distanza: la somma esatta", () => {
+    expect(workoutDistance(run({ version: 2, steps: [warm, warm] }), pace)).toEqual({ meters: 4000, estimated: false });
+  });
+
+  it("step a tempo convertiti con il passo della zona: 30 min in Z2 con soglia 4:00/km sono 6195 m", () => {
+    // Z2 di Friel vale (77,5 + 87,7) / 2 = 82,6% della velocita' di soglia: 1800 s x 82,6 / (0,24 s/m x 100).
+    expect(workoutDistance(run({ version: 2, steps: [steady] }), pace)).toEqual({ meters: 6195, estimated: true });
+    expect(workoutDistance(run({ version: 2, steps: [warm, steady] }), pace)).toEqual({ meters: 8195, estimated: true });
+  });
+
+  it("non si stima senza soglia, senza zona o per la bici a tempo", () => {
+    expect(workoutDistance(run({ version: 2, steps: [warm, steady] }))).toBeNull();
+    expect(workoutDistance(run({ version: 2, steps: [warm, { ...steady, target: null }] }), pace)).toBeNull();
+    expect(workoutDistance({ ...run({ version: 2, steps: [steady] }), discipline: "cycling" }, pace)).toBeNull();
+    expect(workoutDistance(run(null), pace)).toBeNull();
+  });
+
+  it("i totali dicono quanta durata è stimata e se dalla soglia", () => {
+    const t = workoutTotals(run({ version: 2, steps: [warm, steady] }), pace);
+    expect(t.distanceSeconds).toBe(Math.round((2000 * 0.24 * 100) / 82.6));
+    expect(t.paceFromThreshold).toBe(true);
+    expect(workoutTotals(run({ version: 2, steps: [warm, steady] })).paceFromThreshold).toBe(false);
+    expect(workoutTotals(run({ version: 2, steps: [steady] }), pace)).toMatchObject({ distanceSeconds: 0, paceFromThreshold: false });
   });
 });
 

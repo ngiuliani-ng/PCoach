@@ -4,7 +4,7 @@
 // un pulsante separato (non annidato) per le bozze valide.
 import { computed } from "vue";
 import type { SyncRow } from "@shared/workouts/sync.ts";
-import { validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
+import { validateWorkout, workoutDistance, workoutTotals } from "@shared/workouts/structure.ts";
 import type { WorkoutRecord } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
 import { disciplineIcon, disciplineLabel, formatDate } from "../../constants";
@@ -20,6 +20,8 @@ const emit = defineEmits<{ (e: "open", id: string): void; (e: "approve", id: str
 const athletes = useAthletesStore();
 const pace = computed(() => athletes.paceContexts[props.workout.athlete_id] ?? null);
 const totals = computed(() => workoutTotals(props.workout, pace.value));
+// La stessa distanza del pannello (ADR 0051): totale, «circa» se stimata, assente se non si puo' stimare.
+const distance = computed(() => workoutDistance(props.workout, pace.value));
 const active = computed(() => isActiveStatus(props.workout.status));
 const canApprove = computed(
   () => !props.readonly && props.workout.status === "draft" && !props.workout.needs_review && !Object.keys(validateWorkout(props.workout)).length
@@ -45,7 +47,7 @@ const dayText = computed(() => {
         <span class="w-row-stats">
           <span v-if="showDate">{{ dayText }}</span>
           <span v-if="totals.seconds">{{ formatMinutes(totals.seconds) }}{{ totals.estimated ? " stimati" : "" }}</span>
-          <span v-if="totals.meters">{{ formatMeters(totals.meters) }}</span>
+          <span v-if="distance">{{ distance.estimated ? "circa " : "" }}{{ formatMeters(distance.meters) }}</span>
           <span v-if="workout.objective">{{ workout.objective }}</span>
         </span>
         <StructureBar v-if="workout.structure" :discipline="workout.discipline" :structure="workout.structure" :pace="pace" variant="mini" />

@@ -5,9 +5,9 @@
 // pannello) e le note per l'atleta. Data e disciplina sono nell'intestazione del pannello.
 import { computed, ref } from "vue";
 import type { WorkoutBlock, WorkoutContent, WorkoutStep } from "@shared/workouts/structure.ts";
-import { blockSeconds, stepSeconds, timeByZone, workoutTotals, zoneLabel } from "@shared/workouts/structure.ts";
+import { blockSeconds, hasZoneRange, stepSeconds, timeByZone, workoutDistance, workoutTotals, zoneLabel } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
-import type { ZoneBands } from "@shared/workouts/intensity.ts";
+import { firstHighZone, type ZoneBands } from "@shared/workouts/intensity.ts";
 import { formatDate } from "../../constants";
 import { ROLE_LABELS, TARGET_LABELS, formatMeters, formatMinutes } from "../../domain/workoutState";
 import { missingScaleNote, scaleFor, targetRange, thresholdLabel, zoneColor, type ZoneScales } from "../../domain/zoneTargets";
@@ -33,17 +33,30 @@ const basis = computed(() => {
 });
 const note = computed(() => missingScaleNote(props.content.discipline, metric.value, props.scales));
 
-// ---------- Cifre ----------
+// ---------- Cifre (ADR 0051): etichetta, valore e una riga che dice da dove viene il numero ----------
 const zoneTimes = computed(() => timeByZone(props.content, props.pace));
-const highSeconds = computed(() => {
-  const b = props.bands;
-  if (strength.value || !b || b.moderate_max >= b.zones || !blocks.value.length) return null;
-  return zoneTimes.value.filter((z) => z.zone !== null && z.zone > b.moderate_max).reduce((t, z) => t + z.seconds, 0);
-});
 const durationText = computed(() => {
   if (strength.value) return props.content.duration_min ? formatMinutes(props.content.duration_min * 60) : "Non indicata";
   return formatMinutes(totals.value.seconds);
 });
+// La parte di durata stimata dagli step a distanza, e con quale passo.
+const durationDetail = computed(() => {
+  const t = totals.value;
+  if (strength.value || !t.distanceSeconds) return null;
+  const how = t.paceFromThreshold ? "" : " con un passo medio";
+  return t.allDistance ? `stimata dal passo delle zone${how}` : `${formatMinutes(t.distanceSeconds)} stimati dai ${formatMeters(t.meters)}${how}`;
+});
+// Distanza totale: esatta, stimata dal passo delle zone (corsa e nuoto con la soglia) o assente.
+const distance = computed(() => (strength.value ? null : workoutDistance(props.content, props.pace)));
+const high = computed(() => {
+  const b = props.bands;
+  const first = b ? firstHighZone(b) : null;
+  if (strength.value || !b || first === null || !blocks.value.length) return null;
+  const seconds = zoneTimes.value.filter((z) => z.zone !== null && z.zone >= first).reduce((t, z) => t + z.seconds, 0);
+  const share = totals.value.seconds ? Math.round((seconds / totals.value.seconds) * 100) : 0;
+  return { value: formatMinutes(seconds), detail: `Z${first} e oltre, ${share}%` };
+});
+const splitRanges = computed(() => hasZoneRange(props.content.structure));
 
 // ---------- Tempo per zona: una riga per zona presente, dalla più bassa ----------
 const zoneRows = computed(() => {
@@ -93,15 +106,18 @@ function describe(step: WorkoutStep): string[] {
     <dl class="wv-figures">
       <div>
         <dt>Durata</dt>
-        <dd>{{ durationText }}<span v-if="totals.estimated" class="wv-figure-note">stimata</span></dd>
+        <dd>{{ durationText }}</dd>
+        <dd v-if="durationDetail" class="wv-figure-detail">{{ durationDetail }}</dd>
       </div>
-      <div v-if="totals.meters">
+      <div v-if="distance">
         <dt>Distanza</dt>
-        <dd>{{ formatMeters(totals.meters) }}</dd>
+        <dd>{{ distance.estimated ? "circa " : "" }}{{ formatMeters(distance.meters) }}</dd>
+        <dd v-if="distance.estimated" class="wv-figure-detail">stimata dal passo delle zone</dd>
       </div>
-      <div v-if="highSeconds !== null">
+      <div v-if="high">
         <dt>Intensità alta</dt>
-        <dd>{{ formatMinutes(highSeconds) }}</dd>
+        <dd>{{ high.value }}</dd>
+        <dd class="wv-figure-detail">{{ high.detail }}</dd>
       </div>
     </dl>
 
@@ -164,6 +180,7 @@ function describe(step: WorkoutStep): string[] {
           <span class="wv-zone-share">{{ z.share }}%</span>
         </li>
       </ul>
+      <p v-if="splitRanges" class="wv-basis">Uno step con un intervallo di zone conta in parti uguali in ciascuna, come nel feedback.</p>
     </section>
 
     <slot name="execution" />
@@ -184,8 +201,10 @@ function describe(step: WorkoutStep): string[] {
 /* Cifre della seduta: testo sulla pagina, senza riquadri; valori a cifre proporzionali. */
 .wv-figures { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-6); margin: 0; }
 .wv-figures dt { font-size: var(--fs-xs); color: var(--text-muted); }
+.wv-figures div { max-width: 22ch; }
 .wv-figures dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; line-height: 1.2; font-variant-numeric: proportional-nums; }
-.wv-figure-note { margin-left: var(--sp-1); font-size: var(--fs-sm); font-weight: 400; color: var(--text-muted); }
+/* Da dove viene il numero: sempre presente quando il valore e' stimato (ADR 0051). */
+.wv-figures dd.wv-figure-detail { margin-top: 2px; font-size: var(--fs-xs); font-weight: 400; line-height: 1.35; color: var(--text-muted); }
 
 .wv-basis { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); }
 

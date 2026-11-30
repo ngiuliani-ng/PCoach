@@ -13,6 +13,7 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 ## [Unreleased]
 
 ### Modificato
+- «Distanza» della seduta e delle righe è la distanza totale: esatta se la seduta è tutta a distanza, «circa 9,2 km» stimata dal passo delle zone per corsa e nuoto con la soglia, assente se non si può stimare; ogni cifra in cima alla seduta ha sotto una riga che dice da dove viene il numero («12 min stimati dai 2 km», «stimata dal passo delle zone», «Z5 e oltre, 20%») — la distanza contava solo gli step prescritti in km («2 km» per una corsa di 9 km) e le stime non dicevano di esserlo ([decisioni/0051](docs/decisioni/0051-cifre-della-seduta-spiegate.md)) — docs: design-ui.
 - Intensità bassa, media e alta ricavate dai Modelli di zone: bassa Z1-Z2, alta le zone che iniziano dalla soglia in su, media le altre; in Impostazioni › Modelli di zone una riga sotto i limiti dice come risulta. Per gli atleti di oggi la Z4 (90-105% dell'FTP, 94-100% della velocità di soglia) passa da alta a media: cambiano i prossimi feedback, non quelli già preparati — l'impostazione per numero di zone era indipendente dai modelli, classificava diversamente lo stesso sforzo a 5 e a 7 zone e contava come alta il lavoro a soglia ([decisioni/0050](docs/decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)) — docs: design-ui, integrazioni, backend.
 - La generazione del piano riceve le intensità di ogni disciplina e conta la distribuzione come il feedback (prompt 2.6.0) — Claude rispettava la distribuzione scelta senza sapere quali zone il feedback considera alte ([decisioni/0050](docs/decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)) — docs: integrazioni.
 - In «Volume e intensità» del feedback, sopra le barre, i domini con cui si è contato scritti per esteso («Bici, potenza: bassa Z1-Z2, media Z3-Z4, alta Z5-Z7»); virgole al posto dei punti mediani nelle percentuali e nei riepiloghi — docs: design-ui.
@@ -24,6 +25,7 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 - Il sistema a 3 zone (scheda, Modelli di zone, zone accettate da Intervals.icu) e la sezione «Intensità per sistema di zone» delle Impostazioni — decisione del coach: nessun atleta lo usava e i domini vengono ora dai modelli ([decisioni/0050](docs/decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)) — docs: design-ui, modello-dati, integrazioni, backend.
 
 ### Interno
+- `workoutDistance` e i secondi stimati in `workoutTotals` (`_shared/workouts/structure.ts`), con test; e2e delle cifre della seduta.
 - Migrazione `0017`: toglie i modelli a 3 zone e le soglie d'intensità salvate e porta a 7 zone le schede a 3 (nessuna); `ANALYSIS_VERSION` 1.3.0; nuovo modulo `_shared/workouts/intensity.ts` con test; `plannedDomains` usa `timeByZone`. Elenco delle migrazioni in backend.md completato con 0015 e 0016.
 
 ## [1.10.0] — 2026-11-30

@@ -60,8 +60,11 @@ test("vista della seduta: cifre, tempo per zona, frecce della settimana, cronolo
   await page.getByRole("button", { name: /Apri VO2max/ }).click();
   const drawer = page.getByRole("dialog");
   await expect(drawer).toContainText("Martedì 13 ottobre 2026, bici");
-  await expect(drawer.locator(".wv-figures")).toContainText("Durata");
-  await expect(drawer.locator(".wv-figures")).toContainText("Intensità alta");
+  const figures = drawer.locator(".wv-figures");
+  await expect(figures).toContainText("Durata");
+  // Bici a tempo: nessuna distanza da stimare; l'intensità alta dice da quale zona conta (ADR 0050, 0051).
+  await expect(figures).not.toContainText("Distanza");
+  await expect(figures).toContainText("Intensità alta20 minZ5 e oltre, 31%");
   await expect(drawer.getByRole("heading", { name: "Tempo per zona" })).toBeVisible();
   // Il testo per Intervals.icu si vede solo in modifica; la cronologia è chiusa con il riepilogo.
   await expect(drawer.getByText("Testo inviato a Intervals.icu")).toHaveCount(0);
@@ -80,6 +83,24 @@ test("vista della seduta: cifre, tempo per zona, frecce della settimana, cronolo
   // «indietro» chiude il pannello: le frecce non aggiungono voci alla cronologia del browser.
   await page.goBack();
   await expect(drawer).toBeHidden();
+});
+
+test("cifre della seduta spiegate: distanza totale stimata e parte stimata della durata, uguali nella riga (ADR 0051)", async ({ page }) => {
+  const state = createState();
+  const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
+  // 2 km di riscaldamento in Z2, poi 30 minuti in Z2: soglia 4:46/km, Z2 di Friel all'82,6% della velocità di soglia.
+  state.tables.workouts.push({ ...base, id: "00000000-0000-4000-8000-000000000997", planned_date: "2026-10-17", title: "Fondo misto",
+    structure: { version: 2, steps: [
+      { kind: "step", role: "warmup", duration: { type: "distance", meters: 2000 }, target: { zone: 2 } },
+      { kind: "step", role: "steady", duration: { type: "time", seconds: 1800 }, target: { zone: 2 } }
+    ] } });
+  await openPlan(page, state);
+  const row = page.getByRole("button", { name: /^Apri Fondo misto/ });
+  await expect(row).toContainText("circa 7,2 km");
+  await row.click();
+  const figures = page.getByRole("dialog").locator(".wv-figures");
+  await expect(figures).toContainText("Durata42 min12 min stimati dai 2 km");
+  await expect(figures).toContainText("Distanzacirca 7,2 kmstimata dal passo delle zone");
 });
 
 test("«Segna come svolta» chiede l'RPE e lo salva; «Segna come non svolta» lo toglie (ADR 0049)", async ({ page }) => {
