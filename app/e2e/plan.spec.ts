@@ -439,3 +439,17 @@ test("«Indietro» dal passo manuale: conferma solo con una risposta incollata, 
   await page.getByRole("alertdialog").getByRole("button", { name: "Scarta la risposta e modifica i parametri" }).click();
   await expect(dialog.getByRole("button", { name: "Genera la proposta" })).toBeVisible();
 });
+
+test("la barra della struttura è lunga quanto la seduta, rispetto alla più lunga della settimana (ADR 0055)", async ({ page }) => {
+  await openPlan(page, createState());
+  const barWidth = async (title: RegExp) =>
+    (await page.locator(".w-row", { has: page.getByRole("button", { name: title }) }).locator(".structure-mini").boundingBox())!.width;
+  // VO2max (1 h 05, la più lunga, con «Approva» accanto) e Corsa rigenerativa (45 min).
+  const vo2 = await barWidth(/Apri VO2max/);
+  const easy = await barWidth(/Apri Corsa rigenerativa/);
+  expect(easy / vo2).toBeGreaterThan(0.66);
+  expect(easy / vo2).toBeLessThan(0.72);
+  // La seduta più lunga occupa tutta la barra: 420px, o la colonna se più stretta.
+  const column = (await page.locator(".w-row", { has: page.getByRole("button", { name: /Apri VO2max/ }) }).locator(".w-row-main").boundingBox())!.width;
+  expect(vo2).toBeCloseTo(Math.min(420, column), 0);
+});

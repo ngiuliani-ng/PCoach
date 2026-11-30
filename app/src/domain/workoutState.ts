@@ -1,6 +1,27 @@
 // Stati derivati di una seduta. I tre assi restano separati (ADR 0017):
 // approvazione (salvata), esecuzione (derivata), sincronizzazione (workout_sync).
+import { workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
+import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { isActiveStatus } from "./regeneration";
+
+/** Durata minima della scala della barra mini: una lista di sedute brevi non riempie la barra. */
+export const MINI_BAR_MIN_SECONDS = 3600;
+
+/**
+ * Riferimento della barra mini in una lista di sedute (ADR 0055): la seduta piu' lunga fra quelle con
+ * struttura occupa tutta la barra, le altre in proporzione, con un minimo di 60 minuti.
+ */
+export function miniBarScaleSeconds(
+  workouts: Pick<WorkoutContent, "discipline" | "duration_min" | "structure">[],
+  pace?: PaceContext | null
+): number {
+  let max = MINI_BAR_MIN_SECONDS;
+  for (const w of workouts) {
+    if (!w.structure?.steps?.length) continue;
+    max = Math.max(max, workoutTotals(w, pace).seconds);
+  }
+  return max;
+}
 
 /** "unrecorded": data passata e nessuna attivita' registrata. Non vuol dire "non svolta": il
  * sistema sa solo che non c'e' un'attivita' abbinata (dato mancante, non prestazione negativa). */

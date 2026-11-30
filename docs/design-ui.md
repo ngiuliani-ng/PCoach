@@ -144,10 +144,10 @@ Una sola vista, un pannello e due dialoghi, al posto di schermate separate (moti
 - **Riga di una seduta** (`WorkoutRow`): tutta la riga è un `<button>` che apre il pannello. Contiene:
   - icona della disciplina (`role="img"`) e nome;
   - durata, distanza totale (la stessa del pannello: «circa 9,2 km» se stimata, assente se non si può stimare) e obiettivo;
-  - la barra mini della struttura;
+  - la barra mini della struttura, lunga quanto la seduta rispetto alla più lunga della lista (vedi [§ Zone e discipline](#zone-e-discipline));
   - i badge di stato.
 
-  «Approva» è un pulsante fratello, presente solo per le bozze valide. Le sedute annullate o sostituite hanno il nome barrato e in `--text-muted`.
+  «Approva» è un pulsante fratello, presente solo per le bozze valide, in alto a destra della riga: titolo e cifre gli lasciano il posto, la barra mini no, così ha la stessa larghezza in ogni riga. Le sedute annullate o sostituite hanno il nome barrato e in `--text-muted`.
 - **Badge di stato** (`WorkoutBadges`): icona e testo, mai solo colore; un badge per asse (approvazione, sincronizzazione, esecuzione). Il colore segnala solo ciò che richiede attenzione:
   - `--warning` per «Bozza», «Da verificare» (struttura incompleta o vincolo di disponibilità non rispettato, con il motivo nel pannello), «Da aggiornare su Intervals.icu», «Da rimuovere da Intervals.icu»;
   - `--danger` per «Invio non riuscito»;
@@ -223,7 +223,7 @@ Ogni componente interattivo gestisce esplicitamente: default, hover, focus (visi
   - quadratino accanto a «Z1 fino a…» in Impostazioni › Modelli di zone.
 - Il colore non è mai l'unico indizio della zona (alcune zone sono sotto 3:1 con la superficie): la barra grande ha l'altezza per zona, gli step la scritta «Z4», i segmenti della barra mini sono separati da 2px del colore della superficie.
 - **Barra della struttura**: è l'elemento visivamente forte della tab Piano.
-  - Mini (8px, piatta, decorativa) nelle righe delle sedute.
+  - Mini (8px, piatta, decorativa) nelle righe delle sedute. È lunga quanto la durata della seduta rispetto alla più lunga della lista (la settimana, un gruppo dello storico, «Oggi» della Panoramica), con un minimo di 60 minuti: la più lunga occupa la barra intera, 420px o la colonna se più stretta ([decisioni/0055](decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)). Le sedute si confrontano a colpo d'occhio dentro la lista; fra settimane diverse la scala può cambiare.
   - Grande: segmenti separati da 2px, angoli superiori arrotondati e base dritta; altezza dalla zona, fino al 100% per Z7. Sotto, un asse con l'inizio, la fine e le tacche «tonde» intermedie (5, 10, 15, 30 o 60 min), in `--fs-xs`, testo HTML.
   - Nella visualizzazione è collegata all'elenco degli step: puntatore o tocco su un segmento mostrano un tooltip (`aria-hidden`; prima la durata, poi tipo, zona e valore assoluto), lasciano pieni i segmenti di quello step (di tutte le ripetizioni) e attenuano gli altri, ed evidenziano la riga dello step con `--surface-2`; il puntatore su una riga fa lo stesso sulla barra. L'elenco degli step è l'equivalente testuale: nessun valore si legge solo dal tooltip.
   - `role="img"` con un `aria-label` riassuntivo; larghezza proporzionale alla durata.

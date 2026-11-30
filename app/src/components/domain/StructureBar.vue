@@ -2,7 +2,8 @@
 // Struttura di una seduta come barre per zona (l'elemento visivamente forte della pagina,
 // ADR 0016): larghezza proporzionale alla durata, colore e altezza dalla zona (ADR 0048: l'altezza e'
 // la codifica che non dipende dal colore). Il testo equivalente e' nell'aria-label e, nel pannello,
-// nell'elenco degli step; nella variante "mini" la barra e' piatta e decorativa.
+// nell'elenco degli step; nella variante "mini" la barra e' piatta e decorativa, e lunga quanto la
+// durata rispetto alla seduta piu' lunga della lista (`scale`, ADR 0055).
 // Con `interactive` (ADR 0049) ogni segmento ha un tooltip e la barra segnala quale step e' sotto il
 // puntatore (`hover`); `highlight` evidenzia i segmenti di uno step, anche di tutte le ripetizioni.
 import { computed, ref } from "vue";
@@ -17,6 +18,8 @@ const props = defineProps<{
   structure: WorkoutStructure | null;
   pace?: PaceContext | null;
   variant?: "mini" | "full";
+  /** Solo "mini": lunghezza in rapporto al riferimento della lista, da 0 a 1 (ADR 0055). */
+  scale?: number;
   interactive?: boolean;
   /** Chiave dello step da evidenziare: indice del blocco, o «blocco.step» dentro una ripetuta. */
   highlight?: string | null;
@@ -91,7 +94,7 @@ const tipLeft = computed(() => (activeSeg.value ? Math.min(85, Math.max(15, acti
 </script>
 
 <template>
-  <div v-if="variant === 'mini'" class="structure-mini" aria-hidden="true">
+  <div v-if="variant === 'mini'" class="structure-mini" aria-hidden="true" :style="{ '--mini-scale': Math.min(1, Math.max(0, scale ?? 1)) }">
     <span v-for="(s, i) in segments" :key="i" :style="{ flexGrow: s.grow, background: s.color }"></span>
   </div>
   <div v-else-if="segments.length" class="structure-chart">
@@ -115,7 +118,8 @@ const tipLeft = computed(() => (activeSeg.value ? Math.min(85, Math.max(15, acti
 .structure-mini {
   display: flex;
   height: 8px;
-  max-width: 420px;
+  /* La barra intera (420px o la colonna, se piu' stretta) e' la seduta piu' lunga della lista. */
+  width: calc(min(420px, 100%) * var(--mini-scale, 1));
   margin-top: var(--sp-2);
   border-radius: 3px;
   overflow: hidden;

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Riga di una seduta nella settimana o nello storico: icona disciplina, nome, durata,
 // obiettivo, barra della struttura e stati. Tutta la riga apre la seduta; "Approva" e'
-// un pulsante separato (non annidato) per le bozze valide.
+// un pulsante separato (non annidato) per le bozze valide, in alto a destra: non toglie larghezza alla
+// barra, che e' lunga quanto la durata rispetto a `scaleSeconds`, la seduta piu' lunga della lista (ADR 0055).
 import { computed } from "vue";
 import type { SyncRow } from "@shared/workouts/sync.ts";
 import { validateWorkout, workoutDistance, workoutTotals } from "@shared/workouts/structure.ts";
@@ -14,12 +15,13 @@ import StructureBar from "./StructureBar.vue";
 import WorkoutBadges from "./WorkoutBadges.vue";
 import { Check } from "lucide-vue-next";
 
-const props = defineProps<{ workout: WorkoutRecord; sync?: SyncRow | null; showDate?: boolean; readonly?: boolean }>();
+const props = defineProps<{ workout: WorkoutRecord; sync?: SyncRow | null; showDate?: boolean; readonly?: boolean; scaleSeconds?: number }>();
 const emit = defineEmits<{ (e: "open", id: string): void; (e: "approve", id: string): void }>();
 
 const athletes = useAthletesStore();
 const pace = computed(() => athletes.paceContexts[props.workout.athlete_id] ?? null);
 const totals = computed(() => workoutTotals(props.workout, pace.value));
+const barScale = computed(() => (props.scaleSeconds ? totals.value.seconds / props.scaleSeconds : 1));
 // La stessa distanza del pannello (ADR 0051): totale, «circa» se stimata, assente se non si puo' stimare.
 const distance = computed(() => workoutDistance(props.workout, pace.value));
 const active = computed(() => isActiveStatus(props.workout.status));
@@ -33,7 +35,7 @@ const dayText = computed(() => {
 </script>
 
 <template>
-  <div class="w-row" :class="{ inactive: !active }">
+  <div class="w-row" :class="{ inactive: !active, 'has-approve': canApprove }">
     <button type="button" class="w-row-open" :aria-label="`Apri ${workout.title}, ${dayText}`" @click="emit('open', workout.id)">
       <component
         :is="disciplineIcon(workout.discipline)"
@@ -50,7 +52,7 @@ const dayText = computed(() => {
           <span v-if="distance">{{ distance.estimated ? "circa " : "" }}{{ formatMeters(distance.meters) }}</span>
           <span v-if="workout.objective">{{ workout.objective }}</span>
         </span>
-        <StructureBar v-if="workout.structure" :discipline="workout.discipline" :structure="workout.structure" :pace="pace" variant="mini" />
+        <StructureBar v-if="workout.structure" :discipline="workout.discipline" :structure="workout.structure" :pace="pace" variant="mini" :scale="barScale" />
         <WorkoutBadges :workout="workout" :sync="sync" row />
       </span>
     </button>

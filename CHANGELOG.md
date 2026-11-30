@@ -12,6 +12,12 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Corretto
+- La barra delle zone nelle righe delle sedute è lunga quanto la seduta, rispetto alla più lunga della lista (la settimana, un gruppo dello storico, «Oggi»), con un minimo di 60 minuti. «Approva» passa in alto a destra della riga — la barra era sempre lunga uguale, e su telefono una bozza da 65 minuti appariva più corta delle corse da 45 accanto ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
+
+### Interno
+- `miniBarScaleSeconds` in `domain/workoutState.ts`, con test Vitest. E2e in `plan.spec.ts` per la proporzione della barra su desktop e telefono.
+
 ## [1.14.0] — 2026-11-30
 
 Le sedute segnate come svolte a mano entrano nel grafico Carico e forma: PCoach le registra come attività su Intervals.icu, con il carico stimato dall'RPE. L'RPE ora è obbligatorio e si sceglie con un cursore ([decisioni/0054](docs/decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md)).

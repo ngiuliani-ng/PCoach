@@ -14,7 +14,7 @@ import { choiceDialog } from "../../composables/useConfirmDialog";
 import { DAY_LABELS, formatDate, todayISO } from "../../constants";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { useZoneChange } from "../../composables/useZoneChange";
-import { execState, formatMinutes, isPartlyDone, STATE_LABELS } from "../../domain/workoutState";
+import { execState, formatMinutes, isPartlyDone, miniBarScaleSeconds, STATE_LABELS } from "../../domain/workoutState";
 import { isActiveStatus } from "../../domain/regeneration";
 import WorkoutRow from "./WorkoutRow.vue";
 import WorkoutDrawer from "./WorkoutDrawer.vue";
@@ -80,6 +80,9 @@ const toSyncCount = computed(() =>
     return (w.status === "approved" && !w.completed_at && (s === "none" || s === "outdated" || s === "error")) || s === "pending_delete";
   }).length
 );
+// Riferimento della barra mini (ADR 0055): la seduta piu' lunga della lista mostrata.
+const pace = computed(() => (athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));
+const weekScale = computed(() => miniBarScaleSeconds(inWeek.value, pace.value));
 const weekSeconds = computed(() => activeInWeek.value.reduce((sum, w) => sum + workoutTotals(w, athletes.paceContexts[w.athlete_id]).seconds, 0));
 const weekPlan = computed(() => {
   const ids = new Set(activeInWeek.value.map((w) => w.plan_id).filter(Boolean));
@@ -153,7 +156,7 @@ const historyGroups = computed(() => {
       if (!groups.has(ws)) groups.set(ws, []);
       groups.get(ws)!.push(w);
     });
-  return [...groups.entries()];
+  return [...groups.entries()].map(([ws, items]) => ({ ws, items, scale: miniBarScaleSeconds(items, pace.value) }));
 });
 function planLabel(p: (typeof store.plans)[number]) {
   if (p.status === "active") return `${p.name} (attivo)`;
@@ -222,7 +225,7 @@ function rangeText(ws: string) {
           </div>
           <div class="week-day-items">
             <p v-if="!d.items.length" class="rest">Riposo</p>
-            <WorkoutRow v-for="w in d.items" :key="w.id" :workout="w" :sync="store.syncRows[w.id]" @open="workoutLayer.open($event)" @approve="approve" />
+            <WorkoutRow v-for="w in d.items" :key="w.id" :workout="w" :sync="store.syncRows[w.id]" :scale-seconds="weekScale" @open="workoutLayer.open($event)" @approve="approve" />
           </div>
         </div>
       </div>
@@ -248,10 +251,10 @@ function rangeText(ws: string) {
         </label>
       </div>
       <div v-if="!historyGroups.length" class="unit plan-empty"><p>Nessuna seduta corrisponde al filtro.</p></div>
-      <div v-for="[ws, items] in historyGroups" :key="ws" class="history-week">
-        <h2>{{ rangeText(ws) }}</h2>
+      <div v-for="g in historyGroups" :key="g.ws" class="history-week">
+        <h2>{{ rangeText(g.ws) }}</h2>
         <div class="week-unit">
-          <WorkoutRow v-for="w in items" :key="w.id" :workout="w" :sync="store.syncRows[w.id]" show-date @open="workoutLayer.open($event)" @approve="approve" />
+          <WorkoutRow v-for="w in g.items" :key="w.id" :workout="w" :sync="store.syncRows[w.id]" :scale-seconds="g.scale" show-date @open="workoutLayer.open($event)" @approve="approve" />
         </div>
       </div>
     </template>

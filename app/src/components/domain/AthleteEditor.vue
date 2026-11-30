@@ -14,6 +14,7 @@ import { useSettingsStore } from "../../stores/settings";
 import { useReviewsStore } from "../../stores/reviews";
 import { fullName, formatDate, disciplineLabel, todayISO } from "../../constants";
 import { parseLoadPattern } from "../../domain/planWeeks";
+import { miniBarScaleSeconds } from "../../domain/workoutState";
 import { showToast, showResultToast } from "../../composables/useToast";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useIntervalsSync } from "../../composables/useIntervalsSync";
@@ -256,6 +257,8 @@ watch(
 const today = computed(() => todayISO());
 const todayWorkouts = computed(() =>
   workouts.workouts.filter((w) => w.planned_date === today.value && (w.status === "draft" || w.status === "approved")));
+// Barra mini in scala sulle sedute di oggi (ADR 0055).
+const todayScale = computed(() => miniBarScaleSeconds(todayWorkouts.value, athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));
 
 // ---------- Azioni sulla scheda ----------
 const { saveProfile } = useZoneChange();
@@ -398,7 +401,7 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
         </p>
         <template v-else>
           <div class="week-unit">
-            <WorkoutRow v-for="w in todayWorkouts" :key="w.id" :workout="w" :sync="workouts.syncRows[w.id]" readonly @open="openWorkout" />
+            <WorkoutRow v-for="w in todayWorkouts" :key="w.id" :workout="w" :sync="workouts.syncRows[w.id]" :scale-seconds="todayScale" readonly @open="openWorkout" />
           </div>
           <button type="button" class="link-btn overview-plan-link" @click="selectTab('piano')">Apri il piano</button>
         </template>

@@ -798,7 +798,7 @@ input[type="checkbox"] {
 .plan-empty p:last-child { margin-bottom: 0; }
 .overview-plan-link { margin-top: var(--sp-2); font-size: var(--fs-sm); }
 
-.w-row { display: flex; align-items: flex-start; gap: var(--sp-2); padding-right: var(--sp-3); }
+.w-row { position: relative; display: flex; align-items: flex-start; gap: var(--sp-2); padding-right: var(--sp-3); }
 .w-row + .w-row { border-top: 1px dashed var(--border); }
 .week-unit > .w-row + .w-row { border-top-style: solid; }
 .w-row-open {
@@ -824,7 +824,11 @@ input[type="checkbox"] {
 .w-row.inactive .w-row-title { font-weight: 500; color: var(--text-muted); text-decoration: line-through; }
 .w-row-stats { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text-muted); }
 .w-row-stats span:first-child::first-letter { text-transform: uppercase; }
-.w-row-approve { margin-top: var(--sp-2); }
+/* «Approva» in alto a destra, fuori dal flusso: la colonna della seduta, e quindi la scala della barra
+   mini, e' larga uguale in ogni riga (ADR 0055). Titolo e cifre lasciano il posto al pulsante. */
+.w-row-approve { position: absolute; top: var(--sp-2); right: var(--sp-3); }
+.w-row.has-approve .w-row-title,
+.w-row.has-approve .w-row-stats { padding-right: 116px; }
 .workout-badges { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
 .w-badge {
   display: inline-flex;
@@ -1033,8 +1037,7 @@ button.ghost.danger-text { color: var(--danger); }
   .week-day-label { padding-bottom: 0; }
   .week-day-date { display: inline; margin-left: var(--sp-1); }
   .week-day .rest, .week-day .w-row-open { padding-left: var(--sp-4); }
-  .w-row { flex-wrap: wrap; padding-bottom: var(--sp-2); }
-  .w-row-approve { margin: 0 0 0 calc(20px + var(--sp-3) + var(--sp-4)); }
+  .w-row { padding-bottom: var(--sp-2); }
   .dialog-wrap { padding: 0; }
   .dialog-box { height: 100%; max-height: none; border-radius: 0; }
   .diff-day { grid-template-columns: 80px minmax(0, 1fr); }
