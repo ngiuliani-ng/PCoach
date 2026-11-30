@@ -209,8 +209,6 @@ async function onReloadRemote() {
 // dopo, le sedute recenti abbinate con certezza a un'attivita' di Intervals.icu risultano svolte
 // senza aprire «Sincronizza settimana» (ADR 0019).
 const settings = useSettingsStore();
-// Con l'invio email attivo l'indirizzo serve (decisione del coach D-05), ma la scheda si salva anche senza.
-const emailMissing = computed(() => settings.savedEmailEnabled && !profile.value.identity.email?.trim());
 watch(
   () => athletes.currentId,
   async (id) => {
@@ -277,7 +275,6 @@ const anomalies = useAthleteAnomalies({
     void goToSection("sec-soglie");
   },
   openIntervalsKey: () => void goToSection("sec-intervals"),
-  openIdentity: () => void goToSection("sec-identita"),
   openFeedback: (reviewId) => void router.push({ name: "athlete", params: { id: routeId.value, tab: "feedback" }, query: { feedback: reviewId } }),
   // push e non replace: «indietro» chiude il pannello e torna alle anomalie.
   openWorkout: (id) => void router.push({ name: "athlete", params: { id: routeId.value, tab: "piano" }, query: { seduta: id } })
@@ -287,10 +284,9 @@ const anomalyCount = anomalies.count;
 // ---------- Feedback (ADR 0046) ----------
 // I feedback si leggono con la scheda, non con la tab: servono al numero sulla tab e alle anomalie.
 watch(() => athletes.currentId, (id) => { if (id !== reviewsStore.athleteId) void reviewsStore.load(id); }, { immediate: true });
-/** Feedback che chiedono un'azione: da approvare, non riusciti, approvati ma non inviati. */
+/** Feedback che chiedono un'azione: da approvare o non riusciti. */
 const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.currentId ? 0 : reviewsStore.current.filter((r) =>
-  r.status === "draft" || r.status === "analysis_failed" || r.status === "generation_failed" ||
-  (r.status === "approved" && (r.delivery_status === "failed" || r.delivery_status === "skipped"))).length);
+  r.status === "draft" || r.status === "analysis_failed" || r.status === "generation_failed").length);
 </script>
 
 <template>
@@ -390,8 +386,8 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
       <SectionNav :sections="PROFILE_SECTIONS" @go="goToSection" />
 
       <PageSection id="sec-identita" title="Identità" :open="isOpen('sec-identita')" :summary="identitySummary(profile)"
-        :attention="emailMissing" guide @toggle="toggle('sec-identita')" @guide="openGuide('profilo-identita')">
-        <ProfileIdentity :email-missing="emailMissing" />
+        guide @toggle="toggle('sec-identita')" @guide="openGuide('profilo-identita')">
+        <ProfileIdentity />
       </PageSection>
 
       <PageSection id="sec-intervals" title="Intervals.icu" :open="isOpen('sec-intervals')" :summary="intervalsSummary"

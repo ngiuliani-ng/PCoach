@@ -112,7 +112,7 @@ Regole per chi modifica il layout:
 - **Scheda atleta: cinque viste** a tab, nell'ordine Panoramica, Piano, Feedback, Profilo, Anomalie (`role="tablist"`, frecce sinistra/destra per cambiare; sotto i 400px la barra scorre in orizzontale al suo interno e la tab attiva si porta in vista; [decisioni/0046](decisioni/0046-tab-feedback-e-panoramica-di-oggi.md)):
   - **Panoramica**: carico e forma, poi «Oggi» con la data e le sole sedute di oggi in sola lettura (un clic su una seduta apre il suo pannello nel Piano), con «Apri il piano»; senza sedute, «Nessuna seduta in programma oggi.»;
   - **Piano**: vedi [sotto](#tab-piano);
-  - **Feedback** (solo per una scheda salvata): vedi [sotto](#feedback-settimanale). L'etichetta porta, nello stesso quadrato giallo delle anomalie, il numero dei feedback da approvare, non riusciti o approvati ma non inviati;
+  - **Feedback** (solo per una scheda salvata): vedi [sotto](#feedback-settimanale). L'etichetta porta, nello stesso quadrato giallo delle anomalie, il numero dei feedback da approvare o non riusciti;
   - **Profilo**: sezioni comprimibili (`PageSection`) per identità, Intervals.icu, discipline, soglie e zone, stato di allenamento, obiettivi, vincoli e disponibilità, metodologia, note, gestione scheda, tutte chiuse all'arrivo;
   - **Anomalie** (solo per una scheda salvata): vedi [sotto](#tab-anomalie). L'etichetta della tab porta il numero di anomalie nello stesso quadrato giallo del contatore «Da fare» (22 px, `--warning` su `--warning-bg`, bordo `--warning`).
 
@@ -181,13 +181,12 @@ Una sola vista, un pannello e due dialoghi, al posto di schermate separate (moti
 - **Un solo elenco**, in un'unità con una riga per anomalia separata da filetti: prima ciò che è già fallito, poi ciò che va sistemato. Riga:
   - icona: `CircleAlert` in `--danger` per ciò che è fallito, `TriangleAlert` in `--warning` per ciò che va sistemato;
   - titolo;
-  - la riga «Ferma: …» in grassetto: feedback settimanale e invio a Intervals.icu, feedback settimanale, invio a Intervals.icu, email del feedback all'atleta;
+  - la riga «Ferma: …» in grassetto: feedback settimanale e invio a Intervals.icu, feedback settimanale, invio a Intervals.icu;
   - dettaglio in `--text-muted`;
   - azioni. Quelle che scrivono (su Intervals.icu o nella scheda) sono pulsanti `secondary` con conferma; quelle che portano dove si sistema («Aggiungila nel Profilo», «Apri il feedback») sono link. «Apri il feedback» porta alla settimana indicata.
 - **Anomalie**:
   - zone o soglie diverse da Intervals.icu, soglia mancante, chiave non valida;
-  - email mancante con l'invio email attivo;
-  - feedback non preparato o approvato ma non inviato (ultime 4 settimane);
+  - feedback non preparato (ultime 4 settimane);
   - sedute da verificare, invii non riusciti.
 - **Sedute**: sedute da verificare e invii non riusciti sono una sola anomalia con l'elenco delle sedute (data e nome come link che apre il pannello, motivo sotto). Nel conteggio ogni seduta vale uno. Dal pannello «indietro» torna alle anomalie.
 - **Vuota**: «Nessuna anomalia» e una frase su cosa compare qui. Durante la lettura da Intervals.icu: «Controllo zone e soglie su Intervals.icu…».
@@ -259,21 +258,19 @@ Altre compattazioni:
 
 Tab «Feedback» della scheda (`FeedbackTab.vue`: `AdherenceTrend.vue`, poi `WeeklyReviews.vue` con una settimana per `FeedbackWeek.vue`; decisioni in [decisioni/0038](decisioni/0038-bozza-del-feedback-salvata-e-storico-compatto.md) e [0046](decisioni/0046-tab-feedback-e-panoramica-di-oggi.md)). Ordine dall'alto: andamento, poi le settimane; in ogni settimana, sempre visibili la sintesi con i numeri chiave e il messaggio, sotto i dettagli richiudibili.
 - **Andamento dell'aderenza** delle ultime 8 settimane, in una card bassa (`.trend-card`): una barra per settimana in `--accent` su una griglia recessiva a 0, 50 e 100%, data sotto ogni barra, valore scritto solo sull'ultima e nel tooltip al passaggio o al focus (date, aderenza, stato). «n.c.» per una settimana non calcolabile. Ogni barra è un pulsante: apre quella settimana nell'elenco (`?feedback=<id>`); la settimana aperta da un link ha la barra contornata.
-- **Titolo con l'icona Info**: la guida spiega il flusso (ogni lunedì PCoach prepara il feedback, parte solo all'approvazione, le correzioni si salvano da sole).
+- **Titolo con l'icona Info**: la guida spiega il flusso (ogni lunedì PCoach prepara il feedback, il coach lo approva e consegna il messaggio, le correzioni si salvano da sole).
 - **Elenco delle settimane**, dalla più recente; ne mostra 4 e il resto con «Mostra tutti». L'intestazione di ogni settimana ha:
   - l'intervallo di date;
-  - il badge di stato (`.w-badge`, testo e icona, mai solo colore): «Da approvare» in avviso, «Approvato», «Inviato all'atleta», «In preparazione», «Nessuna seduta da valutare», «Non riuscito» o «Approvato, email non inviata» in errore;
+  - il badge di stato (`.w-badge`, testo e icona, mai solo colore): «Da approvare» in avviso, «Approvato», «In preparazione», «Nessuna seduta da valutare», «Non riuscito» in errore;
   - «versione N» per una revisione;
-  - per una settimana approvata, «inviato il …» o «approvato il …».
-- **Settimane chiuse** (approvate, non riuscite): l'intestazione è un pulsante con la freccia (`.feedback-toggle`, `aria-expanded`, alto 44px al tocco) che apre il contenuto. Restano visibili anche da chiuse:
-  - «Email non inviata.» con il motivo e «Riprova l'invio» (oppure il link «Aggiungi l'indirizzo nel Profilo», che apre Identità);
-  - l'errore di una valutazione non riuscita, con «Riprova».
+  - per una settimana approvata, «approvato il …».
+- **Settimane chiuse** (approvate, non riuscite): l'intestazione è un pulsante con la freccia (`.feedback-toggle`, `aria-expanded`, alto 44px al tocco) che apre il contenuto. Resta visibile anche da chiusa l'errore di una valutazione non riuscita, con «Riprova».
 
   Una settimana senza sedute ha solo l'intestazione. Un link `?feedback=<id>` apre la settimana indicata e la porta in vista, aprendo «Mostra tutti» se serve.
 - **Contenuto di una settimana** (aperto per la bozza, a richiesta per le altre). Sopra i 820px di larghezza della settimana (container query) due colonne: sintesi e dettagli a sinistra, messaggio a destra, sticky sotto l'header; più stretta, una colonna nell'ordine sintesi, messaggio, dettagli. Nella tab Feedback la colonna della scheda arriva a 1120px invece di 680px.
   - due oggetti distinti ([decisioni/0045](decisioni/0045-sintesi-e-messaggio-separati-aderenza-sempre.md)):
     - la card «Sintesi per te» (`.review-card-coach`, fondo `--surface-2`): tre widget numerici calcolati da PCoach (`coachKpis` in `domain/feedbackText.ts`, su `--surface`): «Aderenza» sempre presente («75%» sulle sedute valutabili, oppure «n.c.» con il motivo), «Sedute svolte» («3 su 4», con le mancanti e le extra), «Volume» rispetto alla settimana prima («+9%», «—» se non confrontabile); sotto, la sintesi di Claude;
-    - la card «Messaggio per l'atleta» (`.review-card-athlete`, fondo `--surface` con bordo e barra `--accent` a sinistra): il campo modificabile nella bozza, il testo inviato in una settimana approvata, con le azioni sotto;
+    - la card «Messaggio per l'atleta» (`.review-card-athlete`, fondo `--surface` con bordo e barra `--accent` a sinistra): il campo modificabile nella bozza, il testo approvato in una settimana approvata, con le azioni sotto;
   - **«Dettagli»**: voci richiudibili (`<details class="detail">`) in un solo riquadro con i divisori, chiuse all'arrivo; da chiusa ogni voce mostra a destra un riepilogo di una riga, e compare solo se il dato c'è:
     - «Volume e intensità» (riepilogo «Corsa 104%, Bici 44%»): per disciplina, il previsto come contorno, lo svolto nelle sedute in `--accent` e le attività extra tratteggiate, con «141 su 135 min, 104%» scritto sotto; l'intensità prevista e svolta in barre a tre segmenti, bassa, media e alta, in una sola tinta dal chiaro allo scuro (`--chart-int-low/mid/high`, validate per daltonici; nel tema scuro la più alta è la più chiara), con le percentuali scritte sotto («bassa 80%, media 10%, alta 10%») e la legenda. Sopra le barre di ogni disciplina, i domini con cui si è contato: «Bici, potenza: bassa Z1-Z2, media Z3-Z4, alta Z5-Z7»; un feedback preparato prima di [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md) mostra il testo salvato allora, tra parentesi dopo la disciplina;
     - «Benessere e carico» (riepilogo «HRV +3% · riposo −2% · sonno +4% · CTL 43,5»): riquadri per HRV, frequenza a riposo, sonno e RPE medio con la variazione sulla media di 28 giorni, poi CTL, ATL e il volume di endurance rispetto alla settimana prima con il motivo del confronto. Nessun colore di giudizio;
@@ -283,8 +280,7 @@ Tab «Feedback» della scheda (`FeedbackTab.vue`: `AdherenceTrend.vue`, poi `Wee
 - **Bozza**:
   - il messaggio per l'atleta in un campo che cresce con il contenuto, senza scorrimento interno, dentro la sua card;
   - il testo corretto si salva da solo un secondo dopo l'ultima battuta e all'uscita dal campo, senza scritte: lo stato è la nuvola dell'intestazione, rossa finché non è salvato. Un salvataggio non riuscito mostra un messaggio d'errore una volta;
-  - sopra i pulsanti, se una versione precedente è già stata inviata, la casella «Invia anche questa versione», e la nota su cosa succede approvando se l'email è disattivata o l'atleta non ha un indirizzo (in `--danger`, con il link «Aggiungi l'indirizzo nel Profilo»);
-  - poi «Approva e invia» (o «Approva» nei due casi della nota) e «Rigenera». Con il testo corretto, «Rigenera» chiede conferma («perdi le tue correzioni»); se non riesce, le correzioni restano.
+  - sotto, «Approva» e «Rigenera». PCoach non invia nulla all'atleta: il messaggio approvato lo consegna il coach ([decisioni/0052](decisioni/0052-niente-email-del-feedback.md)). Con il testo corretto, «Rigenera» chiede conferma («perdi le tue correzioni»); se non riesce, le correzioni restano.
 - **In preparazione**: la sezione si rilegge da sola ogni 30 secondi finché c'è una valutazione in preparazione, con «Aggiorna ora».
 - **Nessun comando per preparare un feedback a mano**: li prepara solo il server, ogni lunedì. Senza feedback la sezione mostra «Caricamento…» durante la lettura, poi «Nessun feedback ancora per questo atleta: PCoach lo prepara ogni lunedì per la settimana appena conclusa.»
 
@@ -292,7 +288,7 @@ Tab «Feedback» della scheda (`FeedbackTab.vue`: `AdherenceTrend.vue`, poi `Wee
 
 `SettingsPanel.vue`, sezioni comprimibili con indice e guida, tutte chiuse all'arrivo ([decisioni/0035](decisioni/0035-pagina-da-fare-sezioni-e-guida.md)):
 - **Claude e generazione**: chiave e modello, preferenze per generare il piano con «Ripristina le preferenze predefinite».
-- **Feedback settimanale**: ora del lunedì, fuso orario (un elenco dei fusi riconosciuti dal browser; un valore salvato non valido compare segnalato e il salvataggio è bloccato), invio via email, tono del feedback.
+- **Feedback settimanale**: ora del lunedì, fuso orario (un elenco dei fusi riconosciuti dal browser; un valore salvato non valido compare segnalato e il salvataggio è bloccato), tono del feedback.
 - **Avanzate**, un titolo `h2` in `--text-muted` con una riga sugli effetti, poi due sezioni chiuse, il cui riepilogo dice «Valori predefiniti» o quanti valori sono personalizzati:
   - «Classificazione delle sedute»: soglie principali e, sotto «Qualità dei dati», le altre, con validazione per campo;
   - «Modelli di zone»: per misura (bici in potenza e in FC, corsa, nuoto) e sistema (5 e 7 zone, il nuoto solo 7), un preset o limiti propri. Sotto i limiti, la riga «Intensità: bassa Z1-Z2, media Z3-Z4, alta Z5-Z7», calcolata dal vivo dai limiti ([decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)), poi la fonte del preset. Le intensità non si impostano a parte. Salvare modelli cambiati chiede conferma, perché cambiano la durata stimata delle sedute a distanza per tutti gli atleti; la conferma arriva solo se i limiti sono validi. Un limite non valido apre la sezione e la misura che lo contiene, e a sezione chiusa il riepilogo dice «Un limite non è valido» in `--warning`.

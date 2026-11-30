@@ -4,7 +4,7 @@
 import { supabase, supabaseUrl, supabaseAnonKey } from "./supabase";
 
 type Response<T> = { ok: true; data: T } | { ok: false; error: string };
-type Outcome = { id: string; status: string; delivery_status?: string };
+type Outcome = { id: string; status: string };
 
 async function call(body: Record<string, unknown>): Promise<Response<Outcome>> {
   const sessionToken = (await supabase?.auth.getSession())?.data.session?.access_token;
@@ -25,4 +25,4 @@ async function call(body: Record<string, unknown>): Promise<Response<Outcome>> {
 
 export const regenerateReview = (reviewId: string) => call({ action: "regenerate", review_id: reviewId });
 export const retryReview = (reviewId: string) => call({ action: "retry", review_id: reviewId });
-export const approveReview = (reviewId: string, text: string, send = true) => call({ action: "approve", review_id: reviewId, text, send });
+export const approveReview = (reviewId: string, text: string) => call({ action: "approve", review_id: reviewId, text });

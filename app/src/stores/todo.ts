@@ -7,7 +7,6 @@ import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { todayISO, fullName } from "../constants";
 import { buildTodo, TODO_FEEDBACK_WEEKS, type AthleteTodo, type TodoCheck, type TodoReview, type TodoWorkout } from "../domain/todo";
 import { useAthletesStore } from "./athletes";
-import { useSettingsStore } from "./settings";
 
 export const useTodoStore = defineStore("todo", {
   state: () => ({
@@ -21,14 +20,12 @@ export const useTodoStore = defineStore("todo", {
   getters: {
     list(state): AthleteTodo[] {
       const athletes = useAthletesStore();
-      const settings = useSettingsStore();
       return buildTodo({
         athletes: athletes.sortedList.map((a) => ({ id: a.id, name: fullName(athletes.athletes[a.id]?.identity) || a.name, profile: athletes.athletes[a.id] as never })),
         workouts: state.workouts,
         syncErrors: state.syncErrors,
         reviews: state.reviews,
         checks: state.checks,
-        emailEnabled: settings.savedEmailEnabled,
         today: todayISO()
       });
     }
@@ -40,7 +37,7 @@ export const useTodoStore = defineStore("todo", {
       const [w, s, r, c] = await Promise.all([
         supabase.from("workouts").select("id, athlete_id, planned_date, title, status, needs_review").in("status", ["draft", "approved"]).is("completed_at", null),
         supabase.from("workout_sync").select("workout_id").eq("state", "error"),
-        supabase.from("weekly_reviews").select("id, athlete_id, period_start, revision, status, delivery_status, error, delivery_error").gte("period_start", since),
+        supabase.from("weekly_reviews").select("id, athlete_id, period_start, revision, status, error").gte("period_start", since),
         supabase.from("athlete_checks").select("athlete_id, checked_at, key_status, zone_problems, threshold_problems")
       ]);
       if (w.error || s.error || r.error || c.error) {

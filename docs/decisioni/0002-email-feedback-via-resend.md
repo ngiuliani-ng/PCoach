@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: per capire perché l'invio email passa da un'interfaccia `EmailSender` invece di chiamare Resend direttamente, o prima di aggiungere un secondo provider email.
 
-**Stato**: attiva.
+**Stato**: superata da [0052](0052-niente-email-del-feedback.md): l'invio email del feedback è stato tolto, con `EmailSender` e Resend.
 
 ## Contesto
 

@@ -33,13 +33,13 @@ class MemoryStore implements FeedbackStore {
     this.cfg = cfg;
   }
   async settings(): Promise<FeedbackSettings> {
-    return { claude_api_key: "c", claude_model: "m", weekly_feedback_prompt_template: "", weekly_feedback_timezone: "Europe/Rome", weekly_feedback_day: "lunedi", weekly_feedback_time: "08:00", weekly_feedback_email_enabled: true, feedback_params: {}, ...this.cfg };
+    return { claude_api_key: "c", claude_model: "m", weekly_feedback_prompt_template: "", weekly_feedback_timezone: "Europe/Rome", weekly_feedback_day: "lunedi", weekly_feedback_time: "08:00", feedback_params: {}, ...this.cfg };
   }
   async athletesToReview() { return ["A1"]; }
   /** Istante di creazione delle nuove righe (di default: lunedi' 08:05). */
   createdAt = MONDAY_0805.toISOString();
   private newRow(athleteId: string, period: Period, revision: number) {
-    const row = { id: `r${this.rows.length + 1}`, athlete_id: athleteId, period_start: period.start, period_end: period.end, revision, status: "pending" as ReviewStatus, skip_reason: null, attempts: 0, error: null, input: null, output: null, output_text: null, delivery_status: "not_requested" as const, delivery_attempts: 0, created_at: this.createdAt };
+    const row = { id: `r${this.rows.length + 1}`, athlete_id: athleteId, period_start: period.start, period_end: period.end, revision, status: "pending" as ReviewStatus, skip_reason: null, attempts: 0, error: null, input: null, output: null, output_text: null, created_at: this.createdAt };
     this.rows.push(row);
     return row;
   }
@@ -65,7 +65,7 @@ class MemoryStore implements FeedbackStore {
   }
   async release(id: string) { this.locks.delete(id); }
   async workQueue() {
-    return this.rows.filter((r) => !this.locks.has(r.id) && (((r.status === "pending" || r.status === "analyzed") && r.attempts < MAX_ATTEMPTS) || (r.status === "approved" && (r.delivery_status === "pending" || r.delivery_status === "failed") && r.delivery_attempts < MAX_ATTEMPTS)));
+    return this.rows.filter((r) => !this.locks.has(r.id) && (r.status === "pending" || r.status === "analyzed") && r.attempts < MAX_ATTEMPTS);
   }
   async athleteProfile() { return this.profile; }
   async approvedWorkouts() { return this.workouts; }
@@ -80,8 +80,7 @@ const VALID = {
   limitations: ["Mancano dati su RPE e benessere."], recommendations: [], athlete_message: "Ciao Elia,\n\ncorsa svolta come previsto.\n\nI numeri della settimana:\n- corsa: 44 minuti su 45\n- Aderenza: 100%\n\nCoach"
 };
 
-function deps(store: MemoryStore, opts: { intervalsFails?: boolean; llm?: LlmResult[]; mailOk?: boolean; mail?: boolean } = {}) {
-  const sent: string[] = [];
+function deps(store: MemoryStore, opts: { intervalsFails?: boolean; llm?: LlmResult[] } = {}) {
   const llmQueue = [...(opts.llm ?? [])];
   const d: Deps = {
     store,
@@ -91,24 +90,22 @@ function deps(store: MemoryStore, opts: { intervalsFails?: boolean; llm?: LlmRes
       sportSettings: async () => ({ ok: true as const, data: store.icuSports })
     },
     llm: { generate: async () => llmQueue.shift() ?? { ok: true, output: VALID, stopReason: "end_turn", model: "m" } },
-    mail: opts.mail === false ? null : { send: async (m) => { sent.push(m.to); return opts.mailOk === false ? { ok: false, error: "500" } : { ok: true }; } },
     now: () => MONDAY_0805
   };
-  return { d, sent };
+  return { d };
 }
 
 describe("pipeline del feedback", () => {
-  it("lunedi' alle 08:05: crea la valutazione e la porta in bozza, senza email", async () => {
+  it("lunedi' alle 08:05: crea la valutazione e la porta in bozza", async () => {
     const store = new MemoryStore();
-    const { d, sent } = deps(store);
+    const { d } = deps(store);
     const res = await runScheduled(d);
     expect(res.planned).toBe(1);
     const row = store.rows[0];
-    expect(row).toMatchObject({ status: "draft", period_start: PERIOD.start, output_text: VALID.athlete_message, delivery_status: "not_requested" });
+    expect(row).toMatchObject({ status: "draft", period_start: PERIOD.start, output_text: VALID.athlete_message });
     expect(row.input?.sessions[0]).toMatchObject({ outcome: "completed", confidence: "confirmed" });
     expect(row.prompt_template_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(store.completed).toEqual(["w1"]);
-    expect(sent).toEqual([]);
   });
 
   it("18. due esecuzioni: una sola valutazione per atleta e settimana", async () => {
@@ -269,54 +266,24 @@ describe("pipeline del feedback", () => {
     expect(store.rows[0].status).toBe("draft");
   });
 
-  it("approvazione del coach: invia il testo approvato", async () => {
+  it("approvazione del coach: il testo approvato e' quello definitivo", async () => {
     const store = new MemoryStore();
-    const { d, sent } = deps(store);
+    const { d } = deps(store);
     await runScheduled(d);
-    const res = await approveReview(d, "r1", "Testo rivisto dal coach.");
+    const res = await approveReview(d, "r1", "  Testo rivisto dal coach.  ");
     expect(res.ok).toBe(true);
-    expect(store.rows[0]).toMatchObject({ status: "approved", output_text: "Testo rivisto dal coach.", delivery_status: "sent", delivery_attempts: 1 });
-    expect(sent).toEqual(["elia@example.com"]);
+    expect(store.rows[0]).toMatchObject({ status: "approved", output_text: "Testo rivisto dal coach." });
     expect((await approveReview(d, "r1", "di nuovo")).ok).toBe(false);
+    // Una valutazione approvata non e' piu' lavoro per l'esecuzione schedulata.
+    expect(await store.workQueue()).toEqual([]);
   });
 
-  it("D-07: il coach puo' approvare senza inviare (revisione di una settimana gia' inviata)", async () => {
+  it("approvazione con testo vuoto: rifiutata, la bozza resta", async () => {
     const store = new MemoryStore();
-    const { d, sent } = deps(store);
+    const { d } = deps(store);
     await runScheduled(d);
-    await approveReview(d, "r1", "Ok.", false);
-    expect(store.rows[0]).toMatchObject({ status: "approved", delivery_status: "not_requested" });
-    expect(sent).toEqual([]);
-  });
-
-  it("email disattivata: approvata senza invio", async () => {
-    const store = new MemoryStore({ weekly_feedback_email_enabled: false });
-    const { d, sent } = deps(store);
-    await runScheduled(d);
-    await approveReview(d, "r1", "Ok.");
-    expect(store.rows[0].delivery_status).toBe("not_requested");
-    expect(sent).toEqual([]);
-  });
-
-  it("20. email fallita: la valutazione resta approvata e l'invio si riprova", async () => {
-    const store = new MemoryStore();
-    const { d } = deps(store, { mailOk: false });
-    await runScheduled(d);
-    await approveReview(d, "r1", "Ok.");
-    expect(store.rows[0]).toMatchObject({ status: "approved", delivery_status: "failed", delivery_attempts: 1 });
-    await runScheduled(d);
-    await runScheduled(d);
-    expect(store.rows[0]).toMatchObject({ delivery_status: "failed", delivery_attempts: 3 });
-    await runScheduled(d);
-    expect(store.rows[0].delivery_attempts).toBe(3);
-  });
-
-  it("provider email non configurato: consegna saltata, non un errore", async () => {
-    const store = new MemoryStore();
-    const { d } = deps(store, { mail: false });
-    await runScheduled(d);
-    await approveReview(d, "r1", "Ok.");
-    expect(store.rows[0]).toMatchObject({ status: "approved", delivery_status: "skipped" });
+    expect(await approveReview(d, "r1", "   ")).toMatchObject({ ok: false });
+    expect(store.rows[0].status).toBe("draft");
   });
 
   it("una riga bloccata da un'altra esecuzione non viene elaborata due volte", async () => {

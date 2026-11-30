@@ -90,7 +90,7 @@ export function promptName(profile: AthleteTrainingProfile): string {
 
 /**
  * Identita' inviata a Claude (D-UX-7): nome di battesimo ed eta' invece di cognome e anno di nascita.
- * L'email serve solo alla consegna del feedback e non va a Claude.
+ * L'email e' un recapito per il coach e non va a Claude.
  */
 function promptIdentity(profile: AthleteTrainingProfile) {
   const { nome, birth_year, biological_sex, height_cm, weight_kg } = profile.identity ?? {};

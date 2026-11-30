@@ -1,20 +1,17 @@
 <script setup lang="ts">
 // Feedback settimanale dell'atleta (ADR 0019, ADR 0038): l'elenco delle settimane, una per riga
 // (FeedbackWeek.vue). I feedback li prepara solo il server, ogni lunedì; il coach li corregge,
-// rigenera e approva. Solo l'approvazione invia l'email all'atleta (se attiva in Impostazioni).
+// rigenera e approva: il messaggio approvato è quello definitivo per l'atleta.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import IconButton from "../ui/IconButton.vue";
 import FeedbackWeek from "./FeedbackWeek.vue";
-import { useReviewsStore, type ReviewRecord } from "../../stores/reviews";
-import { useSettingsStore } from "../../stores/settings";
-import { useAthletesStore } from "../../stores/athletes";
+import { useReviewsStore } from "../../stores/reviews";
 import { Info } from "lucide-vue-next";
 
-const props = defineProps<{ athleteId: string | null }>();
+defineProps<{ athleteId: string | null }>();
 const reviews = useReviewsStore();
-const settings = useSettingsStore();
 
 // I feedback li legge la scheda (AthleteEditor, ADR 0046): servono anche al numero sulla tab e alle anomalie.
 
@@ -49,16 +46,6 @@ watch(
   },
   { immediate: true }
 );
-
-const emailOn = computed(() => settings.settings.weekly_feedback_email_enabled);
-// Senza indirizzo dell'atleta il server non invia (delivery «skipped»): il pulsante non deve promettere l'invio.
-const athletes = useAthletesStore();
-const hasEmail = computed(() => !!athletes.athletes[props.athleteId ?? ""]?.identity?.email?.trim());
-
-// Revisione precedente della stessa settimana gia' arrivata all'atleta (decisione D-07).
-function sentBefore(r: ReviewRecord): ReviewRecord | undefined {
-  return reviews.reviews.find((x) => x.period_start === r.period_start && x.id !== r.id && x.delivery_status === "sent");
-}
 </script>
 
 <template>
@@ -71,8 +58,7 @@ function sentBefore(r: ReviewRecord): ReviewRecord | undefined {
     <p v-if="reviews.loading && !reviews.current.length" class="helper-text">Caricamento…</p>
     <p v-else-if="!reviews.current.length" class="helper-text">Nessun feedback ancora per questo atleta: PCoach lo prepara ogni lunedì per la settimana appena conclusa.</p>
     <ul v-else class="feedback-list">
-      <FeedbackWeek v-for="r in list" :key="r.id" :review="r" :email-on="emailOn" :has-email="hasEmail"
-        :sent-before="r.status === 'draft' ? sentBefore(r) : undefined" :focused="focusedId === r.id" />
+      <FeedbackWeek v-for="r in list" :key="r.id" :review="r" :focused="focusedId === r.id" />
     </ul>
     <button v-if="reviews.current.length > VISIBLE" type="button" class="link-btn" @click="showAll = !showAll">
       {{ showAll ? "Mostra solo i più recenti" : `Mostra tutti (${reviews.current.length})` }}

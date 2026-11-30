@@ -1,10 +1,8 @@
 <script setup lang="ts">
-// Profilo › Identità: anagrafica dell'atleta. Con l'invio email attivo l'indirizzo serve (D-05), ma la
-// scheda si salva anche senza: qui c'e' solo l'avviso.
+// Profilo › Identità: anagrafica dell'atleta. L'email è un recapito: PCoach non la usa.
 import { computed } from "vue";
 import { useAthletesStore } from "../../stores/athletes";
 
-defineProps<{ emailMissing: boolean }>();
 const athletes = useAthletesStore();
 const profile = computed(() => athletes.currentProfile!);
 // Dopo un salvataggio rifiutato, l'errore resta sul campo finche' il nome manca (audit A-06).
@@ -22,7 +20,6 @@ const nameError = computed(() => athletes.nameRequiredAttempts > 0 && !profile.v
     <label class="field"><span class="field-label">Cognome</span><input type="text" v-model="profile.identity.cognome" /></label>
     <label class="field"><span class="field-label">Email</span><input type="email" v-model="profile.identity.email" /></label>
   </div>
-  <p v-if="emailMissing" class="helper-text error-text">L'invio via email è attivo: senza indirizzo il feedback approvato non arriva all'atleta.</p>
   <div class="field-row">
     <label class="field"><span class="field-label">Anno di nascita</span><input type="number" v-model.number="profile.identity.birth_year" /></label>
     <label class="field">

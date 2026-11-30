@@ -1,6 +1,6 @@
 // Anomalie dell'atleta aperto, raccolte in un solo elenco per la tab «Anomalie» e il numero nella sua
 // etichetta (ADR 0031, 0033, 0034). Ogni anomalia dice cosa ferma (feedback settimanale, invio a
-// Intervals.icu, email all'atleta) e porta l'azione per sistemarla. L'elenco non ha gruppi: prima cio'
+// Intervals.icu) e porta l'azione per sistemarla. L'elenco non ha gruppi: prima cio'
 // che e' gia' fallito, poi cio' che va sistemato. Zone e soglie si confrontano con Intervals.icu all'apertura della
 // scheda, sul profilo salvato (ADR 0029, 0030).
 import { computed, ref, watch } from "vue";
@@ -23,15 +23,14 @@ import {
 } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
 
-/** Cosa ferma un'anomalia: feedback e invio insieme, solo il feedback, solo l'invio, l'email all'atleta. */
-export type AnomalyGroup = "both" | "feedback" | "sync" | "email";
+/** Cosa ferma un'anomalia: feedback e invio insieme, solo il feedback, solo l'invio. */
+export type AnomalyGroup = "both" | "feedback" | "sync";
 
 /** Riga «Ferma: …» di ogni anomalia. */
 export const ANOMALY_STOPS: Record<AnomalyGroup, string> = {
   both: "feedback settimanale e invio a Intervals.icu",
   feedback: "feedback settimanale",
-  sync: "invio a Intervals.icu",
-  email: "email del feedback all'atleta"
+  sync: "invio a Intervals.icu"
 };
 
 export interface AnomalyAction {
@@ -62,7 +61,6 @@ export interface Anomaly {
 export interface AnomalyNavigation {
   openThresholds: (discipline: ZoneDiscipline) => void;
   openIntervalsKey: () => void;
-  openIdentity: () => void;
   openFeedback: (reviewId: string) => void;
   openWorkout: (id: string) => void;
 }
@@ -230,17 +228,6 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
       });
     }
 
-    // Ferma l'email all'atleta (decisione del coach D-05): con l'invio attivo l'indirizzo e' obbligatorio,
-    // ma la scheda si salva anche senza.
-    if (settings.savedEmailEnabled && !saved.value.identity?.email?.trim()) {
-      out.push({
-        key: "email", group: "email", tone: "warn",
-        title: "Manca l'email dell'atleta",
-        detail: "L'invio via email è attivo in Impostazioni: il feedback approvato non arriva all'atleta finché non aggiungi l'indirizzo.",
-        actions: [{ label: "Aggiungila nel Profilo", kind: "go", run: nav.openIdentity }]
-      });
-    }
-
     // Fermano il feedback settimanale.
     const weeks = [...new Set(reviews.current.map((r) => r.period_start))].slice(0, FEEDBACK_WEEKS);
     for (const r of reviews.current.filter((x) => weeks.includes(x.period_start))) {
@@ -250,13 +237,6 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
           key: `review-${r.id}`, group: "feedback", tone: "err",
           title: `Feedback della settimana ${week} non preparato`,
           detail: r.error || "Valutazione non riuscita.",
-          actions: [{ label: "Apri il feedback", kind: "go", run: () => nav.openFeedback(r.id) }]
-        });
-      } else if (r.status === "approved" && (r.delivery_status === "failed" || r.delivery_status === "skipped")) {
-        out.push({
-          key: `delivery-${r.id}`, group: "email", tone: "err",
-          title: `Feedback della settimana ${week} approvato ma non inviato`,
-          detail: r.delivery_error || "L'email all'atleta non è partita.",
           actions: [{ label: "Apri il feedback", kind: "go", run: () => nav.openFeedback(r.id) }]
         });
       }

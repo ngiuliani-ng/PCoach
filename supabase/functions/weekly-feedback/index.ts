@@ -1,13 +1,12 @@
 // Feedback settimanale (ADR 0019). Adattatore della pipeline in _shared/feedback/pipeline.ts:
-// qui ci sono solo il database (supabase-js), Intervals.icu, Claude e Resend.
+// qui ci sono solo il database (supabase-js), Intervals.icu e Claude.
 // Due chiamanti:
 // - pg_cron, ogni ora, con la service-role key come bearer: nella finestra configurata crea le
-//   valutazioni della settimana appena conclusa, poi elabora la coda (analisi, testo, consegna);
+//   valutazioni della settimana appena conclusa, poi elabora la coda (analisi, testo);
 // - il coach, con il JWT di sessione (RLS attiva): rigenera una valutazione esistente, la riprova
-//   dopo un errore o la approva (solo allora parte l'email). Non ne crea: le crea solo pg_cron.
-// Nessun feedback raggiunge l'atleta senza l'approvazione del coach.
+//   dopo un errore o la approva. Non ne crea: le crea solo pg_cron.
+// Il messaggio approvato e' quello definitivo per l'atleta: lo consegna il coach.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
-import { ResendEmailSender } from "../_shared/resendEmailSender.ts";
 import {
   approveReview, type Deps, type FeedbackSettings, type FeedbackStore, type LlmPort, MAX_ATTEMPTS, type IntervalsPort,
   processReview, type Profile, type Result, type ReviewRow, type ReviewStatus, runScheduled
@@ -31,7 +30,7 @@ function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
 }
 
-const REVIEW_COLUMNS = "id, athlete_id, period_start, period_end, revision, status, skip_reason, attempts, error, input, output, output_text, coach_text, delivery_status, delivery_attempts, locked_until, created_at";
+const REVIEW_COLUMNS = "id, athlete_id, period_start, period_end, revision, status, skip_reason, attempts, error, input, output, output_text, coach_text, locked_until, created_at";
 const WORKOUT_COLUMNS = "id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, workout_sync(provider, remote_event_id)";
 
 // ---------- Database ----------
@@ -40,7 +39,7 @@ class SupabaseStore implements FeedbackStore {
 
   async settings(): Promise<FeedbackSettings | null> {
     const { data } = await this.db.from("app_settings")
-      .select("claude_api_key, claude_model, weekly_feedback_prompt_template, weekly_feedback_timezone, weekly_feedback_day, weekly_feedback_time, weekly_feedback_email_enabled, feedback_params, zone_models")
+      .select("claude_api_key, claude_model, weekly_feedback_prompt_template, weekly_feedback_timezone, weekly_feedback_day, weekly_feedback_time, feedback_params, zone_models")
       .eq("id", 1).maybeSingle();
     return (data as FeedbackSettings | null) ?? null;
   }
@@ -97,7 +96,7 @@ class SupabaseStore implements FeedbackStore {
 
   async workQueue(limit: number): Promise<ReviewRow[]> {
     const { data } = await this.db.from("weekly_reviews").select(REVIEW_COLUMNS)
-      .or(`and(status.in.(pending,analyzed),attempts.lt.${MAX_ATTEMPTS}),and(status.eq.approved,delivery_status.in.(pending,failed),delivery_attempts.lt.${MAX_ATTEMPTS})`)
+      .in("status", ["pending", "analyzed"]).lt("attempts", MAX_ATTEMPTS)
       .order("created_at").limit(limit * 2);
     const now = Date.now();
     return ((data ?? []) as (ReviewRow & { locked_until: string | null })[])
@@ -221,15 +220,7 @@ const llm: LlmPort = {
 };
 
 function makeDeps(db: SupabaseClient): Deps {
-  const resendKey = Deno.env.get("RESEND_API_KEY");
-  const resendFrom = Deno.env.get("RESEND_FROM_ADDRESS");
-  return {
-    store: new SupabaseStore(db),
-    intervals,
-    llm,
-    mail: resendKey && resendFrom ? new ResendEmailSender(resendKey, resendFrom) : null,
-    now: () => new Date(),
-  };
+  return { store: new SupabaseStore(db), intervals, llm, now: () => new Date() };
 }
 
 // ---------- Azioni del coach ----------
@@ -256,9 +247,7 @@ async function coachAction(db: SupabaseClient, body: Record<string, unknown>) {
   if (body.action === "retry") {
     if (row.status === "analysis_failed") await store.update(row.id, "analysis_failed", { status: "pending", attempts: 0, error: null });
     else if (row.status === "generation_failed") await store.update(row.id, "generation_failed", { status: row.input ? "analyzed" : "pending", attempts: 0, error: null });
-    else if (row.status === "approved" && (row.delivery_status === "failed" || row.delivery_status === "skipped")) {
-      await store.update(row.id, "approved", { delivery_status: "pending", delivery_attempts: 0, delivery_error: null });
-    } else if (row.status === "pending" || row.status === "analyzed") {
+    else if (row.status === "pending" || row.status === "analyzed") {
       await store.update(row.id, row.status, { attempts: 0 });
     } else return jsonResponse({ error: "Niente da riprovare per questa valutazione." }, 400);
     const after = await processReview(deps, row.id);
@@ -266,9 +255,9 @@ async function coachAction(db: SupabaseClient, body: Record<string, unknown>) {
   }
 
   if (body.action === "approve") {
-    const res = await approveReview(deps, row.id, typeof body.text === "string" ? body.text : "", body.send !== false);
+    const res = await approveReview(deps, row.id, typeof body.text === "string" ? body.text : "");
     if (!res.ok) return jsonResponse({ error: res.error }, 409);
-    return jsonResponse({ id: row.id, status: res.row?.status ?? "approved", delivery_status: res.row?.delivery_status });
+    return jsonResponse({ id: row.id, status: res.row?.status ?? "approved" });
   }
 
   return jsonResponse({ error: "Azione non valida." }, 400);

@@ -94,7 +94,7 @@ const openGuide = (key: GuideKey) => guideLayer.open(key);
 const modelLabel = computed(() => SUPPORTED_MODELS.find((m) => m.id === settings.settings.claude_model)?.label ?? settings.settings.claude_model);
 const claudeSummary = computed(() => `${settings.hasClaudeKey ? "Chiave salvata" : "Nessuna chiave: la generazione copia il prompt"}; ${modelLabel.value}`);
 const feedbackSummary = computed(() =>
-  `Lunedì alle ${settings.settings.weekly_feedback_time} (${settings.settings.weekly_feedback_timezone}); email ${settings.settings.weekly_feedback_email_enabled ? "attiva" : "disattivata"}`
+  `Lunedì alle ${settings.settings.weekly_feedback_time} (${settings.settings.weekly_feedback_timezone})`
 );
 function customText(n: number, singular: string, plural: string) {
   return n === 0 ? "Valori predefiniti" : `${n} ${n === 1 ? singular : plural}`;
@@ -201,10 +201,6 @@ async function onSave() {
           <span v-if="!tzValid" class="error-text helper-text">Fuso non riconosciuto: il feedback usa Europe/Rome finché non ne scegli uno dall'elenco.</span>
         </label>
       </div>
-      <label class="checkbox-line">
-        <input type="checkbox" v-model="settings.settings.weekly_feedback_email_enabled" />
-        Invia via email all'atleta il feedback che approvi
-      </label>
       <label class="field">
         <span class="field-label">Tono del feedback</span>
         <textarea v-model="settings.settings.weekly_feedback_prompt_template" rows="4"></textarea>

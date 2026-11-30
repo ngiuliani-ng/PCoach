@@ -21,14 +21,13 @@ export interface AppSettings {
   weekly_feedback_day: DayKey;
   weekly_feedback_time: string;
   weekly_feedback_timezone: string;
-  weekly_feedback_email_enabled: boolean;
   /** Soglie dell'analisi del feedback (ADR 0019). */
   feedback_params: FeedbackParams;
   /** Modelli di zone usati per allineare Intervals.icu a PCoach (ADR 0029). */
   zone_models: ZoneModels;
 }
 
-const COLUMNS = "claude_model, plan_generation_prompt_template, weekly_feedback_prompt_template, weekly_feedback_day, weekly_feedback_time, weekly_feedback_timezone, weekly_feedback_email_enabled, feedback_params, zone_models";
+const COLUMNS = "claude_model, plan_generation_prompt_template, weekly_feedback_prompt_template, weekly_feedback_day, weekly_feedback_time, weekly_feedback_timezone, feedback_params, zone_models";
 
 function defaults(): AppSettings {
   return {
@@ -39,7 +38,6 @@ function defaults(): AppSettings {
     weekly_feedback_day: "lunedi",
     weekly_feedback_time: "08:00",
     weekly_feedback_timezone: "Europe/Rome",
-    weekly_feedback_email_enabled: false,
     feedback_params: { ...DEFAULT_FEEDBACK_PARAMS },
     zone_models: defaultZoneModels()
   };
@@ -64,8 +62,6 @@ export const useSettingsStore = defineStore("settings", {
     isDirty: (s) => JSON.stringify(s.settings) !== s.baseline,
     /** Modelli di zone salvati (non le modifiche in corso in Impostazioni): quelli che legge il server. */
     savedZoneModels: (s): ZoneModels => resolveZoneModels((JSON.parse(s.baseline) as Partial<AppSettings>).zone_models),
-    /** Invio email attivo secondo le impostazioni salvate (non quelle in modifica). */
-    savedEmailEnabled: (s): boolean => !!(JSON.parse(s.baseline) as Partial<AppSettings>).weekly_feedback_email_enabled,
     /** Primo motivo per cui le impostazioni in modifica non si possono salvare, o "" se sono valide. */
     validationError: (s): string => {
       if (Object.keys(validateFeedbackParams(s.settings.feedback_params)).length) return "Correggi le soglie del feedback prima di salvare.";
@@ -98,7 +94,6 @@ export const useSettingsStore = defineStore("settings", {
         // Conta solo l'ora: i minuti non sono mai stati usati dall'esecuzione oraria.
         weekly_feedback_time: `${(row.weekly_feedback_time ?? fallback.weekly_feedback_time).slice(0, 2)}:00`,
         weekly_feedback_timezone: row.weekly_feedback_timezone ?? fallback.weekly_feedback_timezone,
-        weekly_feedback_email_enabled: row.weekly_feedback_email_enabled ?? fallback.weekly_feedback_email_enabled,
         feedback_params: resolveFeedbackParams(row.feedback_params),
         zone_models: resolveZoneModels(row.zone_models)
       };

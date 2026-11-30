@@ -71,8 +71,8 @@ describe("widget e riepiloghi della settimana (ADR 0046)", () => {
   });
 
   it("stato di una settimana come lo legge il coach", () => {
-    expect(reviewStatusLabel({ status: "draft", delivery_status: "not_requested" })).toBe("Da approvare");
-    expect(reviewStatusLabel({ status: "approved", delivery_status: "failed" })).toBe("Approvato, email non inviata");
-    expect(reviewStatusLabel({ status: "generation_failed", delivery_status: "not_requested" })).toBe("Non riuscito");
+    expect(reviewStatusLabel({ status: "draft" })).toBe("Da approvare");
+    expect(reviewStatusLabel({ status: "approved" })).toBe("Approvato");
+    expect(reviewStatusLabel({ status: "generation_failed" })).toBe("Non riuscito");
   });
 });

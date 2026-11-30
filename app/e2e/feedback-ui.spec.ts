@@ -7,18 +7,16 @@ const LONG = Array.from({ length: 6 }, (_, i) => `Paragrafo ${i + 1}: la settima
 
 function approved(over: Record<string, unknown>) {
   const base = createState().tables.weekly_reviews[0];
-  return { ...base, status: "approved", revision: 1, approved_at: "2026-10-05T08:00:00Z", delivery_status: "sent", delivered_at: "2026-10-05T08:00:00Z", ...over };
+  return { ...base, status: "approved", revision: 1, approved_at: "2026-10-05T08:00:00Z", ...over };
 }
 
 function withHistory(): MockState {
   const state = createState();
   state.tables.weekly_reviews.push(
-    approved({ id: "r-28set", period_start: "2026-09-28", period_end: "2026-10-04", delivery_status: "failed", delivered_at: null, delivery_error: "Il provider ha rifiutato l'indirizzo (422)." }),
-    approved({ id: "r-21set", period_start: "2026-09-21", period_end: "2026-09-27", output_text: "Testo già inviato a Giulia." }),
-    { ...approved({ id: "r-14set", period_start: "2026-09-14", period_end: "2026-09-20" }), status: "skipped", output: null, output_text: null, delivery_status: "not_requested" }
+    approved({ id: "r-28set", period_start: "2026-09-28", period_end: "2026-10-04", status: "generation_failed", approved_at: null, error: "Claude: API non raggiungibile" }),
+    approved({ id: "r-21set", period_start: "2026-09-21", period_end: "2026-09-27", output_text: "Testo approvato per Giulia." }),
+    { ...approved({ id: "r-14set", period_start: "2026-09-14", period_end: "2026-09-20" }), status: "skipped", output: null, output_text: null }
   );
-  (state.tables.athletes[0].data as { identity: { email: string } }).identity.email = "giulia@example.com";
-  state.tables.app_settings[0].weekly_feedback_email_enabled = true;
   return state;
 }
 
@@ -101,7 +99,7 @@ test("«Rigenera» con il testo corretto chiede conferma e, se non riesce, le co
   await expect(cloud(page)).toHaveClass(/\bsaved\b/);
 });
 
-test("il campo del testo cresce con il contenuto e la casella del reinvio viene prima di «Approva» (FB-05, FB-06)", async ({ page }) => {
+test("il campo del testo cresce con il contenuto; nessuna casella d'invio prima di «Approva» (FB-05, ADR 0052)", async ({ page }) => {
   const state = withHistory();
   Object.assign(state.tables.weekly_reviews[0], { revision: 2, output_text: LONG });
   state.tables.weekly_reviews.push(approved({ id: "r-5ott-1", period_start: "2026-10-05", period_end: "2026-10-11", status: "superseded" }));
@@ -112,28 +110,25 @@ test("il campo del testo cresce con il contenuto e la casella del reinvio viene 
   const sizes = await ta.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }));
   expect(sizes.scroll).toBeLessThanOrEqual(sizes.client + 1);
   const item = page.locator("#feedback-review-1");
-  const box = (s: string) => item.locator(s).boundingBox();
-  const checkbox = (await box(".checkbox-line"))!;
-  const approve = (await item.getByRole("button", { name: /^Approva/ }).boundingBox())!;
-  expect(checkbox.y).toBeLessThan(approve.y);
-  await expect(item.locator(".checkbox-line")).toContainText("Invia anche questa versione");
+  await expect(item.locator(".checkbox-line")).toHaveCount(0);
+  await expect(item.getByRole("button", { name: "Approva", exact: true })).toBeVisible();
 });
 
-test("le settimane chiuse sono una riga che si apre con un clic; l'email non partita resta visibile (FB-04, FB-07, FB-09)", async ({ page }) => {
+test("le settimane chiuse sono una riga che si apre con un clic; l'errore resta visibile (FB-04, FB-07, FB-09)", async ({ page }) => {
   await installMockBackend(page, withHistory());
   await page.goto(`./#/atleta/${ATHLETE_ID}/feedback`);
-  const sent = page.locator("#feedback-r-21set");
-  const toggle = sent.getByRole("button", { name: /21 set – 27 set 2026/ });
+  const done = page.locator("#feedback-r-21set");
+  const toggle = done.getByRole("button", { name: /21 set – 27 set 2026/ });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(sent).toContainText("inviato il 5 ott 2026");
-  await expect(sent.getByText("Testo già inviato a Giulia.")).toBeHidden();
+  await expect(done).toContainText("approvato il 5 ott 2026");
+  await expect(done.getByText("Testo approvato per Giulia.")).toBeHidden();
   await toggle.click();
-  await expect(sent.getByText("Testo già inviato a Giulia.")).toBeVisible();
-  // Email non partita: motivo e «Riprova l'invio» con la riga chiusa.
+  await expect(done.getByText("Testo approvato per Giulia.")).toBeVisible();
+  // Valutazione non riuscita: motivo e «Riprova» con la riga chiusa.
   const failed = page.locator("#feedback-r-28set");
   await expect(failed.getByRole("button", { name: /28 set – 4 ott 2026/ })).toHaveAttribute("aria-expanded", "false");
-  await expect(failed).toContainText("Email non inviata. Il provider ha rifiutato l'indirizzo (422).");
-  await expect(failed.getByRole("button", { name: "Riprova l'invio" })).toBeVisible();
+  await expect(failed).toContainText("Claude: API non raggiungibile");
+  await expect(failed.getByRole("button", { name: "Riprova" })).toBeVisible();
   // Settimana senza sedute: solo lo stato, una volta.
   const skipped = page.locator("#feedback-r-14set");
   await expect(skipped).toContainText("Nessuna seduta da valutare");
@@ -170,23 +165,6 @@ test("il feedback lo prepara solo il server: nessun comando per prepararlo a man
   await expect(page.locator("#feedback-r-21set")).toBeVisible();
   await expect(page.getByRole("button", { name: "Prepara il feedback" })).toHaveCount(0);
   await expect(page.getByText("Prepara il feedback di un'altra settimana")).toHaveCount(0);
-});
-
-test("atleta senza email: la nota sta prima di «Approva» e porta al Profilo, sezione Identità (A-18)", async ({ page }) => {
-  const state = createState();
-  (state.tables.app_settings[0] as Record<string, unknown>).weekly_feedback_email_enabled = true;
-  await installMockBackend(page, state);
-  await page.goto(`./#/atleta/${ATHLETE_ID}/feedback`);
-  const week = page.locator(".feedback-item").first();
-  const note = week.getByText("L'atleta non ha un indirizzo email");
-  await expect(note).toBeVisible();
-  const noteBox = await note.boundingBox();
-  const approveBox = await week.getByRole("button", { name: "Approva" }).boundingBox();
-  expect(noteBox!.y).toBeLessThan(approveBox!.y);
-
-  await week.getByRole("link", { name: "Aggiungi l'indirizzo nel Profilo" }).click();
-  await expect(page.getByRole("tab", { name: "Profilo" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#sec-identita .section-toggle")).toHaveAttribute("aria-expanded", "true");
 });
 
 test("«Volume e intensità» dice con quali domini si è contato: dal modello di zone, o il testo di un feedback precedente (ADR 0050)", async ({ page }) => {

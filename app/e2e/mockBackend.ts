@@ -84,7 +84,7 @@ export function createState(): MockState {
   return {
     tables: {
       athletes: [{ id: ATHLETE_ID, data: profile, updated_at: "2026-10-01T10:00:00Z" }],
-      app_settings: [{ id: 1, claude_api_key: "e2e", claude_model: "claude-sonnet-5-5", plan_generation_prompt_template: null, weekly_feedback_prompt_template: null, weekly_feedback_day: "domenica", weekly_feedback_time: "08:00", weekly_feedback_timezone: "Europe/Rome", weekly_feedback_email_enabled: false }],
+      app_settings: [{ id: 1, claude_api_key: "e2e", claude_model: "claude-sonnet-5-5", plan_generation_prompt_template: null, weekly_feedback_prompt_template: null, weekly_feedback_day: "domenica", weekly_feedback_time: "08:00", weekly_feedback_timezone: "Europe/Rome" }],
       training_plans: [{ id: "plan-1", athlete_id: ATHLETE_ID, name: "Base autunnale", status: "active", start_date: "2026-09-28", end_date: "2026-11-08", ended_at: null, end_reason: null, weeks_meta: [{ week_start: "2026-10-12", label: "Carico", is_deload: false }], created_at: "2026-09-27T10:00:00Z" }],
       plan_generations: [],
       workouts: [runApproved, bikeDraft, runSynced, strengthCancelled, longRun],
@@ -96,8 +96,8 @@ export function createState(): MockState {
       workout_events: [],
       weekly_reviews: [{
         id: "review-1", athlete_id: ATHLETE_ID, period_start: "2026-10-05", period_end: "2026-10-11", revision: 1, status: "draft",
-        skip_reason: null, model: "claude-sonnet-4-5", error: null, attempts: 0, delivery_status: "not_requested", delivery_error: null,
-        delivered_at: null, approved_at: null, generated_at: "2026-10-12T06:06:00Z", created_at: "2026-10-12T06:05:00Z",
+        skip_reason: null, model: "claude-sonnet-4-5", error: null, attempts: 0,
+        approved_at: null, generated_at: "2026-10-12T06:06:00Z", created_at: "2026-10-12T06:05:00Z",
         output_text: "Ciao Giulia, settimana regolare: tre sedute svolte come previsto.",
         output: { summary: "Tre sedute su quattro svolte; per una non c'è un'attività registrata.", limitations: ["Mancano dati su RPE e benessere."] },
         input: {
@@ -316,23 +316,15 @@ export async function installMockBackend(page: Page, state: MockState) {
       const body = req.postDataJSON() as Row;
       const review = state.tables.weekly_reviews.find((r) => r.id === body.review_id);
       if (body.action === "approve" && review && review.status === "draft") {
-        // Come approveReview e deliver del server: con l'email attiva l'invio si tenta; senza indirizzo si salta.
-        const emailOn = !!state.tables.app_settings[0].weekly_feedback_email_enabled && body.send !== false;
-        const athlete = state.tables.athletes.find((a) => a.id === review.athlete_id)?.data as { identity?: { email?: string } } | undefined;
-        const to = athlete?.identity?.email?.trim();
-        const delivery = !emailOn ? "not_requested" : to ? "sent" : "skipped";
-        Object.assign(review, {
-          status: "approved", output_text: body.text, approved_at: new Date().toISOString(), delivery_status: delivery,
-          delivery_error: delivery === "skipped" ? "L'atleta non ha un indirizzo email." : null,
-          delivered_at: delivery === "sent" ? new Date().toISOString() : null
-        });
-        return fulfillJson(route, { id: review.id, status: "approved", delivery_status: delivery });
+        // Come approveReview del server: il testo approvato e' quello definitivo.
+        Object.assign(review, { status: "approved", output_text: body.text, approved_at: new Date().toISOString() });
+        return fulfillJson(route, { id: review.id, status: "approved" });
       }
       // Come regenerate_weekly_review e processReview: la corrente diventa superseded, la nuova e' una bozza.
       if (body.action === "regenerate" && review) {
         if (state.regenerateError) return fulfillJson(route, { error: state.regenerateError }, 409);
         review.status = "superseded";
-        const next = { ...review, id: uuid(), revision: Number(review.revision) + 1, status: "draft", output_text: "Testo riscritto da Claude.", coach_text: null, coach_text_at: null, delivery_status: "not_requested", delivered_at: null, approved_at: null };
+        const next = { ...review, id: uuid(), revision: Number(review.revision) + 1, status: "draft", output_text: "Testo riscritto da Claude.", coach_text: null, coach_text_at: null, approved_at: null };
         state.tables.weekly_reviews.unshift(next);
         return fulfillJson(route, { id: next.id, status: "draft" });
       }

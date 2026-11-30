@@ -12,7 +12,7 @@ Procedura per aggiungere un campo: [architettura.md](architettura.md#come-aggiun
 
 - **`schema_version`**: versione dello schema (attuale: `1.6.0`: senza il piano e senza lo storico dei feedback, che vivono in tabelle proprie). Tutte le schede salvate sono a questa versione; serve a riconoscere le schede da aggiornare se lo schema cambierà.
 - **`meta`**: metadati della scheda stessa (non dell'atleta) — `athlete_id` (generato alla creazione, non derivato dal nome), `coach_id`, `created_at`/`updated_at`, `data_source` (`manual` / `garmin_export` / `intervals_icu_api` / `mixed`).
-- **`identity`**: `nome`, `cognome` (campi separati dallo schema 1.4.0, vedi [decisioni/0006-modello-dati-identita-e-sync-automatica.md](decisioni/0006-modello-dati-identita-e-sync-automatica.md)), `email` (destinataria del feedback settimanale approvato dal coach), `birth_year`, `biological_sex` (opzionale), `height_cm`, `weight_kg`. A Claude vanno solo il nome di battesimo e l'età (vedi [integrazioni.md](integrazioni.md#claude-generazione-delle-sedute)).
+- **`identity`**: `nome`, `cognome` (campi separati dallo schema 1.4.0, vedi [decisioni/0006-modello-dati-identita-e-sync-automatica.md](decisioni/0006-modello-dati-identita-e-sync-automatica.md)), `email` (recapito dell'atleta per il coach: PCoach non lo usa), `birth_year`, `biological_sex` (opzionale), `height_cm`, `weight_kg`. A Claude vanno solo il nome di battesimo e l'età (vedi [integrazioni.md](integrazioni.md#claude-generazione-delle-sedute)).
 - **`disciplines`**: una voce per sport praticato (`running`/`cycling`/`swimming`/`strength`; il triathlon non è una disciplina a sé, ma tre righe separate), con livello, anni di pratica, volume settimanale attuale e picco volume ultimi 12 mesi.
 - **`physiological_thresholds`**: soglie per sport. `zone_system` (corsa e bici: 5 o 7 zone; un valore assente o sconosciuto vale 7) è il sistema di zone dell'atleta: limita le zone delle sedute nella generazione, nei controlli della proposta e nell'editor, sceglie il modello di zone da cui vengono i domini d'intensità ([decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)), e deve coincidere con quello impostato su Intervals.icu (la scheda lo verifica all'apertura, [integrazioni.md](integrazioni.md#intervalsicu-zone-dellatleta)); il nuoto usa sempre 7 zone (`zoneCountsOf`, `_shared/workouts/zones.ts`); `thresholds_log` è uno storico datato (ogni voce con `date`+`source`, vedi `loggedEntryMeta`) — il valore corrente è semplicemente la voce con la data più recente, non un campo separato da tenere sincronizzato.
 - **`training_status`**: fotografia dello stato di allenamento corrente.
@@ -93,14 +93,13 @@ Tabella `weekly_reviews` (migrazione `0007_weekly_reviews.sql`, motivazioni in [
 | `model`, `prompt_template_hash`, `output`, `output_text` | Modello che ha scritto, hash del template di tono, risposta strutturata di Claude, testo per l'atleta: quello di Claude fino all'approvazione, poi quello approvato. |
 | `coach_text`, `coach_text_at` | Testo della bozza corretto dal coach e ora del salvataggio automatico; vuoti se il testo è uguale a quello di Claude. L'app li scrive solo su una riga `draft` (migrazione `0014`, [decisioni/0038](decisioni/0038-bozza-del-feedback-salvata-e-storico-compatto.md)). |
 | `error`, `attempts`, `locked_until` | Ultimo errore, tentativi del passo in corso, blocco durante l'elaborazione. |
-| `delivery_status`, `delivery_attempts`, `delivery_error`, `delivered_at` | Consegna dell'email: `not_requested`, `pending`, `sent`, `failed`, `skipped`. |
 | `created_at`, `analyzed_at`, `generated_at`, `approved_at`, `updated_at` | Tempi dei passi. |
 
 **Stati**:
 - `pending`: da analizzare;
 - `analyzed`: analisi salvata, testo da scrivere;
 - `draft`: da rivedere;
-- `approved`: approvata dal coach; da qui, e solo da qui, parte l'email;
+- `approved`: approvata dal coach; il testo è il messaggio definitivo, che il coach consegna all'atleta ([decisioni/0052](decisioni/0052-niente-email-del-feedback.md));
 - `skipped`: nessuna seduta approvata;
 - `analysis_failed` o `generation_failed`: errore dopo i tentativi;
 - `superseded`: sostituita da una revisione successiva.

@@ -23,7 +23,7 @@ test("rivede una bozza di feedback, modifica il testo e la approva", async ({ pa
   await text.fill("Ciao Giulia, tre sedute su quattro: com'è andata giovedì?");
   await page.getByRole("button", { name: "Approva", exact: true }).click();
 
-  await expect(page.getByText("Feedback approvato. L'invio via email è disattivato in Impostazioni.")).toBeVisible();
+  await expect(page.getByText("Feedback approvato.", { exact: true })).toBeVisible();
   const review = state.tables.weekly_reviews[0];
   expect(review.status).toBe("approved");
   expect(review.output_text).toBe("Ciao Giulia, tre sedute su quattro: com'è andata giovedì?");

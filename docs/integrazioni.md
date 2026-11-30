@@ -1,6 +1,6 @@
 # Integrazioni
 
-**Quando leggerlo**: prima di toccare la sincronizzazione Intervals.icu, i prompt/chiamate a Claude, o l'invio email via Resend.
+**Quando leggerlo**: prima di toccare la sincronizzazione Intervals.icu o i prompt e le chiamate a Claude.
 
 ## Intervals.icu
 
@@ -185,7 +185,7 @@ Chiamata lato server dentro `weekly-feedback` (contratto in [backend.md](backend
 - output strutturato: `output_config.format` con il JSON Schema di `buildFeedbackSchema` (argomenti limitati a quelli consentiti nella settimana), più i [parametri comuni](#claude-generazione-delle-sedute);
 - `max_tokens` 4000.
 
-**Messaggio all'atleta** (`athlete_message`, decisione in [decisioni/0042](decisioni/0042-messaggio-all-atleta-struttura-e-nessuna-domanda.md)): al massimo 250 parole, email semplice senza markdown. Le parti, in quest'ordine:
+**Messaggio all'atleta** (`athlete_message`, decisione in [decisioni/0042](decisioni/0042-messaggio-all-atleta-struttura-e-nessuna-domanda.md)): al massimo 250 parole, testo semplice senza markdown, che il coach consegna all'atleta. Le parti, in quest'ordine:
 1. `Ciao <nome>,`;
 2. uno o due paragrafi a parole semplici: cosa è andato bene, cosa non risulta, su cosa concentrarsi;
 3. «I numeri della settimana:» con un elenco dei dati per chi vuole il dettaglio, sempre con la riga dell'aderenza calcolata da PCoach (`_shared/feedback/adherence.ts`) e passata nel messaggio a Claude da copiare tale e quale: «- Aderenza: 71%», oppure «- Aderenza: non calcolabile, nessuna seduta passata da valutare» / «…, troppi dati mancanti» ([decisioni/0045](decisioni/0045-sintesi-e-messaggio-separati-aderenza-sempre.md));
@@ -203,7 +203,3 @@ Il messaggio informa e non chiede nulla: nessuna domanda e nessuna richiesta di 
 - nessuna percentuale di aderenza quando non è comunicabile, in qualunque forma («20% di aderenza», «Aderenza: 20%», «aderenza del 20%», «20% delle sedute»);
 - la riga dell'aderenza presente nel messaggio all'atleta, identica a quella calcolata;
 - messaggio all'atleta (`athleteMessageProblems`) entro 250 parole (controllo a 290), che inizia con «Ciao» e il primo nome dell'atleta e finisce con la sola riga «Coach», senza punti interrogativi, senza richieste all'atleta («fammi sapere», «scrivimi», «mandami», «dimmi»…), senza inviti a recuperare sedute («rimettere in calendario», «recuperare la seduta»; «senza recuperare» e «non recuperare» sono ammessi) e senza termini interni (software, contratto, identificatori con il trattino basso come `not_recorded`).
-
-## Resend (email)
-
-Invio tramite l'interfaccia astratta `EmailSender` (`supabase/functions/_shared/emailSender.ts`), con unica implementazione `ResendEmailSender`. Parte solo quando il coach approva un feedback, e solo se `app_settings.weekly_feedback_email_enabled` è vero e nelle env della Edge Function ci sono sia `RESEND_API_KEY` sia `RESEND_FROM_ADDRESS`. Senza provider o senza l'indirizzo dell'atleta la consegna risulta «saltata» sulla valutazione; un errore di invio resta registrato e viene ritentato. Motivazione della scelta di un'interfaccia astratta in [decisioni/0002-email-feedback-via-resend.md](decisioni/0002-email-feedback-via-resend.md).

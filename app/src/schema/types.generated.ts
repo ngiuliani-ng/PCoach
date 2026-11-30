@@ -35,7 +35,7 @@ export interface AthleteTrainingProfile {
     nome?: string;
     cognome?: string;
     /**
-     * Usata per l'invio del feedback settimanale automatico, se attivo.
+     * Recapito dell'atleta per il coach: PCoach non lo usa e non va a Claude.
      */
     email?: string;
     /**

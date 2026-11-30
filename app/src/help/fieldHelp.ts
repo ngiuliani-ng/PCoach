@@ -23,8 +23,7 @@ export const FIELD_HELP = {
     claude: "identity.nome"
   },
   "identity.email": {
-    text: "Serve per inviare all'atleta il feedback settimanale che approvi. Non va a Claude.",
-    more: "Con l'invio via email attivo in Impostazioni, un atleta senza indirizzo compare fra le anomalie e il feedback approvato non gli arriva. La scheda si salva anche senza.",
+    text: "Un recapito dell'atleta, per te: PCoach non lo usa e non va a Claude.",
     claude: false
   },
   "integrations.intervals_icu_api_key": {
@@ -104,11 +103,7 @@ export const FIELD_HELP = {
   },
   "settings.weekly_feedback_schedule": {
     text: "Ogni lunedì, dall'ora indicata, il server prepara il feedback della settimana appena conclusa (da lunedì a domenica).",
-    more: "Lo trovi da approvare nella pagina iniziale e nella tab Feedback dell'atleta: niente parte senza la tua approvazione. Il fuso orario decide quando inizia il lunedì; un fuso non riconosciuto blocca il salvataggio."
-  },
-  "settings.weekly_feedback_email_enabled": {
-    text: "Con l'invio attivo, il feedback che approvi arriva all'atleta per email.",
-    more: "Un atleta senza indirizzo compare fra le anomalie. Senza invio, il feedback approvato resta in PCoach."
+    more: "Lo trovi da approvare nella pagina iniziale e nella tab Feedback dell'atleta: il messaggio che approvi lo consegni tu all'atleta. Il fuso orario decide quando inizia il lunedì; un fuso non riconosciuto blocca il salvataggio."
   },
   "settings.weekly_feedback_prompt_template": {
     text: "Come scrivere all'atleta: tono, lunghezza, priorità. {{nome_atleta}} diventa il nome.",
@@ -127,8 +122,8 @@ export const FIELD_HELP = {
     more: "PCoach li usa per stimare il passo di ogni zona, e quindi la durata degli step a distanza: totali delle sedute, durata massima del giorno (che segna le sedute «Da verificare»), abbinamento delle attività e feedback. Li scrive anche su Intervals.icu con «Porta Intervals.icu a N zone». I predefiniti sono i modelli più usati."
   },
   "review.flow": {
-    text: "Ogni lunedì PCoach confronta la settimana appena finita con le sedute approvate e Claude scrive un feedback. Lo rivedi qui: parte verso l'atleta solo quando lo approvi.",
-    more: "Puoi correggere il testo prima di approvarlo: le correzioni si salvano da sole (la nuvola in alto è verde quando sono salvate). «Rigenera» chiede a Claude di riscriverlo e rifà la valutazione con i dati aggiornati. Un feedback già inviato si può rigenerare: all'approvazione scegli se inviarlo di nuovo. Le settimane chiuse si aprono con un clic."
+    text: "Ogni lunedì PCoach confronta la settimana appena finita con le sedute approvate e Claude scrive un feedback. Lo rivedi qui e lo approvi: il messaggio approvato lo consegni tu all'atleta.",
+    more: "Puoi correggere il testo prima di approvarlo: le correzioni si salvano da sole (la nuvola in alto è verde quando sono salvate). «Rigenera» chiede a Claude di riscriverlo e rifà la valutazione con i dati aggiornati. Anche un feedback approvato si può rigenerare. Le settimane chiuse si aprono con un clic."
   },
   "workout.primary_target": {
     text: "La misura con cui l'atleta vede le zone su Intervals.icu: potenza, frequenza cardiaca o passo.",

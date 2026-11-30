@@ -1,14 +1,14 @@
 // Pipeline del feedback settimanale (ADR 0019): una riga di weekly_reviews passa per stati
-// espliciti. Il database, Intervals.icu, Claude e l'email sono porte iniettate, cosi' la
+// espliciti. Il database, Intervals.icu e Claude sono porte iniettate, cosi' la
 // logica si testa senza rete e la Edge Function e' solo un adattatore.
 //
-//   pending ──analisi──▶ analyzed ──testo──▶ draft ──coach──▶ approved ──email──▶ (consegna)
+//   pending ──analisi──▶ analyzed ──testo──▶ draft ──coach──▶ approved
 //      │                     │
 //      ├─▶ skipped           └─▶ generation_failed
 //      └─▶ analysis_failed
 //
-// Una nuova revisione (rigenerazione) rende "superseded" la precedente. Nessuna email parte
-// da una riga che il coach non ha approvato.
+// Una nuova revisione (rigenerazione) rende "superseded" la precedente. Il testo approvato e'
+// quello definitivo del messaggio per l'atleta: lo consegna il coach.
 import { addDaysISO } from "../workouts/calendar.ts";
 import { resolveModel } from "../claude/models.ts";
 import { type Completion, completionsFrom } from "./completion.ts";
@@ -22,7 +22,6 @@ import { inScheduleWindow, localDayHour, reviewPeriod, safeTimeZone } from "./pe
 import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawWellness } from "./types.ts";
 
 export type ReviewStatus = "pending" | "analyzed" | "draft" | "approved" | "skipped" | "analysis_failed" | "generation_failed" | "superseded";
-export type DeliveryStatus = "not_requested" | "pending" | "sent" | "failed" | "skipped";
 
 /** Giorno dell'esecuzione automatica: si valuta sempre l'ultima settimana conclusa (decisione D-11). */
 export const FEEDBACK_DAY = "lunedi";
@@ -47,8 +46,6 @@ export interface ReviewRow {
   output_text: string | null;
   /** Testo della bozza corretto dal coach e salvato in automatico (ADR 0038); null se non l'ha toccato. */
   coach_text?: string | null;
-  delivery_status: DeliveryStatus;
-  delivery_attempts: number;
   created_at: string;
 }
 
@@ -59,7 +56,6 @@ export interface FeedbackSettings {
   weekly_feedback_timezone: string;
   weekly_feedback_day: string;
   weekly_feedback_time: string;
-  weekly_feedback_email_enabled: boolean;
   feedback_params: unknown;
   zone_models?: unknown;
 }
@@ -85,7 +81,7 @@ export interface FeedbackStore {
   /** Aggiorna solo se lo stato e' ancora quello atteso; rilascia il blocco. */
   update(id: string, expected: ReviewStatus, patch: Record<string, unknown>): Promise<boolean>;
   release(id: string): Promise<void>;
-  /** Righe con lavoro da fare (analisi, testo, consegna), non bloccate. */
+  /** Righe con lavoro da fare (analisi, testo), non bloccate. */
   workQueue(limit: number): Promise<ReviewRow[]>;
   athleteProfile(id: string): Promise<Profile | null>;
   approvedWorkouts(athleteId: string, period: Period): Promise<PlannedWorkout[]>;
@@ -112,16 +108,10 @@ export interface LlmPort {
   generate(req: { apiKey: string; model: string; system: string; user: string; schema: FeedbackSchema; maxTokens: number }): Promise<LlmResult>;
 }
 
-export interface MailPort {
-  send(msg: { to: string; subject: string; text: string }): Promise<{ ok: boolean; error?: string }>;
-}
-
 export interface Deps {
   store: FeedbackStore;
   intervals: IntervalsPort;
   llm: LlmPort;
-  /** null se il provider email non e' configurato. */
-  mail: MailPort | null;
   now: () => Date;
 }
 
@@ -273,32 +263,7 @@ export async function generate(deps: Deps, row: ReviewRow, settings: FeedbackSet
   return "generation_failed";
 }
 
-export async function deliver(deps: Deps, row: ReviewRow): Promise<DeliveryStatus> {
-  const { store } = deps;
-  const profile = await store.athleteProfile(row.athlete_id);
-  const to = profile?.identity?.email?.trim?.() ?? "";
-  if (!deps.mail || !to) {
-    await store.update(row.id, "approved", { delivery_status: "skipped", delivery_error: deps.mail ? "L'atleta non ha un indirizzo email." : "Provider email non configurato." });
-    return "skipped";
-  }
-  const res = await deps.mail.send({ to, subject: `Il tuo feedback della settimana dal ${formatDay(row.period_start)}`, text: row.output_text ?? "" });
-  const attempts = row.delivery_attempts + 1;
-  await store.update(row.id, "approved", res.ok
-    ? { delivery_status: "sent", delivery_attempts: attempts, delivery_error: null, delivered_at: deps.now().toISOString() }
-    : { delivery_status: "failed", delivery_attempts: attempts, delivery_error: res.error ?? "Invio non riuscito." });
-  return res.ok ? "sent" : "failed";
-}
-
-function formatDay(iso: string): string {
-  const [y, m, d] = iso.split("-");
-  return `${d}/${m}/${y}`;
-}
-
-function deliveryDue(row: ReviewRow): boolean {
-  return (row.delivery_status === "pending" || row.delivery_status === "failed") && row.delivery_attempts < MAX_ATTEMPTS;
-}
-
-/** Porta una riga avanti finche' c'e' lavoro automatico da fare (analisi, testo, consegna). */
+/** Porta una riga avanti finche' c'e' lavoro automatico da fare (analisi, testo). */
 export async function processReview(deps: Deps, id: string): Promise<ReviewRow | null> {
   const settings = await deps.store.settings();
   if (!settings) return deps.store.get(id);
@@ -310,11 +275,10 @@ export async function processReview(deps: Deps, id: string): Promise<ReviewRow |
       const before = row.status;
       if (row.status === "pending") await analyze(deps, row, settings);
       else if (row.status === "analyzed") await generate(deps, row, settings);
-      else if (row.status === "approved" && deliveryDue(row)) await deliver(deps, row);
       else break;
       const next = await deps.store.get(id);
       if (!next) break;
-      // Stesso stato dopo un passo: errore transitorio o consegna fallita, si riprova al giro successivo.
+      // Stesso stato dopo un passo: errore transitorio, si riprova al giro successivo.
       const progressed = next.status !== before;
       row = next;
       if (!progressed || !(await deps.store.lease(id, LEASE_SECONDS))) break;
@@ -367,19 +331,11 @@ export function isEarly(row: ReviewRow, period: Period, timeZone: string): boole
   return localDayHour(new Date(row.created_at), timeZone).date <= period.end;
 }
 
-/**
- * Approvazione del coach: il testo approvato e' quello che riceve l'atleta, se l'email e' attiva e
- * il coach non ha scelto di non inviarlo (`send = false`, ad esempio per la revisione di una
- * settimana gia' inviata: decisione D-07).
- */
-export async function approveReview(deps: Deps, id: string, text: string, send = true): Promise<{ ok: boolean; error?: string; row?: ReviewRow | null }> {
-  const settings = await deps.store.settings();
+/** Approvazione del coach: il testo approvato e' quello definitivo del messaggio per l'atleta. */
+export async function approveReview(deps: Deps, id: string, text: string): Promise<{ ok: boolean; error?: string; row?: ReviewRow | null }> {
   const clean = text.trim();
   if (!clean) return { ok: false, error: "Il testo del feedback è vuoto." };
-  const ok = await deps.store.update(id, "draft", {
-    status: "approved", output_text: clean, approved_at: deps.now().toISOString(),
-    delivery_status: settings?.weekly_feedback_email_enabled && send ? "pending" : "not_requested", delivery_attempts: 0, delivery_error: null
-  });
+  const ok = await deps.store.update(id, "draft", { status: "approved", output_text: clean, approved_at: deps.now().toISOString() });
   if (!ok) return { ok: false, error: "La valutazione non è più in bozza: ricarica." };
-  return { ok: true, row: await processReview(deps, id) };
+  return { ok: true, row: await deps.store.get(id) };
 }

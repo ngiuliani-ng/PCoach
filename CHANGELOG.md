@@ -12,6 +12,9 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Rimosso
+- Invio per email (Resend) del feedback settimanale approvato: via l'impostazione «Invia via email…», la casella «Invia anche questa versione», gli stati «Inviato all'atleta» e «Approvato, email non inviata», «Riprova l'invio» e le anomalie «Manca l'email dell'atleta» e «approvato ma non inviato» (tab Anomalie e pagina «Da fare»); «Approva» fissa il messaggio definitivo, che il coach consegna all'atleta. Il campo Email della scheda resta come recapito. Migrazione `0018`: tolte `app_settings.weekly_feedback_email_enabled` e le colonne `delivery_*` di `weekly_reviews` — l'invio non serviva più e non era mai stato attivato ([decisioni/0052](docs/decisioni/0052-niente-email-del-feedback.md)) — docs: architettura, backend, integrazioni, sicurezza, modello-dati, design-ui, sviluppo-deploy.
+
 ## [1.11.0] — 2026-11-30
 
 Solo sistemi a 5 e 7 zone; intensità bassa, media e alta ricavate dai Modelli di zone, con la stessa regola in feedback, seduta e generazione del piano. Le cifre della seduta dicono da dove vengono e la distanza è quella totale, stimata dal passo delle zone ([decisioni/0050](docs/decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md), [0051](docs/decisioni/0051-cifre-della-seduta-spiegate.md)).

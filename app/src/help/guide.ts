@@ -58,7 +58,6 @@ export const GUIDES = {
   ] },
   "impostazioni-feedback": { title: "Feedback settimanale", entries: [
     { label: "Ora del lunedì e fuso orario", help: "settings.weekly_feedback_schedule" },
-    { label: "Invio via email", help: "settings.weekly_feedback_email_enabled" },
     { label: "Tono del feedback", help: "settings.weekly_feedback_prompt_template" }
   ] },
   "impostazioni-classificazione": { title: "Classificazione delle sedute", entries: [

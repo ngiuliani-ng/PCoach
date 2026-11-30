@@ -36,7 +36,7 @@
       "properties": {
         "nome": { "type": "string" },
         "cognome": { "type": "string" },
-        "email": { "type": "string", "format": "email", "description": "Usata per l'invio del feedback settimanale automatico, se attivo." },
+        "email": { "type": "string", "format": "email", "description": "Recapito dell'atleta per il coach: PCoach non lo usa e non va a Claude." },
         "birth_year": { "type": "integer", "description": "A Claude va solo l'età che ne deriva, non l'anno." },
         "biological_sex": {
           "type": "string",

@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di aggiungere un tipo di anomalia, di cambiare l'ordine della tab «Anomalie» o di toccare la regola sull'email dell'atleta.
 
-**Stato**: attiva. Cambia la presentazione della tab decisa in [0031](0031-anomalie-dell-atleta-in-una-tab.md) (gruppi per ciò che fermano) e la regola sull'atleta senza email; le regole di [0029](0029-zone-allineate-con-intervals.md), [0030](0030-soglie-allineate-e-stima-della-durata.md) e [0033](0033-zone-e-soglie-bloccano-l-invio.md) restano.
+**Stato**: attiva. Cambia la presentazione della tab decisa in [0031](0031-anomalie-dell-atleta-in-una-tab.md) (gruppi per ciò che fermano) e la regola sull'atleta senza email; le regole di [0029](0029-zone-allineate-con-intervals.md), [0030](0030-soglie-allineate-e-stima-della-durata.md) e [0033](0033-zone-e-soglie-bloccano-l-invio.md) restano. Le decisioni 1 e 2 (email dell'atleta) e il gruppo «email del feedback all'atleta» sono superati da [0052](0052-niente-email-del-feedback.md): resta l'elenco unico.
 
 ## Contesto
 

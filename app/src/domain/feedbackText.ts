@@ -13,13 +13,9 @@ export interface CoachFacts {
 }
 
 /** Stato di una settimana come lo legge il coach: badge della scheda e tooltip dell'andamento. */
-export function reviewStatusLabel(r: { status: string; delivery_status: string }): string {
+export function reviewStatusLabel(r: { status: string }): string {
   if (r.status === "draft") return "Da approvare";
-  if (r.status === "approved") {
-    if (r.delivery_status === "sent") return "Inviato all'atleta";
-    if (r.delivery_status === "failed" || r.delivery_status === "skipped") return "Approvato, email non inviata";
-    return "Approvato";
-  }
+  if (r.status === "approved") return "Approvato";
   if (r.status === "pending" || r.status === "analyzed") return "In preparazione";
   if (r.status === "skipped") return "Nessuna seduta da valutare";
   return "Non riuscito";

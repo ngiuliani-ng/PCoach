@@ -9,7 +9,6 @@ const base = (over: Partial<TodoInput> = {}): TodoInput => ({
   workouts: [],
   syncErrors: new Set(),
   reviews: [],
-  emailEnabled: false,
   today: "2026-10-10",
   ...over
 });
@@ -22,9 +21,9 @@ describe("pagina «Da fare» (D-01)", () => {
   it("feedback da approvare, errori prima, sedute da verificare contate una per una", () => {
     const todo = buildTodo(base({
       reviews: [
-        { id: "r1", athlete_id: "A", period_start: "2026-10-05", revision: 1, status: "superseded", delivery_status: "not_requested", error: null, delivery_error: null },
-        { id: "r2", athlete_id: "A", period_start: "2026-10-05", revision: 2, status: "draft", delivery_status: "not_requested", error: null, delivery_error: null },
-        { id: "r0", athlete_id: "A", period_start: "2026-09-28", revision: 1, status: "approved", delivery_status: "failed", error: null, delivery_error: "Errore SMTP" }
+        { id: "r1", athlete_id: "A", period_start: "2026-10-05", revision: 1, status: "superseded", error: null },
+        { id: "r2", athlete_id: "A", period_start: "2026-10-05", revision: 2, status: "draft", error: null },
+        { id: "r0", athlete_id: "A", period_start: "2026-09-28", revision: 1, status: "approved", error: null }
       ],
       workouts: [
         { id: "w1", athlete_id: "A", planned_date: "2026-10-12", title: "Lungo", status: "approved", needs_review: "Troppo lunga" },
@@ -35,9 +34,9 @@ describe("pagina «Da fare» (D-01)", () => {
     }));
     expect(todo).toHaveLength(1);
     const a = todo[0];
-    expect(a.items.map((i) => i.key)).toEqual(["delivery-r0", "needs-review", "review-r2", "drafts"]);
+    expect(a.items.map((i) => i.key)).toEqual(["needs-review", "review-r2", "drafts"]);
     expect(a.items.find((i) => i.key === "drafts")!.title).toBe("Una seduta in bozza da approvare");
-    expect(a.count).toBe(5);
+    expect(a.count).toBe(4);
     expect(a.items.find((i) => i.key === "review-r2")!.links[0].to).toEqual({ name: "athlete", params: { id: "A", tab: "feedback" }, query: { feedback: "r2" } });
   });
 
@@ -57,8 +56,7 @@ describe("pagina «Da fare» (D-01)", () => {
     expect(buildTodo(base({ checks: [{ ...checks[0], key_status: "unreachable" }] }))).toEqual([]);
   });
 
-  it("email mancante solo con l'invio attivo; soglia mancante per uno sport praticato (D-05)", () => {
-    expect(buildTodo(base({ emailEnabled: true })).map((a) => [a.id, a.items.map((i) => i.key)])).toEqual([["A", ["email"]]]);
+  it("soglia mancante per uno sport praticato; l'email dell'atleta non conta", () => {
     const noPace = base();
     (noPace.athletes[0].profile as { physiological_thresholds: unknown }).physiological_thresholds = {};
     expect(buildTodo(noPace)[0].items[0].title).toBe("Manca il passo di soglia della corsa");

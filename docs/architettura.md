@@ -60,7 +60,7 @@ supabase/
   functions/claude-proxy/     Edge Function: proxy verso l'API Claude
   functions/intervals-sync/   Edge Function: anteprima e invio delle sedute al calendario Intervals.icu, lettura e allineamento delle zone
   functions/weekly-feedback/  Edge Function del feedback settimanale: schedulata e azioni del coach
-  functions/_shared/          EmailSender astratto + implementazione Resend
+  functions/_shared/version.ts  Versione delle Edge Function, la stessa dell'app (ADR 0036)
   functions/_shared/workouts/ Moduli puri condivisi con l'app (alias @shared): calendario, struttura della seduta, conversione per Intervals.icu, classificazione della sincronizzazione
   functions/_shared/feedback/ Moduli puri del feedback: parametri, periodo, normalizzazione, abbinamento, contratto, output di Claude, pipeline a stati
   functions/_shared/claude/   Modelli Claude ammessi e parametri comuni delle chiamate (app, claude-proxy, weekly-feedback)
@@ -78,6 +78,10 @@ supabase/
   migrations/0012_workout_sync_hash.sql  impronta del contenuto inviato a Intervals.icu
   migrations/0013_athlete_checks.sql  controllo periodico degli atleti su Intervals.icu
   migrations/0014_weekly_reviews_coach_text.sql  testo della bozza del feedback corretto dal coach
+  migrations/0015_claude_sonnet_5_5.sql  modello di Claude salvato allineato al nuovo predefinito
+  migrations/0016_activity_rpe_manuale.sql  RPE indicato dal coach per le sedute segnate a mano (solo il commento della colonna)
+  migrations/0017_solo_5_e_7_zone.sql  pulizia dei modelli a 3 zone e delle soglie d'intensità per sistema di zone
+  migrations/0018_niente_email_del_feedback.sql  via l'invio email del feedback: impostazione e stato di consegna
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```
 
@@ -209,8 +213,7 @@ pg_cron (ogni ora, service-role da Vault) → Edge Function weekly-feedback
   → Claude scrive il testo come output strutturato a schema fisso → validazione → «draft»
 Coach (tab Feedback, FeedbackWeek.vue) → rivede esiti e limitazioni, corregge il testo
   → il testo corretto si salva da solo in weekly_reviews.coach_text (RLS, solo in bozza)
-  → «Approva» (weekly-feedback, action approve) → email all'atleta se attiva, con nuovi tentativi
-    (se la settimana è già stata inviata, solo se il coach sceglie di inviare anche questa versione)
+  → «Approva» (weekly-feedback, action approve) → messaggio definitivo, che il coach consegna all'atleta
   → oppure «Rigenera» (nuova revisione); il coach non crea feedback: li crea solo pg_cron
 ```
 Dettagli in [backend.md](backend.md#weekly-feedback-edge-function) e [integrazioni.md](integrazioni.md#claude-feedback-settimanale). Motivazioni in [decisioni/0019](decisioni/0019-feedback-analisi-deterministica-approvazione.md).

@@ -1,13 +1,13 @@
 // Store delle valutazioni settimanali dell'atleta aperto (ADR 0019). Le righe si leggono da
 // weekly_reviews (RLS del coach); le azioni passano dalla Edge Function weekly-feedback, che
-// esegue analisi, testo e consegna. Nessuna email parte senza «Approva».
+// esegue analisi e testo; «Approva» fissa il messaggio definitivo per l'atleta.
 import { defineStore } from "pinia";
 import { supabase } from "../services/supabase";
 import * as api from "../services/feedback";
 import { showToast } from "../composables/useToast";
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
 import type { FeedbackOutput } from "@shared/feedback/output.ts";
-import type { DeliveryStatus, ReviewStatus } from "@shared/feedback/pipeline.ts";
+import type { ReviewStatus } from "@shared/feedback/pipeline.ts";
 
 export interface ReviewRecord {
   id: string;
@@ -26,16 +26,13 @@ export interface ReviewRecord {
   model: string | null;
   error: string | null;
   attempts: number;
-  delivery_status: DeliveryStatus;
-  delivery_error: string | null;
-  delivered_at: string | null;
   approved_at: string | null;
   generated_at: string | null;
   created_at: string;
 }
 
 const COLUMNS =
-  "id, athlete_id, period_start, period_end, revision, status, skip_reason, input, output, output_text, coach_text, coach_text_at, model, error, attempts, delivery_status, delivery_error, delivered_at, approved_at, generated_at, created_at";
+  "id, athlete_id, period_start, period_end, revision, status, skip_reason, input, output, output_text, coach_text, coach_text_at, model, error, attempts, approved_at, generated_at, created_at";
 
 export type ActionResult = { ok: boolean; message: string };
 
@@ -168,12 +165,12 @@ export const useReviewsStore = defineStore("reviews", {
         .order("period_start", { ascending: false }).order("revision", { ascending: false }).limit(60);
       if (!error && this.athleteId === id) this.setRows((data ?? []) as ReviewRecord[]);
     },
-    async run(key: string, action: () => ReturnType<typeof api.regenerateReview>,success: (status: string, delivery?: string) => string): Promise<ActionResult> {
+    async run(key: string, action: () => ReturnType<typeof api.regenerateReview>,success: (status: string) => string): Promise<ActionResult> {
       this.busy = key;
       try {
         const res = await action();
         await this.load(this.athleteId);
-        return res.ok ? { ok: true, message: success(res.data.status, res.data.delivery_status) } : { ok: false, message: res.error };
+        return res.ok ? { ok: true, message: success(res.data.status) } : { ok: false, message: res.error };
       } finally {
         this.busy = null;
       }
@@ -200,13 +197,9 @@ export const useReviewsStore = defineStore("reviews", {
     retry(reviewId: string) {
       return this.run(reviewId, () => api.retryReview(reviewId), statusMessage);
     },
-    async approve(reviewId: string, text: string, send = true) {
+    async approve(reviewId: string, text: string) {
       clearTimeout(timers.get(reviewId));
-      const res = await this.run(reviewId, () => api.approveReview(reviewId, text, send), (_s, delivery) =>
-        delivery === "sent" ? "Feedback approvato e inviato all'atleta." :
-        delivery === "not_requested" ? (send ? "Feedback approvato. L'invio via email è disattivato in Impostazioni." : "Feedback approvato, senza un nuovo invio all'atleta.") :
-        delivery === "failed" ? "Feedback approvato, ma l'email non è partita: verrà ritentata." :
-        "Feedback approvato.");
+      const res = await this.run(reviewId, () => api.approveReview(reviewId, text), () => "Feedback approvato.");
       if (res.ok) this.forgetText(reviewId);
       return res;
     }

@@ -23,7 +23,7 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - `0017`: pulizia dei dati del sistema a 3 zone e delle soglie d'intensità tolte ([decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)).
 
 - **`athletes`**: `id` (text, chiave primaria: l'identificativo di 8 caratteri generato dall'app), `data` (jsonb, l'intero `AthleteTrainingProfile` — vedi [modello-dati.md](modello-dati.md)), `updated_at` (timestamptz, usato per il controllo di concorrenza ottimistico).
-- **`app_settings`**: riga singola (`id = 1`), contiene configurazione globale del coach: `claude_api_key` (scritta dall'app solo quando il coach ne inserisce una nuova, mai riletta: l'app sa solo se c'è, con `claude_key_configured()`), `claude_model` (uno dei modelli ammessi), preferenze del piano e tono del feedback (vuoti = predefiniti nel codice), `weekly_feedback_*` (timezone, giorno, ora, `email_enabled`), `feedback_params` (soglie dell'analisi del feedback, jsonb; i valori assenti prendono i predefiniti di `_shared/feedback/params.ts`, le chiavi sconosciute si ignorano), `zone_models` (modelli di zone a 5 e 7 zone per allineare Intervals.icu a PCoach, da cui vengono anche i domini d'intensità, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md); jsonb; i valori assenti o non validi prendono i predefiniti di `_shared/workouts/zoneModels.ts`).
+- **`app_settings`**: riga singola (`id = 1`), contiene configurazione globale del coach: `claude_api_key` (scritta dall'app solo quando il coach ne inserisce una nuova, mai riletta: l'app sa solo se c'è, con `claude_key_configured()`), `claude_model` (uno dei modelli ammessi), preferenze del piano e tono del feedback (vuoti = predefiniti nel codice), `weekly_feedback_*` (timezone, giorno, ora), `feedback_params` (soglie dell'analisi del feedback, jsonb; i valori assenti prendono i predefiniti di `_shared/feedback/params.ts`, le chiavi sconosciute si ignorano), `zone_models` (modelli di zone a 5 e 7 zone per allineare Intervals.icu a PCoach, da cui vengono anche i domini d'intensità, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md); jsonb; i valori assenti o non validi prendono i predefiniti di `_shared/workouts/zoneModels.ts`).
 - **`training_plans`, `plan_generations`, `workouts`, `workout_sync`, `workout_events`**: le sedute e ciò che le riguarda. Colonne, vincoli e stati in [modello-dati.md § Sedute e piani](modello-dati.md#sedute-e-piani).
 - **`weekly_reviews`**: le valutazioni settimanali. Colonne e stati in [modello-dati.md § Valutazioni settimanali](modello-dati.md#valutazioni-settimanali).
 - **`athlete_checks`**: l'ultimo controllo di ogni atleta su Intervals.icu. Colonne in [modello-dati.md § Controlli su Intervals.icu](modello-dati.md#controlli-su-intervalsicu).
@@ -128,18 +128,18 @@ Scrive le sedute sul calendario Intervals.icu dell'atleta, e ne legge e allinea 
 
 ## `weekly-feedback` (Edge Function)
 
-Adattatore della pipeline in `supabase/functions/_shared/feedback/pipeline.ts`, che contiene tutta la logica (stati, nuovi tentativi, abbinamento, metriche, validazione) ed è testata con Vitest. La funzione fornisce solo il database (supabase-js), Intervals.icu, Claude e Resend. Motivazioni in [decisioni/0019](decisioni/0019-feedback-analisi-deterministica-approvazione.md).
+Adattatore della pipeline in `supabase/functions/_shared/feedback/pipeline.ts`, che contiene tutta la logica (stati, nuovi tentativi, abbinamento, metriche, validazione) ed è testata con Vitest. La funzione fornisce solo il database (supabase-js), Intervals.icu e Claude. Motivazioni in [decisioni/0019](decisioni/0019-feedback-analisi-deterministica-approvazione.md).
 
 **Due chiamanti**:
 - **`pg_cron`, ogni ora**, con un bearer che deve essere **esattamente** la service-role key (letta da Vault). Il gateway JWT da solo accetterebbe anche la chiave pubblica.
   1. Il lunedì, dall'ora di `weekly_feedback_time` (contano solo le ore) fino a fine giornata, nel fuso `weekly_feedback_timezone` (se non è un fuso valido vale `Europe/Rome`, `safeTimeZone` in `_shared/feedback/period.ts`), crea una valutazione `pending` per la settimana appena conclusa, per ogni atleta con chiave Intervals.icu e almeno una seduta approvata in quella settimana. La creazione è un `upsert … ignoreDuplicates` sull'indice unico della revisione: due esecuzioni non creano due righe. Se esiste già una valutazione creata durante la settimana e non ancora approvata, viene sostituita da una nuova revisione (`regenerate_weekly_review`). Restano una valutazione approvata e una bozza di cui il coach ha corretto il testo (`coach_text`, [decisioni/0038](decisioni/0038-bozza-del-feedback-salvata-e-storico-compatto.md)). `weekly_feedback_day` non è più usato: vale sempre `lunedi`.
-  2. Elabora la coda (al massimo 20 righe, entro 100 s): righe `pending` o `analyzed` con meno di 3 tentativi, e righe `approved` con consegna `pending` o `failed` e meno di 3 tentativi. Ogni riga viene prima bloccata per 180 s (`locked_until`).
+  2. Elabora la coda (al massimo 20 righe, entro 100 s): righe `pending` o `analyzed` con meno di 3 tentativi. Ogni riga viene prima bloccata per 180 s (`locked_until`).
 - **Il coach**, con il JWT di sessione: il database è letto e scritto con RLS. Dopo l'autenticazione la funzione verifica che il chiamante possa leggere `app_settings`, cioè che sia il coach. Agisce solo su valutazioni esistenti: crearle spetta a `pg_cron`. Azioni `POST { action, … }`:
   - `regenerate` (`review_id`): `regenerate_weekly_review`, poi elaborazione;
-  - `retry` (`review_id`): riparte da `analysis_failed`, `generation_failed` o da una consegna fallita o saltata;
-  - `approve` (`review_id`, `text`, `send?`): da `draft` ad `approved` con il testo del coach; se l'email è attiva e `send` non è `false`, consegna subito. L'app manda `send: false` quando la settimana è già stata inviata con una revisione precedente e il coach non sceglie di inviare anche questa.
+  - `retry` (`review_id`): riparte da `analysis_failed` o `generation_failed`;
+  - `approve` (`review_id`, `text`): da `draft` ad `approved` con il testo del coach, che è il messaggio definitivo per l'atleta. PCoach non lo invia: lo consegna il coach ([decisioni/0052](decisioni/0052-niente-email-del-feedback.md)).
 
-  Risposta `{ id, status, delivery_status? }` oppure `{ error }`.
+  Risposta `{ id, status }` oppure `{ error }`.
 
 **Passi di una valutazione**:
 1. **Analisi** (`pending` → `analyzed`):
@@ -154,7 +154,6 @@ Adattatore della pipeline in `supabase/functions/_shared/feedback/pipeline.ts`, 
    - chiamata a Claude con output strutturato e `max_tokens` 4000 ([integrazioni.md](integrazioni.md#claude-feedback-settimanale));
    - un output non valido viene ritentato una volta con l'elenco degli errori, poi diventa `generation_failed`; un rifiuto di Claude (`refusal`) diventa subito `generation_failed`;
    - un errore transitorio (rete, 429, 5xx, nessuna risposta in 100 s) lascia la riga `analyzed` per il giro successivo.
-3. **Consegna** (solo da `approved`): email all'indirizzo della scheda. Il fallimento è salvato in `delivery_status = failed` con l'errore e ritentato fino a 3 volte; la valutazione resta valida. Senza provider o senza indirizzo, `delivery_status = skipped`.
 
 **Trasporto**:
 - letture di Intervals.icu con timeout di 15 s e fino a 2 nuovi tentativi su 429, 5xx ed errori di rete;
@@ -174,7 +173,3 @@ Per ogni atleta, uno alla volta:
 3. con una chiave valida legge wellness e attività (finestra `syncWindowStart`), unisce il log (`mergeLoadMetrics`, `_shared/workouts/loadMetrics.ts`) e, se qualcosa cambia, aggiorna `athletes.data` **senza cambiare `updated_at`**, con la condizione `updated_at = valore letto`: se il coach ha salvato nel frattempo, la scrittura si salta.
 
 Risponde con un riepilogo (atleti, controllati, chiavi non valide, non raggiungibili, carichi aggiornati o saltati), che resta in `net._http_response`. Un errore su un atleta non ferma gli altri. Anche `intervals-sync` (`zones_read`) salva lo stesso esito in `athlete_checks`, con RLS del coach, quando la scheda controlla zone e soglie.
-
-## `EmailSender`
-
-Interfaccia astratta in `supabase/functions/_shared/emailSender.ts`, con un'unica implementazione `ResendEmailSender`. Il secret `RESEND_API_KEY` vive solo nelle env della Edge Function, mai in `app_settings`. Motivazione in [decisioni/0002-email-feedback-via-resend.md](decisioni/0002-email-feedback-via-resend.md).

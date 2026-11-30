@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: per capire perché il feedback lo calcola PCoach e Claude lo scrive soltanto, perché vive nella tabella `weekly_reviews` con stati espliciti, perché parte di lunedì e perché nessuna email arriva all'atleta senza l'approvazione del coach.
 
-**Stato**: attiva. Sostituisce [0008](0008-feedback-automatico-schedulato.md), di cui conserva la finestra di esecuzione tollerante.
+**Stato**: attiva. Sostituisce [0008](0008-feedback-automatico-schedulato.md), di cui conserva la finestra di esecuzione tollerante. La consegna per email dopo l'approvazione e il reinvio a scelta (D-07) sono tolti da [0052](0052-niente-email-del-feedback.md).
 
 ## Contesto
 

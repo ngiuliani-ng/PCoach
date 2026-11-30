@@ -22,9 +22,7 @@ export interface TodoReview {
   period_start: string;
   revision: number;
   status: string;
-  delivery_status: string;
   error: string | null;
-  delivery_error: string | null;
 }
 
 /** Ultimo controllo di un atleta su Intervals.icu (tabella athlete_checks). */
@@ -59,13 +57,12 @@ export interface AthleteTodo {
 }
 
 export interface TodoInput {
-  athletes: { id: string; name: string; profile: Parameters<typeof missingThresholds>[0] & { identity?: { email?: string } } }[];
+  athletes: { id: string; name: string; profile: Parameters<typeof missingThresholds>[0] }[];
   workouts: TodoWorkout[];
   /** Id delle sedute con l'ultimo invio a Intervals.icu non riuscito. */
   syncErrors: Set<string>;
   reviews: TodoReview[];
   checks?: TodoCheck[];
-  emailEnabled: boolean;
   today: string;
 }
 
@@ -98,8 +95,6 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
       if (r.status === "draft") items.push({ key: `review-${r.id}`, tone: "info", title: `Feedback della ${label} da approvare`, links: [{ text: "Apri il feedback", to }] });
       else if (r.status === "analysis_failed" || r.status === "generation_failed") {
         items.push({ key: `review-${r.id}`, tone: "err", title: `Feedback della ${label} non preparato`, detail: r.error ?? undefined, links: [{ text: "Apri il feedback", to }] });
-      } else if (r.status === "approved" && (r.delivery_status === "failed" || r.delivery_status === "skipped")) {
-        items.push({ key: `delivery-${r.id}`, tone: "err", title: `Feedback della ${label} approvato ma non inviato`, detail: r.delivery_error ?? undefined, links: [{ text: "Apri il feedback", to }] });
       }
     }
 
@@ -119,10 +114,7 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
       }
     }
 
-    // Scheda: email con l'invio attivo (D-05) e soglie mancanti.
-    if (input.emailEnabled && !a.profile?.identity?.email?.trim()) {
-      items.push({ key: "email", tone: "warn", title: "Manca l'email dell'atleta", links: [{ text: "Aggiungila nel Profilo", to: athleteRoute(a.id, "profilo", { sezione: "sec-identita" }) }] });
-    }
+    // Scheda: soglie mancanti.
     for (const m of missingThresholds(a.profile)) {
       items.push({ key: `missing-${m}`, tone: "warn", title: `Manca ${m}`, links: [{ text: "Aggiungila nel Profilo", to: athleteRoute(a.id, "profilo", { sezione: "sec-soglie" }) }] });
     }
