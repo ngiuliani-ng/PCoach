@@ -10,6 +10,8 @@ Due endpoint usati, entrambi su `https://intervals.icu/api/v1/athlete/0/...`:
 - `wellness?oldest=&newest=`: restituisce i dati giornalieri (`id` = data). Il carico usa CTL e ATL; il feedback anche HRV, frequenza a riposo e sonno.
 - `activities?oldest=&newest=`: restituisce le attività svolte. Il carico le usa per contare gli allenamenti al giorno (`workouts_count`), il feedback per l'abbinamento con le sedute.
 
+Le sedute segnate come svolte a mano entrano nel carico perché PCoach le registra come attività su Intervals.icu (vedi [Intervals.icu: sedute svolte a mano](#intervalsicu-sedute-svolte-a-mano)).
+
 **Logica di merge** (`mergeLoadMetrics` in `_shared/workouts/loadMetrics.ts`, usata da `refreshFromIntervalsIcu` nell'app e dalla Edge Function `athlete-checks`): per ogni voce wellness con `ctl`/`atl` validi, se esiste già una voce nel log per quella data con `source: "manual"` viene **lasciata intatta** (non sovrascritta); altrimenti viene scritta/aggiornata con `source: "intervals_icu_sync"`, `tsb` ricalcolato (`round((ctl − atl) × 10) / 10`) e `workouts_count` dal conteggio attività dello stesso giorno.
 
 **Finestra di sincronizzazione**: gli ultimi 14 giorni fino a oggi (`RESYNC_DAYS`), oppure dal giorno dopo l'ultima voce se il log è più vecchio, oppure 30 giorni se è vuoto (`syncWindowStart`). Gli ultimi giorni si rileggono sempre perché un'attività caricata in ritardo cambia il carico dei giorni già salvati. Se nessuna voce cambia, la funzione restituisce `upToDate: true` e la scheda non viene riscritta.
@@ -21,7 +23,7 @@ Due endpoint usati, entrambi su `https://intervals.icu/api/v1/athlete/0/...`:
 
 Il feedback settimanale non usa il log della scheda: legge carico e benessere direttamente da Intervals.icu al momento della valutazione.
 
-**Sedute svolte all'apertura della scheda**: dopo il caricamento delle sedute, l'app legge le attività degli ultimi 14 giorni (`fetchActivities`) e segna come svolte le sedute approvate abbinate con certezza: evento abbinato su Intervals.icu (`paired_event_id`), oppure stesso giorno e stessa disciplina con una sola coppia possibile (`recentCompletions` in `_shared/feedback/completion.ts`, la stessa regola dell'analisi del feedback). Con la seduta si salvano l'esito rispetto al prescritto (sotto `completed_min_pct` è «Svolta in parte») e i dati dell'attività: minuti, metri, carico e RPE. Per le sedute già svolte nella stessa finestra i dati dell'attività vengono riletti, così un RPE inserito più tardi dall'atleta arriva comunque in PCoach. Gli abbinamenti incerti (più sedute nello stesso giorno, spostamenti, sostituzioni) restano «Non registrata». Su Intervals.icu è solo una lettura: su Intervals.icu non si scrive nulla, e un errore lascia le sedute come sono.
+**Sedute svolte all'apertura della scheda**: dopo il caricamento delle sedute, l'app legge le attività degli ultimi 14 giorni (`fetchActivities`) e segna come svolte le sedute approvate abbinate con certezza: evento abbinato su Intervals.icu (`paired_event_id`), oppure stesso giorno e stessa disciplina con una sola coppia possibile (`recentCompletions` in `_shared/feedback/completion.ts`, la stessa regola dell'analisi del feedback). Con la seduta si salvano l'esito rispetto al prescritto (sotto `completed_min_pct` è «Svolta in parte») e i dati dell'attività: minuti, metri, carico e RPE. Per le sedute già svolte nella stessa finestra i dati dell'attività vengono riletti, così un RPE inserito più tardi dall'atleta arriva comunque in PCoach. Gli abbinamenti incerti (più sedute nello stesso giorno, spostamenti, sostituzioni) restano «Non registrata». Questa lettura non scrive nulla su Intervals.icu, e un errore lascia le sedute come sono.
 
 Errori gestiti esplicitamente: chiave non valida (401), altri errori HTTP, errori di rete/CORS. L'esito compare come stato accanto al campo della chiave nel Profilo («Chiave valida.», «Chiave non valida…», «Non verificabile ora…»), senza bloccare il resto dell'interfaccia.
 
@@ -91,6 +93,38 @@ Le zone si riferiscono a quelle impostate sull'account Intervals.icu dell'atleta
 Eliminare o annullare una seduta in PCoach non rimuove mai da solo l'evento remoto.
 
 **Esecuzione**: un'operazione per seduta, in sequenza, con timeout e nuovi tentativi (vedi [backend.md](backend.md#intervals-sync-edge-function)). L'esito è mostrato riga per riga, con «Riprova» solo sulle non riuscite.
+
+## Intervals.icu: sedute svolte a mano
+
+Una seduta segnata come svolta a mano ([design-ui.md](design-ui.md), RPE obbligatorio) diventa un'attività sul conto Intervals.icu dell'atleta, così Intervals.icu ne conta il carico in CTL e ATL e il grafico Carico e forma la mostra alla sincronizzazione successiva. Decisione in [decisioni/0054](decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md); contratto dell'azione `manual_activity` in [backend.md](backend.md#intervals-sync-edge-function).
+
+**API usate** (verificate nella specifica OpenAPI ufficiale, `https://intervals.icu/api/v1/docs`, il 2026-11-30):
+- `POST /athlete/0/activities/manual`: creazione, con il corpo `Activity`;
+- `GET /athlete/0/activities?oldest&newest`: riconciliazione per `external_id` prima di creare;
+- `DELETE /activity/{id}`: rimozione.
+
+L'upsert `POST activities/manual/bulk` per `external_id` vale solo per le attività create dalla stessa applicazione OAuth: come per gli eventi, PCoach memorizza l'id (`workouts.completed_activity_id`) e opera per id.
+
+**Attività** (`manualActivityPayload` in `_shared/workouts/manualActivity.ts`):
+
+| PCoach | Attività Intervals.icu |
+|---|---|
+| `planned_date` | `start_date_local` = data + `T12:00:00` |
+| `discipline` | `type`, come per gli eventi |
+| `title` | `name` |
+| durata prevista (`workoutTotals`, step a distanza stimati dal passo di soglia) | `moving_time`, `elapsed_time` |
+| `activity_rpe` | `icu_rpe` |
+| minuti × RPE ÷ 6, arrotondato (`manualLoad`) | `icu_training_load` |
+| id della seduta | `external_id` = `pcoach-manual:<id>` |
+| evento già inviato (`workout_sync.remote_event_id`) | `paired_event_id`, se presente |
+
+`description` è «Segnata come svolta in PCoach, RPE N.». Se Intervals.icu rifiuta la creazione con un errore 4xx e c'era `paired_event_id`, la funzione riprova senza abbinamento.
+
+**Flusso nell'app** (`markDone`, `markUndone` in `stores/workouts.ts`):
+- «Segna come svolta» salva la seduta e poi chiede la creazione. Se riesce, l'app rilegge il carico (`useIntervalsSync().syncNow`). Se non riesce, la seduta resta svolta e il pannello offre «Registra su Intervals.icu». Senza chiave non si crea nulla.
+- «Segna come non svolta» rimuove prima l'attività creata da PCoach; se la rimozione non riesce, la seduta resta svolta e compare il motivo. Le attività riconosciute da Intervals.icu non si rimuovono mai.
+
+**Effetti sull'abbinamento**: l'attività creata si abbina alla seduta manuale stessa (R1 con l'evento, altrimenti R2), che ha già `completed_at`, quindi nessuna seduta cambia stato. Il feedback settimanale la vede come le altre attività, con durata, carico e RPE.
 
 ## Claude (generazione delle sedute)
 

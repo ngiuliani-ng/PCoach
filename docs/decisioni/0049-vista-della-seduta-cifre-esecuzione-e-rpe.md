@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare l'ordine o il contenuto della seduta in visualizzazione, la barra della struttura nel pannello, il modo di segnare una seduta come svolta o la navigazione fra le sedute dal pannello.
 
-**Stato**: attiva. Completa [0047](0047-seduta-in-visualizzazione-e-target-assoluti.md), che resta valida per l'apertura in visualizzazione e i valori assoluti delle zone. Le cifre (distanza, dettagli) sono precisate da [0051](0051-cifre-della-seduta-spiegate.md), i domini d'intensità da [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md).
+**Stato**: attiva. Completa [0047](0047-seduta-in-visualizzazione-e-target-assoluti.md), che resta valida per l'apertura in visualizzazione e i valori assoluti delle zone. Le cifre (distanza, dettagli) sono precisate da [0051](0051-cifre-della-seduta-spiegate.md), i domini d'intensità da [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md). Il punto 6 (RPE facoltativo, griglia di pulsanti) è superato da [0054](0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md): RPE obbligatorio con un cursore e attività registrata su Intervals.icu.
 
 ## Contesto
 

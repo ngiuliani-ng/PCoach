@@ -23,6 +23,9 @@ export interface MockState {
   /** Id delle sedute la cui prima apply di sincronizzazione fallisce. */
   failOnceIds: Set<string>;
   applyCalls: { workout_id: string; op: string }[];
+  /** Attivita' delle sedute segnate a mano (ADR 0054): chiamate ricevute ed eventuale errore di Intervals.icu. */
+  manualActivityCalls: { workout_id: string; op: string }[];
+  manualActivityError: string | null;
   rpcCalls: { name: string; body: unknown }[];
   /** Impostazioni degli sport su Intervals.icu (zone_read / zones_apply). */
   icuSportSettings: Row[];
@@ -137,6 +140,8 @@ export function createState(): MockState {
     claudeResponse: null,
     failOnceIds: new Set(),
     applyCalls: [],
+    manualActivityCalls: [],
+    manualActivityError: null,
     // Zone allineate alla scheda (7 zone): nessun avviso, salvo i test che le cambiano.
     icuSportSettings: [
       { id: 11, types: ["Ride", "VirtualRide"], ftp: 230, lthr: 165, max_hr: 190, threshold_pace: null, power_zones: [55, 75, 90, 105, 120, 150, 999], hr_zones: [133, 146, 153, 163, 168, 175, 190], pace_zones: null },
@@ -345,6 +350,15 @@ export async function installMockBackend(page: Page, state: MockState) {
         const field = String(body.key).endsWith("power") ? "power_zones" : String(body.key).endsWith("hr") ? "hr_zones" : "pace_zones";
         if (sport) sport[field] = Array.from({ length: Number(body.zones) }, (_, i) => (i + 1) * 10);
         return fulfillJson(route, { ok: true, settings: sport });
+      }
+      if (body.action === "manual_activity") {
+        // Come manualActivity del server: l'id dell'attivita' creata finisce in completed_activity_id.
+        const id = String(body.workout_id);
+        state.manualActivityCalls.push({ workout_id: id, op: String(body.op) });
+        if (state.manualActivityError) return fulfillJson(route, { ok: false, error: state.manualActivityError });
+        const w = state.tables.workouts.find((x) => x.id === id)!;
+        w.completed_activity_id = body.op === "create" ? `i${700 + seq++}` : null;
+        return fulfillJson(route, { ok: true, activity_id: w.completed_activity_id ?? undefined });
       }
       if (body.action === "preview") {
         return fulfillJson(route, { remote: { events: [{ id: 501, updated: "t1" }, { id: 502, updated: "t1" }, { id: 503, updated: "t1" }], missingIds: [] }, completed: 0, blocked: state.previewBlocked });

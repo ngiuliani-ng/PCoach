@@ -212,6 +212,12 @@ export function formatSigned(n: number): string {
   return "0";
 }
 
+/** Fatica percepita (RPE 1-10, scala CR10): parola per ogni valore, nel selettore di «Segna come svolta». */
+export const RPE_LABELS: Record<number, string> = {
+  1: "Molto facile", 2: "Facile", 3: "Moderato", 4: "Abbastanza impegnativo", 5: "Impegnativo",
+  6: "Duro", 7: "Duro", 8: "Molto duro", 9: "Molto duro", 10: "Massimo"
+};
+
 export const PERIODIZATION_LABELS: Record<string, string> = {
   continuous_improvement: "Miglioramento continuo",
   race_peak_taper: "Picco e scarico verso la gara",

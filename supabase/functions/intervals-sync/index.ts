@@ -9,6 +9,8 @@
 // - zones_read: legge le zone dell'atleta su Intervals.icu (sport-settings), per confrontarle con la scheda.
 // - zones_apply: porta le zone di uno sport al modello scelto in Impostazioni, su richiesta del coach.
 // - threshold_apply: porta la soglia di uno sport su Intervals.icu al valore della scheda (ADR 0030).
+// - manual_activity: crea (o rimuove) l'attivita' di una seduta segnata come svolta a mano, cosi'
+//   il carico la conta (ADR 0054).
 // Il database e' letto e scritto con il JWT del coach (RLS attiva). La chiave Intervals.icu e'
 // letta dalla scheda dell'atleta e non compare mai nei log ne' nelle risposte.
 //
@@ -26,6 +28,7 @@ import type { PlannedWorkout, RawActivity } from "../_shared/feedback/types.ts";
 import { type IcuSportSettings, icuZoneCount, icuZonesUpdate, resolveZoneModels, sportSettingsFor, ZONE_MODEL_KEYS, type ZoneModelKey } from "../_shared/workouts/zoneModels.ts";
 import { ZONE_COUNTS, type ZoneCount, type ZoneDiscipline } from "../_shared/workouts/zones.ts";
 import { alignmentProblems, paceContextOf, syncBlockReason, thresholdChecks } from "../_shared/workouts/thresholds.ts";
+import { manualActivityPayload } from "../_shared/workouts/manualActivity.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
 import { athleteCheck, pickZones } from "../_shared/workouts/athleteChecks.ts";
 import type { ProfileLike } from "../_shared/workouts/thresholds.ts";
@@ -313,6 +316,81 @@ async function apply(db: SupabaseClient, athleteId: string, workoutId: string, o
   return jsonResponse({ ok: true, outcome: targetId == null ? "created" : "updated", warning });
 }
 
+// ---------- attivita' delle sedute segnate a mano (ADR 0054) ----------
+interface ManualWorkoutRow extends WorkoutRow {
+  completion_source: string | null;
+  completed_activity_id: string | null;
+  activity_rpe: number | null;
+}
+
+/**
+ * Registra su Intervals.icu una seduta segnata come svolta a mano, con durata prevista, RPE e
+ * carico stimato, cosi' CTL e ATL la contano; oppure rimuove l'attivita' creata da PCoach quando
+ * la seduta torna non svolta. Le attivita' riconosciute da Intervals.icu non si toccano mai.
+ */
+async function manualActivity(db: SupabaseClient, athleteId: string, workoutId: string, op: "create" | "delete", zoneModels: unknown) {
+  const { data } = await db.from("workouts")
+    .select(`${WORKOUT_COLUMNS}, completion_source, completed_activity_id, activity_rpe, workout_sync(provider, remote_event_id)`)
+    .eq("id", workoutId).eq("athlete_id", athleteId).maybeSingle();
+  if (!data) return jsonResponse({ error: "Seduta non trovata." }, 404);
+  const { workout_sync: syncRows, ...rest } = data as ManualWorkoutRow & { workout_sync?: { provider: string; remote_event_id: number | null }[] };
+  const workout = rest as ManualWorkoutRow;
+  if (workout.completion_source !== "manual" || !workout.completed_at) {
+    return jsonResponse({ error: "Solo le sedute segnate come svolte a mano si registrano su Intervals.icu." }, 400);
+  }
+  const { data: athlete } = await db.from("athletes").select("data").eq("id", athleteId).maybeSingle();
+  const profile = (athlete as { data?: { integrations?: { intervals_icu_api_key?: string }; physiological_thresholds?: Parameters<typeof paceContextOf>[0] } } | null)?.data;
+  const apiKey = profile?.integrations?.intervals_icu_api_key?.trim();
+  if (!apiKey) return jsonResponse({ ok: false, code: "no_key", error: "Questo atleta non ha una chiave Intervals.icu." });
+
+  if (op === "delete") {
+    if (!workout.completed_activity_id) return jsonResponse({ ok: true });
+    const res = await icu(apiKey, "DELETE", `/activity/${encodeURIComponent(workout.completed_activity_id)}`);
+    // 404: l'attivita' non c'e' piu', il risultato e' lo stesso.
+    if (!res.ok && res.status !== 404) return jsonResponse({ ok: false, error: `Attività non rimossa da Intervals.icu: ${res.error}` });
+    await db.from("workouts").update({ completed_activity_id: null }).eq("id", workoutId).eq("completion_source", "manual");
+    await logEvent(db, workout, "manual_activity", "Attività rimossa da Intervals.icu");
+    return jsonResponse({ ok: true });
+  }
+
+  if (workout.status !== "approved") return jsonResponse({ error: "Solo le sedute approvate si registrano su Intervals.icu." }, 400);
+  if (workout.activity_rpe == null) return jsonResponse({ error: "Manca l'RPE della seduta." }, 400);
+  if (workout.completed_activity_id) return jsonResponse({ ok: true, activity_id: workout.completed_activity_id });
+
+  const pace = paceContextOf(profile?.physiological_thresholds, resolveZoneModels(zoneModels));
+  const remoteEventId = syncRows?.find((x) => x.provider === "intervals_icu")?.remote_event_id ?? null;
+  const payload = manualActivityPayload(workout, workout.activity_rpe, remoteEventId, pace);
+
+  // Riconciliazione prima di creare: se un tentativo precedente e' andato a buon fine ma la
+  // risposta e' andata persa, l'attivita' esiste gia' e non va duplicata.
+  let activityId: string | null = null;
+  const day = workout.planned_date;
+  const found = await icu(apiKey, "GET", `/activities?oldest=${day}&newest=${day}`);
+  if (found.ok && Array.isArray(found.data)) {
+    const existing = (found.data as { id?: string | number; external_id?: string | null }[]).find((a) => a.external_id === payload.external_id);
+    if (existing?.id != null) activityId = String(existing.id);
+  }
+  if (!activityId) {
+    let res = await icu(apiKey, "POST", "/activities/manual", payload);
+    // Un evento non abbinabile non deve impedire la registrazione: si riprova senza abbinamento.
+    if (!res.ok && !res.uncertain && res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 403 && payload.paired_event_id != null) {
+      const { paired_event_id: _paired, ...unpaired } = payload;
+      res = await icu(apiKey, "POST", "/activities/manual", unpaired);
+    }
+    if (!res.ok) {
+      const error = res.uncertain ? `${res.error} Riprova: se l'attività è stata creata non verrà duplicata.` : res.error;
+      await logEvent(db, workout, "manual_activity", `Registrazione su Intervals.icu non riuscita: ${res.error}`);
+      return jsonResponse({ ok: false, error });
+    }
+    const created = res.data as { id?: string | number } | null;
+    if (created?.id == null) return jsonResponse({ ok: false, error: "Intervals.icu non ha restituito l'attività creata." });
+    activityId = String(created.id);
+  }
+  await db.from("workouts").update({ completed_activity_id: activityId }).eq("id", workoutId).eq("completion_source", "manual");
+  await logEvent(db, workout, "manual_activity", `Registrata su Intervals.icu, carico ${payload.icu_training_load}`);
+  return jsonResponse({ ok: true, activity_id: activityId });
+}
+
 // ---------- zone ----------
 async function zonesRead(db: SupabaseClient, athleteId: string) {
   const { data } = await db.from("athletes").select("data").eq("id", athleteId).maybeSingle();
@@ -411,6 +489,13 @@ Deno.serve(async (req: Request) => {
       if (!["create", "update", "overwrite", "recreate", "delete"].includes(op)) return jsonResponse({ error: "Operazione non valida." }, 400);
       if (typeof body.workout_id !== "string" || typeof body.expected_revision !== "number") return jsonResponse({ error: "Seduta mancante." }, 400);
       return await apply(db, athleteId, body.workout_id, op, body.expected_revision);
+    }
+    if (body.action === "manual_activity") {
+      const op = body.op;
+      if (op !== "create" && op !== "delete") return jsonResponse({ error: "Operazione non valida." }, 400);
+      if (typeof body.workout_id !== "string") return jsonResponse({ error: "Seduta mancante." }, 400);
+      const { data: settings } = await db.from("app_settings").select("zone_models").eq("id", 1).maybeSingle();
+      return await manualActivity(db, athleteId, body.workout_id, op, (settings as { zone_models?: unknown } | null)?.zone_models);
     }
     if (body.action === "zones_read") return await zonesRead(db, athleteId);
     if (body.action === "threshold_apply") {

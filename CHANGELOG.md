@@ -12,6 +12,18 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Una seduta segnata come svolta a mano diventa un'attività su Intervals.icu, con durata prevista, RPE e carico stimato (minuti × RPE ÷ 6). Così entra nel grafico Carico e forma e negli allenamenti al giorno. «Segna come non svolta» rimuove l'attività. Se Intervals.icu non risponde, la seduta resta svolta e il pannello offre «Registra su Intervals.icu», che serve anche alle sedute segnate a mano in precedenza. Migrazione `0019`: commento di `workouts.completed_activity_id`, che per queste sedute contiene l'id dell'attività creata — le sedute segnate a mano non comparivano nel grafico del carico, perché CTL e ATL vengono da Intervals.icu ([decisioni/0054](docs/decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md)) — docs: integrazioni, backend, modello-dati, sicurezza, architettura, design-ui.
+
+### Modificato
+- «Segna come svolta» chiede l'RPE con un cursore orizzontale da 1 a 10, con il valore e la parola della scala («7 Duro»), al posto di dieci pulsanti. L'RPE è obbligatorio: non c'è un valore preselezionato e la conferma resta disattivata finché il coach non lo sceglie — richiesta del coach ([decisioni/0054](docs/decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md)) — docs: design-ui.
+
+### Rimosso
+- «Senza RPE» nel dialogo di «Segna come svolta»: era già selezionato all'apertura, quindi cliccarlo non cambiava nulla e sembrava rotto; ora l'RPE è obbligatorio ([decisioni/0054](docs/decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md)) — docs: design-ui.
+
+### Interno
+- `_shared/workouts/manualActivity.ts` (carico e attività, con test Vitest) e azione `manual_activity` di `intervals-sync`. E2e in `plan.spec.ts` per il cursore, la registrazione, la rimozione e il nuovo tentativo dopo un errore di Intervals.icu.
+
 ## [1.13.0] — 2026-11-30
 
 La scheda dell'atleta non si sposta più cambiando tab: una sola colonna per tutte le viste, Feedback compreso, testata ferma con la nuvola del salvataggio a destra, tab che non si allargano e che tornano sotto l'intestazione; su telefono la barra delle tab sfuma dove scorre ([decisioni/0053](docs/decisioni/0053-viste-della-scheda-stabili.md)).

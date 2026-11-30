@@ -8,6 +8,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "v
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from "vue-router";
 import type { Discipline, WorkoutContent, ZoneTarget } from "@shared/workouts/structure.ts";
 import { DISCIPLINES, contentOf, defaultTargetMetric, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
+import { manualLoad } from "@shared/workouts/manualActivity.ts";
 import { intervalsDescription } from "@shared/workouts/intervals.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
@@ -142,11 +143,23 @@ const doneBar = computed(() => {
   const max = Math.max(planned, done);
   return { plannedW: (planned / max) * 100, doneW: (done / max) * 100 };
 });
-const doneDialog = ref(false);
-async function confirmDone(rpe: number | null) {
-  doneDialog.value = false;
-  const r = await store.setCompleted(props.workoutId, true, rpe);
-  showToast(r.ok ? "Seduta segnata come svolta." : r.message, r.ok ? "info" : "error");
+// Seduta segnata a mano e registrata su Intervals.icu (ADR 0054): il carico stimato e' quello inviato.
+const hasIcuKey = computed(() => !!athletes.athletes[original.value.athlete_id]?.integrations?.intervals_icu_api_key?.trim());
+const manualDone = computed(() => original.value.completion_source === "manual" && !!original.value.completed_at);
+const manualLoadValue = computed(() => (original.value.activity_rpe != null ? manualLoad(totals.value.seconds / 60, original.value.activity_rpe) : null));
+const doneDialog = ref<"mark" | "register" | null>(null);
+const registering = ref(false);
+async function confirmDone(rpe: number) {
+  const wasDone = manualDone.value;
+  doneDialog.value = null;
+  registering.value = true;
+  const r = await store.markDone(props.workoutId, rpe);
+  registering.value = false;
+  if (!r.ok) return showToast(r.message, "error");
+  const done = wasDone ? "" : "Seduta segnata come svolta";
+  if (r.value.icu === "created") showToast(wasDone ? "Seduta registrata su Intervals.icu." : `${done} e registrata su Intervals.icu.`);
+  else if (r.value.icu === "no_key") showToast(wasDone ? "Questo atleta non ha una chiave Intervals.icu." : `${done}.`);
+  else showToast(`${done ? done + ", ma non" : "Non"} registrata su Intervals.icu: ${r.value.icuMessage}`, "error");
 }
 
 function onDisciplineChange(value: string) {
@@ -258,7 +271,7 @@ async function onRestore() {
 }
 
 async function onUndone() {
-  const r = await store.setCompleted(props.workoutId, false);
+  const r = await store.markUndone(props.workoutId);
   if (!r.ok) showToast(r.message, "error");
 }
 
@@ -271,7 +284,8 @@ const EVENT_LABELS: Record<string, string> = {
   created: "Creata", edited: "Modificata", moved: "Spostata", approved: "Approvata", cancelled: "Annullata",
   superseded: "Sostituita", restored: "Ripristinata come bozza", plan_changed: "Passata a un altro piano",
   locked: "Bloccata per le rigenerazioni", unlocked: "Sbloccata", completed: "Segnata come svolta",
-  uncompleted: "Segnata come non svolta", synced: "Intervals.icu", sync_failed: "Intervals.icu", remote_deleted: "Intervals.icu"
+  uncompleted: "Segnata come non svolta", synced: "Intervals.icu", sync_failed: "Intervals.icu", remote_deleted: "Intervals.icu",
+  manual_activity: "Intervals.icu"
 };
 const FIELD_LABELS: Record<string, string> = {
   planned_date: "data", discipline: "disciplina", title: "nome", objective: "obiettivo", notes_for_athlete: "note",
@@ -401,10 +415,19 @@ const exec = computed(() => execState(original.value, todayISO()));
                 </span>
                 <p v-if="activitySummary(original, totals.seconds)" class="drawer-done">{{ activitySummary(original, totals.seconds) }}.</p>
               </template>
-              <p v-else-if="exec === 'done'" class="drawer-done">
-                Segnata come svolta a mano<template v-if="original.activity_rpe != null">, RPE {{ original.activity_rpe }}</template>.
-                <button type="button" class="link-btn" @click="onUndone">Segna come non svolta</button>
-              </p>
+              <template v-else-if="exec === 'done'">
+                <p class="drawer-done">
+                  Segnata come svolta a mano<template v-if="original.activity_rpe != null">, RPE {{ original.activity_rpe }}</template>.
+                  <button type="button" class="link-btn" :disabled="registering" @click="onUndone">Segna come non svolta</button>
+                </p>
+                <p v-if="manualDone && original.completed_activity_id" class="drawer-done">
+                  Registrata su Intervals.icu<template v-if="manualLoadValue != null">, carico {{ manualLoadValue }}</template>: il grafico del carico la conta.
+                </p>
+                <p v-else-if="manualDone && hasIcuKey" class="drawer-done">
+                  Non registrata su Intervals.icu: il grafico del carico non la conta.
+                  <button type="button" class="link-btn" :disabled="registering" @click="doneDialog = 'register'">Registra su Intervals.icu</button>
+                </p>
+              </template>
               <p v-else class="drawer-done">Non risulta svolta su Intervals.icu.</p>
             </section>
           </template>
@@ -458,7 +481,7 @@ const exec = computed(() => execState(original.value, todayISO()));
         <button v-else type="button" class="ghost danger-text" @click="onCancelWorkout"><Ban :size="16" aria-hidden="true" />Annulla seduta</button>
         <span class="drawer-spacer"></span>
         <button type="button" class="secondary" @click="startEdit"><Pencil :size="16" aria-hidden="true" />Modifica</button>
-        <button v-if="canMarkDone && !original.completed_at" type="button" :class="original.needs_review ? 'secondary' : 'primary'" @click="doneDialog = true">
+        <button v-if="canMarkDone && !original.completed_at" type="button" :class="original.needs_review ? 'secondary' : 'primary'" :disabled="registering" @click="doneDialog = 'mark'">
           <CircleCheck :size="16" aria-hidden="true" />Segna come svolta
         </button>
         <button v-if="original.status === 'draft'" type="button" class="primary" :disabled="hasErrors || saving" @click="save(true)">
@@ -473,6 +496,14 @@ const exec = computed(() => execState(original.value, todayISO()));
         <button type="button" class="secondary" @click="emit('close')">Chiudi</button>
       </template>
     </footer>
-    <MarkDoneDialog v-if="doneDialog" :title="original.title" @confirm="confirmDone" @cancel="doneDialog = false" />
+    <MarkDoneDialog
+      v-if="doneDialog"
+      :title="original.title"
+      :initial="doneDialog === 'register' ? original.activity_rpe : null"
+      :heading="doneDialog === 'register' ? `Registrare «${original.title}» su Intervals.icu?` : ''"
+      :confirm-label="doneDialog === 'register' ? 'Registra su Intervals.icu' : 'Segna come svolta'"
+      @confirm="confirmDone"
+      @cancel="doneDialog = null"
+    />
   </aside>
 </template>

@@ -103,7 +103,7 @@ test("cifre della seduta spiegate: distanza totale stimata e parte stimata della
   await expect(figures).toContainText("Distanzacirca 7,2 kmstimata dal passo delle zone");
 });
 
-test("«Segna come svolta» chiede l'RPE e lo salva; «Segna come non svolta» lo toglie (ADR 0049)", async ({ page }) => {
+test("«Segna come svolta» chiede l'RPE obbligatorio, registra l'attività su Intervals.icu e «non svolta» la toglie (ADR 0049, 0054)", async ({ page }) => {
   const state = createState();
   const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
   state.tables.workouts.push({ ...base, id: "00000000-0000-4000-8000-000000000999", planned_date: "2026-10-09", title: "Corsa facile" });
@@ -116,22 +116,59 @@ test("«Segna come svolta» chiede l'RPE e lo salva; «Segna come non svolta» l
   await expect(drawer).toContainText("Non risulta svolta su Intervals.icu.");
   await drawer.getByRole("button", { name: "Segna come svolta" }).click();
 
+  // Nessun RPE preselezionato e nessun «Senza RPE»: la conferma resta disabilitata finché non si sceglie.
   const ask = page.getByRole("dialog", { name: "Segnare «Corsa facile» come svolta?" });
-  await expect(ask.getByRole("button", { name: "Annulla" })).toBeFocused();
-  await expect(ask.getByRole("button", { name: "Senza RPE" })).toHaveAttribute("aria-pressed", "true");
-  await ask.getByRole("button", { name: "7", exact: true }).click();
+  const slider = ask.getByRole("slider", { name: "Fatica percepita dall'atleta (RPE)" });
+  await expect(slider).toBeFocused();
+  await expect(ask.getByRole("button", { name: "Senza RPE" })).toHaveCount(0);
+  await expect(ask.getByRole("button", { name: "Segna come svolta" })).toBeDisabled();
+  await slider.fill("7");
+  await expect(ask).toContainText("7 Duro");
+  await expect(slider).toHaveAttribute("aria-valuetext", "7, Duro");
   await ask.getByRole("button", { name: "Segna come svolta" }).click();
   await expect(ask).toBeHidden();
 
-  await expect(page.getByText("Seduta segnata come svolta.")).toBeVisible();
+  await expect(page.getByText("Seduta segnata come svolta e registrata su Intervals.icu.")).toBeVisible();
   await expect(drawer).toContainText("Segnata come svolta a mano, RPE 7.");
+  await expect(drawer).toContainText("Registrata su Intervals.icu, carico");
   const saved = state.tables.workouts.find((w) => w.title === "Corsa facile")!;
   expect(saved.completion_source).toBe("manual");
   expect(saved.activity_rpe).toBe(7);
+  expect(state.manualActivityCalls).toEqual([{ workout_id: saved.id, op: "create" }]);
 
   await drawer.getByRole("button", { name: "Segna come non svolta" }).click();
   await expect(drawer.getByRole("button", { name: "Segna come svolta" })).toBeVisible();
-  expect(state.tables.workouts.find((w) => w.title === "Corsa facile")!.activity_rpe).toBeNull();
+  expect(state.manualActivityCalls.at(-1)).toEqual({ workout_id: saved.id, op: "delete" });
+  const after = state.tables.workouts.find((w) => w.title === "Corsa facile")!;
+  expect(after.activity_rpe).toBeNull();
+  expect(after.completed_activity_id).toBeNull();
+});
+
+test("se Intervals.icu non registra l'attività la seduta resta svolta e si può riprovare (ADR 0054)", async ({ page }) => {
+  const state = createState();
+  const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
+  state.tables.workouts.push({ ...base, id: "00000000-0000-4000-8000-000000000998", planned_date: "2026-10-09", title: "Corsa facile" });
+  state.manualActivityError = "Intervals.icu ha risposto 503.";
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
+
+  await page.getByRole("button", { name: /Apri Corsa facile/ }).click();
+  const drawer = page.getByRole("dialog", { name: "Corsa facile" });
+  await drawer.getByRole("button", { name: "Segna come svolta" }).click();
+  const ask = page.getByRole("dialog", { name: "Segnare «Corsa facile» come svolta?" });
+  await ask.getByRole("slider").fill("5");
+  await ask.getByRole("button", { name: "Segna come svolta" }).click();
+
+  await expect(page.getByText("Seduta segnata come svolta, ma non registrata su Intervals.icu: Intervals.icu ha risposto 503.")).toBeVisible();
+  await expect(drawer).toContainText("Non registrata su Intervals.icu: il grafico del carico non la conta.");
+
+  state.manualActivityError = null;
+  await drawer.getByRole("button", { name: "Registra su Intervals.icu" }).click();
+  const retry = page.getByRole("dialog", { name: "Registrare «Corsa facile» su Intervals.icu?" });
+  await expect(retry.getByRole("slider")).toHaveAttribute("aria-valuetext", "5, Impegnativo");
+  await retry.getByRole("button", { name: "Registra su Intervals.icu" }).click();
+  await expect(page.getByText("Seduta registrata su Intervals.icu.")).toBeVisible();
+  await expect(drawer).toContainText("Registrata su Intervals.icu, carico");
 });
 
 test("modifica una bozza e la approva: la revisione sale e lo stato cambia", async ({ page }) => {

@@ -104,7 +104,7 @@ Proxy verso `api.anthropic.com` per la generazione delle sedute, necessario perc
 
 ## `intervals-sync` (Edge Function)
 
-Scrive le sedute sul calendario Intervals.icu dell'atleta, e ne legge e allinea le zone. Regole di sincronizzazione e formato in [integrazioni.md](integrazioni.md#intervalsicu-sincronizzazione-delle-sedute), zone in [integrazioni.md](integrazioni.md#intervalsicu-zone-dellatleta).
+Scrive le sedute sul calendario Intervals.icu dell'atleta, registra come attività quelle segnate come svolte a mano, e legge e allinea le zone dell'atleta. Regole di sincronizzazione e formato in [integrazioni.md](integrazioni.md#intervalsicu-sincronizzazione-delle-sedute), zone in [integrazioni.md](integrazioni.md#intervalsicu-zone-dellatleta).
 
 - **Autenticazione del chiamante**: JWT di sessione del coach, verificato con `auth.getUser()`; la sola anon key non basta. Il database è letto e scritto con lo stesso JWT (la chiave pubblica inviata dal client nell'header `apikey`, perché la anon key legacy del progetto è disattivata, più il JWT del coach), quindi vale la RLS.
 - **Richiesta `{ action: "preview", athlete_id, week_start }`**:
@@ -124,6 +124,11 @@ Scrive le sedute sul calendario Intervals.icu dell'atleta, e ne legge e allinea 
 - **Richiesta `{ action: "zones_read", athlete_id }`**: legge `GET /sport-settings` e risponde `{ settings }` con, per ogni sport, solo `id`, `types`, `ftp`, `lthr`, `max_hr`, `threshold_pace`, `power_zones`, `hr_zones` e `pace_zones`. Non scrive nulla.
 - **Richiesta `{ action: "threshold_apply", athlete_id, discipline }`**: legge la scheda salvata e `GET /sport-settings`, scrive la soglia della scheda (`threshold_pace` in m/s per corsa e nuoto, `ftp` per la bici; `thresholdChecks` in `_shared/workouts/thresholds.ts`) con `PUT /sport-settings/{id}?recalcHrZones=false` e controlla che il valore salvato coincida entro la tolleranza. Risponde `{ ok: true, settings }` oppure `{ ok: false, error }`.
 - **Richiesta `{ action: "zones_apply", athlete_id, discipline, key, zones }`**, con `key` della stessa disciplina (`cycling_power`, `cycling_hr`, `running_pace`, `swimming_pace`) e `zones` pari a 5 o 7. Legge i modelli salvati in `app_settings.zone_models`, calcola le zone (`icuZonesUpdate` in `_shared/workouts/zoneModels.ts`), le scrive con `PUT /sport-settings/{id}?recalcHrZones=false` e controlla il numero di zone salvato. Risponde `{ ok: true, settings }` oppure `{ ok: false, error }`.
+- **Richiesta `{ action: "manual_activity", athlete_id, workout_id, op }`**, con `op` `create` o `delete`, per le sedute segnate come svolte a mano (`completion_source = "manual"`), [decisioni/0054](decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md):
+  - `create`: solo per sedute approvate con `activity_rpe`. Se `completed_activity_id` è già valorizzato non fa nulla. Altrimenti cerca fra le attività del giorno quella con `external_id` `pcoach-manual:<id>` e, se non c'è, la crea (`POST /activities/manual`, campi in [integrazioni.md](integrazioni.md#intervalsicu-sedute-svolte-a-mano)). Salva l'id in `workouts.completed_activity_id` e registra un evento `manual_activity` in `workout_events`;
+  - `delete`: rimuove l'attività (`DELETE /activity/{id}`; un 404 vale come rimossa) e azzera `completed_activity_id`.
+
+  Risponde `{ ok: true, activity_id? }` oppure `{ ok: false, error }`. Senza chiave risponde `{ ok: false, code: "no_key", error }`.
 - **Trasporto**: timeout di 10 s e fino a 2 nuovi tentativi su 429, 5xx ed errori di rete (attesa di 1 s, poi 3 s, oppure `Retry-After`, al massimo 10 s). I messaggi d'errore sono riformulati senza header né chiavi.
 
 ## `weekly-feedback` (Edge Function)

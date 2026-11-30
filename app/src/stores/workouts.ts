@@ -11,6 +11,8 @@ import { completionColumns, RECENT_COMPLETION_DAYS, recentCompletions, snapshotR
 import type { FeedbackParams } from "@shared/feedback/params.ts";
 import { addDaysISO, todayISO } from "@shared/workouts/calendar.ts";
 import { fetchActivities } from "../services/intervals";
+import { manualActivity } from "../services/intervalsSync";
+import { useIntervalsSync } from "../composables/useIntervalsSync";
 import { useAthletesStore } from "./athletes";
 
 export interface WorkoutRecord extends SyncableWorkout, Partial<ActivitySnapshot> {
@@ -77,6 +79,10 @@ const WORKOUT_COLUMNS =
 
 /** Oltre questo tempo una generazione senza proposta non ricevera' piu' risposta (proxy: 150 s). */
 const ORPHAN_MINUTES = 30;
+/** Colonne dell'esecuzione azzerate quando una seduta e' segnata a mano o torna non svolta. */
+const NO_ACTIVITY = { completed_activity_id: null, completion_outcome: null, completion_ratio: null, activity_minutes: null, activity_meters: null, activity_load: null, activity_rpe: null };
+/** Esito della registrazione su Intervals.icu di una seduta segnata a mano (ADR 0054). */
+export type ManualIcuOutcome = "created" | "no_key" | "failed";
 
 const CONFLICT_MESSAGE ="La seduta è stata modificata altrove: ricarico i dati, riapri la seduta e riapplica le modifiche.";
 
@@ -301,12 +307,63 @@ export const useWorkoutsStore = defineStore("workouts", {
       return { ok: true, value: undefined };
     },
 
-    /** Svolta a mano, con l'RPE indicato dal coach (ADR 0049), oppure non svolta. */
-    async setCompleted(id: string, completed: boolean, rpe: number | null = null) {
-      const noActivity = { completed_activity_id: null, completion_outcome: null, completion_ratio: null, activity_minutes: null, activity_meters: null, activity_load: null, activity_rpe: null };
-      return this.update(id, completed
-        ? { ...noActivity, activity_rpe: rpe, completed_at: new Date().toISOString(), completion_source: "manual" }
-        : { ...noActivity, completed_at: null, completion_source: null });
+    /**
+     * Svolta a mano con l'RPE indicato dal coach (ADR 0049), poi registrata su Intervals.icu perche'
+     * il carico la conti (ADR 0054). Su una seduta gia' segnata a mano aggiorna l'RPE e riprova la
+     * registrazione. La seduta resta svolta anche se Intervals.icu non risponde: `icu` dice com'e' andata.
+     */
+    async markDone(id: string, rpe: number): Promise<Result<{ icu: ManualIcuOutcome; icuMessage?: string }>> {
+      const w = this.byId(id);
+      if (!w) return { ok: false, message: "Seduta non trovata." };
+      if (!(w.completed_at && w.completion_source === "manual") || w.activity_rpe !== rpe) {
+        const patch = w.completed_at && w.completion_source === "manual"
+          ? { activity_rpe: rpe }
+          : { ...NO_ACTIVITY, activity_rpe: rpe, completed_at: new Date().toISOString(), completion_source: "manual" as const };
+        const r = await this.update(id, patch);
+        if (!r.ok) return r;
+      }
+      return { ok: true, value: await this.registerManualActivity(id) };
+    },
+
+    /** Crea su Intervals.icu l'attivita' della seduta segnata a mano e aggiorna il carico (ADR 0054). */
+    async registerManualActivity(id: string): Promise<{ icu: ManualIcuOutcome; icuMessage?: string }> {
+      const w = this.byId(id);
+      if (!w || !supabase) return { icu: "failed", icuMessage: "Seduta non trovata." };
+      const res = await manualActivity(w.athlete_id, id, "create");
+      if (!res.ok) return res.code === "no_key" ? { icu: "no_key" } : { icu: "failed", icuMessage: res.error };
+      await this.reloadOne(id);
+      void this.refreshLoad(w.athlete_id);
+      return { icu: "created" };
+    },
+
+    /** Non svolta: prima toglie da Intervals.icu l'attivita' creata da PCoach, poi i dati dell'esecuzione. */
+    async markUndone(id: string): Promise<Result<WorkoutRecord>> {
+      const w = this.byId(id);
+      if (!w) return { ok: false, message: "Seduta non trovata." };
+      const remote = w.completion_source === "manual" && !!w.completed_activity_id;
+      if (remote) {
+        const res = await manualActivity(w.athlete_id, id, "delete");
+        // Senza chiave l'attivita' non si puo' togliere: la seduta torna comunque non svolta.
+        if (!res.ok && res.code !== "no_key") return { ok: false, message: res.error };
+        await this.reloadOne(id);
+      }
+      const r = await this.update(id, { ...NO_ACTIVITY, completed_at: null, completion_source: null });
+      if (r.ok && remote) void this.refreshLoad(w.athlete_id);
+      return r;
+    },
+
+    async reloadOne(id: string) {
+      if (!supabase) return;
+      const { data } = await supabase.from("workouts").select(WORKOUT_COLUMNS).eq("id", id).maybeSingle();
+      if (!data) return;
+      const updated = normalize(data as Record<string, unknown>);
+      this.workouts = this.workouts.map((w) => (w.id === id ? updated : w));
+    },
+
+    /** Rilegge il carico da Intervals.icu dopo aver aggiunto o tolto un'attivita'. */
+    async refreshLoad(athleteId: string) {
+      const apiKey = useAthletesStore().athletes[athleteId]?.integrations?.intervals_icu_api_key;
+      await useIntervalsSync().syncNow(athleteId, apiKey);
     },
 
     async events(id: string): Promise<WorkoutEventRecord[]> {

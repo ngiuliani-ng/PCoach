@@ -1,24 +1,55 @@
 <script setup lang="ts">
-// Conferma di «Segna come svolta» con l'RPE (ADR 0049): la fatica percepita dall'atleta, da 1 a 10,
-// oppure nessun valore. Si apre sopra il pannello della seduta con la classe del dialog di conferma, cosi'
-// il pannello cede Esc e Tab (useModalFocus); all'apertura il focus va su «Annulla», alla chiusura torna
-// a chi lo aveva aperto.
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+// Conferma di «Segna come svolta» con l'RPE (ADR 0049, 0054): la fatica percepita dall'atleta, da 1 a
+// 10, scelta con un cursore. L'RPE e' obbligatorio: all'apertura non c'e' un valore e la conferma resta
+// disabilitata finche' il coach non ne sceglie uno. Si apre sopra il pannello della seduta con la classe
+// del dialog di conferma, cosi' il pannello cede Esc e Tab (useModalFocus); all'apertura il focus va sul
+// cursore, alla chiusura torna a chi lo aveva aperto.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { RPE_LABELS } from "../../constants";
 
-const props = defineProps<{ title: string }>();
-const emit = defineEmits<{ (e: "confirm", rpe: number | null): void; (e: "cancel"): void }>();
+const props = withDefaults(defineProps<{ title: string; initial?: number | null; heading?: string; confirmLabel?: string }>(), {
+  initial: null,
+  heading: "",
+  confirmLabel: "Segna come svolta"
+});
+const emit = defineEmits<{ (e: "confirm", rpe: number): void; (e: "cancel"): void }>();
 
-const rpe = ref<number | null>(null);
+const rpe = ref<number | null>(props.initial);
 const boxEl = ref<HTMLElement | null>(null);
-const cancelEl = ref<HTMLButtonElement | null>(null);
+const rangeEl = ref<HTMLInputElement | null>(null);
 let returnFocus: HTMLElement | null = null;
+
+const valueText = computed(() => (rpe.value == null ? "Nessun valore scelto" : `${rpe.value}, ${RPE_LABELS[rpe.value]}`));
+// Riempimento della traccia fino al cursore (1 = 0%, 10 = 100%).
+const fill = computed(() => (rpe.value == null ? 0 : ((rpe.value - 1) / 9) * 100));
 
 onMounted(async () => {
   returnFocus = document.activeElement as HTMLElement | null;
   await nextTick();
-  cancelEl.value?.focus();
+  rangeEl.value?.focus();
 });
 onBeforeUnmount(() => returnFocus?.focus?.());
+
+function onInput(event: Event) {
+  rpe.value = Number((event.target as HTMLInputElement).value);
+}
+// Senza valore il cursore e' fermo a 5 ma non conta: il primo tasto freccia o Home/End sceglie un
+// valore anche se coincide con quello mostrato, cosi' la tastiera non resta bloccata.
+function onRangeKeydown(event: KeyboardEvent) {
+  if (rpe.value != null) return;
+  const first: Record<string, number> = { ArrowLeft: 4, ArrowDown: 4, ArrowRight: 6, ArrowUp: 6, Home: 1, End: 10, PageDown: 1, PageUp: 10 };
+  if (!(event.key in first)) return;
+  event.preventDefault();
+  rpe.value = first[event.key];
+}
+// Un clic sul cursore gia' a 5 non genera «input»: lo sceglie comunque.
+function onRangePointerUp() {
+  if (rpe.value == null && rangeEl.value) rpe.value = Number(rangeEl.value.value);
+}
+
+function confirm() {
+  if (rpe.value != null) emit("confirm", rpe.value);
+}
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === "Escape") {
@@ -28,7 +59,7 @@ function onKeydown(event: KeyboardEvent) {
     return;
   }
   if (event.key !== "Tab" || !boxEl.value) return;
-  const items = boxEl.value.querySelectorAll<HTMLElement>("button");
+  const items = boxEl.value.querySelectorAll<HTMLElement>("input, button:not(:disabled)");
   const first = items[0];
   const last = items[items.length - 1];
   if (event.shiftKey && document.activeElement === first) {
@@ -44,40 +75,98 @@ function onKeydown(event: KeyboardEvent) {
 <template>
   <div class="confirm-overlay" @click.self="emit('cancel')">
     <div ref="boxEl" class="confirm-box done-box" role="dialog" aria-modal="true" aria-labelledby="done-title" @keydown="onKeydown">
-      <h2 id="done-title" class="done-title">Segnare «{{ props.title }}» come svolta?</h2>
-      <p id="done-rpe-label" class="done-label">Fatica percepita dall'atleta (RPE)</p>
-      <div class="rpe-grid" role="group" aria-labelledby="done-rpe-label">
-        <button v-for="n in 10" :key="n" type="button" :aria-pressed="rpe === n" @click="rpe = n">{{ n }}</button>
-        <button type="button" class="rpe-none" :aria-pressed="rpe === null" @click="rpe = null">Senza RPE</button>
-      </div>
-      <p class="helper-text">1 molto facile, 10 sforzo massimo. Va con la seduta alla prossima generazione del piano.</p>
+      <h2 id="done-title" class="done-title">{{ props.heading || `Segnare «${props.title}» come svolta?` }}</h2>
+      <label for="done-rpe" class="done-label">Fatica percepita dall'atleta (RPE)</label>
+      <p class="rpe-value" :class="{ unset: rpe == null }" aria-hidden="true">
+        <template v-if="rpe != null"><strong>{{ rpe }}</strong> {{ RPE_LABELS[rpe] }}</template>
+        <template v-else>Scegli un valore</template>
+      </p>
+      <input
+        id="done-rpe"
+        ref="rangeEl"
+        class="rpe-range"
+        :class="{ unset: rpe == null }"
+        type="range"
+        min="1"
+        max="10"
+        step="1"
+        :value="rpe ?? 5"
+        :aria-valuetext="valueText"
+        aria-describedby="done-rpe-help"
+        :style="{ '--fill': fill + '%' }"
+        @input="onInput"
+        @keydown="onRangeKeydown"
+        @pointerup="onRangePointerUp"
+      />
+      <ol class="rpe-ticks" aria-hidden="true">
+        <li v-for="n in 10" :key="n" :class="{ on: rpe === n }">{{ n }}</li>
+      </ol>
+      <p class="rpe-ends" aria-hidden="true"><span>Molto facile</span><span>Massimo</span></p>
+      <p id="done-rpe-help" class="helper-text">Obbligatoria. Va con la seduta alla prossima generazione del piano e ne stima il carico su Intervals.icu.</p>
       <div class="confirm-actions">
-        <button ref="cancelEl" type="button" class="secondary" @click="emit('cancel')">Annulla</button>
-        <button type="button" class="primary" @click="emit('confirm', rpe)">Segna come svolta</button>
+        <button type="button" class="secondary" @click="emit('cancel')">Annulla</button>
+        <button type="button" class="primary" :disabled="rpe == null" @click="confirm">{{ props.confirmLabel }}</button>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.done-box { max-width: 420px; }
+.done-box { max-width: 440px; }
 .done-title { margin: 0 0 var(--sp-4); font-size: var(--fs-md); font-weight: 600; }
+.done-label { display: block; margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-muted); }
 /* Due classi: devono prevalere su «.confirm-box p». */
-.done-box .done-label { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-muted); }
-.rpe-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--sp-1); }
-.rpe-grid button {
-  min-height: 36px;
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
+.done-box .rpe-value { margin: 0 0 var(--sp-2); min-height: 1.75em; font-size: var(--fs-md); color: var(--text); }
+.done-box .rpe-value strong { font-size: 1.5em; font-variant-numeric: tabular-nums; margin-right: var(--sp-1); }
+.done-box .rpe-value.unset { color: var(--text-muted); }
+
+.rpe-range {
+  --fill: 0%;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  background: transparent;
   cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
 }
-.rpe-grid button:hover { background: var(--surface-2); }
-.rpe-grid button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
-.rpe-grid .rpe-none { grid-column: 1 / -1; }
-.done-box .helper-text { margin: var(--sp-2) 0 var(--sp-5); }
-@media (pointer: coarse) { .rpe-grid button { min-height: 44px; } }
+.rpe-range:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius-sm); }
+.rpe-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--border-control) var(--fill));
+}
+.rpe-range::-moz-range-track { height: 6px; border-radius: 3px; background: var(--border-control); }
+.rpe-range::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--accent); }
+.rpe-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.rpe-range::-moz-range-thumb { width: 18px; height: 18px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); }
+/* Senza valore il cursore e' solo accennato: nessun valore e' preselezionato. */
+.rpe-range.unset::-webkit-slider-thumb { border-color: var(--border-control); background: var(--surface-2); }
+.rpe-range.unset::-moz-range-thumb { border-color: var(--border-control); background: var(--surface-2); }
+.rpe-range.unset::-moz-range-progress { background: transparent; }
+
+/* Numeri allineati ai centri delle posizioni del cursore (meta' pollice di margine ai lati). */
+.rpe-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin: var(--sp-1) 0 0;
+  padding: 0 4px;
+  list-style: none;
+  font-size: var(--fs-xs, var(--fs-sm));
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rpe-ticks li { width: 14px; text-align: center; }
+.rpe-ticks li.on { color: var(--text); font-weight: 600; }
+.done-box .rpe-ends { display: flex; justify-content: space-between; margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--text-muted); }
+.done-box .helper-text { margin: var(--sp-3) 0 var(--sp-5); }
+@media (pointer: coarse) { .rpe-range { height: 44px; } }
 </style>

@@ -52,3 +52,11 @@ export function applyThreshold(athleteId: string, discipline: ZoneDiscipline) {
 export function applyZones(athleteId: string, discipline: ZoneDiscipline, key: ZoneModelKey, zones: ZoneCount) {
   return call<{ ok: boolean; error?: string; settings?: IcuSportSettings }>({ action: "zones_apply", athlete_id: athleteId, discipline, key, zones });
 }
+
+/**
+ * Crea su Intervals.icu l'attivita' di una seduta segnata come svolta a mano, o la rimuove quando
+ * torna non svolta (ADR 0054). `code: "no_key"` se l'atleta non ha la chiave.
+ */
+export function manualActivity(athleteId: string, workoutId: string, op: "create" | "delete") {
+  return call<{ ok: boolean; activity_id?: string; error?: string; code?: string }>({ action: "manual_activity", athlete_id: athleteId, workout_id: workoutId, op });
+}
