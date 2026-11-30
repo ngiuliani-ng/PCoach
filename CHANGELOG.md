@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.14.0] — 2026-11-30
+
+Le sedute segnate come svolte a mano entrano nel grafico Carico e forma: PCoach le registra come attività su Intervals.icu, con il carico stimato dall'RPE. L'RPE ora è obbligatorio e si sceglie con un cursore ([decisioni/0054](docs/decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md)).
+
 ### Aggiunto
 - Una seduta segnata come svolta a mano diventa un'attività su Intervals.icu, con durata prevista, RPE e carico stimato (minuti × RPE ÷ 6). Così entra nel grafico Carico e forma e negli allenamenti al giorno. «Segna come non svolta» rimuove l'attività. Se Intervals.icu non risponde, la seduta resta svolta e il pannello offre «Registra su Intervals.icu», che serve anche alle sedute segnate a mano in precedenza. Migrazione `0019`: commento di `workouts.completed_activity_id`, che per queste sedute contiene l'id dell'attività creata — le sedute segnate a mano non comparivano nel grafico del carico, perché CTL e ATL vengono da Intervals.icu ([decisioni/0054](docs/decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md)) — docs: integrazioni, backend, modello-dati, sicurezza, architettura, design-ui.
 
