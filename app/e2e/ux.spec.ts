@@ -492,6 +492,48 @@ test("grafico del carico: ultimi 90 giorni, asse stretto sui valori, date sotto 
   expect(dates.y).toBeGreaterThanOrEqual(svg.y + svg.height - 0.5);
 });
 
+test("grafico del carico: oggi, se il log è fermo da giorni, e le gare del periodo (ADR 0055)", async ({ page }) => {
+  const state = createState();
+  const data = state.tables.athletes[0].data as { training_status: { load_metrics_log: unknown[] }; goals: { target_events: unknown[] } };
+  // Log fermo all'8 ottobre (oggi è il 10), una gara passata nel periodo e una futura.
+  data.training_status.load_metrics_log = Array.from({ length: 60 }, (_, i) => ({
+    date: new Date(Date.UTC(2026, 7, 10 + i)).toISOString().slice(0, 10), ctl: 40, atl: 42, tsb: -2, workouts_count: 1
+  }));
+  data.goals.target_events = [
+    { name: "Mezza di Bergamo", date: "2026-09-20", priority: "B" },
+    { name: "Maratona di Firenze", date: "2026-11-29", priority: "A" }
+  ];
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
+  const chart = page.locator(".chart-wrap");
+  await expect(chart.locator(".load-chart")).toBeVisible();
+  await expect(chart.locator(".chart-today")).toHaveCount(1);
+  await expect(chart.locator(".chart-race")).toHaveCount(1);
+  await expect(chart.locator(".chart-date").last()).toHaveText("10 ott 2026");
+  await expect(chart.locator(".chart-legend")).toContainText("Gara");
+  await expect(chart.locator(".chart-legend")).toContainText("Oggi");
+  await expect(chart.locator(".load-chart")).toHaveAttribute("aria-label", /Nessun dato dopo l?\S* 8 ott 2026\. Gare: Mezza di Bergamo il 20 set 2026\./);
+  // La gara è al suo giorno: 41 giorni dopo l'inizio, su 61 di periodo.
+  const svg = (await chart.locator(".load-chart").boundingBox())!;
+  const race = (await chart.locator(".chart-race").boundingBox())!;
+  const ratio = (race.x + race.width / 2 - svg.x) / svg.width;
+  expect(ratio).toBeCloseTo((34 + (41 / 61) * 558) / 600, 2);
+});
+
+test("grafico del carico: con il log aggiornato non c'è la linea di oggi", async ({ page }) => {
+  const state = createState();
+  (state.tables.athletes[0].data as { training_status: { load_metrics_log: unknown[] } }).training_status.load_metrics_log = [
+    { date: "2026-10-09", ctl: 41, atl: 43, tsb: -2, workouts_count: 0 },
+    { date: "2026-10-10", ctl: 42, atl: 40, tsb: 2, workouts_count: 1 }
+  ];
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
+  await expect(page.locator(".load-chart")).toBeVisible();
+  await expect(page.locator(".chart-today")).toHaveCount(0);
+  await expect(page.locator(".chart-race")).toHaveCount(0);
+  await expect(page.locator(".chart-legend")).not.toContainText("Oggi");
+});
+
 // Viste della scheda stabili (ADR 0053): cambiando tab titolo, tab, nuvola e inizio del contenuto restano fermi.
 async function measureView(page: import("@playwright/test").Page) {
   return page.evaluate(() => {

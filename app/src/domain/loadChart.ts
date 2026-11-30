@@ -1,18 +1,46 @@
 // Grafico Carico e forma (ADR 0055): periodo mostrato e asse y. Funzioni pure, usate da LoadMetricsChart.
-import { addDaysISO } from "@shared/workouts/calendar.ts";
+import { addDaysISO, daysBetween } from "@shared/workouts/calendar.ts";
 
 /** Giorni mostrati dal grafico: il log cresce ogni giorno, il grafico no. */
 export const LOAD_CHART_DAYS = 90;
 /** Tacche dell'asse y, al massimo: oltre, su un telefono le etichette si toccano. */
 export const LOAD_CHART_MAX_TICKS = 6;
 
-/** Le voci degli ultimi `days` giorni, fino all'ultima data del log, in ordine di data. */
-export function chartWindow<T extends { date?: string }>(log: T[], days = LOAD_CHART_DAYS): T[] {
+/**
+ * Le voci degli ultimi `days` giorni, in ordine di data. Il periodo finisce oggi (`today`), o all'ultima
+ * voce se il log arriva piu' avanti: un log fermo da giorni lascia vuota la parte recente, non la nasconde.
+ */
+export function chartWindow<T extends { date?: string }>(log: T[], days = LOAD_CHART_DAYS, today?: string): T[] {
   const sorted = log.filter((e) => !!e.date).sort((a, b) => a.date!.localeCompare(b.date!));
   const last = sorted.at(-1)?.date;
   if (!last) return [];
-  const from = addDaysISO(last, -(days - 1));
+  const end = today && today > last ? today : last;
+  const from = addDaysISO(end, -(days - 1));
   return sorted.filter((e) => e.date! >= from);
+}
+
+/** Asse del tempo del grafico: dalla prima voce mostrata a oggi, o all'ultima voce se e' piu' avanti. */
+export interface ChartDomain {
+  start: string;
+  end: string;
+}
+
+export function chartDomain(entries: { date?: string }[], today: string): ChartDomain | null {
+  const first = entries[0]?.date;
+  const last = entries.at(-1)?.date;
+  if (!first || !last) return null;
+  return { start: first, end: today > last ? today : last };
+}
+
+/** Posizione di una data sull'asse del tempo, da 0 (inizio) a 1 (fine); un solo giorno sta al centro. */
+export function dateRatio(date: string, d: ChartDomain): number {
+  const span = daysBetween(d.start, d.end);
+  return span <= 0 ? 0.5 : daysBetween(d.start, date) / span;
+}
+
+/** Le gare dentro il periodo mostrato. */
+export function eventsInDomain<T extends { date: string }>(events: T[], d: ChartDomain): T[] {
+  return events.filter((e) => e.date >= d.start && e.date <= d.end);
 }
 
 // Passi «tondi» dell'asse: 1, 2, 5 × 10ⁿ, e 25 × 10ⁿ dalle decine (mai etichette con i decimali).

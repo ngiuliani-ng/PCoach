@@ -5,14 +5,19 @@
 // allenamenti al giorno stanno in una striscia separata sotto il grafico. Crosshair e
 // tooltip al passaggio del mouse o al tocco. Nessun preserveAspectRatio="none": il box CSS
 // mantiene lo stesso rapporto del viewBox (aspect-ratio in base.css), quindi niente distorsione.
-// Mostra gli ultimi 90 giorni, con l'asse y stretto sui valori (ADR 0055).
+// Mostra gli ultimi 90 giorni fino a oggi, con l'asse y stretto sui valori, oggi (se il log e' fermo da
+// giorni) e le gare del periodo (ADR 0055). Le x vengono dalle date, non dall'ordine delle voci.
 import { computed, ref } from "vue";
-import { formatDate, formatSigned } from "../../constants";
-import { chartScale, chartWindow } from "../../domain/loadChart";
+import { formatDate, formatSigned, todayISO } from "../../constants";
+import { chartDomain, chartScale, chartWindow, dateRatio, eventsInDomain, LOAD_CHART_DAYS } from "../../domain/loadChart";
 
 type Entry = { date: string; ctl?: number; atl?: number; tsb?: number; workouts_count?: number };
+type ChartEvent = { date: string; name: string };
 
-const props = defineProps<{ log: Entry[] }>();
+const props = withDefaults(defineProps<{ log: Entry[]; events?: ChartEvent[]; today?: string }>(), {
+  events: () => [],
+  today: () => todayISO()
+});
 
 // Le date stanno in una riga HTML sotto l'SVG (ADR 0055): dentro il viewBox, su un telefono lo spazio a loro
 // riservato si rimpiccioliva sotto l'altezza del testo e le date coprivano la striscia degli allenamenti.
@@ -22,7 +27,8 @@ const innerW = W - padL - padR;
 const innerH = H - padT - STRIP_GAP - STRIP_H;
 const stripTop = padT + innerH + STRIP_GAP;
 
-const sorted = computed(() => chartWindow(props.log));
+const sorted = computed(() => chartWindow(props.log, LOAD_CHART_DAYS, props.today));
+const domain = computed(() => chartDomain(sorted.value, props.today));
 
 const scale = computed(() => {
   const values: number[] = [];
@@ -34,11 +40,20 @@ const scale = computed(() => {
   return chartScale(values);
 });
 
-function x(i: number): number {
-  const n = sorted.value.length;
-  if (n <= 1) return padL + innerW / 2;
-  return padL + (i / (n - 1)) * innerW;
+function xAt(date: string): number {
+  return domain.value ? padL + dateRatio(date, domain.value) * innerW : padL + innerW / 2;
 }
+function x(i: number): number {
+  return xAt(sorted.value[i].date);
+}
+// Oggi: una linea solo se il log e' fermo da giorni; con il log aggiornato oggi e' il bordo destro.
+const todayX = computed(() => {
+  const last = sorted.value.at(-1)?.date;
+  return last && props.today > last ? xAt(props.today) : null;
+});
+const eventMarks = computed(() =>
+  domain.value ? eventsInDomain(props.events, domain.value).map((e) => ({ ...e, x: xAt(e.date) })) : []
+);
 function y(v: number): number {
   const { min, max } = scale.value;
   const ratio = (v - min) / (max - min || 1);
@@ -80,7 +95,10 @@ const summary = computed(() => {
   if (c.ctl != null) parts.push(`fitness ${Math.round(c.ctl)}`);
   if (c.atl != null) parts.push(`fatica ${Math.round(c.atl)}`);
   if (c.tsb != null) parts.push(`forma ${formatSigned(c.tsb)}`);
-  return `Grafico del carico dal ${formatDate(sorted.value[0]?.date)} al ${formatDate(sorted.value.at(-1)?.date)}. Valori attuali: ${parts.join(", ")}.`;
+  const races = eventMarks.value.map((e) => `${e.name} il ${formatDate(e.date)}`);
+  return `Grafico del carico dal ${formatDate(domain.value?.start)} al ${formatDate(domain.value?.end)}. Valori attuali: ${parts.join(", ")}.` +
+    (todayX.value !== null ? ` Nessun dato dopo il ${formatDate(sorted.value.at(-1)?.date)}.` : "") +
+    (races.length ? ` Gare: ${races.join(", ")}.` : "");
 });
 
 const hoverIndex = ref<number | null>(null);
@@ -119,6 +137,7 @@ function onTouchMove(ev: TouchEvent) {
 }
 
 const hoverEntry = computed(() => (hoverIndex.value !== null ? sorted.value[hoverIndex.value] : null));
+const hoverEvents = computed(() => (hoverEntry.value ? eventMarks.value.filter((e) => e.date === hoverEntry.value!.date) : []));
 function fmt(v: number | undefined): string {
   return v == null ? "—" : String(Math.round(v));
 }
@@ -164,15 +183,17 @@ function fmt(v: number | undefined): string {
           :height="barHeight(e.workouts_count || 0)"
           fill="var(--chart-bar)"
         />
-        <line v-if="hoverIndex !== null" :x1="x(hoverIndex)" :x2="x(hoverIndex)" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--text-muted)" stroke-dasharray="2,2" />
+        <line v-for="e in eventMarks" :key="'race-' + e.date" class="chart-race" :x1="e.x" :x2="e.x" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--text-muted)" stroke-width="1" />
+        <line v-if="todayX !== null" class="chart-today" :x1="todayX" :x2="todayX" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--border-control)" stroke-dasharray="4,3" />
+        <line v-if="hoverIndex !== null" :x1="x(hoverIndex)" :x2="x(hoverIndex)" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--border-control)" />
       </svg>
       <div class="chart-labels" aria-hidden="true">
         <span v-for="t in scale.ticks" :key="'label-' + t" class="chart-tick chart-num" :style="{ top: (y(t) / H) * 100 + '%', right: (1 - (padL - 6) / W) * 100 + '%' }">{{ t }}</span>
       </div>
       </div>
       <div class="chart-dates" aria-hidden="true" :style="{ paddingLeft: (padL / W) * 100 + '%', paddingRight: (padR / W) * 100 + '%' }">
-        <span class="chart-date">{{ formatDate(sorted[0].date) }}</span>
-        <span class="chart-date">{{ formatDate(sorted.at(-1)?.date) }}</span>
+        <span class="chart-date">{{ formatDate(domain?.start) }}</span>
+        <span class="chart-date">{{ formatDate(domain?.end) }}</span>
       </div>
       <div class="chart-tooltip" :class="{ visible: hoverEntry }" :style="{ left: tooltipX + '%' }" aria-hidden="true">
         <template v-if="hoverEntry">
@@ -182,6 +203,7 @@ function fmt(v: number | undefined): string {
             <dt>Fatica (ATL)</dt><dd>{{ fmt(hoverEntry.atl) }}</dd>
             <dt>Forma (TSB)</dt><dd>{{ hoverEntry.tsb == null ? "—" : formatSigned(hoverEntry.tsb) }}</dd>
             <dt>Allenamenti</dt><dd>{{ hoverEntry.workouts_count ?? 0 }}</dd>
+            <template v-for="e in hoverEvents" :key="e.date + e.name"><dt>Gara</dt><dd>{{ e.name }}</dd></template>
           </dl>
         </template>
       </div>
@@ -190,6 +212,8 @@ function fmt(v: number | undefined): string {
         <li><i class="swatch swatch-line swatch-thin" style="background: var(--chart-atl)"></i>Fatica (ATL)<strong v-if="current.atl != null">{{ Math.round(current.atl) }}</strong></li>
         <li><i class="swatch" style="background: var(--chart-tsb)"></i>Forma (TSB)<strong v-if="current.tsb != null">{{ formatSigned(current.tsb) }}</strong></li>
         <li><i class="swatch swatch-bar" style="background: var(--chart-bar)"></i>Allenamenti al giorno</li>
+        <li v-if="eventMarks.length"><i class="swatch swatch-race"></i>{{ eventMarks.length === 1 ? "Gara" : "Gare" }}</li>
+        <li v-if="todayX !== null"><i class="swatch swatch-today"></i>Oggi</li>
       </ul>
     </template>
   </div>

@@ -12,6 +12,9 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Il grafico Carico e forma segna le gare del periodo con una linea sottile, con il nome nel tooltip, e oggi con una linea tratteggiata quando il log è fermo da giorni; le date finiscono oggi — il grafico non diceva dov'era oggi né quando c'era stata una gara, e un log fermo sembrava aggiornato ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
+
 ### Modificato
 - Il grafico Carico e forma mostra gli ultimi 90 giorni — il log del carico cresce ogni giorno e con il tempo le linee sarebbero diventate illeggibili ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
 
@@ -22,7 +25,7 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ### Interno
 - `miniBarScaleSeconds` in `domain/workoutState.ts`, con test Vitest. E2e in `plan.spec.ts` per la proporzione della barra su desktop e telefono.
-- `domain/loadChart.ts` (`chartWindow`, `chartScale`) con test Vitest, al posto del calcolo dell'asse dentro `LoadMetricsChart.vue`. E2e in `ux.spec.ts` per periodo, tacche e posizione delle date.
+- `domain/loadChart.ts` (`chartWindow`, `chartScale`, `chartDomain`, `dateRatio`, `eventsInDomain`) con test Vitest, al posto del calcolo dell'asse dentro `LoadMetricsChart.vue`; le x del grafico vengono dalle date. E2e in `ux.spec.ts` per periodo, tacche, posizione delle date, linea di oggi e gare.
 
 ## [1.14.0] — 2026-11-30
 

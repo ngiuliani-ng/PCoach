@@ -739,6 +739,9 @@ input[type="checkbox"] {
 .chart-legend .swatch-line { width: 14px; height: 3px; }
 .chart-legend .swatch-thin { height: 1.5px; }
 .chart-legend .swatch-bar { width: 3px; height: 10px; }
+/* Gare e oggi (ADR 0055): linee di riferimento recessive, piena per la gara, tratteggiata per oggi. */
+.chart-legend .swatch-race { width: 1px; height: 12px; border-radius: 0; background: var(--text-muted); }
+.chart-legend .swatch-today { width: 0; height: 12px; border-radius: 0; border-left: 1px dashed var(--border-control); }
 
 /* ---------- Piano: settimana, righe delle sedute, stati (ADR 0017) ---------- */
 .plan-toolbar {

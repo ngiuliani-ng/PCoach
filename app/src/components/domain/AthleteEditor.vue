@@ -13,7 +13,7 @@ import { useWorkoutsStore } from "../../stores/workouts";
 import { useSettingsStore } from "../../stores/settings";
 import { useReviewsStore } from "../../stores/reviews";
 import { fullName, formatDate, disciplineLabel, todayISO } from "../../constants";
-import { parseLoadPattern } from "../../domain/planWeeks";
+import { parseLoadPattern, raceEvents } from "../../domain/planWeeks";
 import { miniBarScaleSeconds } from "../../domain/workoutState";
 import { showToast, showResultToast } from "../../composables/useToast";
 import { confirmDialog } from "../../composables/useConfirmDialog";
@@ -380,7 +380,7 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
     <div v-show="tab === 'panoramica'" id="panel-panoramica" role="tabpanel" aria-labelledby="tab-panoramica">
       <section class="block">
         <h2>Carico e forma</h2>
-        <LoadMetricsChart :log="profile.training_status!.load_metrics_log as never">
+        <LoadMetricsChart :log="profile.training_status!.load_metrics_log as never" :events="raceEvents(profile.goals?.target_events)">
           <template #empty>
             <p v-if="!hasIntervalsKey">
               Nessun dato di carico. Il carico arriva da Intervals.icu:
