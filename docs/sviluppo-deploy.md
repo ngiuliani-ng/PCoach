@@ -58,7 +58,7 @@ Playwright (`playwright.config.ts`, cartella `app/e2e/`) avvia Vite sulla porta 
 
 Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata al 10 ottobre 2026 con `page.clock`.
 
-Centododici flussi, ognuno su un progetto desktop e uno mobile (224 test al 30 novembre 2026), in otto file:
+Centoquattordici flussi, ognuno su un progetto desktop e uno mobile (228 test al 30 novembre 2026), in otto file:
 - `plan.spec.ts`: modifica e approvazione di una seduta, rigenerazione con anteprima delle differenze, dialoghi di generazione riaperti da un ricaricamento o da un link (sedute in caricamento, lette, non lette, proposta in sospeso), conferma prima di scartare una proposta o una risposta incollata, settimane fuori dai limiti, «Sincronizza settimana» con un errore parziale e il nuovo tentativo;
 - `feedback.spec.ts`: revisione e approvazione di un feedback settimanale dalla tab Feedback;
 - `navigation.spec.ts`: barra laterale su telefono chiusa (Tab e albero accessibile di Chromium) e aperta (focus intrappolato, Esc), bozza di un nuovo atleta con «Resta», «indietro», uscita confermata o salvata, nome mancante in una scheda nuova, messaggi e focus del login, modifiche non salvate al cambio di atleta e all'uscita dalle Impostazioni, salvataggi falliti, vista e seduta nell'URL, errore di rete al salvataggio di una seduta;
@@ -66,7 +66,7 @@ Centododici flussi, ognuno su un progetto desktop e uno mobile (224 test al 30 n
 - `zones.spec.ts`: zone e soglie diverse da Intervals.icu, modelli di zone in Impostazioni, sedute da verificare dalla tab Anomalie, modello di zone non valido al salvataggio, azione bloccata dalle modifiche non salvate come errore che resta;
 - `feedback-ui.spec.ts`: verifica UI/UX del feedback, cioè testo salvato in automatico e dopo un ricaricamento, salvataggio non riuscito e uscita dalla scheda, «Rigenera» con le correzioni, campo che cresce, nessuna casella d'invio, settimane chiuse, nessun comando per preparare il feedback a mano;
 - `a11y.spec.ts`: controllo automatico di accessibilità (vedi sotto) su 15 schermate nei due temi, più un controllo che axe sia attivo;
-- `ux.spec.ts`: audit UI/UX completo, cioè tab a 320 px, seduta di oggi aperta dalla Panoramica, stati delle righe e selettore dello storico, sezioni e guida, ripristini, pagina «Da fare» e contatore, controllo su Intervals.icu nella home, versione in Informazioni, toast informativo fermo con puntatore o focus e chiudibile da tastiera, focus da tastiera mai sotto l'intestazione fissa, segnaposto e controlli nativi nel tema chiaro e scuro, titoli senza salti di livello e titolo della pagina in dieci schermate, nessuna tabella dei valori sotto il grafico.
+- `ux.spec.ts`: audit UI/UX completo, cioè tab a 320 px, seduta di oggi aperta dalla Panoramica, stati delle righe e selettore dello storico, sezioni e guida, ripristini, pagina «Da fare» e contatore, controllo su Intervals.icu nella home, versione in Informazioni, toast informativo fermo con puntatore o focus e chiudibile da tastiera, focus da tastiera mai sotto l'intestazione fissa, segnaposto e controlli nativi nel tema chiaro e scuro, titoli senza salti di livello e titolo della pagina in dieci schermate, nessuna tabella dei valori sotto il grafico, titolo, tab, nuvola e inizio del contenuto fermi al cambio di tab e tab riportate sotto l'intestazione.
 
 `e2e/helpers.ts` ha `openSection`, che apre una sezione comprimibile se è chiusa.
 

@@ -1,6 +1,6 @@
 // Salvataggio delle Impostazioni con l'avviso sui modelli di zone (audit UX-41): cambiarli cambia la
 // durata stimata delle sedute a distanza di tutti gli atleti e i limiti che PCoach scrive su
-// Intervals.icu, quindi si chiede prima. Usato dal pulsante «Salva impostazioni» e dall'uscita dalla pagina.
+// Intervals.icu, quindi si chiede prima. Usato dal pulsante «Salva» delle Impostazioni e dall'uscita dalla pagina.
 import { useSettingsStore } from "../stores/settings";
 import { confirmDialog } from "./useConfirmDialog";
 

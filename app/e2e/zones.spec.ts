@@ -74,7 +74,7 @@ test("in Impostazioni si sceglie il modello di zone da un preset o con limiti pr
   await expect(page.getByText("I valori devono crescere da una zona alla successiva.")).toBeVisible();
   await z1.fill("50");
   await expect(model5).toHaveValue("custom");
-  await page.getByRole("button", { name: "Salva impostazioni" }).click();
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
   // I modelli valgono per tutti gli atleti: il salvataggio lo dice e chiede conferma (UX-41).
   await expect(page.getByRole("alertdialog")).toContainText("cambiano la durata stimata degli step a distanza");
   await page.getByRole("alertdialog").getByRole("button", { name: "Salva i modelli" }).click();
@@ -162,7 +162,7 @@ test("modello di zone non valido: niente conferma prima del rifiuto, sezione seg
   await expect(section.locator(".section-summary")).toHaveText("Un limite non è valido");
   await expect(section.locator(".section-summary")).toHaveClass(/has-anomaly/);
 
-  await page.getByRole("button", { name: "Salva impostazioni" }).click();
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText("Correggi i modelli di zone prima di salvare.");
   await expect(section.locator(".section-toggle")).toHaveAttribute("aria-expanded", "true");

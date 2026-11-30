@@ -3,6 +3,9 @@ html, body { height: 100%; }
 /* L'intestazione di pagina e' sticky (al piu' ~74 px, non va a capo): un campo che riceve il focus, o una
    sezione portata in vista, si ferma sotto di lei invece di finirle dietro (audit A-03, WCAG 2.4.11). */
 html { scroll-padding-top: calc(var(--titlebar-h) + 88px); }
+/* Spazio della barra di scorrimento sempre riservato: passando da una vista corta a una lunga la colonna
+   centrata non si sposta (ADR 0053). Nessun effetto con le barre sovrapposte di telefoni e macOS. */
+html { scrollbar-gutter: stable; }
 body {
   margin: 0;
   background: var(--bg);
@@ -201,12 +204,11 @@ button:focus-visible, a:focus-visible {
   justify-content: center;
   padding: 0 var(--sp-5) var(--sp-7);
 }
+/* Una sola larghezza per tutte le pagine e tutte le viste della scheda: cambiando tab titolo e tab non si spostano (ADR 0053). */
 .form-wrap {
   width: 100%;
   max-width: 680px;
 }
-/* Tab Feedback: colonna piu' larga per le due colonne di una settimana (ADR 0046). */
-.form-wrap.form-wrap-wide { max-width: 1120px; }
 .placeholder {
   max-width: 44ch;
   padding-top: 18vh;
@@ -253,6 +255,8 @@ button:focus-visible, a:focus-visible {
   align-items: center;
   gap: var(--sp-3);
   flex-shrink: 0;
+  /* Alta quanto un pulsante anche senza pulsante: l'intestazione non cambia altezza quando «Salva» compare o sparisce (ADR 0053). */
+  min-height: 36px;
 }
 .page-sub {
   display: flex;
@@ -267,7 +271,7 @@ button:focus-visible, a:focus-visible {
 .save-status.saved { color: var(--accent); }
 .save-status.unsaved { color: var(--danger); }
 .save-icon { flex-shrink: 0; }
-/* Pulsante con un'etichetta corta per il telefono («Salva impostazioni» → «Salva»). */
+/* Pulsante con un'etichetta corta per il telefono («Salva il profilo» → «Salva»). */
 .label-short { display: none; }
 .update-banner {
   margin: 0 0 var(--sp-3);
@@ -377,7 +381,8 @@ section.block.todo-empty h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-lg); 
   /* Il filetto e' un'ombra interna: la barra scorre (overflow) e un bordo sotto le tab ne taglierebbe la sottolineatura. */
   box-shadow: inset 0 -1px 0 var(--border);
 }
-.tab { white-space: nowrap; }
+/* Etichetta e numero centrati fra loro: la tab con il numero non alza la parola rispetto alle altre. */
+.tab { display: inline-flex; align-items: center; flex-shrink: 0; white-space: nowrap; }
 /* Cinque tab e due numeri possono non stare nella larghezza di un telefono (436px con i numeri): la barra
    scorre in orizzontale al suo interno, senza allargare la pagina, e la tab attiva si porta in vista. */
 .tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
@@ -401,6 +406,22 @@ section.block.todo-empty h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-lg); 
   border-bottom-color: var(--accent);
   font-weight: 600;
 }
+/* L'etichetta occupa sempre la larghezza del grassetto (una copia invisibile alta 0): la tab attiva,
+   in grassetto, non sposta le altre (ADR 0053). */
+.tab-label { display: inline-grid; }
+.tab-label::after {
+  content: attr(data-label);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+  user-select: none;
+  pointer-events: none;
+}
+/* Barra che scorre (telefono): sfuma dal lato dove ci sono altre tab. */
+.tabs.more-end { mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+.tabs.more-start { mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); }
+.tabs.more-start.more-end { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
 
 /* ---------- Sezioni: piatte, separate da un filetto e dal titolo ---------- */
 section.block {
@@ -412,7 +433,16 @@ section.block:first-child,
   border-top: none;
   padding-top: var(--sp-4);
 }
-[role="tabpanel"] > section.block:first-child { padding-top: var(--sp-5); }
+/* Ogni vista della scheda comincia alla stessa distanza dalle tab: lo spazio lo da' il pannello, il
+   primo contenuto non ne aggiunge (ADR 0053). */
+[role="tabpanel"] { padding-top: var(--sp-5); }
+[role="tabpanel"] > section.block:first-child,
+.plan-tab > .plan-toolbar:first-child,
+.anomalies > :first-child,
+.anomalies > section.block:first-child { padding-top: 0; margin-top: 0; }
+/* Profilo: il primo titolo di sezione e' dentro un pulsante con 8px di margine interno; lo si allinea agli h2 delle altre viste. */
+[role="tabpanel"] > .section-nav + section.page-section { padding-top: 0; }
+[role="tabpanel"] > .section-nav + section.page-section .section-toggle { margin-top: calc(-1 * var(--sp-2)); }
 
 /* ---------- Sezioni comprimibili delle pagine lunghe (Profilo, Impostazioni; D-02) ---------- */
 /* L'intestazione e' un pulsante; chiusa, la sezione mostra una riga di riepilogo e occupa poco spazio. */
@@ -1322,7 +1352,7 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
 @media (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]), select, textarea, .mono-input { font-size: var(--fs-lg); }
   input:not([type="checkbox"]):not([type="radio"]), select { min-height: 44px; }
-  button.primary, button.secondary, button.ghost, button.danger, .segmented button { min-height: 44px; }
+  button.primary, button.secondary, button.ghost, button.danger, .segmented button, .page-header-actions { min-height: 44px; }
   .icon-btn { min-width: 44px; min-height: 44px; }
   .tab, .athlete-select, .new-athlete-card .athlete-select, button.add-row, .feedback-toggle { min-height: 44px; }
   summary { padding-block: var(--sp-2); }
@@ -1335,8 +1365,9 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
 
 /* Andamento dell'aderenza: una barra per settimana, barre in HTML (ogni settimana e' un pulsante). */
 .adherence-trend .helper-text { margin-top: var(--sp-2); }
-.trend-card { padding: var(--sp-3) var(--sp-4) var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); max-width: 680px; }
-.trend-plot { position: relative; max-width: 640px; padding-left: 40px; }
+/* Larga quanto la colonna, come il grafico del carico: stessa card, stessa anatomia (ADR 0053). */
+.trend-card { padding: var(--sp-3) var(--sp-4) var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.trend-plot { position: relative; padding-left: 40px; }
 .trend-grid { position: absolute; left: 40px; right: 0; top: 0; height: 72px; pointer-events: none; }
 .trend-gridline { position: absolute; left: 0; right: 0; border-top: 1px solid var(--border); }
 .trend-tick { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; }
@@ -1367,26 +1398,14 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
 .trend-week { font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .trend-tooltip { top: -8px; transform: translate(-50%, -100%); }
 
-/* Settimana: due colonne quando c'e' spazio. Il container e' il corpo della settimana, cosi' le
-   colonne seguono lo spazio reale e non la larghezza della finestra. */
+/* Settimana: una colonna, sintesi, messaggio, dettagli (ADR 0053). Sintesi e messaggio arrivano al bordo
+   della colonna come il riquadro dei dettagli. Il container e' il corpo della settimana: la tabella delle
+   sedute segue lo spazio reale e non la larghezza della finestra. */
 .feedback-body { container-type: inline-size; }
 .feedback-cols { display: flex; flex-direction: column; gap: var(--sp-4); }
 .fw-sintesi, .fw-message, .fw-details { min-width: 0; }
 .fw-sintesi.review-card, .fw-message .review-card { margin: 0; }
-@container (min-width: 820px) {
-  .feedback-cols.has-athlete {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "sintesi message" "details message";
-    grid-template-rows: auto 1fr;
-    gap: var(--sp-4) var(--sp-5);
-    align-items: start;
-  }
-  .feedback-cols.has-athlete .fw-sintesi { grid-area: sintesi; }
-  .feedback-cols.has-athlete .fw-details { grid-area: details; }
-  .feedback-cols.has-athlete .fw-message { grid-area: message; position: sticky; top: calc(var(--titlebar-h) + 104px); }
-  .feedback-cols .review-card, .feedback-cols .review-text { max-width: none; }
-}
+.feedback-cols .review-card, .feedback-cols .review-text { max-width: none; }
 
 /* Numeri chiave della sintesi: widget sulla superficie, dentro la card grigia. */
 .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--sp-2); margin: 0 0 var(--sp-3); }

@@ -88,7 +88,7 @@ test("dalle Impostazioni si torna all'atleta aperto; le Impostazioni modificate 
   await expect(page.getByRole("heading", { name: "Impostazioni" })).toBeVisible();
   await openSection(page, "Feedback settimanale");
   await page.getByLabel("Tono del feedback").fill("Tono asciutto.");
-  await expect(page.getByRole("button", { name: "Salva impostazioni" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Salva", exact: true })).toBeEnabled();
 
   await openAthlete(page, /Giulia Ferri/);
   await page.getByRole("alertdialog").getByRole("button", { name: "Esci senza salvare" }).click();

@@ -162,10 +162,9 @@ async function onRetry() {
     </p>
 
     <div v-if="review.status !== 'skipped' && !isPreparing" v-show="showBody" :id="`feedback-${review.id}-body`" class="feedback-body">
-      <!-- Ordine (ADR 0046): sempre visibili la sintesi con i numeri chiave e il messaggio per l'atleta;
-           sotto, i dettagli richiudibili, chiusi all'arrivo. Su uno schermo largo il messaggio sta a destra,
-           accanto a sintesi e dettagli; su telefono segue la sintesi. -->
-      <div class="feedback-cols" :class="{ 'has-athlete': isDraft || review.status === 'approved' }">
+      <!-- Ordine (ADR 0046, 0053): una colonna; sempre visibili la sintesi con i numeri chiave e il messaggio
+           per l'atleta, sotto i dettagli richiudibili, chiusi all'arrivo. -->
+      <div class="feedback-cols">
         <!-- Due oggetti distinti (ADR 0045): la sintesi resta al coach, il messaggio va all'atleta. -->
         <section v-if="kpis.length || review.output?.summary" class="fw-sintesi review-card review-card-coach" :aria-labelledby="`feedback-${review.id}-coach`">
           <p :id="`feedback-${review.id}-coach`" class="review-card-title">Sintesi per te</p>

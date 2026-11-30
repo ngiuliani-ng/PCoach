@@ -115,7 +115,7 @@ const customModels = computed(() => {
 const modelsSummary = computed(() => (customModels.value ? `${customModels.value} ${customModels.value === 1 ? "modello diverso" : "modelli diversi"} dai predefiniti` : "Modelli predefiniti"));
 
 // ---------- Ripristini: stessa regola per tutti (audit UX-42) ----------
-// Si chiede conferma solo se ci sono valori personalizzati da perdere; nulla si salva senza «Salva impostazioni».
+// Si chiede conferma solo se ci sono valori personalizzati da perdere; nulla si salva senza «Salva».
 async function confirmReset(message: string, label: string): Promise<boolean> {
   return confirmDialog(message, { confirmLabel: label, cancelLabel: "Mantieni i miei" });
 }
@@ -152,12 +152,11 @@ async function onSave() {
     <header class="page-header">
       <h1>Impostazioni</h1>
       <div class="page-header-actions">
+        <!-- «Salva», come nel Profilo: il titolo della pagina dice gia' che cosa si salva. -->
+        <button type="button" class="primary" :disabled="!settings.isDirty" @click="onSave">Salva</button>
+        <!-- La nuvola e' l'ultima a destra, come nella scheda atleta (ADR 0053). -->
         <SaveStatus v-if="settings.isDirty" state="unsaved" text="Modifiche non salvate" />
         <SaveStatus v-else state="saved" text="Impostazioni salvate" />
-        <!-- Su telefono il pulsante dice solo «Salva», cosi' il titolo resta leggibile. -->
-        <button type="button" class="primary" :disabled="!settings.isDirty" aria-label="Salva impostazioni" @click="onSave">
-          <span class="label-long">Salva impostazioni</span><span class="label-short" aria-hidden="true">Salva</span>
-        </button>
       </div>
     </header>
     <SectionNav :sections="SECTIONS" @go="go" />

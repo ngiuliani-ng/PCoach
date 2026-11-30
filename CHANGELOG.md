@@ -12,6 +12,21 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Su telefono la barra delle tab sfuma dal lato dove ci sono altre tab da scorrere — la barra scorreva senza segni che ci fossero altre tab — docs: design-ui.
+
+### Modificato
+- La tab Feedback usa la stessa colonna di 680px delle altre viste: ogni settimana è in una colonna (sintesi, messaggio, dettagli) e il grafico dell'aderenza è largo quanto quello del carico — la colonna a 1120px faceva saltare titolo e tab entrando ed uscendo dal Feedback ([decisioni/0053](docs/decisioni/0053-viste-della-scheda-stabili.md)) — docs: design-ui.
+- Nella testata della scheda e delle Impostazioni la nuvola del salvataggio è l'ultima a destra e «Salva» compare alla sua sinistra — la nuvola scivolava di lato passando dal Profilo alle altre viste ([decisioni/0053](docs/decisioni/0053-viste-della-scheda-stabili.md)) — docs: design-ui.
+- Il pulsante delle Impostazioni dice «Salva», come nel Profilo — richiesta del coach: il titolo della pagina dice già che cosa si salva — docs: design-ui.
+
+### Corretto
+- Cambiando tab titolo, tab e contenuto non si spostano più: spazio della barra di scorrimento riservato, tab larghe quanto il loro grassetto, testata della stessa altezza con e senza «Salva», stessa distanza fra le tab e il contenuto in ogni vista; un clic su una tab in fondo a una vista lunga riporta le tab sotto l'intestazione invece di aprire la nuova vista a metà ([decisioni/0053](docs/decisioni/0053-viste-della-scheda-stabili.md)) — docs: design-ui.
+- Nella tab con il numero («Feedback 1», «Anomalie 2») l'etichetta stava 1px più in alto delle altre — docs: nessuno.
+
+### Interno
+- Due e2e in `ux.spec.ts`: posizioni di titolo, tab, nuvola e inizio del contenuto uguali nelle cinque viste, su desktop e telefono; ritorno delle tab sotto l'intestazione. Tolte le regole CSS delle due colonne del Feedback (`form-wrap-wide`, container query a 820px).
+
 ## [1.12.0] — 2026-11-30
 
 Niente più email del feedback settimanale: «Approva» fissa il messaggio definitivo, che il coach consegna all'atleta ([decisioni/0052](docs/decisioni/0052-niente-email-del-feedback.md)).

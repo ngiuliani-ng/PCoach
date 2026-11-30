@@ -469,3 +469,63 @@ test("grafico del carico: nessuna tabella dei valori sotto la legenda (decisione
   await expect(page.getByText("Valori giorno per giorno")).toHaveCount(0);
   await expect(page.locator(".chart-wrap table")).toHaveCount(0);
 });
+
+// Viste della scheda stabili (ADR 0053): cambiando tab titolo, tab, nuvola e inizio del contenuto restano fermi.
+async function measureView(page: import("@playwright/test").Page) {
+  return page.evaluate(() => {
+    const box = (el: Element) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width) }; };
+    const panel = [...document.querySelectorAll<HTMLElement>('[role="tabpanel"]')].find((p) => p.offsetParent !== null)!;
+    const first = [...panel.children].find((c) => (c as HTMLElement).offsetParent !== null)!;
+    const cs = getComputedStyle(first);
+    return {
+      h1: box(document.querySelector(".page-header h1")!),
+      tablist: box(document.querySelector('[role="tablist"]')!),
+      tabs: [...document.querySelectorAll('[role="tab"]')].map(box),
+      cloud: box(document.querySelector(".page-header .save-status")!),
+      // Inizio del contenuto: sotto il margine interno del pannello e del suo primo figlio.
+      contentTop: Math.round(first.getBoundingClientRect().top + parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth) - panel.getBoundingClientRect().top)
+    };
+  });
+}
+
+test("cambiare tab non sposta titolo, tab, nuvola e inizio della vista (ADR 0053)", async ({ page }) => {
+  await installMockBackend(page, createState());
+  await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
+  await expect(page.getByRole("heading", { name: "Carico e forma" })).toBeVisible();
+  const base = await measureView(page);
+  expect(base.contentTop).toBe(24);
+  for (const tab of ["Piano", "Feedback", "Profilo", "Anomalie", "Panoramica"]) {
+    await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
+    await expect(page.getByRole("tab", { name: new RegExp(`^${tab}`) })).toHaveAttribute("aria-selected", "true");
+    const now = await measureView(page);
+    expect(now.h1, tab).toEqual(base.h1);
+    expect(now.tablist, tab).toEqual(base.tablist);
+    expect(now.tabs, tab).toEqual(base.tabs);
+    expect(now.cloud, tab).toEqual(base.cloud);
+    expect(now.contentTop, tab).toBe(24);
+  }
+  // Con una modifica al Profilo in sospeso «Salva il profilo» compare nelle altre viste, alla sinistra della nuvola, che non si sposta.
+  await page.getByRole("tab", { name: "Profilo" }).click();
+  await openSection(page, "Note libere");
+  await page.locator("#sec-note textarea").fill("Nota di prova");
+  const cloud = (await measureView(page)).cloud;
+  await page.getByRole("tab", { name: "Panoramica" }).click();
+  await expect(page.getByRole("button", { name: "Salva il profilo" })).toBeVisible();
+  expect((await measureView(page)).cloud).toEqual(cloud);
+});
+
+test("cambiare tab in fondo a una vista lunga riporta le tab sotto l'intestazione (ADR 0053)", async ({ page }) => {
+  await installMockBackend(page, createState());
+  await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
+  for (const title of ["Identità", "Discipline", "Soglie e zone", "Obiettivi", "Vincoli e disponibilità", "Metodologia"]) await openSection(page, title);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  // Il Piano e' piu' lungo della finestra: senza il ritorno le tab resterebbero sopra, fuori vista.
+  await page.getByRole("tab", { name: "Piano" }).click();
+  await expect(page.locator(".plan-toolbar")).toBeVisible();
+  const header = (await page.locator(".page-header").boundingBox())!;
+  const tabs = (await page.getByRole("tablist", { name: "Sezioni della scheda" }).boundingBox())!;
+  // Le tab sono visibili, sotto l'intestazione sticky e dentro la finestra.
+  expect(tabs.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+  expect(tabs.y + tabs.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+});

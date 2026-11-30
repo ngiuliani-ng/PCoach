@@ -92,21 +92,54 @@ const tab = computed<Tab>({
   }
 });
 // Su uno schermo stretto la barra delle tab scorre: la tab attiva si porta in vista, solo in orizzontale.
+const tabsBar = ref<HTMLElement | null>(null);
+// Tab nascoste a sinistra o a destra: la barra sfuma da quel lato, cosi' si capisce che scorre (ADR 0053).
+const tabsMore = ref({ start: false, end: false });
+function updateTabsMore() {
+  const bar = tabsBar.value;
+  if (!bar) return;
+  const max = bar.scrollWidth - bar.clientWidth;
+  tabsMore.value = { start: max > 1 && bar.scrollLeft > 1, end: max > 1 && bar.scrollLeft < max - 1 };
+}
 watch(tab, (t) => void nextTick(() => {
   const el = document.getElementById(`tab-${t}`);
   const bar = el?.parentElement;
-  if (!el || !bar || bar.scrollWidth <= bar.clientWidth) return;
-  const left = el.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft;
-  const right = left + el.offsetWidth;
-  if (left < bar.scrollLeft) bar.scrollLeft = left;
-  else if (right > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = right - bar.clientWidth;
+  if (el && bar && bar.scrollWidth > bar.clientWidth) {
+    const left = el.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft;
+    const right = left + el.offsetWidth;
+    if (left < bar.scrollLeft) bar.scrollLeft = left;
+    else if (right > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = right - bar.clientWidth;
+  }
+  updateTabsMore();
 }), { immediate: true });
+watch(tabsBar, (bar, _old, onCleanup) => {
+  if (!bar) return;
+  updateTabsMore();
+  const observer = new ResizeObserver(updateTabsMore);
+  observer.observe(bar);
+  onCleanup(() => observer.disconnect());
+});
+/**
+ * Cambio di tab chiesto dal coach (clic o frecce): la nuova vista si apre dall'inizio. Se la pagina era
+ * scorsa oltre le tab, la barra torna sotto l'intestazione sticky invece di restare a meta' della nuova
+ * vista, magari piu' corta (ADR 0053). I link a una sezione o a un feedback portano dove dicono.
+ */
+function selectTab(key: Tab) {
+  if (key === tab.value) return;
+  tab.value = key;
+  void nextTick(() => {
+    const bar = tabsBar.value;
+    const header = document.querySelector<HTMLElement>(".page-header");
+    if (!bar || !header) return;
+    if (bar.getBoundingClientRect().top < header.getBoundingClientRect().bottom) bar.scrollIntoView({ block: "start", behavior: "auto" });
+  });
+}
 function onTabKeydown(event: KeyboardEvent) {
   if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
   event.preventDefault();
   const list = TABS.value;
   const i = list.findIndex(([key]) => key === tab.value);
-  tab.value = list[(i + (event.key === "ArrowRight" ? 1 : list.length - 1)) % list.length][0];
+  selectTab(list[(i + (event.key === "ArrowRight" ? 1 : list.length - 1)) % list.length][0]);
   nextTick(() => document.getElementById(`tab-${tab.value}`)?.focus());
 }
 // ---------- Sezioni del Profilo (D-02) e guida (D-04) ----------
@@ -291,20 +324,20 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
 
 <template>
   <div v-if="!ready" class="placeholder"><p>Caricamento…</p></div>
-  <div class="form-wrap" :class="{ 'form-wrap-wide': tab === 'feedback' }" v-else>
+  <div class="form-wrap" v-else>
     <header class="page-header">
       <h1>{{ fullName(profile.identity) || "Nuovo atleta" }}</h1>
       <div class="page-header-actions">
-        <!-- Stato del salvataggio, sempre visibile con la nuvola (richiesta del coach): salvata con la data,
-             modifiche non salvate, bozza mai salvata. Su telefono icona e testo corto; il testo intero resta
-             per i lettori di schermo. -->
-        <SaveStatus :state="saveStatus.state" :text="saveStatus.text" />
         <!-- Salva i dati del Profilo: fuori da quella vista compare solo se ci sono modifiche da salvare. -->
         <!-- Su telefono il pulsante dice solo «Salva»: il nome resta intero per i lettori di schermo. -->
         <button v-if="tab === 'profilo'" type="button" class="primary" :disabled="!athletes.isDirty" @click="onSave">Salva</button>
         <button v-else-if="athletes.isDirty" type="button" class="primary" aria-label="Salva il profilo" @click="onSave">
           <span class="label-long">Salva il profilo</span><span class="label-short" aria-hidden="true">Salva</span>
         </button>
+        <!-- Stato del salvataggio, sempre visibile con la nuvola (richiesta del coach): salvata, modifiche non
+             salvate, bozza mai salvata; il testo resta per i lettori di schermo. Ultima a destra: il pulsante
+             che compare o sparisce alla sua sinistra non la sposta (ADR 0053). -->
+        <SaveStatus :state="saveStatus.state" :text="saveStatus.text" />
       </div>
     </header>
     <p v-if="athletes.hasRemoteUpdate" class="update-banner" role="status">
@@ -317,7 +350,15 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
       <span v-if="nextEvent">Prossimo evento: {{ nextEvent.name || "senza nome" }}, {{ formatDate(nextEvent.date) }}</span>
     </p>
 
-    <div class="tabs" role="tablist" aria-label="Sezioni della scheda" @keydown="onTabKeydown">
+    <div
+      ref="tabsBar"
+      class="tabs"
+      :class="{ 'more-start': tabsMore.start, 'more-end': tabsMore.end }"
+      role="tablist"
+      aria-label="Sezioni della scheda"
+      @keydown="onTabKeydown"
+      @scroll.passive="updateTabsMore"
+    >
       <button
         v-for="[key, label] in TABS"
         :key="key"
@@ -328,8 +369,8 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
         :aria-selected="tab === key"
         :aria-controls="`panel-${key}`"
         :tabindex="tab === key ? 0 : -1"
-        @click="tab = key"
-      >{{ label }}<span v-if="key === 'anomalie' && anomalyCount" class="tab-count" :aria-label="`, ${anomalyCount} da sistemare`">{{ anomalyCount }}</span><span v-else-if="key === 'feedback' && feedbackCount" class="tab-count" :aria-label="`, ${feedbackCount} da gestire`">{{ feedbackCount }}</span></button>
+        @click="selectTab(key)"
+      ><span class="tab-label" :data-label="label">{{ label }}</span><span v-if="key === 'anomalie' && anomalyCount" class="tab-count" :aria-label="`, ${anomalyCount} da sistemare`">{{ anomalyCount }}</span><span v-else-if="key === 'feedback' && feedbackCount" class="tab-count" :aria-label="`, ${feedbackCount} da gestire`">{{ feedbackCount }}</span></button>
     </div>
 
     <!-- ===================== Panoramica ===================== -->
@@ -353,13 +394,13 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
         <p v-if="!athletes.currentId" class="helper-text">Salva la scheda per pianificare le sedute.</p>
         <p v-else-if="!todayWorkouts.length" class="helper-text">
           Nessuna seduta in programma oggi.
-          <button type="button" class="link-btn" @click="tab = 'piano'">Apri il piano</button>
+          <button type="button" class="link-btn" @click="selectTab('piano')">Apri il piano</button>
         </p>
         <template v-else>
           <div class="week-unit">
             <WorkoutRow v-for="w in todayWorkouts" :key="w.id" :workout="w" :sync="workouts.syncRows[w.id]" readonly @open="openWorkout" />
           </div>
-          <button type="button" class="link-btn overview-plan-link" @click="tab = 'piano'">Apri il piano</button>
+          <button type="button" class="link-btn overview-plan-link" @click="selectTab('piano')">Apri il piano</button>
         </template>
       </section>
     </div>

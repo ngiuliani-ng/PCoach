@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare le tab della scheda di un atleta, il contenuto della Panoramica o la disposizione della pagina del feedback (ordine, widget, dettagli richiudibili, grafici).
 
-**Stato**: attiva. Completa [0045](0045-sintesi-e-messaggio-separati-aderenza-sempre.md); sostituisce la collocazione del feedback nella Panoramica decisa con l'audit UX-10.
+**Stato**: attiva. Completa [0045](0045-sintesi-e-messaggio-separati-aderenza-sempre.md); sostituisce la collocazione del feedback nella Panoramica decisa con l'audit UX-10. Il punto 4 (due colonne e colonna più larga) è superato da [0053](0053-viste-della-scheda-stabili.md): il Feedback è in una colonna come le altre viste.
 
 ## Contesto
 

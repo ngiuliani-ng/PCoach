@@ -105,7 +105,7 @@ test("il fuso orario si sceglie da un elenco; un valore salvato non valido è se
   await page.goto("./#/impostazioni");
   await expect(page.getByText(/Fuso non riconosciuto/)).toBeVisible();
   await page.getByLabel("Fuso orario").selectOption("Europe/Rome");
-  await page.getByRole("button", { name: "Salva impostazioni" }).click();
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(page.getByText("Impostazioni salvate.")).toBeVisible();
   expect(state.tables.app_settings[0].weekly_feedback_timezone).toBe("Europe/Rome");
 });
