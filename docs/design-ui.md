@@ -154,7 +154,7 @@ Una sola vista, un pannello e due dialoghi, al posto di schermate separate (moti
   - icona della disciplina (`role="img"`) e nome;
   - durata, distanza totale (la stessa del pannello: «circa 9,2 km» se stimata, assente se non si può stimare) e obiettivo;
   - la barra mini della struttura, lunga quanto la seduta rispetto alla più lunga della lista (vedi [§ Zone e discipline](#zone-e-discipline));
-  - i badge di stato e, per una seduta svolta con l'RPE, «RPE 8» in `--text-muted` accanto all'esito.
+  - i badge di stato e, per una seduta svolta con l'RPE, «RPE 8» accanto all'esito, un chip con l'icona del manometro e il testo pieno in `--text`, così si legge a colpo d'occhio ([decisioni/0062](decisioni/0062-correzioni-dopo-la-revisione-del-coach.md)).
 
   Il nome del pulsante dice titolo, giorno e, se ci sono, annullamento, esito e RPE con la parola della scala («Apri Corsa facile, martedì 6 ott, svolta 46/45 min, RPE 6, duro»). «Approva» è un pulsante fratello, presente solo per le bozze valide, in alto a destra della riga: titolo e cifre gli lasciano il posto, la barra mini no, così ha la stessa larghezza in ogni riga. Le sedute annullate o sostituite hanno il nome barrato e in `--text-muted`.
 - **Badge di stato** (`WorkoutBadges`): icona e testo, mai solo colore; un badge per asse (approvazione, sincronizzazione, esecuzione). Il colore segnala solo ciò che richiede attenzione:
@@ -166,7 +166,7 @@ Una sola vista, un pannello e due dialoghi, al posto di schermate separate (moti
   - mancano «Approvata», «Su Intervals.icu» e «Bloccata», che sono lo stato normale;
   - l'esito dice i minuti svolti su quelli previsti: «Svolta 42/49 min», «Svolta in parte 20/49 min», «Svolta 1 h 32/1 h 40»; «Svolta» senza minuti se segnata a mano; «Non registrata» se la data è passata (`execBadgeText`, `domain/workoutState.ts`);
   - una seduta con un esito non dice più «Non su Intervals.icu»;
-  - una seduta annullata o sostituita, già barrata, mostra solo i badge che chiedono un'azione («Da rimuovere da Intervals.icu»).
+  - una seduta annullata o sostituita, già barrata, mostra «Annullata» o «Sostituita» e i badge che chiedono un'azione («Da rimuovere da Intervals.icu»), non gli altri stati.
 
   Il pannello mostra tutti i badge, con l'esito senza minuti. I nomi vengono dal glossario `STATE_LABELS` (`domain/workoutState.ts`), con «Versione N» per il numero di revisione.
 - **Pannello della seduta** (`WorkoutDrawer`): modale a destra (600px, a tutta larghezza su mobile), con focus intrappolato, Esc e ritorno del focus (`useModalFocus`). Si apre **in visualizzazione**; «Modifica» passa all'editor ([decisioni/0047](decisioni/0047-seduta-in-visualizzazione-e-target-assoluti.md), [0049](decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md)). Dall'alto:

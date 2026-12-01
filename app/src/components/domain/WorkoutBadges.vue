@@ -9,13 +9,13 @@ import type { WorkoutRecord } from "../../stores/workouts";
 import { isActiveStatus } from "../../domain/regeneration";
 import { execBadgeText, execState, STATE_LABELS } from "../../domain/workoutState";
 import { todayISO } from "../../constants";
-import { Ban, Check, CircleCheck, CircleDashed, Cloud, CloudOff, PencilLine, RefreshCw, Replace, TriangleAlert, Lock } from "lucide-vue-next";
+import { Ban, Check, CircleCheck, CircleDashed, Cloud, CloudOff, Gauge, PencilLine, RefreshCw, Replace, TriangleAlert, Lock } from "lucide-vue-next";
 
 // Nella riga (`row`) restano solo gli stati che chiedono un'azione e quello d'esecuzione: «Approvata»,
 // «Su Intervals.icu» e «Bloccata» sono lo stato normale e si leggono nel pannello (D-03). Nella riga
-// l'esito dice i minuti svolti su quelli previsti (`plannedSeconds`) ed e' seguito dall'RPE; una seduta
-// passata non dice piu' «Non su Intervals.icu», e una annullata o sostituita (titolo barrato) mostra solo
-// cio' che chiede un'azione (ADR 0056). Il pannello mostra tutti i badge.
+// l'esito dice i minuti svolti su quelli previsti (`plannedSeconds`) ed e' seguito dall'RPE, un chip a se'
+// (ADR 0062); una seduta passata non dice piu' «Non su Intervals.icu», e una annullata o sostituita dice
+// «Annullata» o «Sostituita» piu' cio' che chiede un'azione (ADR 0056, 0062). Il pannello mostra tutti i badge.
 const props = defineProps<{ workout: WorkoutRecord; sync?: SyncRow | null; row?: boolean; plannedSeconds?: number }>();
 const ROW_HIDDEN = new Set(["approved", "locked", "synced"]);
 
@@ -43,10 +43,10 @@ const badges = computed<Badge[]>(() => {
   const execText = execBadgeText(w, today, props.row ? props.plannedSeconds : undefined);
   if (execText) out.push({ key: "e", text: execText, tone: e === "done" ? "neutral" : "plain", icon: e === "done" ? CircleCheck : CircleDashed });
   if (!props.row) return out;
-  if (!isActiveStatus(w.status)) return out.filter((b) => b.tone === "warn" || b.tone === "err");
+  if (!isActiveStatus(w.status)) return out.filter((b) => b.key === w.status || b.tone === "warn" || b.tone === "err");
   return out.filter((b) => !ROW_HIDDEN.has(b.key) && !(execText && b.key === "notsynced"));
 });
-// RPE della seduta svolta, accanto all'esito nella riga: «RPE 8» (la parola della scala e' nel nome della riga).
+// RPE della seduta svolta, chip accanto all'esito nella riga: «RPE 8» (la parola della scala e' nel nome della riga).
 const rpe = computed(() => (props.row && props.workout.completed_at && props.workout.activity_rpe != null ? props.workout.activity_rpe : null));
 </script>
 
@@ -55,6 +55,6 @@ const rpe = computed(() => (props.row && props.workout.completed_at && props.wor
     <span v-for="b in badges" :key="b.key + b.text" class="w-badge" :class="b.tone">
       <component :is="b.icon" :size="14" aria-hidden="true" />{{ b.text }}
     </span>
-    <span v-if="rpe != null" class="w-rpe">RPE {{ rpe }}</span>
+    <span v-if="rpe != null" class="w-badge w-rpe"><Gauge :size="14" aria-hidden="true" />RPE {{ rpe }}</span>
   </span>
 </template>

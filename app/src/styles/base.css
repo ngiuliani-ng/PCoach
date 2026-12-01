@@ -900,8 +900,8 @@ input[type="checkbox"] {
   border-radius: var(--radius-sm);
 }
 .w-badge.plain { background: transparent; }
-/* RPE della seduta svolta, accanto all'esito: testo, non un badge (ADR 0056). */
-.w-rpe { align-self: center; font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; }
+/* RPE della seduta svolta, accanto all'esito: un chip con il testo pieno, si legge a colpo d'occhio (ADR 0062). */
+.w-badge.w-rpe { color: var(--text); font-weight: 600; }
 .w-badge.warn { color: var(--warning); background: var(--warning-bg); border-color: color-mix(in srgb, var(--warning) 40%, transparent); }
 .w-badge.err { color: var(--danger); background: var(--danger-bg); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 

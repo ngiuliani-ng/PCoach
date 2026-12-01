@@ -16,6 +16,10 @@ Decisioni del coach del 1° dicembre 2026.
    - Sotto il nome tornano le discipline, sole: la riga dice chi è l'atleta.
    - Le cifre sono quattro, ognuna un elemento: «Forma (TSB)», con «oggi» o «dati al …»; «Svolte questa settimana», «2 di 4»; «Tempo svolto», «1 h 32» con «su 3 h 20»; «Giorni alla gara», il numero con nome e data dell'evento. Il tempo svolto sul previsto era una didascalia, ma è un dato a sé, e i giorni alla gara si leggono meglio accanto alla forma.
 
+2. **Righe delle sedute** (modifica i punti 5 e 6 di [0056](0056-tab-piano-ordinata.md)).
+   - L'RPE è un chip con l'icona del manometro e il testo pieno («RPE 8»), non più testo grigio: è il dato che il coach cerca per primo in una seduta svolta.
+   - Una seduta annullata o sostituita mostra di nuovo «Annullata» o «Sostituita», oltre ai badge che chiedono un'azione. Il titolo barrato non dice quale delle due, e «Sostituita» spiega perché c'è un'altra seduta lo stesso giorno.
+
 ## Alternative considerate
 
 - **Lasciare il prossimo evento sotto il nome, insieme alle discipline**: scartata. Il coach vuole lì solo gli sport; il conto alla rovescia sta meglio fra le cifre.

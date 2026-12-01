@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare la barra della tab Piano, il riepilogo della settimana, l'avviso delle bozze, le righe dei giorni della settimana, i badge e l'esito nelle righe delle sedute.
 
-**Stato**: attiva.
+**Stato**: attiva. Modificata da [0062](0062-correzioni-dopo-la-revisione-del-coach.md): l'RPE è un chip e le sedute annullate o sostituite tornano a dirlo (punti 5 e 6).
 
 ## Contesto
 

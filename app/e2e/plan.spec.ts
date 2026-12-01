@@ -574,10 +574,10 @@ test("le sedute passate dicono l'esito con i minuti e l'RPE; lo storico conta le
   await expect(page.getByRole("button", { name: /Apri Corsa svolta/ })).toHaveAccessibleName(/svolta 46\/45 min, RPE 6, duro$/);
   await expect(row("Corsa saltata").locator(".workout-badges")).toHaveText("Non registrata");
 
-  // Seduta annullata: titolo barrato e solo il badge che chiede un'azione; «annullata» resta nel nome.
+  // Seduta annullata: titolo barrato, «Annullata» e il badge che chiede un'azione (ADR 0062); «annullata» resta nel nome.
   await page.getByRole("button", { name: "Settimana successiva" }).click();
   const cancelled = row("Forza massima");
-  await expect(cancelled.locator(".w-badge")).toHaveText(["Da rimuovere da Intervals.icu"]);
+  await expect(cancelled.locator(".w-badge")).toHaveText(["Annullata", "Da rimuovere da Intervals.icu"]);
   await expect(page.getByRole("button", { name: /Apri Forza massima/ })).toHaveAccessibleName(/, annullata$/);
   // Nel pannello restano tutti i badge.
   await page.getByRole("button", { name: /Apri Forza massima/ }).click();
