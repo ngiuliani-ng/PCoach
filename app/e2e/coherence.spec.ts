@@ -93,7 +93,7 @@ test("approvare un feedback non invia nulla; un atleta senza email non è un'ano
   const week = page.locator("#feedback-review-1");
   await expect(week.getByText(/email/i)).toHaveCount(0);
   await week.getByRole("button", { name: "Approva", exact: true }).click();
-  await expect(week.locator(".feedback-head .w-badge")).toHaveText("Approvato");
+  await expect(week.locator(".feedback-head")).toContainText("Aderenza 75%");
   await page.getByRole("tab", { name: /Anomalie/ }).click();
   await expect(page.getByRole("heading", { name: "Nessuna anomalia" })).toBeVisible();
 });

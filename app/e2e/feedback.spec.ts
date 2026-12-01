@@ -15,8 +15,7 @@ test("rivede una bozza di feedback, modifica il testo e la approva", async ({ pa
 
   await expect(page.getByText("Da approvare", { exact: true })).toBeVisible();
   await expect(page.locator(".fw-figures > div").first()).toContainText("75%");
-  await expect(page.getByText("1 senza attività registrata")).toBeVisible();
-  await page.getByText("Sedute della settimana").click();
+  // Nella bozza le sedute della settimana sono già aperte (ADR 0059).
   await expect(page.getByText("Nessuna attività registrata")).toBeVisible();
 
   const text = page.getByLabel("Messaggio per l'atleta");
@@ -27,5 +26,5 @@ test("rivede una bozza di feedback, modifica il testo e la approva", async ({ pa
   const review = state.tables.weekly_reviews[0];
   expect(review.status).toBe("approved");
   expect(review.output_text).toBe("Ciao Giulia, tre sedute su quattro: com'è andata giovedì?");
-  await expect(page.getByText("Approvato", { exact: true })).toBeVisible();
+  await expect(page.locator("#feedback-review-1 .feedback-head")).toContainText("Aderenza 75%, 3 su 4 svolte");
 });

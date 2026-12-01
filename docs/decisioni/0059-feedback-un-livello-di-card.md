@@ -1,6 +1,6 @@
 # 0059 — Feedback: un livello di card e meno testo
 
-**Quando leggerlo**: prima di cambiare la sintesi per il coach, i dettagli o le didascalie della tab Feedback.
+**Quando leggerlo**: prima di cambiare la sintesi per il coach, i dettagli, le didascalie o la riga delle settimane chiuse della tab Feedback.
 
 **Stato**: attiva. Modifica il punto 4 di [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md) per l'interfaccia del feedback: i domini d'intensità non si scrivono più sopra le barre, ma nella guida.
 
@@ -15,6 +15,8 @@ Nell'audit UI/UX del 1° dicembre 2026 (versione 1.14.0, fatto con gli screensho
 5. **Benessere e carico in riquadri stretti**, con tre o quattro righe di spiegazione ciascuno («media del carico a 42 giorni, da Intervals.icu»).
 6. **Intestazione tecnica dell'intensità**: «Corsa (7 zone: bassa ≤ Z2, media Z3, alta ≥ Z4)» sopra ogni barra.
 7. **Didascalia dell'andamento** di due righe, che ripeteva il tooltip.
+8. **Sedute chiuse nella bozza.** Per approvare il messaggio servono le sedute della settimana, ma la loro tabella era chiusa all'arrivo.
+9. **Settimane chiuse senza esito.** Una settimana approvata diceva «Approvato» due volte (badge e «approvato il …»), ma non com'era andata.
 
 ## Decisione
 
@@ -27,6 +29,8 @@ Decisione del coach del 1° dicembre 2026.
 5. **Benessere in tabella**: metrica, settimana, media di 28 giorni, variazione; sotto, quante attività hanno l'RPE. CTL, ATL ed endurance come cifre, senza spiegazione sotto.
 6. **L'intestazione dell'intensità è la sola disciplina.** Quali zone sono bassa, media e alta lo dice la guida del feedback, nella voce «Intensità bassa, media e alta». Il contratto del feedback continua a salvare domini e testo.
 7. **Nessuna didascalia sotto l'andamento.**
+8. **In una bozza «Sedute della settimana» è aperta all'arrivo**; le altre voci restano chiuse.
+9. **Una settimana approvata dice com'è andata**: «Aderenza 75%, 3 su 4 svolte» al posto di «approvato il …». Il badge compare solo se lo stato non è «Approvato».
 
 ## Alternative considerate
 
@@ -36,6 +40,7 @@ Decisione del coach del 1° dicembre 2026.
 
 ## Conseguenze
 
+- La data d'approvazione non si legge più nella riga; resta nel dato salvato.
 - Un feedback preparato prima di un cambio di modello di zone non dice più a vista con quali domini è stato contato; il dato resta nel contratto salvato.
-- `coachKpis`, `wellnessSummary` e `coachFacts` (`domain/feedbackText.ts`) cambiano le didascalie; test Vitest aggiornati. Nuova voce d'aiuto `review.intensity` nella guida del feedback.
-- E2e in `feedback-ui.spec.ts`: cifre della sintesi, tabella del benessere, badge «chiave», icona accanto al titolo, niente didascalia sotto l'andamento, intestazione dell'intensità.
+- `coachKpis`, `wellnessSummary` e `coachFacts` (`domain/feedbackText.ts`) cambiano le didascalie; nuova `weekOutcome`; test Vitest. Nuova voce d'aiuto `review.intensity` nella guida del feedback.
+- E2e in `feedback-ui.spec.ts`: cifre della sintesi, tabella del benessere, badge «chiave», icona accanto al titolo, niente didascalia sotto l'andamento, intestazione dell'intensità, sedute aperte nella bozza, esito delle settimane approvate.

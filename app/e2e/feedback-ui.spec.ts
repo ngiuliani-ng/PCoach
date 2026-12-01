@@ -120,7 +120,10 @@ test("le settimane chiuse sono una riga che si apre con un clic; l'errore resta 
   const done = page.locator("#feedback-r-21set");
   const toggle = done.getByRole("button", { name: /21 set – 27 set 2026/ });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(done).toContainText("approvato il 5 ott 2026");
+  // Da chiusa dice com'è andata, senza il badge «Approvato», che è lo stato normale (ADR 0059).
+  await expect(done.locator(".feedback-head")).toContainText("Aderenza 75%, 3 su 4 svolte");
+  await expect(done.locator(".feedback-head .w-badge")).toHaveCount(0);
+  await expect(done).not.toContainText("approvato il");
   await expect(done.getByText("Testo approvato per Giulia.")).toBeHidden();
   await toggle.click();
   await expect(done.getByText("Testo approvato per Giulia.")).toBeVisible();
@@ -152,7 +155,8 @@ test("le settimane chiuse sono una riga che si apre con un clic; l'errore resta 
   await expect(draft).not.toContainText("(modificabile)");
   // Dettagli richiudibili, chiusi all'arrivo, ognuno con il riepilogo da chiuso (ADR 0046).
   await expect(draft.locator(".detail-title")).toHaveText(["Volume e intensità", "Benessere e carico", "Sedute della settimana", "Limiti dei dati"]);
-  await expect(draft.locator("details.detail[open]")).toHaveCount(0);
+  // Nella bozza solo «Sedute della settimana» è aperta all'arrivo (ADR 0059).
+  await expect(draft.locator("details.detail[open] .detail-title")).toHaveText(["Sedute della settimana"]);
   const limits = draft.locator("details.review-limits");
   await expect(limits.locator(".detail-sum")).toHaveText("1 limite");
   await expect(limits).not.toHaveAttribute("open", "");

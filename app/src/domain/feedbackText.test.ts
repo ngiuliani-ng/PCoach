@@ -1,6 +1,6 @@
 // Dati fissi della sintesi per il coach (ADR 0045) e riga dell'aderenza per l'atleta.
 import { describe, expect, it } from "vitest";
-import { coachFacts, coachKpis, reviewStatusLabel, volumeSummary, wellnessSummary } from "./feedbackText";
+import { coachFacts, coachKpis, reviewStatusLabel, volumeSummary, weekOutcome, wellnessSummary } from "./feedbackText";
 import { adherenceOf, athleteAdherenceLine } from "@shared/feedback/adherence.ts";
 
 const sessions = (over: Record<string, number>) => ({
@@ -68,6 +68,12 @@ describe("widget e riepiloghi della settimana (ADR 0046)", () => {
     expect(volumeSummary(input as never, (d) => ({ running: "Corsa", cycling: "Bici" })[d] ?? d)).toBe("Corsa 104%, Bici 44%");
     expect(wellnessSummary(input as never)).toBe("HRV +3%, riposo −2%, CTL 43,5");
     expect(volumeSummary(null, (d) => d)).toBe("");
+  });
+
+  it("riga di una settimana approvata: aderenza e sedute svolte (ADR 0059)", () => {
+    expect(weekOutcome(input as never)).toBe("Aderenza 75%, 3 su 4 svolte");
+    expect(weekOutcome({ metrics: { sessions: sessions({ assigned: 2, pending: 2 }), completion_rate: rate(null, false) } } as never)).toBe("Aderenza n.c., 0 su 2 svolte");
+    expect(weekOutcome(null)).toBe("");
   });
 
   it("stato di una settimana come lo legge il coach", () => {

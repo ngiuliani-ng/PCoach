@@ -55,6 +55,15 @@ export function coachKpis(input: Input | null | undefined): Kpi[] {
   return kpis;
 }
 
+/** Riga di una settimana approvata da chiusa (ADR 0059): «Aderenza 75%, 3 su 4 svolte». */
+export function weekOutcome(input: Input | null | undefined): string {
+  const m = input?.metrics;
+  if (!m) return "";
+  const a = adherenceOf(m);
+  const s = m.sessions;
+  return `Aderenza ${a.pct !== null ? `${a.pct}%` : "n.c."}, ${s.completed + s.moved} su ${s.assigned} svolte`;
+}
+
 /** Riepilogo di «Volume e intensità» da chiuso: «Corsa 104%, Bici 44%». */
 export function volumeSummary(input: Input | null | undefined, label: (d: string) => string): string {
   const rows = Object.entries((input?.metrics?.by_discipline ?? {}) as Record<string, Volume>).filter(([, v]) => v.planned_min > 0);

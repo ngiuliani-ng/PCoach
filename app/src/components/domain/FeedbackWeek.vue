@@ -10,7 +10,7 @@ import { confirmDialog } from "../../composables/useConfirmDialog";
 import { disciplineLabel, formatDate } from "../../constants";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import type { SessionOutcome } from "@shared/feedback/types.ts";
-import { coachFacts, coachKpis, reviewStatusLabel, volumeSummary, wellnessSummary } from "../../domain/feedbackText";
+import { coachFacts, coachKpis, reviewStatusLabel, volumeSummary, weekOutcome, wellnessSummary } from "../../domain/feedbackText";
 import FeedbackWeekData from "./FeedbackWeekData.vue";
 import { ChevronRight, CircleCheck, CircleDashed, LoaderCircle, PencilLine, RefreshCw, TriangleAlert } from "lucide-vue-next";
 
@@ -42,12 +42,10 @@ const collapsible = computed(() => r.value.status === "approved" || isFailed.val
 const open = ref(false);
 watch(() => props.focused, (f) => { if (f) open.value = true; }, { immediate: true });
 const showBody = computed(() => !collapsible.value || open.value);
-// Riga chiusa: la data d'approvazione.
-const meta = computed(() => {
-  const x = r.value;
-  if (x.status === "approved" && x.approved_at) return `approvato il ${formatDate(x.approved_at.slice(0, 10))}`;
-  return "";
-});
+// Riga di una settimana approvata: com'e' andata, non quando e' stata approvata; «Approvato» e' lo stato
+// normale e non ha badge (ADR 0059).
+const isApproved = computed(() => r.value.status === "approved");
+const meta = computed(() => (isApproved.value ? weekOutcome(r.value.input) : ""));
 
 const OUTCOME_LABELS: Record<SessionOutcome, string> = {
   completed: "Svolta",
@@ -141,7 +139,7 @@ async function onRetry() {
         <time :datetime="review.period_start">{{ weekLabel(review.period_start) }}</time>
       </button>
       <time v-else :datetime="review.period_start">{{ weekLabel(review.period_start) }}</time>
-      <span class="w-badge" :class="badge.tone">
+      <span v-if="!isApproved" class="w-badge" :class="badge.tone">
         <component :is="badge.icon" :size="14" aria-hidden="true" />{{ badge.text }}
       </span>
       <span v-if="review.revision > 1" class="review-muted">versione {{ review.revision }}</span>
@@ -218,7 +216,8 @@ async function onRetry() {
               <summary><ChevronRight :size="16" class="detail-caret" aria-hidden="true" /><span class="detail-title">Benessere e carico</span><span class="detail-sum">{{ wellSum }}</span></summary>
               <div class="detail-body"><FeedbackWeekData :input="review.input!" part="wellness" /></div>
             </details>
-            <details v-if="details.includes('sessions')" class="detail">
+            <!-- Nella bozza le sedute sono aperte: servono per controllare il messaggio prima di approvarlo (ADR 0059). -->
+            <details v-if="details.includes('sessions')" class="detail" :open="isDraft">
               <summary><ChevronRight :size="16" class="detail-caret" aria-hidden="true" /><span class="detail-title">Sedute della settimana</span><span class="detail-sum">{{ facts?.counts }}</span></summary>
               <div class="detail-body">
                 <table class="sessions-table">
