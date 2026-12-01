@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.18.0] — 2026-12-01
+
+Profilo › Obiettivi: le gare sono in ordine di data e quelle passate sono in sola lettura.
+
 ### Modificato
 - Profilo › Obiettivi: gli eventi target sono in ordine di data (all'apertura della scheda e al salvataggio, non mentre si scrive) e le gare passate sono in sola lettura, con un riepilogo al posto dei campi, senza rimozione — richiesta del coach: le gare in ordine si leggono meglio e quelle già corse sono storico, da non cambiare né perdere — docs: design-ui, modello-dati.
 
