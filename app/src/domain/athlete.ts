@@ -14,6 +14,25 @@ export function hasFtp(profile: AthleteTrainingProfile | null | undefined): bool
 
 export type { ZoneDiscipline } from "@shared/workouts/zones.ts";
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Gara con una data valida prima di `today`: nella scheda resta in sola lettura. */
+export function isPastEvent(e: { date?: string | null }, today: string): boolean {
+  return !!e.date && ISO_DATE.test(e.date) && e.date < today;
+}
+
+/**
+ * Ordina in loco le gare degli obiettivi per data (stabile); quelle senza una data valida vanno in fondo,
+ * nell'ordine in cui sono. Si chiama all'apertura della scheda e al salvataggio, non mentre si scrive.
+ */
+export function sortTargetEvents(profile: AthleteTrainingProfile): void {
+  const events = profile.goals?.target_events;
+  if (!events?.length) return;
+  const key = (e: { date?: string | null }) => (e.date && ISO_DATE.test(e.date) ? e.date : "￿");
+  const sorted = events.map((e, i) => ({ e, i })).sort((a, b) => key(a.e).localeCompare(key(b.e)) || a.i - b.i).map((x) => x.e);
+  events.splice(0, events.length, ...sorted);
+}
+
 /**
  * Zone del sistema impostato per l'atleta (decisione del coach D-UX-3): corsa e bici dal loro
  * `zone_system` (5 o 7 zone), il nuoto senza un sistema proprio usa 7 zone. Le sedute devono

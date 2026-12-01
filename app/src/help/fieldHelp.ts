@@ -60,7 +60,7 @@ export const FIELD_HELP = {
   },
   "goals.target_events": {
     text: "Prima della settimana di gara PCoach pianifica le settimane di tapering indicate (vuoto: A 2, B 1, C 0) e sospende il ciclo di carico; dopo una gara A il ciclo riparte da «carico 1».",
-    more: "Un evento senza una data valida non conta per le fasi del piano. Il calo del volume nel tapering, se indicato, entra nel calendario; altrimenti lo decide Claude.",
+    more: "Un evento senza una data valida non conta per le fasi del piano. Il calo del volume nel tapering, se indicato, entra nel calendario; altrimenti lo decide Claude. Le gare sono in ordine di data (al salvataggio una gara nuova va al suo posto); quelle passate restano nella scheda in sola lettura.",
     claude: "goals.target_events"
   },
   "constraints.days_available": {
