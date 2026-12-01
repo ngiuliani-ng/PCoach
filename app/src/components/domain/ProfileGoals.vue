@@ -99,7 +99,7 @@ function pastSummary(ev: TargetEvent): string {
     <template v-for="(ev, i) in profile.goals.target_events" :key="i">
       <div v-if="locked.has(ev)" class="unit">
         <div class="unit-head">
-          <span class="unit-title">{{ ev.name || "Evento senza nome" }}<span class="past-tag">Passata</span></span>
+          <span class="unit-title">{{ ev.name || "Evento senza nome" }}</span>
         </div>
         <p class="field-static">{{ pastSummary(ev) }}</p>
       </div>

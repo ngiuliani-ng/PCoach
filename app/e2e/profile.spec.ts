@@ -19,11 +19,11 @@ test("le gare sono in ordine di data; quelle passate non si modificano né si ri
   // In ordine di data all'apertura, senza che la scheda risulti modificata.
   const section = page.locator("#sec-obiettivi");
   const titles = section.locator(".unit .unit-title");
-  await expect(titles).toHaveText(["CrossPassata", "Mezza", "Maratona"]);
+  await expect(titles).toHaveText(["Cross", "Mezza", "Maratona"]);
   await expect(page.getByRole("button", { name: "Salva", exact: true })).toHaveCount(0);
 
   // La gara passata è un riepilogo: niente campi, niente rimozione.
-  const cross = section.locator(".unit", { has: page.getByText("CrossPassata") });
+  const cross = section.locator(".unit").first();
   await expect(cross).toContainText("20 set 2026 · Corsa · 8 km · priorità C · tapering 1 settimana");
   await expect(cross.getByRole("textbox")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Rimuovi Cross" })).toHaveCount(0);
@@ -34,11 +34,11 @@ test("le gare sono in ordine di data; quelle passate non si modificano né si ri
   const added = section.locator(".unit").last();
   await added.getByLabel("Nome", { exact: true }).fill("Trail");
   await added.getByLabel("Data", { exact: true }).fill("2026-10-04");
-  await expect(titles).toHaveText(["CrossPassata", "Mezza", "Maratona", "Trail"]);
+  await expect(titles).toHaveText(["Cross", "Mezza", "Maratona", "Trail"]);
   await expect(page.getByRole("button", { name: "Rimuovi Trail" })).toBeVisible();
   await page.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(page.getByText("Scheda salvata.")).toBeVisible();
-  await expect(titles).toHaveText(["CrossPassata", "TrailPassata", "Mezza", "Maratona"]);
+  await expect(titles).toHaveText(["Cross", "Trail", "Mezza", "Maratona"]);
   await expect(page.getByRole("button", { name: "Rimuovi Trail" })).toHaveCount(0);
   const saved = (state.tables.athletes[0].data as Record<string, any>).goals.target_events as { name: string }[];
   expect(saved.map((e) => e.name)).toEqual(["Cross", "Trail", "Mezza", "Maratona"]);

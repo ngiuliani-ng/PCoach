@@ -13,7 +13,7 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 ## [Unreleased]
 
 ### Modificato
-- Profilo › Obiettivi: gli eventi target sono in ordine di data (all'apertura della scheda e al salvataggio, non mentre si scrive) e le gare passate sono in sola lettura, con «Passata» e un riepilogo al posto dei campi, senza rimozione — richiesta del coach: le gare in ordine si leggono meglio e quelle già corse sono storico, da non cambiare né perdere — docs: design-ui, modello-dati.
+- Profilo › Obiettivi: gli eventi target sono in ordine di data (all'apertura della scheda e al salvataggio, non mentre si scrive) e le gare passate sono in sola lettura, con un riepilogo al posto dei campi, senza rimozione — richiesta del coach: le gare in ordine si leggono meglio e quelle già corse sono storico, da non cambiare né perdere — docs: design-ui, modello-dati.
 
 ### Interno
 - Test unitari dell'ordinamento delle gare e test e2e del Profilo (`e2e/profile.spec.ts`): ordine all'apertura senza modifiche, gara passata senza campi né rimozione, gara nuova con data passata modificabile fino al salvataggio — docs: nessuno.
