@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.15.1] — 2026-12-01
+
+Correzione per il telefono: con il testo ingrandito su Android le tab Piano e Feedback non si rimpiccioliscono più come la pagina del PC.
+
 ### Corretto
 - Su Android con il testo ingrandito la tab Piano (e il Feedback) non si rimpicciolisce più come la pagina del PC: la riga della settimana manda «Oggi» a capo invece di sporgere, e sotto i 360px l'intestazione delle settimane del feedback mette lo stato su una riga sua — il testo ingrandito riduce la larghezza utile a ~280px, e una riga più larga dello schermo faceva rimpicciolire al browser tutta la pagina — docs: design-ui.
 
