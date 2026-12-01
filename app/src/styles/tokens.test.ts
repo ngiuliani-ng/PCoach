@@ -36,6 +36,12 @@ describe.each([["chiaro", light], ["scuro", dark]])("tema %s", (_, t) => {
   it("confini dei campi almeno 3:1", () => {
     for (const bg of ["bg", "surface"]) expect(contrast(t["border-control"], t[bg]), `border-control su ${bg}`).toBeGreaterThanOrEqual(3);
   });
+
+  it("il colore del fatto si vede (3:1) e non sembra l'accento delle azioni (ADR 0061)", () => {
+    for (const bg of ["bg", "surface"]) expect(contrast(t["chart-done"], t[bg]), `chart-done su ${bg}`).toBeGreaterThanOrEqual(3);
+    expect(deltaE(t["chart-done"], t.accent), "chart-done contro accent").toBeGreaterThanOrEqual(15);
+    for (const kind of ["protan", "deutan"] as const) expect(deltaE(t["chart-done"], t.accent, kind), `chart-done contro accent, ${kind}`).toBeGreaterThanOrEqual(8);
+  });
 });
 
 // Colori di zona (ADR 0048): gli stessi controlli dello script di validazione di dataviz. Distanza in

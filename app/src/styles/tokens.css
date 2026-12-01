@@ -22,6 +22,9 @@
   --chart-atl: #7C3AED;
   --chart-tsb: color-mix(in srgb, var(--text) 13%, transparent);
   --chart-bar: color-mix(in srgb, var(--text-muted) 55%, transparent);
+  /* Fatto (aderenza, volume svolto, esecuzione di una seduta): un inchiostro neutro, non l'accento, che
+     resta il colore delle azioni (ADR 0061). Almeno 3:1 su sfondo e superficie, lontano dall'accento. */
+  --chart-done: #2A3240;
   /* Intensita' del feedback (bassa / media / alta): una sola tinta, dal chiaro allo scuro, perche' i tre
      domini sono ordinati (ADR 0046). Validata con lo script di dataviz: passi vicini ΔE ≥ 16; il tono
      piu' tenue ha poco contrasto con la superficie, quindi le percentuali sono sempre scritte accanto. */
@@ -81,6 +84,7 @@
     --focus: #37C2AE;
     --chart-atl: #B79CFF;
     --chart-tsb: color-mix(in srgb, var(--text) 16%, transparent);
+    --chart-done: #DCE2EA;
     /* Tema scuro: il dominio piu' alto e' il piu' chiaro, il piu' evidente sullo sfondo scuro. */
     --chart-int-low: #1E5A52;
     --chart-int-mid: #2E9C8C;
@@ -113,6 +117,7 @@
   --focus: #37C2AE;
   --chart-atl: #B79CFF;
   --chart-tsb: color-mix(in srgb, var(--text) 16%, transparent);
+  --chart-done: #DCE2EA;
   --chart-int-low: #1E5A52;
   --chart-int-mid: #2E9C8C;
   --chart-int-high: #7ADCCB;

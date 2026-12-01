@@ -1478,9 +1478,9 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
   cursor: pointer;
 }
 .trend-area { position: relative; display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 72px; }
-.trend-bar { position: relative; width: min(60%, 28px); background: var(--accent); border-radius: 4px 4px 0 0; }
+.trend-bar { position: relative; width: min(60%, 28px); background: var(--chart-done); border-radius: 4px 4px 0 0; }
 .trend-col:hover .trend-bar,
-.trend-col:focus-visible .trend-bar { background: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+.trend-col:focus-visible .trend-bar { background: color-mix(in srgb, var(--chart-done) 80%, var(--text)); }
 .trend-col.selected .trend-bar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
 .trend-col.selected .trend-week { color: var(--text); font-weight: 600; }
 .trend-value { position: absolute; bottom: calc(100% + 2px); left: 50%; transform: translateX(-50%); font-size: var(--fs-xs); font-weight: 600; color: var(--text); white-space: nowrap; }
@@ -1536,7 +1536,7 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
 .week-data-legend { margin-top: var(--sp-2); }
 .chart-legend .swatch-outline { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-muted); }
 .chart-legend .swatch-hatch,
-.vol-extra { background: repeating-linear-gradient(135deg, var(--accent) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--accent); }
+.vol-extra { background: repeating-linear-gradient(135deg, var(--chart-done) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--chart-done); }
 .vol-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .vol-row {
   display: grid;
@@ -1550,7 +1550,7 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
 .vol-name { grid-area: name; }
 .vol-track { grid-area: track; position: relative; height: 12px; }
 .vol-planned { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; box-shadow: inset 0 0 0 1.5px var(--text-muted); }
-.vol-done { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.vol-done { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 0 4px 4px 0; background: var(--chart-done); }
 .vol-extra { position: absolute; top: 2px; bottom: 2px; border-radius: 0 4px 4px 0; margin-left: 2px; }
 .vol-text { grid-area: text; color: var(--text-muted); }
 .int-block { margin: 0 0 var(--sp-3); }

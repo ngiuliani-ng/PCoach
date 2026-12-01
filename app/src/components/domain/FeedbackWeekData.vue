@@ -98,7 +98,7 @@ const trend = computed(() => {
         </li>
       </ul>
       <ul class="chart-legend week-data-legend" aria-hidden="true">
-        <li><i class="swatch" style="background: var(--accent)"></i>Svolto nelle sedute</li>
+        <li><i class="swatch" style="background: var(--chart-done)"></i>Svolto nelle sedute</li>
         <li><i class="swatch swatch-outline"></i>Previsto</li>
         <li v-if="volumes.some((v) => v.extra_min)"><i class="swatch swatch-hatch"></i>Attività extra</li>
       </ul>
