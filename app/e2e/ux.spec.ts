@@ -16,6 +16,20 @@ test("a 320 px la scheda non scorre in orizzontale, anche con il numero delle an
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
+// Testo ingrandito su Android: un telefono da 412 px diventa largo ~280 px. Una riga che sporge fa
+// rimpicciolire al browser tutta la pagina, che sembra quella del PC.
+test("a 280 px Piano e Feedback non scorrono in orizzontale (testo ingrandito sul telefono)", async ({ page }) => {
+  await page.setViewportSize({ width: 280, height: 640 });
+  await installMockBackend(page, createState());
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
+  await expect(page.getByRole("button", { name: "Settimana successiva" })).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/feedback`);
+  await expect(page.locator(".feedback-head").first()).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
+});
+
 test("una seduta di oggi in Panoramica apre il suo pannello, e «indietro» torna alla Panoramica (UX-12, ADR 0046)", async ({ page }) => {
   const state = createState();
   // La Panoramica mostra solo le sedute di oggi (TODAY nel backend finto).

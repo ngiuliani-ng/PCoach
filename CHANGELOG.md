@@ -12,6 +12,12 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Corretto
+- Su Android con il testo ingrandito la tab Piano (e il Feedback) non si rimpicciolisce più come la pagina del PC: la riga della settimana manda «Oggi» a capo invece di sporgere, e sotto i 360px l'intestazione delle settimane del feedback mette lo stato su una riga sua — il testo ingrandito riduce la larghezza utile a ~280px, e una riga più larga dello schermo faceva rimpicciolire al browser tutta la pagina — docs: design-ui.
+
+### Interno
+- Test e2e: a 280px Piano e Feedback non scorrono in orizzontale — la vista telefono era provata solo a 320px e più — docs: nessuno.
+
 ## [1.15.0] — 2026-12-01
 
 Revisione dell'interfaccia: dati più facili da leggere e viste che non si spostano. Barre delle zone in proporzione alla durata e grafico Carico e forma sugli ultimi 90 giorni fino a oggi, con le gare; tab Piano con barra ferma, esito e RPE nelle righe e riepilogo della settimana in colonne fisse; le cifre dell'atleta in cima alla Panoramica; pannello della seduta, dialoghi, feedback, profilo e impostazioni più asciutti; i colori dei dati separati da quelli delle azioni ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)–[0062](docs/decisioni/0062-correzioni-dopo-la-revisione-del-coach.md)).
