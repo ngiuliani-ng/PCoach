@@ -146,15 +146,21 @@ Una sola vista, un pannello e due dialoghi, al posto di schermate separate (moti
   - icona della disciplina (`role="img"`) e nome;
   - durata, distanza totale (la stessa del pannello: «circa 9,2 km» se stimata, assente se non si può stimare) e obiettivo;
   - la barra mini della struttura, lunga quanto la seduta rispetto alla più lunga della lista (vedi [§ Zone e discipline](#zone-e-discipline));
-  - i badge di stato.
+  - i badge di stato e, per una seduta svolta con l'RPE, «RPE 8» in `--text-muted` accanto all'esito.
 
-  «Approva» è un pulsante fratello, presente solo per le bozze valide, in alto a destra della riga: titolo e cifre gli lasciano il posto, la barra mini no, così ha la stessa larghezza in ogni riga. Le sedute annullate o sostituite hanno il nome barrato e in `--text-muted`.
+  Il nome del pulsante dice titolo, giorno e, se ci sono, annullamento, esito e RPE con la parola della scala («Apri Corsa facile, martedì 6 ott, svolta 46/45 min, RPE 6, duro»). «Approva» è un pulsante fratello, presente solo per le bozze valide, in alto a destra della riga: titolo e cifre gli lasciano il posto, la barra mini no, così ha la stessa larghezza in ogni riga. Le sedute annullate o sostituite hanno il nome barrato e in `--text-muted`.
 - **Badge di stato** (`WorkoutBadges`): icona e testo, mai solo colore; un badge per asse (approvazione, sincronizzazione, esecuzione). Il colore segnala solo ciò che richiede attenzione:
   - `--warning` per «Bozza», «Da verificare» (struttura incompleta o vincolo di disponibilità non rispettato, con il motivo nel pannello), «Da aggiornare su Intervals.icu», «Da rimuovere da Intervals.icu»;
   - `--danger` per «Invio non riuscito»;
   - neutri gli stati a posto («Approvata», «Su Intervals.icu», «Svolta»), che non usano l'accento, riservato alla selezione e all'azione primaria.
 
-  Nella riga (`WorkoutBadges row`) mancano «Approvata», «Su Intervals.icu» e «Bloccata», che sono lo stato normale: restano nel pannello. I nomi vengono dal glossario `STATE_LABELS` (`domain/workoutState.ts`), con «Versione N» per il numero di revisione.
+  Nella riga (`WorkoutBadges row`, [decisioni/0056](decisioni/0056-tab-piano-ordinata.md)):
+  - mancano «Approvata», «Su Intervals.icu» e «Bloccata», che sono lo stato normale;
+  - l'esito dice i minuti svolti su quelli previsti: «Svolta 42/49 min», «Svolta in parte 20/49 min», «Svolta 1 h 32/1 h 40»; «Svolta» senza minuti se segnata a mano; «Non registrata» se la data è passata (`execBadgeText`, `domain/workoutState.ts`);
+  - una seduta con un esito non dice più «Non su Intervals.icu»;
+  - una seduta annullata o sostituita, già barrata, mostra solo i badge che chiedono un'azione («Da rimuovere da Intervals.icu»).
+
+  Il pannello mostra tutti i badge, con l'esito senza minuti. I nomi vengono dal glossario `STATE_LABELS` (`domain/workoutState.ts`), con «Versione N» per il numero di revisione.
 - **Pannello della seduta** (`WorkoutDrawer`): modale a destra (600px, a tutta larghezza su mobile), con focus intrappolato, Esc e ritorno del focus (`useModalFocus`). Si apre **in visualizzazione**; «Modifica» passa all'editor ([decisioni/0047](decisioni/0047-seduta-in-visualizzazione-e-target-assoluti.md), [0049](decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md)). Dall'alto:
   - intestazione: icona della disciplina, il nome (un titolo `h2` in visualizzazione, che è anche il nome del dialogo; un campo in modifica) e sotto, in `--text-muted`, data per esteso e disciplina («Martedì 13 ottobre 2026, bici»). In visualizzazione, se la settimana della seduta ha altre sedute attive (bozze o approvate), a sinistra le frecce «Seduta precedente: …» e «Seduta successiva: …», disattivate agli estremi; anche i tasti ← e →, se il focus non è in un campo. Passare a un'altra seduta sostituisce la voce della cronologia del browser, così «indietro» chiude il pannello;
   - stati; il numero di revisione («Versione 2») solo dalla seconda versione;
@@ -179,7 +185,7 @@ Una sola vista, un pannello e due dialoghi, al posto di schermate separate (moti
   - esecuzione: in programma, svolte, svolte in parte, non registrate;
   - chiuse: annullate o sostituite.
 
-  Niente chip. Le sedute sono raggruppate per settimana, dalla più recente.
+  Niente chip. Le sedute sono raggruppate per settimana, dalla più recente. Accanto alle date di una settimana, «Svolte 3 di 4»: le svolte fra le sedute attive con un esito (svolte o con la data passata), contate su tutte le sedute della settimana del piano scelto, non solo su quelle del filtro (`executionTally`).
 
 ### Tab Anomalie
 

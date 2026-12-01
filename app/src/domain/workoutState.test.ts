@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MINI_BAR_MIN_SECONDS, miniBarScaleSeconds, STATE_LABELS, versionLabel } from "./workoutState";
+import { execBadgeText, executionTally, MINI_BAR_MIN_SECONDS, miniBarScaleSeconds, STATE_LABELS, versionLabel } from "./workoutState";
 
 describe("glossario degli stati (D-03)", () => {
   it("un nome per concetto, senza parole con la stessa radice su assi diversi", () => {
@@ -25,5 +25,37 @@ describe("scala della barra mini (ADR 0055)", () => {
 
   it("le sedute senza struttura (palestra) non hanno la barra e non contano", () => {
     expect(miniBarScaleSeconds([run(45), { discipline: "strength", duration_min: 120, structure: null }])).toBe(MINI_BAR_MIN_SECONDS);
+  });
+});
+
+describe("esito delle sedute nelle righe (ADR 0056)", () => {
+  const today = "2026-10-10";
+  const w = (over: Record<string, unknown> = {}) => ({ status: "approved", planned_date: "2026-10-07", completed_at: null as string | null, ...over });
+  const done = (over: Record<string, unknown> = {}) => w({ completed_at: "2026-10-07T18:00:00Z", ...over });
+
+  it("svolta, con i minuti svolti su quelli previsti", () => {
+    expect(execBadgeText(done({ activity_minutes: 42 }), today, 49 * 60)).toBe("Svolta 42/49 min");
+    expect(execBadgeText(done({ activity_minutes: 20, completion_outcome: "partial" }), today, 49 * 60)).toBe("Svolta in parte 20/49 min");
+    expect(execBadgeText(done({ activity_minutes: 92 }), today, 100 * 60)).toBe("Svolta 1 h 32/1 h 40");
+    expect(execBadgeText(done({ activity_minutes: 45 }), today, 65 * 60)).toBe("Svolta 45 min/1 h 05");
+  });
+
+  it("segnata a mano (senza minuti), nel pannello, o senza durata prevista", () => {
+    expect(execBadgeText(done({ completion_source: "manual" }), today, 45 * 60)).toBe("Svolta");
+    expect(execBadgeText(done({ activity_minutes: 42 }), today)).toBe("Svolta");
+    expect(execBadgeText(done({ activity_minutes: 42 }), today, 0)).toBe("Svolta 42 min");
+  });
+
+  it("non registrata se la data è passata; nessun esito oggi, nel futuro o se annullata", () => {
+    expect(execBadgeText(w(), today, 2700)).toBe("Non registrata");
+    expect(execBadgeText(w({ planned_date: today }), today, 2700)).toBeNull();
+    expect(execBadgeText(w({ planned_date: "2026-10-12" }), today, 2700)).toBeNull();
+    expect(execBadgeText(w({ status: "cancelled" }), today, 2700)).toBeNull();
+  });
+
+  it("svolte fra le sedute con un esito: oggi non svolta, futuro e annullate non contano", () => {
+    const list = [done(), done({ planned_date: today }), w(), w({ planned_date: today }), w({ planned_date: "2026-10-12" }), w({ status: "cancelled" })];
+    expect(executionTally(list, today)).toEqual({ done: 2, due: 3 });
+    expect(executionTally([], today)).toEqual({ done: 0, due: 0 });
   });
 });

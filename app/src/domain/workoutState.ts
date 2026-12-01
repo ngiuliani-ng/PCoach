@@ -40,6 +40,48 @@ export function isPartlyDone(w: { completed_at: string | null; completion_outcom
   return !!w.completed_at && (w.completion_outcome === "partial" || w.completion_outcome === "short");
 }
 
+/** Durata breve per i badge: "42 min", "1 h 05". */
+function shortMinutes(m: number): string {
+  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`;
+}
+
+/**
+ * Testo del badge d'esecuzione (ADR 0056). Con `plannedSeconds` (la riga della seduta) l'esito dice anche i
+ * minuti svolti su quelli previsti: "Svolta 42/49 min", "Svolta in parte 20/49 min", "Svolta 1 h 32/1 h 40".
+ * Senza minuti dell'attivita' (segnata a mano) solo "Svolta". Null se la seduta non ha ancora un esito.
+ */
+export function execBadgeText(
+  w: { status: string; planned_date: string; completed_at: string | null; completion_outcome?: string | null; activity_minutes?: number | null },
+  today: string,
+  plannedSeconds?: number
+): string | null {
+  const e = execState(w, today);
+  if (e === "unrecorded") return "Non registrata";
+  if (e !== "done") return null;
+  const label = isPartlyDone(w) ? "Svolta in parte" : "Svolta";
+  if (plannedSeconds == null || w.activity_minutes == null) return label;
+  const done = Math.round(w.activity_minutes);
+  const planned = Math.round(plannedSeconds / 60);
+  if (!planned) return `${label} ${shortMinutes(done)}`;
+  const pair = done < 60 && planned < 60 ? `${done}/${planned} min` : `${shortMinutes(done)}/${shortMinutes(planned)}`;
+  return `${label} ${pair}`;
+}
+
+/**
+ * Sedute svolte fra quelle con un esito (attive, svolte o con la data passata): "Svolte 3 di 4" (ADR 0056).
+ * Le sedute di oggi non svolte e quelle future non contano ancora.
+ */
+export function executionTally(workouts: { status: string; planned_date: string; completed_at: string | null }[], today: string): { done: number; due: number } {
+  let done = 0;
+  let due = 0;
+  for (const w of workouts) {
+    const e = execState(w, today);
+    if (e === "done") done++;
+    if (e === "done" || e === "unrecorded") due++;
+  }
+  return { done, due };
+}
+
 /** Riepilogo dell'attivita' abbinata: "42 min su 60 previsti, RPE 7". */
 export function activitySummary(
   w: { activity_minutes?: number | null; activity_rpe?: number | null; completion_ratio?: number | null },

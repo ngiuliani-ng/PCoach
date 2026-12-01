@@ -8,8 +8,8 @@ import type { SyncRow } from "@shared/workouts/sync.ts";
 import { validateWorkout, workoutDistance, workoutTotals } from "@shared/workouts/structure.ts";
 import type { WorkoutRecord } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
-import { disciplineIcon, disciplineLabel, formatDate } from "../../constants";
-import { formatMeters, formatMinutes } from "../../domain/workoutState";
+import { disciplineIcon, disciplineLabel, formatDate, RPE_LABELS, todayISO } from "../../constants";
+import { execBadgeText, formatMeters, formatMinutes, STATE_LABELS } from "../../domain/workoutState";
 import { isActiveStatus } from "../../domain/regeneration";
 import StructureBar from "./StructureBar.vue";
 import WorkoutBadges from "./WorkoutBadges.vue";
@@ -32,11 +32,22 @@ const dayText = computed(() => {
   const d = new Date(props.workout.planned_date + "T12:00:00");
   return `${new Intl.DateTimeFormat("it-IT", { weekday: "long" }).format(d)} ${formatDate(props.workout.planned_date, false)}`;
 });
+// Il nome della riga dice anche esito, RPE e annullamento, che a vista sono badge e titolo barrato (ADR 0056).
+const rowName = computed(() => {
+  const w = props.workout;
+  const parts = [`Apri ${w.title || "Seduta senza nome"}`, dayText.value];
+  if (w.status === "cancelled") parts.push(STATE_LABELS.cancelled.toLowerCase());
+  if (w.status === "superseded") parts.push(STATE_LABELS.superseded.toLowerCase());
+  const exec = execBadgeText(w, todayISO(), totals.value.seconds);
+  if (exec) parts.push(exec.toLowerCase());
+  if (w.completed_at && w.activity_rpe != null) parts.push(`RPE ${w.activity_rpe}, ${RPE_LABELS[w.activity_rpe]?.toLowerCase() ?? ""}`.replace(/, $/, ""));
+  return parts.join(", ");
+});
 </script>
 
 <template>
   <div class="w-row" :class="{ inactive: !active, 'has-approve': canApprove }">
-    <button type="button" class="w-row-open" :aria-label="`Apri ${workout.title}, ${dayText}`" @click="emit('open', workout.id)">
+    <button type="button" class="w-row-open" :aria-label="rowName" @click="emit('open', workout.id)">
       <component
         :is="disciplineIcon(workout.discipline)"
         :size="16"
@@ -53,7 +64,7 @@ const dayText = computed(() => {
           <span v-if="workout.objective">{{ workout.objective }}</span>
         </span>
         <StructureBar v-if="workout.structure" :discipline="workout.discipline" :structure="workout.structure" :pace="pace" variant="mini" :scale="barScale" />
-        <WorkoutBadges :workout="workout" :sync="sync" row />
+        <WorkoutBadges :workout="workout" :sync="sync" row :planned-seconds="totals.seconds" />
       </span>
     </button>
     <button v-if="canApprove" type="button" class="secondary w-row-approve" @click="emit('approve', workout.id)">

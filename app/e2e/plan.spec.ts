@@ -536,3 +536,39 @@ test("sul telefono «Prosegui il piano» e «Ripianifica da…» stanno nel menu
   await prosegui.click();
   await expect(page.getByRole("dialog")).toContainText("Prosegui il piano");
 });
+
+test("le sedute passate dicono l'esito con i minuti e l'RPE; lo storico conta le svolte (ADR 0056)", async ({ page }) => {
+  const state = createState();
+  const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
+  state.tables.workouts.push(
+    { ...base, id: "00000000-0000-4000-8000-000000000991", planned_date: "2026-10-07", title: "Corsa svolta",
+      completed_at: "2026-10-07T18:00:00Z", completion_source: "intervals", completed_activity_id: "i1", completion_outcome: "completed",
+      completion_ratio: 1.02, activity_minutes: 46, activity_meters: 8100, activity_load: 52, activity_rpe: 6 },
+    { ...base, id: "00000000-0000-4000-8000-000000000992", planned_date: "2026-10-08", title: "Corsa saltata" }
+  );
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
+
+  const row = (title: string) => page.locator(".w-row", { has: page.getByRole("button", { name: new RegExp(`Apri ${title}`) }) });
+  const done = row("Corsa svolta").locator(".workout-badges");
+  await expect(done).toContainText("Svolta 46/45 min");
+  await expect(done.locator(".w-rpe")).toHaveText("RPE 6");
+  // Seduta passata: «Non su Intervals.icu» non conta più.
+  await expect(done).not.toContainText("Non su Intervals.icu");
+  await expect(page.getByRole("button", { name: /Apri Corsa svolta/ })).toHaveAccessibleName(/svolta 46\/45 min, RPE 6, duro$/);
+  await expect(row("Corsa saltata").locator(".workout-badges")).toHaveText("Non registrata");
+
+  // Seduta annullata: titolo barrato e solo il badge che chiede un'azione; «annullata» resta nel nome.
+  await page.getByRole("button", { name: "Settimana successiva" }).click();
+  const cancelled = row("Forza massima");
+  await expect(cancelled.locator(".w-badge")).toHaveText(["Da rimuovere da Intervals.icu"]);
+  await expect(page.getByRole("button", { name: /Apri Forza massima/ })).toHaveAccessibleName(/, annullata$/);
+  // Nel pannello restano tutti i badge.
+  await page.getByRole("button", { name: /Apri Forza massima/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Annullata");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Storico" }).click();
+  await expect(page.locator(".history-week h2", { hasText: "5 ott – 11 ott" })).toContainText("Svolte 1 di 2");
+  await expect(page.locator(".history-week h2", { hasText: "12 ott – 18 ott" })).not.toContainText("Svolte");
+});
