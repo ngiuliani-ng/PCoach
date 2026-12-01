@@ -12,6 +12,9 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Corretto
+- La barra «Intensità prevista» del riepilogo della settimana (e quelle del Feedback) è arrotondata su entrambi i lati anche quando manca un dominio, per esempio senza intensità alta — i domini a zero restano nella pagina nascosti, e l'angolo arrotondato finiva su quello invisibile; ora gli angoli li arrotonda la barra — docs: nessuno.
+
 ## [1.15.2] — 2026-12-01
 
 Correzione per il telefono: un piano dal nome lungo non allarga più la tab Piano oltre lo schermo.

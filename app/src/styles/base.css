@@ -1612,12 +1612,11 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
   margin-bottom: var(--sp-1);
 }
 .int-kind { grid-area: kind; color: var(--text-muted); }
-.int-bar { grid-area: bar; display: flex; gap: 2px; height: 12px; }
-.int-bar.int-empty { box-shadow: inset 0 0 0 1px var(--border); border-radius: 4px; }
+/* Gli angoli li arrotonda la barra: i domini a zero restano nel DOM nascosti (v-show), quindi
+   :first-child e :last-child dei segmenti possono cadere su uno invisibile. */
+.int-bar { grid-area: bar; display: flex; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; }
+.int-bar.int-empty { box-shadow: inset 0 0 0 1px var(--border); }
 .int-seg { min-width: 2px; flex-basis: 0; }
-.int-seg:first-child { border-radius: 4px 0 0 4px; }
-.int-seg:last-child { border-radius: 0 4px 4px 0; }
-.int-seg:only-child { border-radius: 4px; }
 .int-0 { background: var(--chart-int-low); }
 .int-1 { background: var(--chart-int-mid); }
 .int-2 { background: var(--chart-int-high); }
