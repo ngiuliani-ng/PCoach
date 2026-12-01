@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare i colori delle zone (`--zone-1`…`--zone-7`), di aggiungere un punto in cui una zona si disegna, o di cambiare accento e colori semantici, che devono restare distinti dalle zone.
 
-**Stato**: attiva.
+**Stato**: attiva. I colori di Z1 e Z2 sono cambiati con [0061](0061-colori-dei-dati.md) (meno saturi), con gli stessi vincoli.
 
 ## Contesto
 

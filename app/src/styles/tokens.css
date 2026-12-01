@@ -35,8 +35,8 @@
      quadratini), mai come testo (ADR 0048). Validate con lo script di dataviz per ogni tema: zone
      vicine distinte anche per protanopi e deuteranopi (ΔE ≥ 8) e a vista normale (ΔE ≥ 15), lontane
      da accento e colori semantici (tokens.test.ts). Le luminosita' si alternano fra zone vicine. */
-  --zone-1: #0051E9;
-  --zone-2: #00B5F2;
+  --zone-1: #5A86E0;
+  --zone-2: #4CC0E6;
   --zone-3: #009635;
   --zone-4: #CEB40A;
   --zone-5: #E07400;
@@ -90,7 +90,7 @@
     --chart-int-mid: #2E9C8C;
     --chart-int-high: #7ADCCB;
     /* Zone: serie propria per lo sfondo scuro (ADR 0048). */
-    --zone-1: #1263FF;
+    --zone-1: #4A68C2;
     --zone-2: #00A2DA;
     --zone-3: #2B8641;
     --zone-4: #A69300;
@@ -121,7 +121,7 @@
   --chart-int-low: #1E5A52;
   --chart-int-mid: #2E9C8C;
   --chart-int-high: #7ADCCB;
-  --zone-1: #1263FF;
+  --zone-1: #4A68C2;
   --zone-2: #00A2DA;
   --zone-3: #2B8641;
   --zone-4: #A69300;

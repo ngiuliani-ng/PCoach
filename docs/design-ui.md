@@ -231,7 +231,7 @@ Ogni componente interattivo gestisce esplicitamente: default, hover, focus (visi
 
 ## Zone e discipline
 
-- Colori di zona (Z1-Z7, `--zone-1`…`--zone-7`; gli step senza zona usano `--zone-unknown`): blu, azzurro, verde, giallo, arancio, rosso, viola, con luminosità alternate fra zone vicine e **una serie per tema** ([decisioni/0048](decisioni/0048-colori-di-zona-validati.md)). `styles/tokens.test.ts` verifica con i calcoli dello script di dataviz che zone vicine si distinguano a vista normale e con protanopia o deuteranopia, e che nessuna zona somigli all'accento o a un colore semantico.
+- Colori di zona (Z1-Z7, `--zone-1`…`--zone-7`; gli step senza zona usano `--zone-unknown`): blu, azzurro, verde, giallo, arancio, rosso, viola, con luminosità alternate fra zone vicine e **una serie per tema** ([decisioni/0048](decisioni/0048-colori-di-zona-validati.md)). Z1 e Z2, i recuperi e il fondo, sono meno sature delle zone di lavoro, così nelle barre lo schema lavoro-recupero si legge a colpo d'occhio ([decisioni/0061](decisioni/0061-colori-dei-dati.md)). `styles/tokens.test.ts` verifica con i calcoli dello script di dataviz che zone vicine si distinguano a vista normale e con protanopia o deuteranopia, e che nessuna zona somigli all'accento o a un colore semantico.
 - Un solo punto dà il colore a una zona: `zoneColor()` (`domain/zoneTargets.ts`), la zona più alta del target (`peakZone`). Le zone sono solo riempimenti, mai testo né sfondo di testo:
   - segmenti della barra della struttura (`StructureBar`, grande e mini);
   - striscia a sinistra degli step, nella visualizzazione e nell'editor;
