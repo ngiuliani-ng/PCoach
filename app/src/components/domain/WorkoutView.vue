@@ -171,8 +171,8 @@ function describe(step: WorkoutStep): string[] {
       </template>
     </section>
 
-    <!-- Con una o due zone la barra e «Intensità alta» dicono gia' tutto (ADR 0058). -->
-    <section v-if="zoneRows.length > 2" class="drawer-section">
+    <!-- Sempre, anche con una o due zone: e' la lettura in minuti della barra (ADR 0062). -->
+    <section v-if="zoneRows.length" class="drawer-section">
       <h2>Tempo per zona</h2>
       <ul class="wv-zones">
         <li v-for="z in zoneRows" :key="z.key">

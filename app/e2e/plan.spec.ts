@@ -104,8 +104,8 @@ test("cifre della seduta spiegate: distanza totale stimata e parte stimata della
   await expect(figures).toContainText("Durata42 mindi cui 12 min stimati dai 2 km");
   // «circa» basta a dire che la distanza è stimata.
   await expect(figures.locator("div", { hasText: "Distanza" })).toHaveText("Distanzacirca 7,2 km");
-  // Una sola zona: niente «Tempo per zona».
-  await expect(page.getByRole("dialog").getByRole("heading", { name: "Tempo per zona" })).toHaveCount(0);
+  // Anche con una sola zona c'è «Tempo per zona» (ADR 0062).
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Tempo per zona" })).toBeVisible();
 });
 
 test("«Segna come svolta» chiede l'RPE obbligatorio, registra l'attività su Intervals.icu e «non svolta» la toglie (ADR 0049, 0054)", async ({ page }) => {
@@ -623,22 +623,23 @@ test("riepilogo della settimana: piano, cifre in colonne fisse, svolte e intensi
   expect(await boxes()).toEqual(before);
 });
 
-test("il pannello della seduta si apre con il focus sul titolo; sul telefono il piede sta su una riga (ADR 0058)", async ({ page }, info) => {
+test("il pannello della seduta si apre con il focus sul titolo; sul telefono «Annulla seduta» sta in fondo al contenuto (ADR 0058, 0062)", async ({ page }, info) => {
   await openPlan(page, createState());
   await page.getByRole("button", { name: /Apri Tempo/ }).click();
   const drawer = page.getByRole("dialog");
-  await expect(drawer.getByRole("heading", { name: "Tempo", level: 2 })).toBeFocused();
+  await expect(drawer.getByRole("heading", { name: "Tempo", exact: true, level: 2 })).toBeFocused();
   await expect(drawer.getByRole("button", { name: /Seduta precedente/ })).not.toBeFocused();
   const foot = drawer.locator(".drawer-foot");
   const buttons = foot.getByRole("button");
-  await expect(buttons).toHaveText(["Annulla seduta", "Modifica"]);
-  const boxes = await Promise.all((await buttons.all()).map((b) => b.boundingBox()));
-  // Tutti i pulsanti sulla stessa riga.
-  expect(new Set(boxes.map((b) => Math.round(b!.y))).size).toBe(1);
-  if (info.project.name === "mobile") {
-    // Solo l'icona per «Annulla seduta», con il nome per i lettori di schermo.
-    await expect(foot.getByRole("button", { name: "Annulla seduta" }).locator(".label-long")).toBeHidden();
-    expect(boxes[0]!.width).toBeLessThan(60);
+  const mobile = info.project.name === "mobile";
+  // Sul telefono il piede tiene solo Modifica e l'azione principale; «Annulla seduta», con il nome intero,
+  // sta in fondo al contenuto. Una sola «Annulla seduta» alla volta.
+  await expect(buttons).toHaveText(mobile ? ["Modifica"] : ["Annulla seduta", "Modifica"]);
+  await expect(drawer.getByRole("button", { name: "Annulla seduta" })).toHaveCount(1);
+  await expect(drawer.locator(".drawer-danger")).toBeVisible({ visible: mobile });
+  if (mobile) {
+    await drawer.locator(".drawer-danger").getByRole("button", { name: "Annulla seduta" }).click();
+    await expect(page.getByRole("alertdialog")).toContainText("Annullare «Tempo»");
   }
 });
 

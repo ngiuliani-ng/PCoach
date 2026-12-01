@@ -1012,6 +1012,9 @@ input[type="checkbox"] {
 .drawer-spacer { flex: 1; }
 .dialog-left { margin-right: auto; }
 button.ghost.danger-text { color: var(--danger); }
+/* Azione distruttiva in fondo al pannello, solo sul telefono (ADR 0062): sopra i 480px sta nel piede. */
+.drawer-danger { display: none; margin-top: var(--sp-5); }
+button.secondary.danger-text { color: var(--danger); }
 
 .dialog-wrap {
   position: fixed;
@@ -1433,8 +1436,9 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
   .toolbar-actions > :first-child { margin-left: auto; }
   .toolbar-actions > button.primary { flex: 1 1 100%; }
   .drawer-foot > button { flex: 1 1 auto; padding-inline: var(--sp-2); }
-  .drawer-foot > button.foot-danger { flex: 0 0 auto; min-width: 44px; }
+  .drawer-foot > button.foot-danger { display: none; }
   .drawer-spacer { display: none; }
+  .drawer-danger { display: block; }
 }
 
 /* ---------- Dispositivi touch ---------- */

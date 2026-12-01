@@ -87,6 +87,8 @@ const scales = computed(() => athletes.zoneScalesAt(original.value.athlete_id, d
 const targetText = (t: ZoneTarget | null) => targetRange(t, draft.discipline, draft.primary_target, scales.value);
 const totals = computed(() => workoutTotals(draft, pace.value));
 const syncRow = computed(() => store.syncRows[props.workoutId] ?? null);
+// Una bozza mai inviata si elimina; le altre sedute si annullano.
+const deletesDraft = computed(() => original.value.status === "draft" && !syncRow.value);
 const syncState = computed(() => localSyncState(original.value, syncRow.value));
 const intervalsText = computed(() => intervalsDescription(draft));
 const replacement = computed(() => (original.value.superseded_by ? store.byId(original.value.superseded_by) : null));
@@ -458,6 +460,12 @@ const exec = computed(() => execState(original.value, todayISO()));
           </div>
         </details>
       </div>
+
+      <!-- Solo sul telefono: il piede tiene Modifica e l'azione principale, con i nomi interi (ADR 0062). -->
+      <div v-if="editable && !editing" class="drawer-danger">
+        <button v-if="deletesDraft" type="button" class="secondary danger-text" @click="onDeleteDraft"><Trash2 :size="16" aria-hidden="true" />Elimina bozza</button>
+        <button v-else type="button" class="secondary danger-text" @click="onCancelWorkout"><Ban :size="16" aria-hidden="true" />Annulla seduta</button>
+      </div>
     </div>
 
     <footer class="drawer-foot">
@@ -474,9 +482,9 @@ const exec = computed(() => execState(original.value, todayISO()));
         </button>
       </template>
       <template v-else-if="editable">
-        <!-- Sul telefono solo l'icona (il nome resta per i lettori di schermo): l'azione chiede comunque conferma. -->
-        <button v-if="original.status === 'draft' && !syncRow" type="button" class="ghost danger-text foot-danger" aria-label="Elimina bozza" @click="onDeleteDraft"><Trash2 :size="16" aria-hidden="true" /><span class="label-long">Elimina bozza</span></button>
-        <button v-else type="button" class="ghost danger-text foot-danger" aria-label="Annulla seduta" @click="onCancelWorkout"><Ban :size="16" aria-hidden="true" /><span class="label-long">Annulla seduta</span></button>
+        <!-- Sul telefono l'azione distruttiva sta in fondo al contenuto, con il nome intero (ADR 0062). -->
+        <button v-if="deletesDraft" type="button" class="ghost danger-text foot-danger" @click="onDeleteDraft"><Trash2 :size="16" aria-hidden="true" />Elimina bozza</button>
+        <button v-else type="button" class="ghost danger-text foot-danger" @click="onCancelWorkout"><Ban :size="16" aria-hidden="true" />Annulla seduta</button>
         <span class="drawer-spacer"></span>
         <button type="button" class="secondary" @click="startEdit"><Pencil :size="16" aria-hidden="true" />Modifica</button>
         <button v-if="canMarkDone && !original.completed_at" type="button" :class="original.needs_review ? 'secondary' : 'primary'" :disabled="registering" @click="doneDialog = 'mark'">
