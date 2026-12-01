@@ -649,6 +649,28 @@ test("cambiare tab non sposta titolo, tab, nuvola e inizio della vista (ADR 0053
   expect((await measureView(page)).cloud).toEqual(cloud);
 });
 
+test("«Salva» solo con modifiche, anche nel Profilo e nelle Impostazioni; icone della guida piccole (ADR 0060)", async ({ page }) => {
+  await installMockBackend(page, createState());
+  await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
+  await expect(page.getByRole("heading", { name: "Giulia Ferri", level: 1 })).toBeVisible();
+  const save = page.locator(".page-header").getByRole("button", { name: "Salva", exact: true });
+  await expect(save).toHaveCount(0);
+  const header = (await page.locator(".page-header").boundingBox())!;
+  await openSection(page, "Note libere");
+  await page.locator("#sec-note textarea").fill("Nota di prova");
+  await expect(save).toBeVisible();
+  // L'intestazione non cambia altezza quando «Salva» compare.
+  expect((await page.locator(".page-header").boundingBox())!.height).toBeCloseTo(header.height, 0);
+  // Le icone della guida sono a 16px.
+  const icon = page.getByRole("button", { name: "Guida: Note libere" }).locator("svg");
+  expect((await icon.boundingBox())!.width).toBeLessThanOrEqual(16);
+
+  await page.goto("./#/impostazioni");
+  await page.getByRole("alertdialog").getByRole("button", { name: /Esci senza salvare/ }).click().catch(() => undefined);
+  await expect(page.getByRole("heading", { name: "Impostazioni", level: 1 })).toBeVisible();
+  await expect(page.locator(".page-header").getByRole("button", { name: "Salva", exact: true })).toHaveCount(0);
+});
+
 test("cambiare tab in fondo a una vista lunga riporta le tab sotto l'intestazione (ADR 0053)", async ({ page }) => {
   await installMockBackend(page, createState());
   await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);

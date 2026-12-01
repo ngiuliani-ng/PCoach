@@ -26,7 +26,8 @@ test("zone diverse: «Usa 7 zone in PCoach» aggiorna e salva la scheda", async 
   await page.getByRole("tab", { name: /Anomalie/ }).click();
   await expect(page.getByText("Ferma: feedback settimanale e invio a Intervals.icu", { exact: true })).toBeVisible();
   await expect(page.getByText("Zone della corsa diverse da Intervals.icu")).toBeVisible();
-  await expect(page.getByText("5 zone in PCoach, 7 zone su Intervals.icu.")).toBeVisible();
+  // Il dettaglio dice solo la differenza (ADR 0060).
+  await expect(page.getByText("5 zone in PCoach, 7 su Intervals.icu.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Usa 7 zone in PCoach" }).click();
   await expect(page.getByRole("alertdialog")).toContainText("Impostare 7 zone per corsa in PCoach");
   // Con un piano in corso la stessa conferma avvisa delle sedute da ricontrollare.

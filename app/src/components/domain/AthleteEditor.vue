@@ -341,7 +341,8 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
       <div class="page-header-actions">
         <!-- Salva i dati del Profilo: fuori da quella vista compare solo se ci sono modifiche da salvare. -->
         <!-- Su telefono il pulsante dice solo «Salva»: il nome resta intero per i lettori di schermo. -->
-        <button v-if="tab === 'profilo'" type="button" class="primary" :disabled="!athletes.isDirty" @click="onSave">Salva</button>
+        <!-- «Salva» solo con modifiche, in ogni vista (ADR 0060): l'area delle azioni resta alta quanto un pulsante. -->
+        <button v-if="tab === 'profilo' && athletes.isDirty" type="button" class="primary" @click="onSave">Salva</button>
         <button v-else-if="athletes.isDirty" type="button" class="primary" aria-label="Salva il profilo" @click="onSave">
           <span class="label-long">Salva il profilo</span><span class="label-short" aria-hidden="true">Salva</span>
         </button>

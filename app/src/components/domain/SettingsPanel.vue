@@ -155,7 +155,8 @@ async function onSave() {
       <h1>Impostazioni</h1>
       <div class="page-header-actions">
         <!-- «Salva», come nel Profilo: il titolo della pagina dice gia' che cosa si salva. -->
-        <button type="button" class="primary" :disabled="!settings.isDirty" @click="onSave">Salva</button>
+        <!-- «Salva» solo con modifiche (ADR 0060). -->
+        <button v-if="settings.isDirty" type="button" class="primary" @click="onSave">Salva</button>
         <!-- La nuvola e' l'ultima a destra, come nella scheda atleta (ADR 0053). -->
         <SaveStatus v-if="settings.isDirty" state="unsaved" text="Modifiche non salvate" />
         <SaveStatus v-else state="saved" text="Impostazioni salvate" />

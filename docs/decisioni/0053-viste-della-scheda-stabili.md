@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare la larghezza della colonna di una pagina, la testata della scheda (titolo, «Salva», nuvola del salvataggio), la barra delle tab o lo spazio in cima a una vista.
 
-**Stato**: attiva. Supera il punto 4 di [0046](0046-tab-feedback-e-panoramica-di-oggi.md) (due colonne e colonna più larga nella tab Feedback).
+**Stato**: attiva. Supera il punto 4 di [0046](0046-tab-feedback-e-panoramica-di-oggi.md) (due colonne e colonna più larga nella tab Feedback). Il punto 4 è modificato da [0060](0060-profilo-e-impostazioni-compatti.md): «Salva» compare solo con modifiche anche nel Profilo.
 
 ## Contesto
 

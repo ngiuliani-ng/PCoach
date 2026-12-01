@@ -18,7 +18,7 @@ import { formatDate } from "../constants";
 import { localSyncState } from "@shared/workouts/sync.ts";
 import { missingThresholds, thresholdChecks, type ThresholdCheck } from "@shared/workouts/thresholds.ts";
 import {
-  icuZonesUpdate, presetsFor, resolveZoneModels, sportSettingsFor, ZONE_MODEL_INFO, ZONE_PRESETS, zoneChecks,
+  icuZonesUpdate, resolveZoneModels, sportSettingsFor, ZONE_MODEL_INFO, ZONE_PRESETS, zoneChecks,
   type IcuSportSettings, type ZoneCheck
 } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
@@ -176,12 +176,6 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
     await load();
   }
 
-  /** Modello che PCoach scriverebbe su Intervals.icu, per il testo dell'azione. */
-  const modelLabel = (c: ZoneCheck) => {
-    const m = settings.settings.zone_models[c.key][c.pcoach];
-    return ZONE_PRESETS[c.key].find((p) => p.id === m?.preset && p.zones === c.pcoach)?.label ?? presetsFor(c.key, c.pcoach)[0]?.label ?? "";
-  };
-
   // ---------- Elenco ----------
   const workoutText = (w: { planned_date: string; title: string }) => `${formatDate(w.planned_date, false)}, ${w.title}`;
 
@@ -197,7 +191,8 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
       out.push({
         key: `zones-${c.discipline}`, group: "both", tone: "warn",
         title: `Zone ${DISCIPLINE_OF[c.discipline]} diverse da Intervals.icu`,
-        detail: `${c.pcoach} zone in PCoach, ${c.intervals === null ? "nessuna zona" : `${c.intervals} zone`} su Intervals.icu.${c.intervalsBlocked ? ` ${c.intervalsBlocked}` : ` «Porta Intervals.icu a ${c.pcoach} zone» scrive il modello ${modelLabel(c)}.`}`,
+        // Solo la differenza (ADR 0060): cosa scrive il pulsante lo dice la sua conferma.
+        detail: `${c.pcoach} zone in PCoach, ${c.intervals === null ? "nessuna" : c.intervals} su Intervals.icu.${c.intervalsBlocked ? ` ${c.intervalsBlocked}` : ""}`,
         actions
       });
     }

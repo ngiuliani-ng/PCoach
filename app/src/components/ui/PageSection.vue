@@ -20,7 +20,7 @@ defineEmits<{ (e: "toggle"): void; (e: "guide"): void }>();
           <span v-if="!open && summary" class="section-summary" :class="{ 'has-anomaly': attention }">{{ summary }}</span>
         </button>
       </component>
-      <IconButton v-if="guide" :label="`Guida: ${title}`" @click="$emit('guide')"><Info :size="18" aria-hidden="true" /></IconButton>
+      <IconButton v-if="guide" :label="`Guida: ${title}`" @click="$emit('guide')"><Info :size="16" aria-hidden="true" /></IconButton>
     </div>
     <div v-show="open" :id="`${id}-body`" class="section-body">
       <slot />
