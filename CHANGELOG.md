@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.15.0] — 2026-12-01
+
+Revisione dell'interfaccia: dati più facili da leggere e viste che non si spostano. Barre delle zone in proporzione alla durata e grafico Carico e forma sugli ultimi 90 giorni fino a oggi, con le gare; tab Piano con barra ferma, esito e RPE nelle righe e riepilogo della settimana in colonne fisse; le cifre dell'atleta in cima alla Panoramica; pannello della seduta, dialoghi, feedback, profilo e impostazioni più asciutti; i colori dei dati separati da quelli delle azioni ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)–[0062](docs/decisioni/0062-correzioni-dopo-la-revisione-del-coach.md)).
+
 ### Aggiunto
 - In cima alla Panoramica le cifre dell'atleta: «Forma (TSB)» con «oggi» o la data dei dati, «Svolte questa settimana» e «Tempo svolto» sul previsto, contati come «Svolte» nel Piano sulle sedute già dovute, e «Giorni alla gara» con il nome dell'evento; sul telefono in una griglia 2 × 2. Sotto il nome restano solo le discipline — per sapere com'era la forma e come andava la settimana bisognava leggere la legenda del grafico e aprire il Piano, e quanto mancava alla gara andava calcolato a mente ([decisioni/0057](docs/decisioni/0057-panoramica-con-le-cifre-dell-atleta.md), [0062](docs/decisioni/0062-correzioni-dopo-la-revisione-del-coach.md)) — docs: design-ui.
 - Il riepilogo della settimana nella tab Piano ha il piano su una riga e quattro cifre in colonne fisse, sempre presenti: «Sedute» con quante sono da sincronizzare, «Tempo», «Svolte 1 di 2», «Intensità prevista» con una barra dei domini bassa, media e alta e le percentuali; il badge «Scarico» non sposta nulla — era una riga di testo piatta, e per sapere se la settimana rispettava la distribuzione voluta bisognava aprire ogni seduta ([decisioni/0056](docs/decisioni/0056-tab-piano-ordinata.md), [0062](docs/decisioni/0062-correzioni-dopo-la-revisione-del-coach.md)) — docs: design-ui.
