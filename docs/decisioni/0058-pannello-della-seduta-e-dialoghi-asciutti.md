@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare le cifre, il tempo per zona, il focus iniziale o il piede del pannello della seduta, il dialogo dell'RPE, «Ripianifica», l'anteprima di «Sincronizza settimana» o l'editor della struttura.
 
-**Stato**: attiva. Modificata da [0062](0062-correzioni-dopo-la-revisione-del-coach.md): «Tempo per zona» c'è sempre e sul telefono l'azione distruttiva va in fondo al pannello (punti 2 e 4).
+**Stato**: attiva. Modificata da [0062](0062-correzioni-dopo-la-revisione-del-coach.md): «Tempo per zona» c'è sempre e sul telefono l'azione distruttiva va in fondo al pannello (punti 2 e 4); «Settimane da generare» non ha l'icona Info e «Sincronizza settimana» mostra tutti i gruppi (punti 6 e 7).
 
 ## Contesto
 

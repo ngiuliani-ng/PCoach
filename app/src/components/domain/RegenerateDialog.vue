@@ -25,7 +25,6 @@ import { buildApplyPayload, defaultKeep, diffCounts, isForcedKeep, parseProposal
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 import { formatMinutes } from "../../domain/workoutState";
-import InfoToggle from "../ui/InfoToggle.vue";
 import { ChevronLeft, LoaderCircle, RotateCcw, Sparkles, X } from "lucide-vue-next";
 
 const props = defineProps<{ kind: GenerationKind }>();
@@ -320,7 +319,7 @@ function dayLabel(date: string) {
             <label class="field"><span class="field-label">{{ replan ? "Ripianifica da" : "Primo giorno" }}</span>
               <input type="date" :min="todayISO()" :value="fromDate" @change="onFromDateChange(($event.target as HTMLInputElement).value)" /></label>
             <div class="field">
-              <div class="label-with-info"><span id="regen-weeks-label" class="field-label">Settimane da generare</span><InfoToggle field="workout.weeks" label="Settimane da generare" /></div>
+              <span id="regen-weeks-label" class="field-label">Settimane da generare</span>
               <div class="segmented regen-weeks" role="group" aria-labelledby="regen-weeks-label">
                 <button v-for="n in WEEK_CHOICES" :key="n" type="button" :aria-pressed="weeks === n" @click="weeks = n">{{ n }}</button>
               </div>

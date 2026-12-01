@@ -250,9 +250,6 @@ test("sincronizza la settimana: anteprima, errore parziale e nuovo tentativo sol
   await expect(dialog.getByRole("heading", { name: "Da creare" })).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Da aggiornare" })).toBeVisible();
   await expect(dialog.getByRole("heading", { name: /Da rimuovere/ })).toBeVisible();
-  // Le sedute che non cambiano nulla (la bozza e quella già allineata) stanno in una riga chiusa (ADR 0058).
-  await expect(dialog.getByRole("heading", { name: "Non verranno inviate" })).toBeHidden();
-  await dialog.getByText("2 sedute senza cambiamenti").click();
   await expect(dialog.getByRole("heading", { name: "Non verranno inviate" })).toBeVisible();
   await expect(dialog.getByRole("checkbox", { name: "Rimuovi da Intervals.icu" })).toBeChecked();
 
@@ -421,10 +418,16 @@ test("settimane da generare: un selettore da 1 a 4, il massimo non si supera (AD
   await weeks.getByRole("button", { name: "2" }).click();
   await expect(weeks.getByRole("button", { name: "2" })).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByRole("button", { name: "Genera la proposta" })).toBeEnabled();
-  // L'aiuto sta dietro l'icona Info.
-  await expect(dialog.getByText("Al massimo 4 settimane per volta.")).toBeHidden();
-  await dialog.getByRole("button", { name: "Informazioni: Settimane da generare" }).click();
-  await expect(dialog.getByText("Al massimo 4 settimane per volta.")).toBeVisible();
+  // Le due etichette della riga stanno alla stessa altezza, e anche i due controlli (ADR 0062).
+  const from = dialog.getByText(/^(Primo giorno|Ripianifica da)$/);
+  const label = dialog.getByText("Settimane da generare", { exact: true });
+  if (test.info().project.name === "desktop") {
+    expect(Math.round((await from.boundingBox())!.y)).toBe(Math.round((await label.boundingBox())!.y));
+    const date = (await dialog.locator('input[type="date"]').boundingBox())!;
+    const seg = (await weeks.boundingBox())!;
+    expect(Math.abs(date.y - seg.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(date.height - seg.height)).toBeLessThanOrEqual(1);
+  }
 });
 
 test("«Indietro» dal passo manuale: conferma solo con una risposta incollata, e la si può tenere (A-07)", async ({ page }) => {

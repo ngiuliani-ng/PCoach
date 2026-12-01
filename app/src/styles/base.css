@@ -967,6 +967,9 @@ input[type="checkbox"] {
 }
 .drawer-body .field-row { margin-bottom: 0; }
 .drawer-body .segmented { margin-bottom: 0; }
+/* «Settimane da generare» accanto alla data: stessa altezza del campo (36px piu' il bordo), ADR 0062. */
+.segmented.regen-weeks { margin-bottom: 0; }
+.segmented.regen-weeks button { min-height: 36px; }
 .drawer-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); margin: 0; }
 .drawer-status .workout-badges { margin-top: 0; }
 .drawer-section { display: flex; flex-direction: column; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); }

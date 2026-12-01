@@ -26,6 +26,10 @@ Decisioni del coach del 1° dicembre 2026.
    - «Tempo per zona» c'è sempre, anche con una o due zone: il coach la usa per leggere i minuti, che la barra non scrive.
    - Sul telefono «Annulla seduta» o «Elimina bozza» escono dal piede e vanno in fondo al contenuto, con il nome intero; il piede tiene «Modifica» e l'azione principale. La sola icona nel piede non si capiva.
 
+5. **Dialoghi** (modifica i punti 6 e 7 di [0058](0058-pannello-della-seduta-e-dialoghi-asciutti.md)).
+   - In «Ripianifica» «Settimane da generare» non ha più l'icona Info: l'etichetta più alta disallineava la riga, e aprire l'aiuto spostava tutto. Il selettore 1-4 dice già da sé il massimo; il selettore ha l'altezza del campo data.
+   - «Sincronizza settimana» torna com'era: tutti i gruppi visibili, anche «Non verranno inviate» e «Già allineate». Il coach li legge per controllare la settimana prima di inviarla.
+
 ## Alternative considerate
 
 - **Lasciare il prossimo evento sotto il nome, insieme alle discipline**: scartata. Il coach vuole lì solo gli sport; il conto alla rovescia sta meglio fra le cifre.
@@ -34,7 +38,10 @@ Decisioni del coach del 1° dicembre 2026.
 
 - **Un menu «Altro» nel piede del pannello** con l'azione distruttiva: scartata. Nasconde l'azione dietro un tocco in più senza dire cosa c'è dentro; in fondo al contenuto il nome si legge e il piede resta su una riga.
 
+- **L'aiuto di «Settimane da generare» in un fumetto sopra il dialogo**, che non sposta nulla: scartata. Un componente in più per una frase che il selettore rende superflua.
+
 ## Conseguenze
 
 - `countdownText` non serve più e si toglie.
 - `timeByDiscipline` non serve più e si toglie.
+- La voce `workout.weeks` della guida dei campi si toglie: non ha più un'icona che la mostri.
