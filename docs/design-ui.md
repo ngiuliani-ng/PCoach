@@ -93,6 +93,7 @@ Regole per chi modifica il layout:
   - Le conseguenze che bloccano qualcosa compaiono come conferma prima dell'azione o come anomalia.
   - Un nuovo testo si aggiunge a `fieldHelp.ts` e a una guida, non nel componente; le etichette citate fra «» devono esistere (test).
 - **InfoToggle** (`InfoToggle.vue`): dentro un pannello modale, dove una guida sarebbe un livello di troppo, un'icona Info (`aria-expanded`) apre il testo di un campo sotto la sua etichetta. Oggi solo «Target espressi in» nel pannello della seduta.
+- **DisclosureMenu** (`DisclosureMenu.vue`): azioni secondarie dietro un pulsante con freccia (`aria-expanded`, `aria-controls`), che apre sotto un elenco allineato a destra. Esc chiude e riporta il focus al pulsante; un clic fuori o la scelta di un'azione chiudono. Con `narrow-only` il pulsante esiste solo sotto i 480px: sopra, le azioni stanno in riga come pulsanti normali. Oggi il menu «Piano» della tab Piano ([decisioni/0056](decisioni/0056-tab-piano-ordinata.md)).
 - **IconButton**: bottone compatto solo icona con stato hover/focus accessibile (`aria-label` obbligatorio, nessun tooltip nativo via `title`), ospita icone Lucide tramite slot. Usato nel footer della sidebar ("Impostazioni", "Esci") e per rimuovere un'unità (disciplina, evento, rilevazione).
 
 ## Layout
@@ -137,10 +138,10 @@ Regole per chi modifica il layout:
 
 Una sola vista, un pannello e due dialoghi, al posto di schermate separate (motivazione in [decisioni/0017](decisioni/0017-sedute-entita-proprie-sincronizzazione-intervals.md)).
 
-- **Barra**: navigazione per settimana (frecce, intervallo di date, «Oggi»), selettore `.segmented` Settimana / Storico, «Prosegui il piano» e «Ripianifica da…» (oppure «Genera il piano» se non ci sono sedute attive) e il pulsante primario «Sincronizza settimana». Quest'ultimo è disattivato senza chiave Intervals.icu; un testo spiega dove aggiungerla.
+- **Barra**: navigazione per settimana (frecce, intervallo di date, «Oggi», sempre presente e disattivato nella settimana di oggi, così la barra non cambia forma), selettore `.segmented` Settimana / Storico, «Prosegui il piano» e «Ripianifica da…» (oppure «Genera il piano» se non ci sono sedute attive) e il pulsante primario «Sincronizza settimana». Quest'ultimo è disattivato senza chiave Intervals.icu; un testo spiega dove aggiungerla.
 - **Riepilogo della settimana**: piano ed etichetta della settimana, badge «Scarico» neutro, numero di sedute e durata, quante sono da sincronizzare.
-- **Avviso** con filetto `--warning` se ci sono bozze approvabili, con «Approva le N»: le bozze non vanno a Intervals.icu finché non sono approvate.
-- **Settimana**: un'unità (`.week-unit`) con una riga per giorno, etichetta del giorno a sinistra (112px) e le sedute a destra, oppure «Riposo». Il giorno di oggi ha un filetto d'accento a sinistra e la scritta «Oggi». Sotto i 560px il giorno va sopra le sedute.
+- **Avviso** con filetto `--warning` se ci sono almeno due bozze approvabili, con «Approva le N»: le bozze non vanno a Intervals.icu finché non sono approvate. Con una sola bozza basta «Approva» sulla sua riga.
+- **Settimana**: un'unità (`.week-unit`) con una riga per giorno, giorno e data su una riga a sinistra (148px, «Mercoledì 14 ott») e le sedute a destra. Un giorno senza sedute è una riga sola e più bassa, «Riposo» accanto al giorno anche sul telefono. Il giorno di oggi ha un filetto d'accento a sinistra e la scritta «Oggi». Sotto i 560px il giorno va sopra le sedute.
 - **Riga di una seduta** (`WorkoutRow`): tutta la riga è un `<button>` che apre il pannello. Contiene:
   - icona della disciplina (`role="img"`) e nome;
   - durata, distanza totale (la stessa del pannello: «circa 9,2 km» se stimata, assente se non si può stimare) e obiettivo;
@@ -257,7 +258,7 @@ L'hamburger è fisso in alto a sinistra e sta dentro la fascia dell'header di pa
 Altre compattazioni:
 - sotto `480px`: le tab si avvicinano (`--sp-3`); quando non stanno tutte la barra scorre e sfuma dal lato delle tab nascoste (vedi [§ Layout](#layout));
 - sotto `720px`: titolo di pagina a `--fs-xl`; la disponibilità settimanale passa da quattro colonne a due (giorno e "Disponibile", poi durata e attività);
-- sotto `480px`: campi e checkbox su una colonna, pulsanti delle barre d'azione a tutta larghezza, «Salva il profilo» dice «Salva» (vedi [§ Layout](#layout)); nella barra del Piano «Prosegui il piano» e «Ripianifica da…» stanno affiancati e «Sincronizza settimana» occupa la riga sotto.
+- sotto `480px`: campi e checkbox su una colonna, pulsanti delle barre d'azione a tutta larghezza, «Salva il profilo» dice «Salva» (vedi [§ Layout](#layout)); la barra del Piano sta su tre righe: settimana e «Oggi»; Settimana/Storico con a destra il menu «Piano» (`DisclosureMenu`) che contiene «Prosegui il piano» e «Ripianifica da…»; «Sincronizza settimana» a tutta riga.
 
 **Dispositivi touch** (`@media (pointer: coarse)`, decisione in [decisioni/0026](decisioni/0026-touch-e-orientamento-pwa.md)):
 - i campi hanno il testo a 16px, perché sotto quella misura Safari su iOS ingrandisce la pagina al tocco;

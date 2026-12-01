@@ -755,6 +755,35 @@ input[type="checkbox"] {
 .week-nav { display: flex; align-items: center; gap: var(--sp-1); }
 .week-title { font-size: var(--fs-lg); font-weight: 600; min-width: 13ch; text-align: center; }
 .toolbar-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-left: auto; }
+.week-nav button.ghost:disabled { opacity: 0.5; cursor: default; background: transparent; color: var(--text-muted); }
+
+/* Menu a scomparsa (DisclosureMenu, ADR 0056): elenco di azioni sotto il pulsante, allineato a destra. */
+.disclosure-menu { position: relative; }
+.disclosure-caret { transition: transform 0.15s ease; }
+.disclosure-menu.open .disclosure-caret { transform: rotate(180deg); }
+.disclosure-panel {
+  display: none;
+  position: absolute;
+  top: calc(100% + var(--sp-1));
+  right: 0;
+  z-index: 20;
+  min-width: 220px;
+  flex-direction: column;
+  padding: var(--sp-1);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+.disclosure-menu.open .disclosure-panel { display: flex; }
+.disclosure-menu.open .disclosure-panel > button { justify-content: flex-start; width: 100%; background: transparent; border-color: transparent; }
+.disclosure-menu.open .disclosure-panel > button:hover { background: var(--surface-2); }
+/* Menu solo per il telefono: sopra i 480px pulsante e pannello spariscono e le azioni stanno in riga. */
+@media (min-width: 481px) {
+  .disclosure-menu.narrow-only, .disclosure-menu.narrow-only .disclosure-panel { display: contents; }
+  .disclosure-menu.narrow-only .disclosure-trigger { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .disclosure-caret { transition: none; } }
 .week-meta {
   display: flex;
   flex-wrap: wrap;
@@ -791,14 +820,18 @@ input[type="checkbox"] {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
-.week-day { display: grid; grid-template-columns: 112px minmax(0, 1fr); border-top: 1px solid var(--border); }
+.week-day { display: grid; grid-template-columns: 148px minmax(0, 1fr); border-top: 1px solid var(--border); }
 .week-day:first-child { border-top: 0; }
 .week-day.today { box-shadow: inset 3px 0 0 var(--accent); }
+/* Giorno e data su una riga («Mercoledì 14 ott»); «Oggi» va a capo se non ci sta. */
 .week-day-label { padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4); font-size: var(--fs-sm); font-weight: 600; }
-.week-day-date { display: block; font-weight: 400; color: var(--text-muted); }
-.today-tag { display: inline-block; margin-top: var(--sp-1); font-size: var(--fs-xs); font-weight: 600; color: var(--accent); }
+.week-day-date { margin-left: var(--sp-1); font-weight: 400; color: var(--text-muted); }
+.today-tag { display: inline-block; margin-left: var(--sp-2); font-size: var(--fs-xs); font-weight: 600; color: var(--accent); }
 .week-day-items { min-width: 0; }
 .week-day .rest { margin: 0; padding: var(--sp-3) var(--sp-4) var(--sp-3) 0; font-size: var(--fs-sm); color: var(--text-muted); }
+/* Giorno di riposo: una riga sola e piu' bassa, la settimana mostra le sedute (ADR 0056). */
+.week-day.rest-day .week-day-label,
+.week-day.rest-day .rest { padding-block: var(--sp-2); }
 .plan-empty p { margin: 0 0 var(--sp-3); }
 .plan-empty p:last-child { margin-bottom: 0; }
 .overview-plan-link { margin-top: var(--sp-2); font-size: var(--fs-sm); }
@@ -1040,8 +1073,10 @@ button.ghost.danger-text { color: var(--danger); }
 @media (max-width: 560px) {
   .week-day { grid-template-columns: minmax(0, 1fr); }
   .week-day-label { padding-bottom: 0; }
-  .week-day-date { display: inline; margin-left: var(--sp-1); }
   .week-day .rest, .week-day .w-row-open { padding-left: var(--sp-4); }
+  /* Il riposo resta sulla riga del giorno: «Lunedì 12 ott   Riposo». */
+  .week-day.rest-day { grid-template-columns: auto minmax(0, 1fr); }
+  .week-day.rest-day .week-day-label { padding-bottom: var(--sp-2); }
   .w-row { padding-bottom: var(--sp-2); }
   .dialog-wrap { padding: 0; }
   .dialog-box { height: 100%; max-height: none; border-radius: 0; }
@@ -1345,11 +1380,12 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
   .checkbox-grid { grid-template-columns: 1fr; }
   .action-bar { flex-direction: column; }
   .action-bar > * { width: 100%; }
-  /* Barra del Piano: «Prosegui» e «Ripianifica» affiancati, «Sincronizza settimana» sotto, a tutta riga. */
-  .toolbar-actions { width: 100%; margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; }
-  .toolbar-actions > button { white-space: normal; padding: var(--sp-1) var(--sp-2); }
-  .toolbar-actions > button.primary, .toolbar-actions > button:only-child,
-  .toolbar-actions > button.secondary:first-child:has(+ button.primary) { grid-column: 1 / -1; }
+  /* Barra del Piano su tre righe (ADR 0056): settimana e «Oggi»; Settimana/Storico con il menu «Piano»
+     a destra; «Sincronizza settimana» a tutta riga. */
+  .plan-toolbar .week-nav { flex-basis: 100%; }
+  .toolbar-actions { display: contents; }
+  .toolbar-actions > :first-child { margin-left: auto; }
+  .toolbar-actions > button.primary { flex: 1 1 100%; }
   .drawer-foot > button { flex: 1 1 auto; }
   .drawer-spacer { display: none; }
 }

@@ -2,7 +2,7 @@
 // o promette e' cio' che il sistema usa davvero.
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
-import { openSection } from "./helpers";
+import { openSection, planAction } from "./helpers";
 
 const profileOf = (state: MockState) => state.tables.athletes[0].data as Record<string, any>;
 
@@ -27,7 +27,7 @@ test("un doppio clic su «Genera la proposta» crea una sola generazione", async
     return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
   });
   await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
-  await page.getByRole("button", { name: /Prosegui il piano/ }).click();
+  await planAction(page, /Prosegui il piano/);
   const generate = page.getByRole("dialog").getByRole("button", { name: "Genera la proposta" });
   await generate.click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "Preparo la richiesta…" })).toBeDisabled();
@@ -41,7 +41,7 @@ test("uno schema di carico non riconosciuto è segnalato nel Profilo e prima di 
   profileOf(state).methodology_preferences.load_deload_pattern = "tre settimane e una di scarico";
   await installMockBackend(page, state);
   await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
-  await page.getByRole("button", { name: /Prosegui il piano/ }).click();
+  await planAction(page, /Prosegui il piano/);
   await expect(page.getByRole("dialog")).toContainText("Lo schema di carico e scarico dell'atleta non è riconosciuto");
   await page.getByRole("dialog").getByRole("button", { name: "Annulla" }).click();
 
@@ -62,7 +62,7 @@ test("con modifiche non salvate la generazione chiede se salvarle; Claude riceve
   await openSection(page, "Vincoli e disponibilità");
   await page.getByLabel("Sessioni a settimana (obiettivo)").fill("3");
   await page.getByRole("tab", { name: "Piano" }).click();
-  await page.getByRole("button", { name: /Prosegui il piano/ }).click();
+  await planAction(page, /Prosegui il piano/);
 
   const question = page.getByRole("alertdialog");
   await expect(question).toContainText("Claude riceve la scheda salvata");
@@ -81,7 +81,7 @@ test("«Salva e genera» salva la scheda prima di aprire la generazione", async 
   await openSection(page, "Vincoli e disponibilità");
   await page.getByLabel("Sessioni a settimana (obiettivo)").fill("4");
   await page.getByRole("tab", { name: "Piano" }).click();
-  await page.getByRole("button", { name: /Prosegui il piano/ }).click();
+  await planAction(page, /Prosegui il piano/);
   await page.getByRole("alertdialog").getByRole("button", { name: "Salva e genera" }).click();
   await expect(page.getByRole("dialog")).toContainText("Prosegui il piano");
   expect(profileOf(state).constraints.sessions_per_week_target).toBe(4);

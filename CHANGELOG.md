@@ -16,6 +16,7 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 - Il grafico Carico e forma segna le gare del periodo con una linea sottile, con il nome nel tooltip, e oggi con una linea tratteggiata quando il log è fermo da giorni; le date finiscono oggi — il grafico non diceva dov'era oggi né quando c'era stata una gara, e un log fermo sembrava aggiornato ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
 
 ### Modificato
+- Tab Piano più compatta: «Oggi» è sempre nella barra, disattivato nella settimana di oggi; sul telefono «Prosegui il piano» e «Ripianifica da…» stanno nel menu «Piano» e la barra passa da quattro a tre righe; un giorno di riposo è una riga sola; l'avviso delle bozze compare solo con almeno due bozze approvabili — la barra cambiava forma fra le settimane, sul telefono occupava circa 230px prima della prima seduta, i riposi erano alti quanto le sedute e con una sola bozza «Approva» compariva due volte ([decisioni/0056](docs/decisioni/0056-tab-piano-ordinata.md)) — docs: design-ui.
 - Il grafico Carico e forma mostra gli ultimi 90 giorni — il log del carico cresce ogni giorno e con il tempo le linee sarebbero diventate illeggibili ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
 
 ### Corretto
@@ -24,6 +25,7 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 - La barra delle zone nelle righe delle sedute è lunga quanto la seduta, rispetto alla più lunga della lista (la settimana, un gruppo dello storico, «Oggi»), con un minimo di 60 minuti. «Approva» passa in alto a destra della riga — la barra era sempre lunga uguale, e su telefono una bozza da 65 minuti appariva più corta delle corse da 45 accanto ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
 
 ### Interno
+- `ui/DisclosureMenu.vue`, menu a scomparsa per le azioni secondarie, solo sul telefono con `narrow-only`. Aiuto e2e `planAction` per le azioni del piano; e2e in `plan.spec.ts` per barra, avviso, riposi e menu.
 - `miniBarScaleSeconds` in `domain/workoutState.ts`, con test Vitest. E2e in `plan.spec.ts` per la proporzione della barra su desktop e telefono.
 - `domain/loadChart.ts` (`chartWindow`, `chartScale`, `chartDomain`, `dateRatio`, `eventsInDomain`) con test Vitest, al posto del calcolo dell'asse dentro `LoadMetricsChart.vue`; le x del grafico vengono dalle date. E2e in `ux.spec.ts` per periodo, tacche, posizione delle date, linea di oggi e gare.
 

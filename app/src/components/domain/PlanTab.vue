@@ -20,6 +20,7 @@ import WorkoutRow from "./WorkoutRow.vue";
 import WorkoutDrawer from "./WorkoutDrawer.vue";
 import RegenerateDialog from "./RegenerateDialog.vue";
 import SyncWeekDialog from "./SyncWeekDialog.vue";
+import DisclosureMenu from "../ui/DisclosureMenu.vue";
 import { CalendarPlus, CalendarSync, CheckCheck, ChevronLeft, ChevronRight, CloudUpload, Sparkles } from "lucide-vue-next";
 
 const emit = defineEmits<{ (e: "go-profile", section: string): void }>();
@@ -65,6 +66,7 @@ async function openGeneration(kind: GenerationKind) {
 }
 
 const weekEnd = computed(() => addDaysISO(weekStart.value, 6));
+const isThisWeek = computed(() => weekStart.value === weekStartISO(today));
 const hasKey = computed(() => !!athletes.currentProfile?.integrations?.intervals_icu_api_key);
 const hasAnything = computed(() => store.workouts.length > 0 || store.plans.length > 0);
 const hasActiveWorkouts = computed(() => store.workouts.some((w) => isActiveStatus(w.status)));
@@ -174,17 +176,18 @@ function rangeText(ws: string) {
         <button type="button" class="icon-btn" aria-label="Settimana precedente" @click="shiftWeek(-1)"><ChevronLeft :size="18" aria-hidden="true" /></button>
         <span class="week-title" aria-live="polite">{{ rangeText(weekStart) }}</span>
         <button type="button" class="icon-btn" aria-label="Settimana successiva" @click="shiftWeek(1)"><ChevronRight :size="18" aria-hidden="true" /></button>
-        <button v-if="weekStart !== weekStartISO(today)" type="button" class="ghost" @click="weekStart = weekStartISO(today)">Oggi</button>
+        <!-- Sempre presente, disattivato nella settimana di oggi: la barra non cambia forma (ADR 0056). -->
+        <button type="button" class="ghost" :disabled="isThisWeek" @click="weekStart = weekStartISO(today)">Oggi</button>
       </div>
       <div class="segmented plan-mode" role="group" aria-label="Vista del piano">
         <button type="button" :aria-pressed="mode === 'week'" @click="mode = 'week'">Settimana</button>
         <button type="button" :aria-pressed="mode === 'history'" @click="mode = 'history'">Storico</button>
       </div>
       <div class="toolbar-actions">
-        <template v-if="hasActiveWorkouts">
+        <DisclosureMenu v-if="hasActiveWorkouts" label="Piano" narrow-only class="plan-menu">
           <button type="button" class="secondary" @click="openGeneration('continue')"><CalendarPlus :size="16" aria-hidden="true" />Prosegui il piano</button>
           <button type="button" class="secondary" @click="openGeneration('regenerate')"><CalendarSync :size="16" aria-hidden="true" />Ripianifica da…</button>
-        </template>
+        </DisclosureMenu>
         <button v-else type="button" class="secondary" @click="openGeneration('initial')"><Sparkles :size="16" aria-hidden="true" />Genera il piano</button>
         <button v-if="mode === 'week' && inWeek.length" type="button" class="primary" :disabled="!hasKey" @click="dialogLayer.open('sincronizza')">
           <CloudUpload :size="16" aria-hidden="true" />Sincronizza settimana
@@ -207,9 +210,10 @@ function rangeText(ws: string) {
         Per sincronizzare serve la chiave Intervals.icu dell'atleta:
         <button type="button" class="link-btn" @click="emit('go-profile', 'sec-intervals')">aggiungila nel Profilo</button>.
       </p>
-      <div v-if="approvableDrafts.length" class="attention" role="note">
-        <span>{{ approvableDrafts.length === 1 ? "Una seduta è in bozza" : `${approvableDrafts.length} sedute sono in bozza` }}: non verranno inviate a Intervals.icu finché non le approvi.</span>
-        <button type="button" class="secondary" @click="approveWeek"><CheckCheck :size="16" aria-hidden="true" />Approva {{ approvableDrafts.length === 1 ? "la seduta" : `le ${approvableDrafts.length}` }}</button>
+      <!-- Con una sola bozza basta «Approva» sulla sua riga (ADR 0056). -->
+      <div v-if="approvableDrafts.length > 1" class="attention" role="note">
+        <span>{{ approvableDrafts.length }} sedute sono in bozza: non verranno inviate a Intervals.icu finché non le approvi.</span>
+        <button type="button" class="secondary" @click="approveWeek"><CheckCheck :size="16" aria-hidden="true" />Approva le {{ approvableDrafts.length }}</button>
       </div>
 
       <div v-if="!hasAnything" class="unit plan-empty">
@@ -218,7 +222,7 @@ function rangeText(ws: string) {
       </div>
       <div v-else-if="!inWeek.length" class="unit plan-empty"><p>Nessuna seduta in questa settimana.</p></div>
       <div v-else class="week-unit">
-        <div v-for="d in days" :key="d.date" class="week-day" :class="{ today: d.date === today }">
+        <div v-for="d in days" :key="d.date" class="week-day" :class="{ today: d.date === today, 'rest-day': !d.items.length }">
           <div class="week-day-label">
             {{ d.label }}<span class="week-day-date">{{ formatDate(d.date, false) }}</span>
             <span v-if="d.date === today" class="today-tag">Oggi</span>

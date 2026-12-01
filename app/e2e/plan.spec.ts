@@ -2,6 +2,7 @@
 // rigenerazione con anteprima, sincronizzazione con errore parziale e nuovo tentativo.
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
+import { planAction } from "./helpers";
 
 async function openPlan(page: Page, state: MockState) {
   await installMockBackend(page, state);
@@ -204,7 +205,7 @@ test("ripianifica da una data: anteprima delle differenze e applicazione in bozz
   };
   await openPlan(page, state);
 
-  await page.getByRole("button", { name: /Ripianifica da/ }).click();
+  await planAction(page, /Ripianifica da/);
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Ripianifica da").fill("2026-10-14");
   await dialog.getByLabel("Ripianifica da").dispatchEvent("change");
@@ -287,7 +288,7 @@ async function holdWorkouts(page: Page) {
 
 test("Prosegui il piano: stessa partenza dal pulsante e dopo un ricaricamento (A-01)", async ({ page }) => {
   await openPlan(page, createState());
-  await page.getByRole("button", { name: "Prosegui il piano" }).click();
+  await planAction(page, "Prosegui il piano");
   const dialog = page.getByRole("dialog");
   // Il piano attivo finisce l'8 novembre: si prosegue dal 9, senza toccare sedute esistenti.
   await expect(dialog.getByLabel("Primo giorno")).toHaveValue("2026-11-09");
@@ -302,7 +303,7 @@ test("Ripianifica: la seduta bloccata resta da mantenere anche dopo un ricaricam
   const state = createState();
   state.tables.workouts.find((w) => w.title === "Tempo")!.locked = true;
   await openPlan(page, state);
-  await page.getByRole("button", { name: /Ripianifica da/ }).click();
+  await planAction(page, /Ripianifica da/);
   const locked = () => page.getByRole("dialog").locator(".keep-list label", { hasText: "Tempo" }).getByRole("checkbox");
   await expect(locked()).toBeChecked();
 
@@ -378,7 +379,7 @@ test("«Modifica i parametri» chiede conferma prima di scartare la proposta di 
     workouts: [{ date: "2026-11-10", discipline: "running", title: "Corsa facile", steps: [{ kind: "step", role: "steady", duration_sec: 2400, zone: "Z2" }] }]
   };
   await openPlan(page, state);
-  await page.getByRole("button", { name: "Prosegui il piano" }).click();
+  await planAction(page, "Prosegui il piano");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Settimane da generare").fill("1");
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();
@@ -399,7 +400,7 @@ test("«Modifica i parametri» chiede conferma prima di scartare la proposta di 
 
 test("settimane da generare oltre il massimo: errore sul campo e generazione disattivata (A-27)", async ({ page }) => {
   await openPlan(page, createState());
-  await page.getByRole("button", { name: "Prosegui il piano" }).click();
+  await planAction(page, "Prosegui il piano");
   const dialog = page.getByRole("dialog");
   const weeks = dialog.getByLabel("Settimane da generare");
   await weeks.fill("9");
@@ -452,4 +453,86 @@ test("la barra della struttura è lunga quanto la seduta, rispetto alla più lun
   // La seduta più lunga occupa tutta la barra: 420px, o la colonna se più stretta.
   const column = (await page.locator(".w-row", { has: page.getByRole("button", { name: /Apri VO2max/ }) }).locator(".w-row-main").boundingBox())!.width;
   expect(vo2).toBeCloseTo(Math.min(420, column), 0);
+});
+
+test("barra del Piano ferma: «Oggi» c'è sempre, disattivato nella settimana di oggi (ADR 0056)", async ({ page }) => {
+  await openPlan(page, createState());
+  const oggi = page.locator(".week-nav").getByRole("button", { name: "Oggi" });
+  const modeBox = async () => (await page.getByRole("group", { name: "Vista del piano" }).boundingBox())!;
+  await expect(oggi).toBeEnabled();
+  const next = await modeBox();
+  await oggi.click();
+  await expect(page.getByText("5 ott – 11 ott")).toBeVisible();
+  await expect(oggi).toBeDisabled();
+  // Il selettore Settimana/Storico non si sposta fra le due settimane.
+  const current = await modeBox();
+  expect(current.x).toBeCloseTo(next.x, 0);
+  expect(current.y).toBeCloseTo(next.y, 0);
+});
+
+test("con una sola bozza non c'è l'avviso: basta «Approva» sulla riga (ADR 0056)", async ({ page }) => {
+  await openPlan(page, createState());
+  await expect(page.locator(".attention")).toHaveCount(0);
+  await expect(page.locator(".w-row", { hasText: "VO2max" }).getByRole("button", { name: "Approva" })).toBeVisible();
+});
+
+test("con due bozze approvabili l'avviso le approva insieme (ADR 0056)", async ({ page }) => {
+  const two = createState();
+  (two.tables.workouts.find((w) => w.title === "Lungo") as Record<string, unknown>).status = "draft";
+  await openPlan(page, two);
+  const note = page.locator(".attention");
+  await expect(note).toContainText("2 sedute sono in bozza");
+  await note.getByRole("button", { name: "Approva le 2" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "2 sedute approvate." })).toBeVisible();
+  await expect(note).toHaveCount(0);
+});
+
+test("i giorni di riposo stanno su una riga sola, più bassi dei giorni con sedute (ADR 0056)", async ({ page }) => {
+  await openPlan(page, createState());
+  const rest = page.locator(".week-day.rest-day").first();
+  await expect(rest).toContainText(/Mercoledì\s*14 ott\s*Riposo/);
+  const label = (await rest.locator(".week-day-label").boundingBox())!;
+  const text = (await rest.locator(".rest").boundingBox())!;
+  // Giorno e «Riposo» sulla stessa riga, anche sul telefono.
+  expect(Math.abs(label.y + label.height / 2 - (text.y + text.height / 2))).toBeLessThan(4);
+  const restHeight = (await rest.boundingBox())!.height;
+  expect(restHeight).toBeLessThan(44);
+});
+
+test("sul telefono «Prosegui il piano» e «Ripianifica da…» stanno nel menu «Piano» (ADR 0056)", async ({ page }, info) => {
+  await openPlan(page, createState());
+  const menu = page.getByRole("button", { name: "Piano", exact: true });
+  const prosegui = page.getByRole("button", { name: "Prosegui il piano" });
+  if (info.project.name !== "mobile") {
+    // Su desktop le azioni stanno in riga, senza menu.
+    await expect(menu).toBeHidden();
+    await expect(prosegui).toBeVisible();
+    return;
+  }
+  await expect(prosegui).toBeHidden();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  // Tre righe: settimana, Settimana/Storico con il menu, «Sincronizza settimana».
+  const mode = (await page.getByRole("group", { name: "Vista del piano" }).boundingBox())!;
+  const menuBox = (await menu.boundingBox())!;
+  const sync = (await page.getByRole("button", { name: "Sincronizza settimana" }).boundingBox())!;
+  const nav = (await page.locator(".week-nav").boundingBox())!;
+  expect(Math.abs(menuBox.y - mode.y)).toBeLessThan(4);
+  expect(nav.y + nav.height).toBeLessThanOrEqual(mode.y);
+  expect(mode.y + mode.height).toBeLessThanOrEqual(sync.y);
+
+  await menu.click();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await expect(prosegui).toBeVisible();
+  await expect(page.getByRole("button", { name: /Ripianifica da/ })).toBeVisible();
+  // Esc chiude e riporta il focus al pulsante.
+  await page.keyboard.press("Escape");
+  await expect(prosegui).toBeHidden();
+  await expect(menu).toBeFocused();
+  // Un clic fuori chiude; una scelta apre il dialogo e chiude il menu.
+  await menu.click();
+  await page.locator(".week-title").click();
+  await expect(prosegui).toBeHidden();
+  await menu.click();
+  await prosegui.click();
+  await expect(page.getByRole("dialog")).toContainText("Prosegui il piano");
 });

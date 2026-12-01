@@ -6,3 +6,10 @@ export async function openSection(page: Page, title: string) {
   const toggle = page.locator(".section-toggle", { has: page.locator(".section-name", { hasText: new RegExp(`^${title}$`) }) });
   if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
 }
+
+/** Clicca «Prosegui il piano» o «Ripianifica da…»: sul telefono stanno nel menu «Piano» (ADR 0056). */
+export async function planAction(page: Page, name: RegExp | string) {
+  const menu = page.getByRole("button", { name: "Piano", exact: true });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole("button", { name }).click();
+}
