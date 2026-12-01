@@ -1,6 +1,6 @@
 # 0058 — Pannello della seduta e dialoghi asciutti
 
-**Quando leggerlo**: prima di cambiare le cifre, il tempo per zona, il focus iniziale o il piede del pannello della seduta, il dialogo dell'RPE, «Ripianifica» o l'anteprima di «Sincronizza settimana».
+**Quando leggerlo**: prima di cambiare le cifre, il tempo per zona, il focus iniziale o il piede del pannello della seduta, il dialogo dell'RPE, «Ripianifica», l'anteprima di «Sincronizza settimana» o l'editor della struttura.
 
 **Stato**: attiva.
 
@@ -15,6 +15,7 @@ Nell'audit UI/UX del 1° dicembre 2026 (versione 1.14.0, fatto con gli screensho
 5. **Dialogo dell'RPE.** Il cursore mostrava il pallino a 5 anche quando il testo diceva «Scegli un valore», e sotto c'era un paragrafo tecnico («Obbligatoria. Va con la seduta alla prossima generazione…»).
 6. **«Ripianifica».** «Settimane da generare» era un campo numerico che accettava valori sbagliati, con tre righe d'aiuto sotto. Ogni seduta già su Intervals.icu ripeteva la stessa nota lunga sulla rimozione.
 7. **«Sincronizza settimana».** «Non verranno inviate» e «Già allineate» pesavano quanto i gruppi che cambiano davvero qualcosa.
+8. **Editor della struttura denso.** Ogni step era una card; dentro una ripetuta, una card dentro una card, contro la regola di un solo livello di card. Ogni step aveva tre icone sempre visibili (su, giù, rimuovi).
 
 ## Decisione
 
@@ -33,6 +34,7 @@ Decisione del coach del 1° dicembre 2026.
    - L'aiuto («al massimo 4 settimane», quando usare «Prosegui il piano») va dietro l'icona Info.
    - Le sedute già su Intervals.icu dicono «Su Intervals.icu»; la nota sulla rimozione compare una volta sopra l'elenco.
 7. **«Sincronizza settimana»**: i gruppi senza cambiamenti stanno in una riga richiudibile chiusa, «2 sedute senza cambiamenti».
+8. **Editor della struttura**: dentro una ripetuta gli step sono righe separate da filetti. Con il mouse le icone di una riga compaiono al passaggio o al focus; al tocco restano visibili.
 
 ## Alternative considerate
 
@@ -45,5 +47,6 @@ Decisione del coach del 1° dicembre 2026.
 ## Conseguenze
 
 - Su telefono il pulsante di annullamento si riconosce dall'icona e dal colore `--danger`; il nome completo si legge su desktop.
+- Con il mouse le icone non si vedono finché non si passa sulla riga: chi usa la tastiera le trova con Tab, che le mostra.
 - Il controllo «Scegli da 1 a 4 settimane» (audit A-27) non serve più: lo garantisce il selettore.
-- E2e in `plan.spec.ts`: testi delle cifre, niente tempo per zona con una zona, focus sul titolo, piede su una riga anche su telefono, aiuto dell'RPE dietro l'icona, selettore delle settimane, nota unica in «Ripianifica», riga chiusa in «Sincronizza settimana».
+- E2e in `plan.spec.ts`: testi delle cifre, niente tempo per zona con una zona, focus sul titolo, piede su una riga anche su telefono, aiuto dell'RPE dietro l'icona, selettore delle settimane, nota unica in «Ripianifica», riga chiusa in «Sincronizza settimana», righe della ripetuta e icone al passaggio.

@@ -124,7 +124,22 @@ function isRepeat(b: WorkoutBlock): b is Extract<WorkoutBlock, { kind: "repeat" 
 .step-repeat-label { flex: 1 1 160px; font-weight: 600; }
 .step-times { color: var(--text-muted); }
 .step-repeat .step-tools { margin-left: auto; }
+/* Dentro una ripetuta gli step sono righe separate da filetti, non card dentro la card (ADR 0058). */
+.step-repeat .step-row {
+  padding: var(--sp-2) 0 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
 .step-add { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+/* Con il mouse le icone di una riga compaiono al passaggio o al focus; al tocco restano visibili. */
+@media (hover: hover) and (pointer: fine) {
+  .step-tools { opacity: 0; transition: opacity 0.12s; }
+  .step-row:hover > .step-tools, .step-row:focus-within > .step-tools,
+  .step-repeat-head:hover > .step-tools, .step-repeat-head:focus-within > .step-tools { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .step-tools { transition: none; } }
 /* Touch: stesso testo da 16px e altezza da 44px degli altri campi (base.css). */
 @media (pointer: coarse) {
   .step-repeat-head input { min-height: 44px; font-size: var(--fs-lg); }

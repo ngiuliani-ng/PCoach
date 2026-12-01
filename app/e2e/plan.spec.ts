@@ -632,3 +632,28 @@ test("il pannello della seduta si apre con il focus sul titolo; sul telefono il 
     expect(boxes[0]!.width).toBeLessThan(60);
   }
 });
+
+test("editor della struttura: nella ripetuta righe con filetti, icone al passaggio del mouse (ADR 0058)", async ({ page }, info) => {
+  await openPlan(page, createState());
+  await page.getByRole("button", { name: /Apri VO2max/ }).click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByRole("button", { name: "Modifica", exact: true }).click();
+  const inner = drawer.locator(".step-repeat .step-row").first();
+  // Niente card dentro la card: senza angoli arrotondati né bordo a destra.
+  await expect(inner).toHaveCSS("border-top-left-radius", "0px");
+  await expect(inner).toHaveCSS("border-right-width", "0px");
+  const tools = drawer.locator(".step-editor > .step-row").first().locator(".step-tools");
+  if (info.project.name === "mobile") {
+    // Al tocco le icone restano visibili.
+    await expect(tools).toHaveCSS("opacity", "1");
+    return;
+  }
+  await drawer.getByRole("heading", { name: "Struttura" }).hover();
+  await expect(tools).toHaveCSS("opacity", "0");
+  await drawer.locator(".step-editor > .step-row").first().hover();
+  await expect(tools).toHaveCSS("opacity", "1");
+  // Anche dalla tastiera: il focus su un'icona la mostra.
+  await drawer.getByRole("heading", { name: "Struttura" }).hover();
+  await tools.getByRole("button", { name: "Sposta giù" }).focus();
+  await expect(tools).toHaveCSS("opacity", "1");
+});
