@@ -113,6 +113,14 @@ export const FIELD_HELP = {
     text: "Regole pratiche, non valori fisiologici: decidono come PCoach classifica le sedute e gli scostamenti prima che Claude scriva il feedback, per tutti gli atleti.",
     more: "Esempio con i valori predefiniti: una seduta di 60 minuti è svolta da 48 minuti (80%) a 72 (120%), svolta in parte da 30 a 48 (50%), molto più breve sotto i 30. Le stesse soglie decidono «Svolta in parte» nel Piano. Le soglie sulla qualità dei dati decidono quando il feedback può parlare di completamento, RPE, benessere e distribuzione dell'intensità."
   },
+  "settings.zone_sources": {
+    text: "I modelli noti vengono da Coggan (potenza e frequenza cardiaca della bici) e da Friel (frequenza cardiaca della bici e passo della corsa); per il nuoto è il modello predefinito di Intervals.icu.",
+    more: "I modelli a 7 zone di Coggan e di Friel sono i predefiniti di Intervals.icu; quelli a 5 zone uniscono in una sola le zone sopra la soglia."
+  },
+  "settings.data_quality": {
+    text: "Sotto queste soglie il feedback non parla di un dato: troppe sedute non valutabili per il tasso di completamento, poche attività con l'RPE, pochi giorni con il benessere, pochi minuti con i dati delle zone per la distribuzione dell'intensità.",
+    more: "Le soglie in alto sono in percentuale della durata prevista della seduta (svolta, in parte) o del volume previsto (scostamenti)."
+  },
   "settings.intensity_domains": {
     text: "Ogni modello divide le sue zone in tre intensità: bassa Z1 e Z2; alta le zone che iniziano dalla soglia (100%) in su; media quelle in mezzo. La riga sotto i limiti dice come risulta.",
     more: "Non c'è un valore da impostare: cambiando i limiti di un modello cambiano anche le sue intensità. Una zona che contiene la soglia (per esempio la Z4 di Coggan, 90-105% dell'FTP) è media. Le usano la distribuzione dell'intensità del feedback, «Intensità alta» della seduta e la generazione del piano. Le sedute di qualità sono quelle con lavoro oltre la Z2."

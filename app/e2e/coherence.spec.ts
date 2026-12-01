@@ -162,7 +162,6 @@ test("le intensità vengono dai modelli di zone e non si impostano a parte; solo
   await page.goto("./#/impostazioni");
   await expect(page.getByRole("button", { name: /Intensità per sistema di zone/ })).toHaveCount(0);
   await openSection(page, "Modelli di zone");
-  await page.getByText("Bici, potenza").click();
   const power7 = page.getByRole("group", { name: "Bici, potenza, 7 zone: limiti in percentuale" });
   const line = power7.locator("xpath=..").locator(".zone-domains");
   await expect(line).toHaveText("Intensità: bassa Z1-Z2, media Z3-Z4, alta Z5-Z7");

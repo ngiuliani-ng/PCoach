@@ -1,16 +1,18 @@
 # 0060 — Profilo e impostazioni compatti
 
-**Quando leggerlo**: prima di cambiare la disponibilità settimanale, le discipline o le rilevazioni delle soglie nel Profilo.
+**Quando leggerlo**: prima di cambiare la disponibilità settimanale, le discipline o le rilevazioni delle soglie nel Profilo, i modelli di zone o la classificazione delle sedute nelle Impostazioni.
 
 **Stato**: attiva.
 
 ## Contesto
 
-Nell'audit UI/UX del 1° dicembre 2026 (versione 1.14.0, fatto con gli screenshot dell'app sul backend finto degli e2e), il Profilo ripeteva etichette e campi vuoti.
+Nell'audit UI/UX del 1° dicembre 2026 (versione 1.14.0, fatto con gli screenshot dell'app sul backend finto degli e2e), il Profilo ripeteva etichette e campi vuoti, e le Impostazioni erano lunghe e con etichette di tre righe.
 
 1. **Disponibilità ripetuta.** «Durata massima (min)» e «Attività abituale» comparivano su ognuno dei sette giorni: quattordici etichette uguali.
 2. **«Sport» che ripete il titolo.** Ogni card di una disciplina era intitolata con lo sport e aveva subito sotto un selettore «Sport».
 3. **Campi quasi sempre vuoti.** Ogni rilevazione delle soglie mostrava sempre LTHR, VO2max, tipo di test e nota, che di solito restano vuoti.
+4. **Modelli di zone lunghissimi.** Quattro misure per due sistemi, tutte in `<details>` con il triangolo nativo «▼» (diverso dalle frecce del resto dell'app), e la fonte bibliografica sotto ogni modello.
+5. **Etichette della classificazione su tre righe** («Sedute non valutabili oltre cui non si dà il tasso di completamento (%)»).
 
 ## Decisione
 
@@ -19,10 +21,13 @@ Decisione del coach del 1° dicembre 2026.
 1. **Disponibilità in tabella**: giorno, «Disponibile», «Durata massima (min)», «Attività abituale», con le intestazioni una volta sola. Ogni campo ha il nome con il giorno («Lunedì: durata massima (min)»). Sotto i 560px ogni giorno è un blocco con le etichette sopra i campi.
 2. **Lo sport si sceglie aggiungendo la disciplina**: «Aggiungi disciplina» apre l'elenco degli sport non ancora presenti. La card non ha il selettore «Sport».
 3. **Rilevazioni delle soglie**: data, fonte e soglia sempre visibili; LTHR, VO2max, tipo di test e nota in «Altri dati», aperto se uno di loro ha un valore.
+4. **Modelli di zone, una misura alla volta**: un selettore a segmenti («Potenza bici», «FC bici», «Passo corsa», «Passo nuoto»). Le fonti dei modelli vanno nella guida della sezione. Un limite non valido seleziona la misura che lo contiene.
+5. **Classificazione con etichette brevi** («Svolta da», «Minuti in zona da») e l'unità come suffisso del campo; il nome completo resta per i lettori di schermo e contiene l'etichetta visibile. Cosa decide ogni soglia lo dice la guida.
 
 ## Alternative considerate
 
 - **Disponibilità come sette caselle in fila, con durata e attività solo per i giorni scelti**: scartata. Nasconderebbe l'attività abituale dei giorni non disponibili, che spesso spiega perché non lo sono.
+- **Modelli di zone in un menu a tendina**: scartata. Con quattro misure i segmenti mostrano tutte le scelte a colpo d'occhio; sul telefono vanno su due righe.
 - **Selettore «Sport» solo per le discipline nuove**: scartata. Cambiare sport a una disciplina esistente non serve: si toglie e se ne aggiunge un'altra.
 
 ## Conseguenze
@@ -30,4 +35,5 @@ Decisione del coach del 1° dicembre 2026.
 - Non si può più aggiungere due volte lo stesso sport.
 - Per cambiare lo sport di una disciplina la si toglie e se ne aggiunge un'altra.
 - `MetricFieldDef.optional` (`constants.ts`) segna i campi che vanno in «Altri dati». `DisclosureMenu` ha `align="start"` per un pulsante al bordo sinistro.
-- E2e in `ux.spec.ts`: tabella della disponibilità con i nomi dei campi, sport fra quelli mancanti, «Altri dati» chiuso o aperto.
+- Nuove voci della guida: `settings.zone_sources` (fonti dei modelli) e `settings.data_quality` (soglie di qualità dei dati).
+- E2e in `ux.spec.ts`: tabella della disponibilità con i nomi dei campi, sport fra quelli mancanti, «Altri dati» chiuso o aperto. In `zones.spec.ts`: selettore delle misure, niente fonti sotto i modelli.

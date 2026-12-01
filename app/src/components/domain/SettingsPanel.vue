@@ -28,19 +28,21 @@ import ZoneModelsEditor from "./ZoneModelsEditor.vue";
 const settings = useSettingsStore();
 const paramErrors = computed(() => validateFeedbackParams(settings.settings.feedback_params));
 
-type ParamField = [keyof FeedbackParams, string];
+// Etichetta breve visibile, nome completo per i lettori di schermo (che contiene quella breve) e unita'
+// come suffisso del campo; cosa decide ogni soglia lo dice la guida della sezione (ADR 0060).
+type ParamField = [keyof FeedbackParams, string, string, string];
 const MAIN_PARAMS: ParamField[] = [
-  ["completed_min_pct", "Seduta svolta da (% della durata)"],
-  ["completed_max_pct", "Seduta svolta fino a (% della durata)"],
-  ["partial_min_pct", "Seduta svolta in parte da (% della durata)"],
-  ["deviation_minor_pct", "Scostamento di volume lieve da (%)"],
-  ["deviation_notable_pct", "Scostamento di volume rilevante da (%)"]
+  ["completed_min_pct", "Svolta da", "Seduta svolta da (% della durata)", "%"],
+  ["completed_max_pct", "Svolta fino a", "Seduta svolta fino a (% della durata)", "%"],
+  ["partial_min_pct", "In parte da", "Seduta svolta in parte da (% della durata)", "%"],
+  ["deviation_minor_pct", "Scostamento lieve da", "Scostamento lieve da (% del volume)", "%"],
+  ["deviation_notable_pct", "Scostamento rilevante da", "Scostamento rilevante da (% del volume)", "%"]
 ];
 const DATA_PARAMS: ParamField[] = [
-  ["unknown_max_share_pct", "Sedute non valutabili oltre cui non si dà il tasso di completamento (%)"],
-  ["min_rpe_coverage_pct", "Attività con RPE per parlare della risposta dell'atleta (%)"],
-  ["min_wellness_days", "Giorni con dati di benessere per parlarne (su 7)"],
-  ["min_distribution_minutes", "Minuti minimi per la distribuzione dell'intensità"]
+  ["unknown_max_share_pct", "Non valutabili fino a", "Non valutabili fino a (% delle sedute), per dare il tasso di completamento", "%"],
+  ["min_rpe_coverage_pct", "Attività con RPE da", "Attività con RPE da (%), per parlare della risposta dell'atleta", "%"],
+  ["min_wellness_days", "Giorni di benessere da", "Giorni di benessere da (su 7), per parlarne", "su 7"],
+  ["min_distribution_minutes", "Minuti in zona da", "Minuti in zona da, per la distribuzione dell'intensità", "min"]
 ];
 const CLASSIFICATION_KEYS = [...MAIN_PARAMS, ...DATA_PARAMS].map(([k]) => k);
 
@@ -215,17 +217,17 @@ async function onSave() {
       :summary="classificationSummary" :attention="CLASSIFICATION_KEYS.some((k) => paramErrors[k])" guide
       @toggle="sections.toggle('imp-classificazione')" @guide="openGuide('impostazioni-classificazione')">
       <div class="field-row">
-        <label v-for="[key, label] in MAIN_PARAMS" :key="key" class="field">
+        <label v-for="[key, label, full, unit] in MAIN_PARAMS" :key="key" class="field">
           <span class="field-label">{{ label }}</span>
-          <input type="number" step="1" v-model.number="settings.settings.feedback_params[key]" :aria-invalid="!!paramErrors[key]" />
+          <span class="input-suffix"><input type="number" step="1" v-model.number="settings.settings.feedback_params[key]" :aria-label="full" :aria-invalid="!!paramErrors[key]" /><span aria-hidden="true">{{ unit }}</span></span>
           <span v-if="paramErrors[key]" class="error-text helper-text">{{ paramErrors[key] }}</span>
         </label>
       </div>
       <h4 class="subsection-title">Qualità dei dati</h4>
       <div class="field-row">
-        <label v-for="[key, label] in DATA_PARAMS" :key="key" class="field">
+        <label v-for="[key, label, full, unit] in DATA_PARAMS" :key="key" class="field">
           <span class="field-label">{{ label }}</span>
-          <input type="number" step="1" v-model.number="settings.settings.feedback_params[key]" :aria-invalid="!!paramErrors[key]" />
+          <span class="input-suffix"><input type="number" step="1" v-model.number="settings.settings.feedback_params[key]" :aria-label="full" :aria-invalid="!!paramErrors[key]" /><span aria-hidden="true">{{ unit }}</span></span>
           <span v-if="paramErrors[key]" class="error-text helper-text">{{ paramErrors[key] }}</span>
         </label>
       </div>

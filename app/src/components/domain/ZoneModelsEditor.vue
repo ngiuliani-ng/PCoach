@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Modelli di zone per allineare Intervals.icu a PCoach (ADR 0029): per ogni misura e sistema di
-// zone, un modello noto (preset) o limiti personalizzati, in percentuale della soglia. Spiegazione nella
-// guida della sezione, ripristino in SettingsPanel.
-import { watch } from "vue";
+// zone, un modello noto (preset) o limiti personalizzati, in percentuale della soglia. Spiegazione e
+// fonti dei modelli nella guida della sezione, ripristino in SettingsPanel. Una misura alla volta, scelta
+// con un selettore a segmenti (ADR 0060).
+import { ref, watch } from "vue";
 import { useSettingsStore } from "../../stores/settings";
 import { boundsError, presetsFor, ZONE_MODEL_INFO, ZONE_MODEL_KEYS, ZONE_PRESETS, type ZoneModelKey } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
@@ -13,9 +14,7 @@ const settings = useSettingsStore();
 
 const model = (key: ZoneModelKey, n: ZoneCount) => settings.settings.zone_models[key][n]!;
 
-function presetOf(key: ZoneModelKey, id: string) {
-  return ZONE_PRESETS[key].find((p) => p.id === id);
-}
+const presetOf = (key: ZoneModelKey, id: string) => ZONE_PRESETS[key].find((p) => p.id === id);
 
 function choosePreset(key: ZoneModelKey, n: ZoneCount, id: string) {
   const p = presetOf(key, id);
@@ -30,16 +29,21 @@ function setBound(key: ZoneModelKey, n: ZoneCount, i: number, value: number) {
   settings.settings.zone_models[key][n] = { preset: same?.id ?? "custom", bounds };
 }
 
-// Una misura con un limite non valido si apre da sola, cosi' l'errore sotto i campi si vede (audit A-14);
-// non si richiude quando l'errore sparisce, per non chiuderla mentre il coach scrive.
-const detailsEls: Partial<Record<ZoneModelKey, HTMLDetailsElement>> = {};
+/** Nomi brevi delle misure nel selettore: stanno in una riga, o in due sul telefono. */
+const SHORT: Record<ZoneModelKey, string> = { cycling_power: "Potenza bici", cycling_hr: "FC bici", running_pace: "Passo corsa", swimming_pace: "Passo nuoto" };
+const current = ref<ZoneModelKey>(ZONE_MODEL_KEYS[0]);
+// Una misura con un limite non valido si seleziona da sola, cosi' l'errore sotto i campi si vede (audit A-14);
+// se la misura mostrata ha l'errore, resta quella.
 const invalidKeys = () => ZONE_MODEL_KEYS.filter((key) => ZONE_MODEL_INFO[key].counts.some((n) => boundsError(key, n, model(key, n).bounds)));
-watch(invalidKeys, (keys) => keys.forEach((key) => { const el = detailsEls[key]; if (el) el.open = true; }), { immediate: true, flush: "post" });
+watch(invalidKeys, (keys) => { if (keys.length && !keys.includes(current.value)) current.value = keys[0]; }, { immediate: true });
 </script>
 
 <template>
-  <details v-for="key in ZONE_MODEL_KEYS" :key="key" :ref="(el) => { if (el) detailsEls[key] = el as HTMLDetailsElement; }" class="review-sessions zone-models">
-    <summary>{{ ZONE_MODEL_INFO[key].label }} <span class="helper-text">({{ ZONE_MODEL_INFO[key].unit }})</span></summary>
+  <div class="segmented zone-measure" role="group" aria-label="Misura">
+    <button v-for="k in ZONE_MODEL_KEYS" :key="k" type="button" :aria-pressed="current === k" @click="current = k">{{ SHORT[k] }}</button>
+  </div>
+  <div v-for="key in [current]" :key="key" class="zone-models">
+    <p class="zone-unit">{{ ZONE_MODEL_INFO[key].label }}: limiti in {{ ZONE_MODEL_INFO[key].unit }}.</p>
     <div v-for="n in ZONE_MODEL_INFO[key].counts" :key="n" class="zone-model">
       <label class="field">
         <span class="field-label">Modello a {{ n }} zone</span>
@@ -57,11 +61,8 @@ watch(invalidKeys, (keys) => keys.forEach((key) => { const el = detailsEls[key];
         <span class="zone-bounds-last helper-text"><i class="zone-swatch" :style="{ background: zoneColor(n) }" aria-hidden="true"></i>Z{{ n }} oltre</span>
       </div>
       <p v-if="boundsError(key, n, model(key, n).bounds)" class="error-text helper-text">{{ boundsError(key, n, model(key, n).bounds) }}</p>
-      <template v-else>
-        <!-- Domini d'intensita' ricavati dai limiti (ADR 0050): cambiano con il modello. -->
-        <p class="zone-domains">Intensità: {{ domainsText(intensityBands(settings.settings.zone_models, key, n)) }}</p>
-        <p v-if="presetOf(key, model(key, n).preset)" class="helper-text">Fonte: {{ presetOf(key, model(key, n).preset)!.source }}</p>
-      </template>
+      <!-- Domini d'intensita' ricavati dai limiti (ADR 0050): cambiano con il modello. -->
+      <p v-else class="zone-domains">Intensità: {{ domainsText(intensityBands(settings.settings.zone_models, key, n)) }}</p>
     </div>
-  </details>
+  </div>
 </template>

@@ -64,7 +64,12 @@ test("in Impostazioni si sceglie il modello di zone da un preset o con limiti pr
   await installMockBackend(page, state);
   await page.goto("./#/impostazioni");
   await openSection(page, "Modelli di zone");
-  await page.getByText("Bici, potenza").click();
+  // Una misura alla volta, con un selettore a segmenti (ADR 0060): la prima è la potenza della bici.
+  const measure = page.getByRole("group", { name: "Misura" });
+  await expect(measure.getByRole("button")).toHaveText(["Potenza bici", "FC bici", "Passo corsa", "Passo nuoto"]);
+  await expect(measure.getByRole("button", { name: "Potenza bici" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#imp-modelli details")).toHaveCount(0);
+  await expect(page.locator("#imp-modelli")).not.toContainText("Fonte:");
   // Solo modelli a 5 e 7 zone (ADR 0050).
   await expect(page.getByRole("combobox", { name: "Modello a 3 zone" })).toHaveCount(0);
   const model5 = page.getByRole("combobox", { name: "Modello a 5 zone" }).first();
@@ -155,8 +160,8 @@ test("modello di zone non valido: niente conferma prima del rifiuto, sezione seg
   await installMockBackend(page, createState());
   await page.goto("./#/impostazioni?sezione=imp-modelli");
   const section = page.locator("#imp-modelli");
-  await section.locator("details").first().evaluate((d) => ((d as HTMLDetailsElement).open = true));
-  await section.locator("details").first().locator("input[type=number]").first().fill("500");
+  // La prima misura mostrata è la potenza della bici (ADR 0060).
+  await section.locator("input[type=number]").first().fill("500");
   await expect(section.getByText("Ogni valore va da 1 a 400.")).toBeVisible();
   await section.locator(".section-toggle").click();
   await expect(section.locator(".section-summary")).toHaveText("Un limite non è valido");
@@ -166,7 +171,7 @@ test("modello di zone non valido: niente conferma prima del rifiuto, sezione seg
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText("Correggi i modelli di zone prima di salvare.");
   await expect(section.locator(".section-toggle")).toHaveAttribute("aria-expanded", "true");
-  await expect(section.getByText("Ogni valore va da 1 a 400.")).toBeVisible();
+  await expect(section.getByRole("button", { name: "Potenza bici" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("anomalie con la scheda modificata: «Salva o annulla prima…» è un errore che resta (A-19)", async ({ page }) => {
