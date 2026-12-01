@@ -237,6 +237,15 @@ test("ripianifica da una data: anteprima delle differenze e applicazione in bozz
   expect(p.insert.find((i) => i.title === "Bici aerobica")?.primary_target).toBe("power"); // FTP presente
   await expect(page.getByRole("button", { name: /Apri Corsa facile/ })).toBeVisible();
   await expect(page.getByText(/Ripresa graduale/)).toBeVisible();
+
+  // La sostituita («Tempo», già su Intervals.icu) non è nella settimana, ma resta da rimuovere con «Sincronizza».
+  await expect(page.getByRole("button", { name: /Apri Tempo/ })).toHaveCount(0);
+  await expect(page.locator(".week-figures")).toContainText("da sincronizzare");
+  await expect(page.getByRole("button", { name: "Sincronizza settimana" })).toBeEnabled();
+  // Nello storico c'è, con «Sostituita».
+  await page.getByRole("button", { name: "Storico" }).click();
+  await page.getByLabel("Sedute").selectOption("closed");
+  await expect(page.getByRole("button", { name: /Apri Tempo/ })).toHaveAccessibleName(/, sostituita$/);
 });
 
 test("sincronizza la settimana: anteprima, errore parziale e nuovo tentativo solo sul fallito", async ({ page }) => {

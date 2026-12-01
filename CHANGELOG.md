@@ -12,8 +12,14 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Modificato
+- Nella vista Settimana della tab Piano le sedute sostituite da una ripianificazione non compaiono più: si trovano nello Storico (filtro «Annullate o sostituite»); se sono ancora su Intervals.icu restano contate in «da sincronizzare» e «Sincronizza settimana» le rimuove — richiesta del coach: nella settimana conta la seduta che le ha sostituite, le vecchie servono solo da storico; le annullate restano visibili — docs: design-ui.
+
 ### Corretto
 - La barra «Intensità prevista» del riepilogo della settimana (e quelle del Feedback) è arrotondata su entrambi i lati anche quando manca un dominio, per esempio senza intensità alta — i domini a zero restano nella pagina nascosti, e l'angolo arrotondato finiva su quello invisibile; ora gli angoli li arrotonda la barra — docs: nessuno.
+
+### Interno
+- Test e2e: dopo una ripianificazione la seduta sostituita non è nella settimana, resta da sincronizzare e compare nello Storico — il comportamento era nuovo e senza test — docs: nessuno.
 
 ## [1.15.2] — 2026-12-01
 
