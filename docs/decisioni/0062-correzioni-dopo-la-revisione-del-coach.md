@@ -30,6 +30,10 @@ Decisioni del coach del 1° dicembre 2026.
    - In «Ripianifica» «Settimane da generare» non ha più l'icona Info: l'etichetta più alta disallineava la riga, e aprire l'aiuto spostava tutto. Il selettore 1-4 dice già da sé il massimo; il selettore ha l'altezza del campo data.
    - «Sincronizza settimana» torna com'era: tutti i gruppi visibili, anche «Non verranno inviate» e «Già allineate». Il coach li legge per controllare la settimana prima di inviarla.
 
+6. **Feedback** (modifica i punti di [0059](0059-feedback-un-livello-di-card.md) sull'intestazione delle settimane).
+   - Le attività fuori dal piano sono righe della tabella «Sedute della settimana», al loro giorno, con «Extra» come esito e i minuti svolti. Prima se ne leggeva solo il numero («1 extra») e i minuti nel volume: il coach vuole vedere quali sono.
+   - L'intestazione di ogni settimana è una riga a colonne di larghezza fissa: settimana, aderenza, svolte, poi stato e versione. L'esito c'è in ogni settimana con dati, non solo nelle approvate. Prima il testo seguiva badge e versione, quindi cambiava posizione da una riga all'altra e con molti feedback non si confrontava.
+
 ## Alternative considerate
 
 - **Lasciare il prossimo evento sotto il nome, insieme alle discipline**: scartata. Il coach vuole lì solo gli sport; il conto alla rovescia sta meglio fra le cifre.

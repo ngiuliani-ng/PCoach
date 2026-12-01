@@ -70,10 +70,10 @@ describe("widget e riepiloghi della settimana (ADR 0046)", () => {
     expect(volumeSummary(null, (d) => d)).toBe("");
   });
 
-  it("riga di una settimana approvata: aderenza e sedute svolte (ADR 0059)", () => {
-    expect(weekOutcome(input as never)).toBe("Aderenza 75%, 3 su 4 svolte");
-    expect(weekOutcome({ metrics: { sessions: sessions({ assigned: 2, pending: 2 }), completion_rate: rate(null, false) } } as never)).toBe("Aderenza n.c., 0 su 2 svolte");
-    expect(weekOutcome(null)).toBe("");
+  it("intestazione di una settimana: aderenza e sedute svolte, in due colonne (ADR 0059, 0062)", () => {
+    expect(weekOutcome(input as never)).toEqual({ adherence: "Aderenza 75%", done: "3 su 4 svolte" });
+    expect(weekOutcome({ metrics: { sessions: sessions({ assigned: 2, pending: 2 }), completion_rate: rate(null, false) } } as never)).toEqual({ adherence: "Aderenza n.c.", done: "0 su 2 svolte" });
+    expect(weekOutcome(null)).toBeNull();
   });
 
   it("stato di una settimana come lo legge il coach", () => {

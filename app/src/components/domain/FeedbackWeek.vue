@@ -9,7 +9,7 @@ import { showResultToast } from "../../composables/useToast";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { disciplineLabel, formatDate } from "../../constants";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
-import type { SessionOutcome } from "@shared/feedback/types.ts";
+import type { ActivityClass, ActivityResult, SessionOutcome, SessionResult } from "@shared/feedback/types.ts";
 import { coachFacts, coachKpis, reviewStatusLabel, volumeSummary, weekOutcome, wellnessSummary } from "../../domain/feedbackText";
 import FeedbackWeekData from "./FeedbackWeekData.vue";
 import { ChevronRight, CircleCheck, CircleDashed, LoaderCircle, PencilLine, RefreshCw, TriangleAlert } from "lucide-vue-next";
@@ -42,10 +42,11 @@ const collapsible = computed(() => r.value.status === "approved" || isFailed.val
 const open = ref(false);
 watch(() => props.focused, (f) => { if (f) open.value = true; }, { immediate: true });
 const showBody = computed(() => !collapsible.value || open.value);
-// Riga di una settimana approvata: com'e' andata, non quando e' stata approvata; «Approvato» e' lo stato
-// normale e non ha badge (ADR 0059).
+// Intestazione a colonne fisse (ADR 0059, 0062): settimana, aderenza, svolte, poi stato e versione. Ogni
+// settimana ha le stesse colonne, vuote se manca il dato, cosi' le cifre restano incolonnate fra le righe.
+// «Approvato» e' lo stato normale e non ha badge.
 const isApproved = computed(() => r.value.status === "approved");
-const meta = computed(() => (isApproved.value ? weekOutcome(r.value.input) : ""));
+const outcome = computed(() => (r.value.status === "skipped" || isPreparing.value ? null : weekOutcome(r.value.input)));
 
 const OUTCOME_LABELS: Record<SessionOutcome, string> = {
   completed: "Svolta",
@@ -69,6 +70,20 @@ function doneText(done: number | null | undefined, planned: number | null | unde
 function dayText(weekday: string | undefined, date: string): string {
   return `${weekday ? `${weekday.slice(0, 3)} ` : ""}${formatDate(date, false)}`;
 }
+// Tabella delle sedute: le sedute del piano e, in chiaro, le attivita' svolte fuori dal piano (ADR 0062),
+// in ordine di giorno. Le attivita' abbinate a una seduta stanno gia' nella sua riga.
+const EXTRA_LABELS: Partial<Record<ActivityClass, string>> = { extra: "Extra", out_of_plan: "Fuori dal piano", other: "Extra" };
+type TableRow =
+  | { kind: "session"; key: string; date: string; s: SessionResult }
+  | { kind: "extra"; key: string; date: string; a: ActivityResult };
+const tableRows = computed<TableRow[]>(() => {
+  const i = r.value.input;
+  const rows: TableRow[] = (i?.sessions ?? []).map((s) => ({ kind: "session" as const, key: s.workout_id, date: s.date, s }));
+  for (const a of (i?.activities ?? []) as ActivityResult[]) {
+    if (EXTRA_LABELS[a.classification]) rows.push({ kind: "extra", key: a.activity_id, date: a.date, a });
+  }
+  return rows.sort((x, y) => x.date.localeCompare(y.date));
+});
 const facts = computed(() => coachFacts(r.value.input?.metrics));
 const kpis = computed(() => coachKpis(r.value.input));
 const volSum = computed(() => volumeSummary(r.value.input, disciplineLabel));
@@ -139,11 +154,14 @@ async function onRetry() {
         <time :datetime="review.period_start">{{ weekLabel(review.period_start) }}</time>
       </button>
       <time v-else :datetime="review.period_start">{{ weekLabel(review.period_start) }}</time>
-      <span v-if="!isApproved" class="w-badge" :class="badge.tone">
-        <component :is="badge.icon" :size="14" aria-hidden="true" />{{ badge.text }}
+      <span class="fh-adherence">{{ outcome?.adherence }}</span>
+      <span class="fh-done">{{ outcome?.done }}</span>
+      <span class="fh-tail">
+        <span v-if="!isApproved" class="w-badge" :class="badge.tone">
+          <component :is="badge.icon" :size="14" aria-hidden="true" />{{ badge.text }}
+        </span>
+        <span v-if="review.revision > 1" class="review-muted">versione {{ review.revision }}</span>
       </span>
-      <span v-if="review.revision > 1" class="review-muted">versione {{ review.revision }}</span>
-      <span v-if="meta" class="review-muted">{{ meta }}</span>
     </div>
 
     <!-- Errori e loro azione: visibili anche con la riga chiusa (audit FB-07). -->
@@ -225,13 +243,22 @@ async function onRetry() {
                     <tr><th scope="col">Giorno</th><th scope="col">Seduta</th><th scope="col">Esito</th><th scope="col">Svolto</th><th scope="col">In zona</th></tr>
                   </thead>
                   <tbody>
-                    <tr v-for="s in review.input!.sessions" :key="s.workout_id">
-                      <td data-label="Giorno" class="review-session-date">{{ dayText(s.weekday, s.date) }}</td>
-                      <td data-label="Seduta">{{ s.title || disciplineLabel(s.discipline) }} <span v-if="s.key_session" class="w-badge plain key-badge">chiave</span></td>
-                      <td data-label="Esito" :class="{ 'review-caution': CAUTION.has(s.outcome) }">{{ OUTCOME_LABELS[s.outcome] }}</td>
-                      <td data-label="Svolto" class="num" :class="{ 'review-muted': s.done_minutes == null }">{{ doneText(s.done_minutes, s.planned_minutes) }}</td>
-                      <td data-label="In zona" class="num"><template v-if="s.quality && s.quality.done_min != null">{{ s.quality.done_min }} / {{ s.quality.planned_min }} min Z{{ s.quality.from_zone }}+</template><span v-else class="review-muted">—</span></td>
-                    </tr>
+                    <template v-for="row in tableRows" :key="row.key">
+                      <tr v-if="row.kind === 'session'">
+                        <td data-label="Giorno" class="review-session-date">{{ dayText(row.s.weekday, row.s.date) }}</td>
+                        <td data-label="Seduta">{{ row.s.title || disciplineLabel(row.s.discipline) }} <span v-if="row.s.key_session" class="w-badge plain key-badge">chiave</span></td>
+                        <td data-label="Esito" :class="{ 'review-caution': CAUTION.has(row.s.outcome) }">{{ OUTCOME_LABELS[row.s.outcome] }}</td>
+                        <td data-label="Svolto" class="num" :class="{ 'review-muted': row.s.done_minutes == null }">{{ doneText(row.s.done_minutes, row.s.planned_minutes) }}</td>
+                        <td data-label="In zona" class="num"><template v-if="row.s.quality && row.s.quality.done_min != null">{{ row.s.quality.done_min }} / {{ row.s.quality.planned_min }} min Z{{ row.s.quality.from_zone }}+</template><span v-else class="review-muted">—</span></td>
+                      </tr>
+                      <tr v-else class="extra-row">
+                        <td data-label="Giorno" class="review-session-date">{{ dayText(row.a.weekday, row.a.date) }}</td>
+                        <td data-label="Seduta">{{ row.a.discipline === "other" ? "Altra attività" : disciplineLabel(row.a.discipline) }}</td>
+                        <td data-label="Esito">{{ EXTRA_LABELS[row.a.classification] }}</td>
+                        <td data-label="Svolto" class="num">{{ row.a.minutes }} min</td>
+                        <td data-label="In zona" class="num"><span class="review-muted">—</span></td>
+                      </tr>
+                    </template>
                   </tbody>
                 </table>
               </div>

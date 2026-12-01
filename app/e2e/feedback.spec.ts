@@ -26,5 +26,7 @@ test("rivede una bozza di feedback, modifica il testo e la approva", async ({ pa
   const review = state.tables.weekly_reviews[0];
   expect(review.status).toBe("approved");
   expect(review.output_text).toBe("Ciao Giulia, tre sedute su quattro: com'è andata giovedì?");
-  await expect(page.locator("#feedback-review-1 .feedback-head")).toContainText("Aderenza 75%, 3 su 4 svolte");
+  await expect(page.locator("#feedback-review-1 .feedback-head")).toContainText("Aderenza 75%");
+  await expect(page.locator("#feedback-review-1 .feedback-head")).toContainText("3 su 4 svolte");
+  await expect(page.locator("#feedback-review-1 .feedback-head .w-badge")).toHaveCount(0);
 });

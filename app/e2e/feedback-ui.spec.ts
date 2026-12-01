@@ -121,7 +121,8 @@ test("le settimane chiuse sono una riga che si apre con un clic; l'errore resta 
   const toggle = done.getByRole("button", { name: /21 set – 27 set 2026/ });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   // Da chiusa dice com'è andata, senza il badge «Approvato», che è lo stato normale (ADR 0059).
-  await expect(done.locator(".feedback-head")).toContainText("Aderenza 75%, 3 su 4 svolte");
+  await expect(done.locator(".fh-adherence")).toHaveText("Aderenza 75%");
+  await expect(done.locator(".fh-done")).toHaveText("3 su 4 svolte");
   await expect(done.locator(".feedback-head .w-badge")).toHaveCount(0);
   await expect(done).not.toContainText("approvato il");
   await expect(done.getByText("Testo approvato per Giulia.")).toBeHidden();
@@ -137,6 +138,9 @@ test("le settimane chiuse sono una riga che si apre con un clic; l'errore resta 
   await expect(skipped).toContainText("Nessuna seduta da valutare");
   await expect(skipped).not.toContainText("Aderenza");
   await expect(skipped).not.toContainText("non c'erano sedute");
+  // Colonne fisse (ADR 0062): aderenza, svolte e stato stanno alla stessa x in ogni settimana.
+  const xs = async (sel: string) => Promise.all([done, failed, skipped].map(async (w) => Math.round((await w.locator(sel).boundingBox())!.x)));
+  for (const sel of [".fh-adherence", ".fh-done", ".fh-tail"]) expect(new Set(await xs(sel)).size).toBe(1);
   // La bozza resta aperta, con le etichette chiare.
   const draft = page.locator("#feedback-review-1");
   // Nessuna frase dei conteggi in alto: aderenza e conteggi stanno nella sintesi per il coach (ADR 0045).
@@ -146,7 +150,7 @@ test("le settimane chiuse sono una riga che si apre con un clic; l'errore resta 
   // Numeri chiave come testo, con didascalie brevi (ADR 0046, 0059): aderenza sempre presente, sedute svolte, volume.
   const kpi = coach.locator(".fw-figures > div");
   await expect(kpi.nth(0)).toHaveText("Aderenza75%su 4 valutabili");
-  await expect(kpi.nth(1)).toHaveText("Sedute svolte3 su 41 senza attività");
+  await expect(kpi.nth(1)).toHaveText("Sedute svolte3 su 41 senza attività, 1 extra");
   await expect(kpi.nth(2)).toHaveText("Volume+9%273 contro 250 min");
   await expect(coach.locator(".kpi, .stat-tile")).toHaveCount(0);
   // Messaggio per l'atleta in un oggetto separato dalla sintesi.
@@ -210,6 +214,9 @@ test("benessere in tabella, carico come testo, «chiave» come badge, Info accan
   await sessions.locator("summary").click();
   await expect(sessions.locator(".key-badge")).toHaveText("chiave");
   await expect(sessions).not.toContainText("·");
+  // Le attività fuori dal piano sono righe della tabella, in ordine di giorno (ADR 0062).
+  await expect(sessions.locator("tbody tr td:first-child")).toHaveText(["lun 6 ott", "mar 7 ott", "mer 8 ott", "gio 9 ott"]);
+  await expect(sessions.locator("tr.extra-row")).toHaveText(/mar 7 ott\s*Bici\s*Extra\s*40 min\s*—/);
   // L'icona della guida sta subito dopo il titolo.
   const title = (await page.getByRole("heading", { name: "Feedback settimanale" }).boundingBox())!;
   const info = (await page.getByRole("button", { name: "Guida: Feedback settimanale" }).boundingBox())!;
