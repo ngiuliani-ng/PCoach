@@ -12,8 +12,8 @@ import { useAthletesStore } from "../../stores/athletes";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useSettingsStore } from "../../stores/settings";
 import { useReviewsStore } from "../../stores/reviews";
-import { fullName, formatDate, formatSigned, todayISO } from "../../constants";
-import { countdownText, parseLoadPattern, raceEvents } from "../../domain/planWeeks";
+import { disciplineLabel, fullName, formatDate, formatSigned, todayISO } from "../../constants";
+import { parseLoadPattern, raceEvents } from "../../domain/planWeeks";
 import { formatMinutes, miniBarScaleSeconds } from "../../domain/workoutState";
 import { latestLoad } from "../../domain/loadChart";
 import { weekProgress } from "../../domain/weekSummary";
@@ -182,13 +182,16 @@ const saveStatus = computed(() => {
   if (!athletes.currentId) return { state: "draft" as const, text: "Bozza non ancora salvata" };
   return { state: "saved" as const, text: "Scheda salvata" };
 });
-// Sotto il nome solo il prossimo evento, con quanto manca (ADR 0057): le discipline sono gia' nella sidebar.
+// Sotto il nome le discipline (ADR 0062); il prossimo evento e' una cifra della Panoramica.
+const disciplinesText = computed(() =>
+  profile.value.disciplines.map((d) => disciplineLabel(d.sport)).filter(Boolean).join(", ")
+);
 const nextEvent = computed(() => {
   const today = todayISO();
   const e = (profile.value.goals.target_events || [])
     .filter((e) => e.date && e.date >= today)
     .sort((a, b) => (a.date || "").localeCompare(b.date || ""))[0];
-  return e ? { ...e, countdown: countdownText(daysBetween(today, e.date!)) } : null;
+  return e ? { ...e, days: daysBetween(today, e.date!) } : null;
 });
 
 // ---------- Soglie: la disciplina mostrata (la scelgono anche le anomalie) ----------
@@ -356,7 +359,8 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
       Questa scheda è stata modificata altrove.
       <button type="button" class="link-btn" @click="onReloadRemote">Ricarica i dati più recenti</button>
     </p>
-    <p v-if="nextEvent" class="page-sub">Prossimo evento: {{ nextEvent.name || "senza nome" }}, {{ formatDate(nextEvent.date) }}, {{ nextEvent.countdown }}</p>
+    <!-- Su telefono niente riga: le tab restano in alto (audit UX-05), le discipline sono nella sidebar. -->
+    <p v-if="disciplinesText" class="page-sub wide-only">{{ disciplinesText }}</p>
 
     <div
       ref="tabsBar"
@@ -383,17 +387,26 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
 
     <!-- ===================== Panoramica ===================== -->
     <div v-show="tab === 'panoramica'" id="panel-panoramica" role="tabpanel" aria-labelledby="tab-panoramica">
-      <!-- Le cifre dell'atleta, come testo (ADR 0057): com'e' la forma e come va la settimana. -->
-      <dl v-if="formNow || weekNow.total" class="figures overview-figures">
+      <!-- Le cifre dell'atleta, come testo (ADR 0057, 0062): forma, settimana, tempo svolto, giorni alla gara. -->
+      <dl v-if="formNow || weekNow.total || nextEvent" class="figures overview-figures">
         <div v-if="formNow">
           <dt>Forma (TSB)</dt>
           <dd>{{ formatSigned(formNow.tsb) }}</dd>
-          <dd class="figure-detail">dati al {{ formatDate(formNow.date, false) }}</dd>
+          <dd class="figure-detail">{{ formNow.date === today ? "oggi" : `dati al ${formatDate(formNow.date, false)}` }}</dd>
         </div>
         <div v-if="weekNow.total">
           <dt>Svolte questa settimana</dt>
           <dd>{{ weekNow.done }} di {{ weekNow.total }}</dd>
-          <dd class="figure-detail">{{ formatMinutes(weekNow.doneSeconds) }} su {{ formatMinutes(weekNow.plannedSeconds) }}</dd>
+        </div>
+        <div v-if="weekNow.total">
+          <dt>Tempo svolto</dt>
+          <dd>{{ formatMinutes(weekNow.doneSeconds) }}</dd>
+          <dd class="figure-detail">su {{ formatMinutes(weekNow.plannedSeconds) }}</dd>
+        </div>
+        <div v-if="nextEvent">
+          <dt>Giorni alla gara</dt>
+          <dd>{{ nextEvent.days === 0 ? "Oggi" : nextEvent.days }}</dd>
+          <dd class="figure-detail">{{ nextEvent.name || "senza nome" }}, {{ formatDate(nextEvent.date, false) }}</dd>
         </div>
       </dl>
       <section class="block">

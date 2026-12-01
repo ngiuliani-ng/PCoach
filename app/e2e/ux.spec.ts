@@ -277,7 +277,7 @@ test("profilo compatto: disponibilità in tabella, sport scelto aggiungendo la d
   await expect(page.locator("#sec-soglie").getByLabel("LTHR (bpm)")).toBeVisible();
 });
 
-test("intestazione della scheda: su telefono solo il prossimo evento e le tab in alto; la nuvola del salvataggio sempre, in ogni tab e stato (UX-05)", async ({ page }, info) => {
+test("intestazione della scheda: sotto il nome le discipline, su telefono nessuna riga e le tab in alto; la nuvola del salvataggio sempre, in ogni tab e stato (UX-05)", async ({ page }, info) => {
   const state = createState();
   const profile = (state.tables.athletes[0] as { data: { goals: Record<string, unknown> } }).data;
   profile.goals.target_events = [{ name: "Mezza di Bergamo", date: "2026-11-15", discipline: "running", distance_or_duration: "21 km", priority: "A", target_result: "" }];
@@ -285,8 +285,10 @@ test("intestazione della scheda: su telefono solo il prossimo evento e le tab in
   if (info.project.name === "mobile") await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
   const sub = page.locator(".page-sub");
-  // Solo il prossimo evento, con quanto manca: le discipline sono nella sidebar (ADR 0057).
-  await expect(sub).toHaveText("Prossimo evento: Mezza di Bergamo, 15 nov 2026, tra 36 giorni");
+  // Solo le discipline: il prossimo evento e' una cifra della Panoramica (ADR 0062). Su telefono la riga non c'e'.
+  if (info.project.name === "mobile") await expect(sub).toBeHidden();
+  else await expect(sub).toHaveText("Corsa, Bici");
+  await expect(page.locator(".overview-figures > div").last()).toHaveText(/Giorni alla gara\s*36\s*Mezza di Bergamo, 15 nov$/);
   await expect(page.getByText(/^Aggiornata il/)).toHaveCount(0);
   const status = page.locator(".page-header .save-status");
   // Salvata: nuvola con la spunta in ogni tab, senza testo visibile (la frase e' per i lettori di schermo).
@@ -313,7 +315,7 @@ test("intestazione della scheda: su telefono solo il prossimo evento e le tab in
   }
 });
 
-test("Panoramica: in cima la forma e le sedute svolte nella settimana (ADR 0057)", async ({ page }) => {
+test("Panoramica: in cima la forma, le sedute e il tempo svolti nella settimana (ADR 0057, 0062)", async ({ page }) => {
   const state = createState();
   const data = state.tables.athletes[0].data as Record<string, any>;
   data.training_status.load_metrics_log = [
@@ -329,7 +331,8 @@ test("Panoramica: in cima la forma e le sedute svolte nella settimana (ADR 0057)
   await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
   const figures = page.locator(".overview-figures");
   await expect(figures.locator("> div").nth(0)).toHaveText(/Forma \(TSB\)\s*−4\s*dati al 8 ott/);
-  await expect(figures.locator("> div").nth(1)).toHaveText(/Svolte questa settimana\s*1 di 2\s*46 min su 1 h 30 min$/);
+  await expect(figures.locator("> div").nth(1)).toHaveText(/Svolte questa settimana\s*1 di 2$/);
+  await expect(figures.locator("> div").nth(2)).toHaveText(/Tempo svolto\s*46 min\s*su 1 h 30 min$/);
   // Le cifre stanno sopra il grafico.
   const chart = (await page.getByRole("heading", { name: "Carico e forma" }).boundingBox())!;
   expect((await figures.boundingBox())!.y).toBeLessThan(chart.y);

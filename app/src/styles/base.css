@@ -1428,6 +1428,7 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
      a destra; «Sincronizza settimana» a tutta riga. */
   .plan-toolbar .week-nav { flex-basis: 100%; }
   .wf-sync { margin-left: 0; }
+  .page-sub.wide-only { display: none; }
   .toolbar-actions { display: contents; }
   .toolbar-actions > :first-child { margin-left: auto; }
   .toolbar-actions > button.primary { flex: 1 1 100%; }

@@ -1,0 +1,25 @@
+# 0062 — Correzioni dopo la revisione del coach
+
+**Quando leggerlo**: prima di cambiare una delle scelte di [0056](0056-tab-piano-ordinata.md)–[0059](0059-feedback-un-livello-di-card.md) che il coach ha corretto dopo averle provate: le cifre della Panoramica, la riga sotto il nome, i badge e il riepilogo della settimana nel Piano, il pannello della seduta, i dialoghi «Ripianifica» e «Sincronizza», le settimane del feedback.
+
+**Stato**: attiva. Modifica punti di [0056](0056-tab-piano-ordinata.md), [0057](0057-panoramica-con-le-cifre-dell-atleta.md), [0058](0058-pannello-della-seduta-e-dialoghi-asciutti.md) e [0059](0059-feedback-un-livello-di-card.md), indicati in ciascuna.
+
+## Contesto
+
+Il 1° dicembre 2026 il coach ha provato le modifiche dell'audit UI/UX (ADR 0055–0061, non ancora rilasciate) e ha segnato su una lista le scelte da correggere. Alcune toglievano informazioni che usava, altre non tenevano ferma l'interfaccia passando da un atleta o da una settimana all'altra.
+
+## Decisione
+
+Decisioni del coach del 1° dicembre 2026.
+
+1. **Panoramica** (modifica i punti 1 e 2 di [0057](0057-panoramica-con-le-cifre-dell-atleta.md)).
+   - Sotto il nome tornano le discipline, sole: la riga dice chi è l'atleta.
+   - Le cifre sono quattro, ognuna un elemento: «Forma (TSB)», con «oggi» o «dati al …»; «Svolte questa settimana», «2 di 4»; «Tempo svolto», «1 h 32» con «su 3 h 20»; «Giorni alla gara», il numero con nome e data dell'evento. Il tempo svolto sul previsto era una didascalia, ma è un dato a sé, e i giorni alla gara si leggono meglio accanto alla forma.
+
+## Alternative considerate
+
+- **Lasciare il prossimo evento sotto il nome, insieme alle discipline**: scartata. Il coach vuole lì solo gli sport; il conto alla rovescia sta meglio fra le cifre.
+
+## Conseguenze
+
+- `countdownText` non serve più e si toglie.

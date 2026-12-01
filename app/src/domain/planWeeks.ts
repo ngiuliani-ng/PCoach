@@ -85,12 +85,6 @@ export function raceEvents(events: { date?: string; name?: string; priority?: st
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** Quanto manca a una data: «oggi», «domani», «tra 50 giorni» (ADR 0057). */
-export function countdownText(days: number): string {
-  if (days <= 0) return "oggi";
-  return days === 1 ? "domani" : `tra ${days} giorni`;
-}
-
 export interface PlanWeek {
   /** 0 per i pochi giorni prima del primo lunedi' (raccordo), poi dalla 1. */
   number: number;
