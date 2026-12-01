@@ -10,6 +10,7 @@ import { useAuthStore } from "../../stores/auth";
 import { useTodoStore } from "../../stores/todo";
 import { CONNECTION_STATUS_LABELS, useConnectionStatus } from "../../composables/useConnectionStatus";
 import { disciplineLabel, fullName, formatSigned } from "../../constants";
+import { latestLoad } from "../../domain/loadChart";
 import { confirmLeaveProfile, confirmLeaveSettings } from "../../router";
 import IconButton from "../ui/IconButton.vue";
 import { Settings, LogOut, UserPlus, ListTodo } from "lucide-vue-next";
@@ -42,11 +43,8 @@ const items = computed(() =>
   athletes.sortedList.map((a) => {
     const p = athletes.athletes[a.id];
     const disciplines = (p?.disciplines || []).map((d) => disciplineLabel(d.sport)).join(", ");
-    const log = [...(p?.training_status?.load_metrics_log || [])]
-      .filter((e) => e.tsb != null)
-      .sort((x, y) => (x.date || "").localeCompare(y.date || ""));
-    const tsb = log.at(-1)?.tsb;
-    return { ...a, disciplines, tsb: tsb != null ? formatSigned(tsb) : null };
+    const last = latestLoad(p?.training_status?.load_metrics_log as { date?: string; tsb?: number | null }[] | undefined);
+    return { ...a, disciplines, tsb: last ? formatSigned(last.tsb) : null };
   })
 );
 

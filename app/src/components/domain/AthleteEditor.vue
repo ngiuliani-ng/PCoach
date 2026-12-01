@@ -12,9 +12,12 @@ import { useAthletesStore } from "../../stores/athletes";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useSettingsStore } from "../../stores/settings";
 import { useReviewsStore } from "../../stores/reviews";
-import { fullName, formatDate, disciplineLabel, todayISO } from "../../constants";
-import { parseLoadPattern, raceEvents } from "../../domain/planWeeks";
-import { miniBarScaleSeconds } from "../../domain/workoutState";
+import { fullName, formatDate, formatSigned, todayISO } from "../../constants";
+import { countdownText, parseLoadPattern, raceEvents } from "../../domain/planWeeks";
+import { formatMinutes, miniBarScaleSeconds } from "../../domain/workoutState";
+import { latestLoad } from "../../domain/loadChart";
+import { weekProgress } from "../../domain/weekSummary";
+import { daysBetween, weekStartISO } from "@shared/workouts/calendar.ts";
 import { showToast, showResultToast } from "../../composables/useToast";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useIntervalsSync } from "../../composables/useIntervalsSync";
@@ -172,10 +175,6 @@ const guideLayer = useQueryLayer("guida");
 const guideKey = computed(() => (isGuideKey(guideLayer.value.value) ? guideLayer.value.value : null));
 const openGuide = (key: GuideKey) => guideLayer.open(key);
 
-// ---------- Riepilogo nell'intestazione ----------
-const disciplinesText = computed(() =>
-  profile.value.disciplines.map((d) => disciplineLabel(d.sport)).filter(Boolean).join(", ")
-);
 // Stato del salvataggio accanto a «Salva»: solo la nuvola, senza data (decisioni del coach).
 // Conta anche il testo di un feedback in bozza non ancora salvato (ADR 0038).
 const saveStatus = computed(() => {
@@ -183,11 +182,13 @@ const saveStatus = computed(() => {
   if (!athletes.currentId) return { state: "draft" as const, text: "Bozza non ancora salvata" };
   return { state: "saved" as const, text: "Scheda salvata" };
 });
+// Sotto il nome solo il prossimo evento, con quanto manca (ADR 0057): le discipline sono gia' nella sidebar.
 const nextEvent = computed(() => {
   const today = todayISO();
-  return (profile.value.goals.target_events || [])
+  const e = (profile.value.goals.target_events || [])
     .filter((e) => e.date && e.date >= today)
     .sort((a, b) => (a.date || "").localeCompare(b.date || ""))[0];
+  return e ? { ...e, countdown: countdownText(daysBetween(today, e.date!)) } : null;
 });
 
 // ---------- Soglie: la disciplina mostrata (la scelgono anche le anomalie) ----------
@@ -257,6 +258,13 @@ watch(
 const today = computed(() => todayISO());
 const todayWorkouts = computed(() =>
   workouts.workouts.filter((w) => w.planned_date === today.value && (w.status === "draft" || w.status === "approved")));
+// Cifre in cima alla Panoramica (ADR 0057): l'ultima forma nota e le sedute svolte nella settimana di oggi.
+const formNow = computed(() => latestLoad(profile.value.training_status?.load_metrics_log as { date?: string; tsb?: number | null }[] | undefined));
+const weekNow = computed(() => {
+  const start = weekStartISO(today.value);
+  const pace = athletes.currentId ? athletes.paceContexts[athletes.currentId] : null;
+  return weekProgress(workouts.workouts.filter((w) => w.planned_date >= start && daysBetween(start, w.planned_date) <= 6), () => pace);
+});
 // Barra mini in scala sulle sedute di oggi (ADR 0055).
 const todayScale = computed(() => miniBarScaleSeconds(todayWorkouts.value, athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));
 
@@ -347,11 +355,7 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
       Questa scheda è stata modificata altrove.
       <button type="button" class="link-btn" @click="onReloadRemote">Ricarica i dati più recenti</button>
     </p>
-    <!-- Su telefono solo il prossimo evento: le tab restano in alto (audit UX-05). -->
-    <p v-if="disciplinesText || nextEvent" class="page-sub" :class="{ 'event-less': !nextEvent }">
-      <span v-if="disciplinesText" class="wide-only">{{ disciplinesText }}</span>
-      <span v-if="nextEvent">Prossimo evento: {{ nextEvent.name || "senza nome" }}, {{ formatDate(nextEvent.date) }}</span>
-    </p>
+    <p v-if="nextEvent" class="page-sub">Prossimo evento: {{ nextEvent.name || "senza nome" }}, {{ formatDate(nextEvent.date) }}, {{ nextEvent.countdown }}</p>
 
     <div
       ref="tabsBar"
@@ -378,6 +382,19 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
 
     <!-- ===================== Panoramica ===================== -->
     <div v-show="tab === 'panoramica'" id="panel-panoramica" role="tabpanel" aria-labelledby="tab-panoramica">
+      <!-- Le cifre dell'atleta, come testo (ADR 0057): com'e' la forma e come va la settimana. -->
+      <dl v-if="formNow || weekNow.total" class="figures overview-figures">
+        <div v-if="formNow">
+          <dt>Forma (TSB)</dt>
+          <dd>{{ formatSigned(formNow.tsb) }}</dd>
+          <dd class="figure-detail">dati al {{ formatDate(formNow.date, false) }}</dd>
+        </div>
+        <div v-if="weekNow.total">
+          <dt>Svolte questa settimana</dt>
+          <dd>{{ weekNow.done }} di {{ weekNow.total }}</dd>
+          <dd class="figure-detail">{{ formatMinutes(weekNow.doneSeconds) }} su {{ formatMinutes(weekNow.plannedSeconds) }}</dd>
+        </div>
+      </dl>
       <section class="block">
         <h2>Carico e forma</h2>
         <LoadMetricsChart :log="profile.training_status!.load_metrics_log as never" :events="raceEvents(profile.goals?.target_events)">

@@ -247,7 +247,8 @@ test("intestazione della scheda: su telefono solo il prossimo evento e le tab in
   if (info.project.name === "mobile") await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
   const sub = page.locator(".page-sub");
-  await expect(sub).toContainText("Prossimo evento: Mezza di Bergamo, 15 nov 2026");
+  // Solo il prossimo evento, con quanto manca: le discipline sono nella sidebar (ADR 0057).
+  await expect(sub).toHaveText("Prossimo evento: Mezza di Bergamo, 15 nov 2026, tra 36 giorni");
   await expect(page.getByText(/^Aggiornata il/)).toHaveCount(0);
   const status = page.locator(".page-header .save-status");
   // Salvata: nuvola con la spunta in ogni tab, senza testo visibile (la frase e' per i lettori di schermo).
@@ -267,14 +268,46 @@ test("intestazione della scheda: su telefono solo il prossimo evento e le tab in
   if (info.project.name === "mobile") {
     await page.getByRole("button", { name: "Salva", exact: true }).click();
     await expect(status).toHaveClass(/\bsaved\b/);
-    await expect(sub.getByText("Corsa, Bici")).toBeHidden();
     const tabs = (await page.getByRole("tablist", { name: "Sezioni della scheda" }).boundingBox())!;
     expect(tabs.y).toBeLessThanOrEqual(200);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
-  } else {
-    await expect(sub.getByText("Corsa, Bici")).toBeVisible();
   }
+});
+
+test("Panoramica: in cima la forma e le sedute svolte nella settimana (ADR 0057)", async ({ page }) => {
+  const state = createState();
+  const data = state.tables.athletes[0].data as Record<string, any>;
+  data.training_status.load_metrics_log = [
+    { date: "2026-10-07", ctl: 50, atl: 48, tsb: 2 },
+    { date: "2026-10-08", ctl: 51, atl: 55, tsb: -4 }
+  ];
+  const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
+  state.tables.workouts.push(
+    { ...base, id: "00000000-0000-4000-8000-000000000995", planned_date: "2026-10-06", title: "Corsa svolta", completed_at: "2026-10-06T18:00:00Z", completion_source: "intervals", activity_minutes: 46 },
+    { ...base, id: "00000000-0000-4000-8000-000000000996", planned_date: "2026-10-09", title: "Corsa saltata" }
+  );
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
+  const figures = page.locator(".overview-figures");
+  await expect(figures.locator("> div").nth(0)).toHaveText(/Forma \(TSB\)\s*−4\s*dati al 8 ott/);
+  await expect(figures.locator("> div").nth(1)).toHaveText(/Svolte questa settimana\s*1 di 2\s*46 min su 1 h 30 min$/);
+  // Le cifre stanno sopra il grafico.
+  const chart = (await page.getByRole("heading", { name: "Carico e forma" }).boundingBox())!;
+  expect((await figures.boundingBox())!.y).toBeLessThan(chart.y);
+  // La sidebar usa la stessa forma.
+  const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  if (await menu.isVisible().catch(() => false)) await menu.click();
+  await expect(page.locator(".athlete-list")).toContainText("TSB −4");
+});
+
+test("Panoramica senza carico né sedute nella settimana: nessuna cifra (ADR 0057)", async ({ page }) => {
+  const state = createState();
+  state.tables.workouts = state.tables.workouts.filter((w) => String(w.planned_date) > "2026-10-11");
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
+  await expect(page.getByRole("heading", { name: "Carico e forma" })).toBeVisible();
+  await expect(page.locator(".overview-figures")).toHaveCount(0);
 });
 
 test("una bozza mai salvata mostra la nuvola barrata", async ({ page }) => {

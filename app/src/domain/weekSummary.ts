@@ -50,6 +50,28 @@ export function timeByDiscipline(workouts: Content[], paceOf?: (w: Content) => P
   return [...by].map(([discipline, seconds]) => ({ discipline, seconds })).filter((d) => d.seconds > 0).sort((a, b) => b.seconds - a.seconds);
 }
 
+/**
+ * Avanzamento della settimana per la Panoramica (ADR 0057): sedute svolte sulle attive e tempo svolto sul
+ * previsto. Il tempo svolto e' quello dell'attivita' abbinata; una seduta segnata a mano conta il previsto.
+ */
+export function weekProgress<W extends Content & { status: string; completed_at: string | null; activity_minutes?: number | null }>(
+  workouts: W[],
+  paceOf?: (w: W) => PaceContext | null | undefined
+): { done: number; total: number; doneSeconds: number; plannedSeconds: number } {
+  const out = { done: 0, total: 0, doneSeconds: 0, plannedSeconds: 0 };
+  for (const w of workouts) {
+    if (w.status !== "draft" && w.status !== "approved") continue;
+    const planned = workoutTotals(w, paceOf?.(w)).seconds;
+    out.total++;
+    out.plannedSeconds += planned;
+    if (w.completed_at) {
+      out.done++;
+      out.doneSeconds += w.activity_minutes != null ? w.activity_minutes * 60 : planned;
+    }
+  }
+  return out;
+}
+
 /** «bassa 78%, media 10%, alta 12%», con le percentuali arrotondate; con `skipZero` senza i domini vuoti. */
 export function intensityText(shares: readonly number[], skipZero = false): string {
   return shares

@@ -1,7 +1,7 @@
 // Grafico Carico e forma: periodo e asse y (ADR 0055).
 import { describe, expect, it } from "vitest";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
-import { chartDomain, chartScale, chartWindow, dateRatio, eventsInDomain, LOAD_CHART_DAYS } from "./loadChart";
+import { chartDomain, chartScale, chartWindow, dateRatio, eventsInDomain, latestLoad, LOAD_CHART_DAYS } from "./loadChart";
 
 describe("asse y del grafico del carico", () => {
   it("stretto sui dati: da −20 a 61 l'asse va da −20 a 80, non da −50 a 100", () => {
@@ -87,5 +87,14 @@ describe("asse del tempo del grafico del carico: oggi e gare (ADR 0055)", () => 
   it("un solo giorno sta al centro; senza voci non c'è asse", () => {
     expect(dateRatio("2026-10-10", { start: "2026-10-10", end: "2026-10-10" })).toBe(0.5);
     expect(chartDomain([], "2026-10-10")).toBeNull();
+  });
+});
+
+describe("ultima forma nota (ADR 0057)", () => {
+  it("la voce più recente con il TSB, anche se il log non è in ordine", () => {
+    const log = [{ date: "2026-10-09", tsb: -5 }, { date: "2026-10-10", tsb: null }, { date: "2026-10-08", tsb: 3 }, { tsb: 9 }];
+    expect(latestLoad(log)).toEqual({ date: "2026-10-09", tsb: -5 });
+    expect(latestLoad([])).toBeNull();
+    expect(latestLoad(undefined)).toBeNull();
   });
 });

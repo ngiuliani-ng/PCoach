@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { continueFromDate, cycleAnchor, DEFAULT_TAPER_WEEKS, parseLoadPattern, planWeeks, raceEvents, withPhases } from "./planWeeks";
+import { continueFromDate, countdownText, cycleAnchor, DEFAULT_TAPER_WEEKS, parseLoadPattern, planWeeks, raceEvents, withPhases } from "./planWeeks";
 import { planningCalendar } from "./availability";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 
@@ -106,5 +106,13 @@ describe("gare e tapering (D-03)", () => {
     const anchor = cycleAnchor([{ week_start: "2026-09-28", label: "", is_deload: false, cycle_week: 2 }], "2026-10-19");
     const weeks = planWeeks("2026-10-19", 2, pattern, anchor, raceEvents([{ name: "Gara", date: "2026-10-11", priority: "A" }]));
     expect(weeks.map((w) => w.phase)).toEqual(["carico 2 di 3", "carico 3 di 3"]);
+  });
+});
+
+describe("conto alla rovescia della gara (ADR 0057)", () => {
+  it("oggi, domani, tra N giorni", () => {
+    expect(countdownText(0)).toBe("oggi");
+    expect(countdownText(1)).toBe("domani");
+    expect(countdownText(50)).toBe("tra 50 giorni");
   });
 });

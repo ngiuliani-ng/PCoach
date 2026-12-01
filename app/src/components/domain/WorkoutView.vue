@@ -103,21 +103,21 @@ function describe(step: WorkoutStep): string[] {
   <div class="wv">
     <p v-if="content.objective" class="wv-objective">{{ content.objective }}</p>
 
-    <dl class="wv-figures">
+    <dl class="figures wv-figures">
       <div>
         <dt>Durata</dt>
         <dd>{{ durationText }}</dd>
-        <dd v-if="durationDetail" class="wv-figure-detail">{{ durationDetail }}</dd>
+        <dd v-if="durationDetail" class="figure-detail">{{ durationDetail }}</dd>
       </div>
       <div v-if="distance">
         <dt>Distanza</dt>
         <dd>{{ distance.estimated ? "circa " : "" }}{{ formatMeters(distance.meters) }}</dd>
-        <dd v-if="distance.estimated" class="wv-figure-detail">stimata dal passo delle zone</dd>
+        <dd v-if="distance.estimated" class="figure-detail">stimata dal passo delle zone</dd>
       </div>
       <div v-if="high">
         <dt>Intensità alta</dt>
         <dd>{{ high.value }}</dd>
-        <dd class="wv-figure-detail">{{ high.detail }}</dd>
+        <dd class="figure-detail">{{ high.detail }}</dd>
       </div>
     </dl>
 
@@ -197,14 +197,6 @@ function describe(step: WorkoutStep): string[] {
 .wv { display: flex; flex-direction: column; gap: var(--sp-4); }
 .wv-objective { margin: 0; max-width: 70ch; }
 .wv-muted { display: block; font-size: var(--fs-sm); font-weight: 400; color: var(--text-muted); }
-
-/* Cifre della seduta: testo sulla pagina, senza riquadri; valori a cifre proporzionali. */
-.wv-figures { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-6); margin: 0; }
-.wv-figures dt { font-size: var(--fs-xs); color: var(--text-muted); }
-.wv-figures div { max-width: 22ch; }
-.wv-figures dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; line-height: 1.2; font-variant-numeric: proportional-nums; }
-/* Da dove viene il numero: sempre presente quando il valore e' stimato (ADR 0051). */
-.wv-figures dd.wv-figure-detail { margin-top: 2px; font-size: var(--fs-xs); font-weight: 400; line-height: 1.35; color: var(--text-muted); }
 
 .wv-basis { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); }
 

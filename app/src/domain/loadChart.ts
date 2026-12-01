@@ -19,6 +19,13 @@ export function chartWindow<T extends { date?: string }>(log: T[], days = LOAD_C
   return sorted.filter((e) => e.date! >= from);
 }
 
+/** Ultima voce del log con la forma (TSB): la cifra «Forma» della Panoramica e la sidebar (ADR 0057). */
+export function latestLoad<T extends { date?: string; tsb?: number | null }>(log: T[] | null | undefined): (T & { date: string; tsb: number }) | null {
+  let last: T | null = null;
+  for (const e of log ?? []) if (e.date && e.tsb != null && (!last || e.date > last.date!)) last = e;
+  return last as (T & { date: string; tsb: number }) | null;
+}
+
 /** Asse del tempo del grafico: dalla prima voce mostrata a oggi, o all'ultima voce se e' piu' avanti. */
 export interface ChartDomain {
   start: string;

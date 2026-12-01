@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultZoneModels } from "@shared/workouts/zoneModels.ts";
 import type { WorkoutStep } from "@shared/workouts/structure.ts";
-import { intensityText, timeByDiscipline, weekIntensity, workoutBands } from "./weekSummary";
+import { intensityText, timeByDiscipline, weekIntensity, weekProgress, workoutBands } from "./weekSummary";
 
 const models = defaultZoneModels();
 const step = (minutes: number, zone: number | null, zone_to?: number): WorkoutStep =>
@@ -51,5 +51,20 @@ describe("tempo per disciplina", () => {
       { discipline: "cycling", seconds: 65 * 60 },
       { discipline: "strength", seconds: 45 * 60 }
     ]);
+  });
+});
+
+describe("avanzamento della settimana (ADR 0057)", () => {
+  const sess = (minutes: number, over: Record<string, unknown> = {}) =>
+    ({ ...w("running", [step(minutes, 2)]), status: "approved", completed_at: null as string | null, activity_minutes: null as number | null, ...over });
+  it("svolte sulle attive, tempo svolto dell'attività o previsto se segnata a mano; annullate escluse", () => {
+    const list = [
+      sess(45, { completed_at: "x", activity_minutes: 46 }),
+      sess(60, { completed_at: "x" }),
+      sess(30),
+      sess(50, { status: "draft" }),
+      sess(40, { status: "cancelled", completed_at: "x", activity_minutes: 40 })
+    ];
+    expect(weekProgress(list)).toEqual({ done: 2, total: 4, doneSeconds: (46 + 60) * 60, plannedSeconds: (45 + 60 + 30 + 50) * 60 });
   });
 });
