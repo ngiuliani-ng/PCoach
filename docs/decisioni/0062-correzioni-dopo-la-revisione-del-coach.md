@@ -20,10 +20,15 @@ Decisioni del coach del 1° dicembre 2026.
    - L'RPE è un chip con l'icona del manometro e il testo pieno («RPE 8»), non più testo grigio: è il dato che il coach cerca per primo in una seduta svolta.
    - Una seduta annullata o sostituita mostra di nuovo «Annullata» o «Sostituita», oltre ai badge che chiedono un'azione. Il titolo barrato non dice quale delle due, e «Sostituita» spiega perché c'è un'altra seduta lo stesso giorno.
 
+3. **Riepilogo della settimana** (modifica il punto 8 di [0056](0056-tab-piano-ordinata.md)). Il piano su una riga, poi quattro cifre in colonne di larghezza fissa: «Sedute» (con quante sono da sincronizzare), «Tempo», «Svolte», «Intensità prevista» (barra e percentuali sotto). Le colonne ci sono sempre, con «—» per un dato che manca, e il riepilogo c'è anche in una settimana vuota. Le tre righe di testo non avevano gerarchia, cambiavano lunghezza da un atleta all'altro e, con un atleta con molti sport, il tempo per disciplina andava a capo e spostava tutto: il tempo per disciplina esce dal riepilogo.
+
 ## Alternative considerate
 
 - **Lasciare il prossimo evento sotto il nome, insieme alle discipline**: scartata. Il coach vuole lì solo gli sport; il conto alla rovescia sta meglio fra le cifre.
 
+- **Tempo per disciplina su una riga fissa, troncata**: scartata. Il dato si legge già dalle righe delle sedute, e una riga troncata nasconde proprio gli sport in fondo.
+
 ## Conseguenze
 
 - `countdownText` non serve più e si toglie.
+- `timeByDiscipline` non serve più e si toglie.

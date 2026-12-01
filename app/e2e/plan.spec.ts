@@ -589,7 +589,7 @@ test("le sedute passate dicono l'esito con i minuti e l'RPE; lo storico conta le
   await expect(page.locator(".history-week h2", { hasText: "12 ott – 18 ott" })).not.toContainText("Svolte");
 });
 
-test("riepilogo della settimana: piano, cifre, svolte e intensità prevista (ADR 0056)", async ({ page }) => {
+test("riepilogo della settimana: piano, cifre in colonne fisse, svolte e intensità prevista (ADR 0056, 0062)", async ({ page }) => {
   const state = createState();
   const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
   state.tables.workouts.push(
@@ -599,19 +599,28 @@ test("riepilogo della settimana: piano, cifre, svolte e intensità prevista (ADR
   await openPlan(page, state);
   const summary = page.locator(".week-summary");
   await expect(summary.locator(".week-meta")).toHaveText("Base autunnale, Carico");
-  // Settimana futura: niente «Svolte». Corsa 3 × 45 min, bici 1 h 05; la bici ha 20 min in Z5 (alta).
-  const figures = summary.locator(".week-figures");
-  await expect(figures).toContainText("Sedute 4");
-  await expect(figures).toContainText("Tempo 3 h 20 min (corsa 2 h 15 min, bici 1 h 05 min)");
-  await expect(figures).toContainText("3 da sincronizzare");
-  await expect(figures).not.toContainText("Svolte");
-  await expect(summary.locator(".week-intensity")).toHaveText(/Intensità prevista\s*bassa 90%, alta 10%/);
+  // Settimana futura: «Svolte» senza dato. Corsa 3 × 45 min, bici 1 h 05; la bici ha 20 min in Z5 (alta).
+  const fig = summary.locator(".week-figures > div");
+  await expect(fig).toHaveCount(4);
+  await expect(fig.nth(0)).toHaveText(/^Sedute\s*4\s*3 da sincronizzare$/);
+  await expect(fig.nth(1)).toHaveText(/^Tempo\s*3 h 20 min$/);
+  await expect(fig.nth(2)).toHaveText(/^Svolte\s*—$/);
+  await expect(fig.nth(3)).toHaveText(/^Intensità prevista\s*bassa 90%, alta 10%$/);
+  const boxes = async () => Promise.all([0, 1, 2, 3].map(async (i) => (await fig.nth(i).boundingBox())!.x));
+  const before = await boxes();
 
-  // Settimana di oggi: una svolta e una non registrata; una sola disciplina, senza dettaglio.
+  // Settimana di oggi: una svolta e una non registrata; le colonne restano dove sono.
   await page.locator(".week-nav").getByRole("button", { name: "Oggi" }).click();
-  await expect(figures).toContainText("Svolte 1 di 2");
-  await expect(figures).toContainText("Tempo 1 h 30 min");
-  await expect(figures).not.toContainText("(");
+  await expect(fig.nth(2)).toHaveText(/^Svolte\s*1 di 2$/);
+  await expect(fig.nth(1)).toHaveText(/^Tempo\s*1 h 30 min$/);
+  expect(await boxes()).toEqual(before);
+
+  // Settimana vuota: il riepilogo resta, con i dati che mancano.
+  await page.getByRole("button", { name: "Settimana precedente" }).click();
+  await expect(summary.locator(".week-meta")).toHaveText("Nessun piano in questa settimana");
+  await expect(fig.nth(0)).toHaveText(/^Sedute\s*0$/);
+  await expect(fig.nth(3)).toHaveText(/^Intensità prevista\s*—$/);
+  expect(await boxes()).toEqual(before);
 });
 
 test("il pannello della seduta si apre con il focus sul titolo; sul telefono il piede sta su una riga (ADR 0058)", async ({ page }, info) => {

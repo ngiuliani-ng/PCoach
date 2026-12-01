@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultZoneModels } from "@shared/workouts/zoneModels.ts";
 import type { WorkoutStep } from "@shared/workouts/structure.ts";
-import { intensityText, timeByDiscipline, weekIntensity, weekProgress, workoutBands } from "./weekSummary";
+import { intensityText, weekIntensity, weekProgress, workoutBands } from "./weekSummary";
 
 const models = defaultZoneModels();
 const step = (minutes: number, zone: number | null, zone_to?: number): WorkoutStep =>
@@ -40,17 +40,6 @@ describe("intensità prevista della settimana", () => {
   it("senza tempo in zona non c'è intensità", () => {
     expect(weekIntensity([w("strength", [])], bandsOf)).toBeNull();
     expect(weekIntensity([], bandsOf)).toBeNull();
-  });
-});
-
-describe("tempo per disciplina", () => {
-  it("dalla disciplina con più tempo; la palestra conta la sua durata", () => {
-    const list = [w("running", [step(45, 2)]), w("cycling", [step(65, 2)]), w("running", [step(30, 2)]), w("strength", [])];
-    expect(timeByDiscipline(list)).toEqual([
-      { discipline: "running", seconds: 75 * 60 },
-      { discipline: "cycling", seconds: 65 * 60 },
-      { discipline: "strength", seconds: 45 * 60 }
-    ]);
   });
 });
 

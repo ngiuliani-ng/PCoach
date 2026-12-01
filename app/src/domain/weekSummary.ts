@@ -43,13 +43,6 @@ export function weekIntensity(
   return total > 0 ? [seconds[0] / total, seconds[1] / total, seconds[2] / total] : null;
 }
 
-/** Tempo previsto per disciplina, dalla disciplina con piu' tempo. */
-export function timeByDiscipline(workouts: Content[], paceOf?: (w: Content) => PaceContext | null | undefined): { discipline: Discipline; seconds: number }[] {
-  const by = new Map<Discipline, number>();
-  for (const w of workouts) by.set(w.discipline, (by.get(w.discipline) ?? 0) + workoutTotals(w, paceOf?.(w)).seconds);
-  return [...by].map(([discipline, seconds]) => ({ discipline, seconds })).filter((d) => d.seconds > 0).sort((a, b) => b.seconds - a.seconds);
-}
-
 /**
  * Avanzamento della settimana per la Panoramica (ADR 0057): sedute svolte sulle attive e tempo svolto sul
  * previsto. Il tempo svolto e' quello dell'attivita' abbinata; una seduta segnata a mano conta il previsto.
