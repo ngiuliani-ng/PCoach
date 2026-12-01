@@ -152,5 +152,7 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
     const count = items.reduce((n, i) => n + (i.key === "sync-error" || i.key === "needs-review" ? i.links.length : 1), 0);
     out.push({ id: a.id, name: a.name, items, count });
   }
-  return out;
+  // Prima gli atleti con la voce piu' grave (errore, poi da sistemare, poi da approvare), poi per nome
+  // (ADR 0057): un invio fallito non resta in fondo sotto atleti che hanno solo cose da approvare.
+  return out.sort((x, y) => ORDER[x.items[0].tone] - ORDER[y.items[0].tone] || x.name.localeCompare(y.name, "it"));
 }

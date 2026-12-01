@@ -10,6 +10,9 @@ export async function openSection(page: Page, title: string) {
 /** Clicca «Prosegui il piano» o «Ripianifica da…»: sul telefono stanno nel menu «Piano» (ADR 0056). */
 export async function planAction(page: Page, name: RegExp | string) {
   const menu = page.getByRole("button", { name: "Piano", exact: true });
+  const action = page.getByRole("button", { name });
+  // Il menu compare con le sedute: si aspetta che uno dei due sia visibile prima di scegliere.
+  await menu.or(action).filter({ visible: true }).first().waitFor();
   if (await menu.isVisible()) await menu.click();
-  await page.getByRole("button", { name }).click();
+  await action.click();
 }

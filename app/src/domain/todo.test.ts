@@ -46,12 +46,13 @@ describe("pagina «Da fare» (D-01)", () => {
       { athlete_id: "B", checked_at: "2026-10-10T08:20:00Z", key_status: "invalid", zone_problems: [], threshold_problems: [] }
     ];
     const todo = buildTodo(base({ checks }));
+    // La chiave non valida (errore) viene prima delle zone (da sistemare), anche se B segue A nell'alfabeto.
     expect(todo.map((a) => [a.id, a.items.map((i) => [i.key, i.tone])])).toEqual([
-      ["A", [["icu-zones", "warn"]]],
-      ["B", [["icu-key", "err"]]]
+      ["B", [["icu-key", "err"]]],
+      ["A", [["icu-zones", "warn"]]]
     ]);
-    expect(todo[0].items[0].detail).toBe("Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu");
-    expect(todo[0].items[0].links[0].to).toEqual({ name: "athlete", params: { id: "A", tab: "anomalie" }, query: undefined });
+    expect(todo[1].items[0].detail).toBe("Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu");
+    expect(todo[1].items[0].links[0].to).toEqual({ name: "athlete", params: { id: "A", tab: "anomalie" }, query: undefined });
     // Intervals.icu non raggiungibile: nessuna anomalia aggiunta.
     expect(buildTodo(base({ checks: [{ ...checks[0], key_status: "unreachable" }] }))).toEqual([]);
   });
@@ -60,5 +61,24 @@ describe("pagina «Da fare» (D-01)", () => {
     const noPace = base();
     (noPace.athletes[0].profile as { physiological_thresholds: unknown }).physiological_thresholds = {};
     expect(buildTodo(noPace)[0].items[0].title).toBe("Manca il passo di soglia della corsa");
+  });
+});
+
+describe("ordine degli atleti in «Da fare» (ADR 0057)", () => {
+  const athlete = (id: string, name: string) => ({ id, name, profile: { identity: { email: "" }, disciplines: [] } as never });
+  const draft = (id: string, athlete_id: string) => ({ id, athlete_id, planned_date: "2026-10-12", title: "Bozza", status: "draft", needs_review: null });
+
+  it("prima chi ha un errore, poi chi ha cose da sistemare, poi chi ha solo approvazioni; a parità per nome", () => {
+    const todo = buildTodo(base({
+      athletes: [athlete("A", "Anna Rossi"), athlete("B", "Bruno Verdi"), athlete("C", "Carla Neri"), athlete("D", "Dario Bassi")],
+      workouts: [
+        draft("w1", "A"),
+        draft("w2", "B"),
+        { id: "w3", athlete_id: "C", planned_date: "2026-10-12", title: "Tempo", status: "approved", needs_review: "Zone cambiate" },
+        draft("w4", "D")
+      ],
+      syncErrors: new Set(["w4"])
+    }));
+    expect(todo.map((a) => a.name)).toEqual(["Dario Bassi", "Carla Neri", "Anna Rossi", "Bruno Verdi"]);
   });
 });
