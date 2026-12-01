@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.16.0] — 2026-12-01
+
+Tab Piano: le sedute sostituite si vedono solo nello Storico, e la barra «Intensità prevista» è arrotondata anche senza intensità alta.
+
 ### Modificato
 - Nella vista Settimana della tab Piano le sedute sostituite da una ripianificazione non compaiono più: si trovano nello Storico (filtro «Annullate o sostituite»); se sono ancora su Intervals.icu restano contate in «da sincronizzare» e «Sincronizza settimana» le rimuove — richiesta del coach: nella settimana conta la seduta che le ha sostituite, le vecchie servono solo da storico; le annullate restano visibili — docs: design-ui.
 
