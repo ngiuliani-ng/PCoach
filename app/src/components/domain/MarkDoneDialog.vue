@@ -6,6 +6,7 @@
 // cursore, alla chiusura torna a chi lo aveva aperto.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { RPE_LABELS } from "../../constants";
+import InfoToggle from "../ui/InfoToggle.vue";
 
 const props = withDefaults(defineProps<{ title: string; initial?: number | null; heading?: string; confirmLabel?: string }>(), {
   initial: null,
@@ -76,7 +77,8 @@ function onKeydown(event: KeyboardEvent) {
   <div class="confirm-overlay" @click.self="emit('cancel')">
     <div ref="boxEl" class="confirm-box done-box" role="dialog" aria-modal="true" aria-labelledby="done-title" @keydown="onKeydown">
       <h2 id="done-title" class="done-title">{{ props.heading || `Segnare «${props.title}» come svolta?` }}</h2>
-      <label for="done-rpe" class="done-label">Fatica percepita dall'atleta (RPE)</label>
+      <!-- La spiegazione sta dietro l'icona Info (ADR 0058): il dialogo chiede solo il valore. -->
+      <div class="label-with-info done-label"><label for="done-rpe">Fatica percepita dall'atleta (RPE)</label><InfoToggle field="workout.rpe" label="Fatica percepita" /></div>
       <p class="rpe-value" :class="{ unset: rpe == null }" aria-hidden="true">
         <template v-if="rpe != null"><strong>{{ rpe }}</strong> {{ RPE_LABELS[rpe] }}</template>
         <template v-else>Scegli un valore</template>
@@ -92,7 +94,7 @@ function onKeydown(event: KeyboardEvent) {
         step="1"
         :value="rpe ?? 5"
         :aria-valuetext="valueText"
-        aria-describedby="done-rpe-help"
+        aria-describedby="info-workout-rpe"
         :style="{ '--fill': fill + '%' }"
         @input="onInput"
         @keydown="onRangeKeydown"
@@ -102,7 +104,6 @@ function onKeydown(event: KeyboardEvent) {
         <li v-for="n in 10" :key="n" :class="{ on: rpe === n }">{{ n }}</li>
       </ol>
       <p class="rpe-ends" aria-hidden="true"><span>Molto facile</span><span>Massimo</span></p>
-      <p id="done-rpe-help" class="helper-text">Obbligatoria. Va con la seduta alla prossima generazione del piano e ne stima il carico su Intervals.icu.</p>
       <div class="confirm-actions">
         <button type="button" class="secondary" @click="emit('cancel')">Annulla</button>
         <button type="button" class="primary" :disabled="rpe == null" @click="confirm">{{ props.confirmLabel }}</button>
@@ -114,7 +115,7 @@ function onKeydown(event: KeyboardEvent) {
 <style scoped>
 .done-box { max-width: 440px; }
 .done-title { margin: 0 0 var(--sp-4); font-size: var(--fs-md); font-weight: 600; }
-.done-label { display: block; margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-muted); }
+.done-label { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-muted); }
 /* Due classi: devono prevalere su «.confirm-box p». */
 .done-box .rpe-value { margin: 0 0 var(--sp-2); min-height: 1.75em; font-size: var(--fs-md); color: var(--text); }
 .done-box .rpe-value strong { font-size: 1.5em; font-variant-numeric: tabular-nums; margin-right: var(--sp-1); }
@@ -148,9 +149,9 @@ function onKeydown(event: KeyboardEvent) {
   background: var(--surface);
 }
 .rpe-range::-moz-range-thumb { width: 18px; height: 18px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); }
-/* Senza valore il cursore e' solo accennato: nessun valore e' preselezionato. */
-.rpe-range.unset::-webkit-slider-thumb { border-color: var(--border-control); background: var(--surface-2); }
-.rpe-range.unset::-moz-range-thumb { border-color: var(--border-control); background: var(--surface-2); }
+/* Senza valore non c'e' il pallino: nessun valore e' preselezionato, nemmeno a vista (ADR 0058). */
+.rpe-range.unset::-webkit-slider-thumb { opacity: 0; }
+.rpe-range.unset::-moz-range-thumb { opacity: 0; }
 .rpe-range.unset::-moz-range-progress { background: transparent; }
 
 /* Numeri allineati ai centri delle posizioni del cursore (meta' pollice di margine ai lati). */

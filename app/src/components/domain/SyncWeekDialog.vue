@@ -12,7 +12,7 @@ import { useAthletesStore } from "../../stores/athletes";
 import { useModalFocus } from "../../composables/useModalFocus";
 import { applyOperation, previewWeek, type ApplyOp } from "../../services/intervalsSync";
 import { disciplineIcon, disciplineLabel, formatDate } from "../../constants";
-import { Check, CloudUpload, LoaderCircle, RotateCcw, TriangleAlert, X } from "lucide-vue-next";
+import { Check, ChevronRight, CloudUpload, LoaderCircle, RotateCcw, TriangleAlert, X } from "lucide-vue-next";
 
 const props = defineProps<{ weekStart: string }>();
 const emit = defineEmits<{ (e: "close"): void }>();
@@ -70,6 +70,12 @@ const GROUPS: [SyncOpKind, string][] = [
   ["same", "Già allineate"]
 ];
 const groups = computed(() => GROUPS.map(([kind, label]) => ({ kind, label, items: ops.value.filter((o) => o.kind === kind) })).filter((g) => g.items.length));
+// Le sedute che non cambiano nulla su Intervals.icu (bozze e gia' allineate) stanno in una riga
+// richiudibile, chiusa: pesano meno dei gruppi che chiedono una scelta o fanno qualcosa (ADR 0058).
+const QUIET: SyncOpKind[] = ["skip_draft", "same"];
+const activeGroups = computed(() => groups.value.filter((g) => !QUIET.includes(g.kind)));
+const quietGroups = computed(() => groups.value.filter((g) => QUIET.includes(g.kind)));
+const quietCount = computed(() => quietGroups.value.reduce((n, g) => n + g.items.length, 0));
 const runnable = computed(() => ops.value.filter(isRunnable));
 const deletions = computed(() => runnable.value.filter((o) => o.kind === "delete").length);
 const failed = computed(() => ops.value.filter((o) => outcomes.value[o.workoutId]?.state === "ko"));
@@ -147,7 +153,7 @@ const title = computed(() => `Sincronizza la settimana ${formatDate(props.weekSt
             {{ failed.length ? `${succeeded.length} riuscit${succeeded.length === 1 ? "a" : "e"}, ${failed.length} non riuscit${failed.length === 1 ? "a" : "e"}` : succeeded.length === 1 ? "L'operazione è riuscita." : `Tutte le ${succeeded.length} operazioni sono riuscite.` }}
           </p>
           <p v-if="!ops.length" class="helper-text">Nessuna seduta in questa settimana.</p>
-          <div v-for="g in groups" :key="g.kind" class="op-group">
+          <div v-for="g in activeGroups" :key="g.kind" class="op-group">
             <h3>{{ g.label }} <span class="count">{{ g.items.length }}</span></h3>
             <ul class="op-list">
               <li v-for="op in g.items" :key="op.workoutId">
@@ -178,6 +184,26 @@ const title = computed(() => `Sincronizza la settimana ${formatDate(props.weekSt
               </li>
             </ul>
           </div>
+          <details v-if="quietCount" class="detail quiet-ops">
+            <summary>
+              <ChevronRight :size="16" class="detail-caret" aria-hidden="true" />
+              <span class="detail-title">{{ quietCount === 1 ? "Una seduta senza cambiamenti" : `${quietCount} sedute senza cambiamenti` }}</span>
+            </summary>
+            <div class="detail-body">
+              <div v-for="g in quietGroups" :key="g.kind" class="op-group">
+                <h3>{{ g.label }} <span class="count">{{ g.items.length }}</span></h3>
+                <ul class="op-list">
+                  <li v-for="op in g.items" :key="op.workoutId">
+                    <component :is="disciplineIcon(workout(op.workoutId).discipline)" :size="16" class="op-icon" role="img" :aria-label="disciplineLabel(workout(op.workoutId).discipline)" />
+                    <div>
+                      <span class="op-what">{{ dayText(workout(op.workoutId).planned_date) }}, {{ workout(op.workoutId).title }}</span>
+                      <span class="op-why">{{ detail(op) }}</span>
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </details>
         </template>
       </div>
 

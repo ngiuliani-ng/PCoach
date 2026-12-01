@@ -125,6 +125,9 @@ test("«Segna come svolta» chiede l'RPE obbligatorio, registra l'attività su I
   const ask = page.getByRole("dialog", { name: "Segnare «Corsa facile» come svolta?" });
   const slider = ask.getByRole("slider", { name: "Fatica percepita dall'atleta (RPE)" });
   await expect(slider).toBeFocused();
+  // La spiegazione sta dietro l'icona Info (ADR 0058).
+  await expect(ask.getByText(/stima il carico/)).toBeHidden();
+  await expect(ask.getByRole("button", { name: "Informazioni: Fatica percepita" })).toBeVisible();
   await expect(ask.getByRole("button", { name: "Senza RPE" })).toHaveCount(0);
   await expect(ask.getByRole("button", { name: "Segna come svolta" })).toBeDisabled();
   await slider.fill("7");
@@ -213,7 +216,10 @@ test("ripianifica da una data: anteprima delle differenze e applicazione in bozz
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Ripianifica da").fill("2026-10-14");
   await dialog.getByLabel("Ripianifica da").dispatchEvent("change");
-  await dialog.getByLabel("Settimane da generare").fill("1");
+  // La seduta già su Intervals.icu dice solo questo; la nota sulla rimozione è una sola, sopra l'elenco (ADR 0058).
+  await expect(dialog.locator(".keep-list label", { hasText: "Tempo" }).locator(".why")).toHaveText("Su Intervals.icu");
+  await expect(dialog.getByText(/la rimozione ti verrà proposta/)).toHaveCount(1);
+  await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "1", exact: true }).click();
   await dialog.getByLabel("Cosa è cambiato").fill("Affaticamento: ridurre l'intensità");
   // La seduta del 18 la mantengo.
   await dialog.getByRole("checkbox", { name: /Lungo/ }).check();
@@ -244,6 +250,9 @@ test("sincronizza la settimana: anteprima, errore parziale e nuovo tentativo sol
   await expect(dialog.getByRole("heading", { name: "Da creare" })).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Da aggiornare" })).toBeVisible();
   await expect(dialog.getByRole("heading", { name: /Da rimuovere/ })).toBeVisible();
+  // Le sedute che non cambiano nulla (la bozza e quella già allineata) stanno in una riga chiusa (ADR 0058).
+  await expect(dialog.getByRole("heading", { name: "Non verranno inviate" })).toBeHidden();
+  await dialog.getByText("2 sedute senza cambiamenti").click();
   await expect(dialog.getByRole("heading", { name: "Non verranno inviate" })).toBeVisible();
   await expect(dialog.getByRole("checkbox", { name: "Rimuovi da Intervals.icu" })).toBeChecked();
 
@@ -385,7 +394,7 @@ test("«Modifica i parametri» chiede conferma prima di scartare la proposta di 
   await openPlan(page, state);
   await planAction(page, "Prosegui il piano");
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Settimane da generare").fill("1");
+  await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "1", exact: true }).click();
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();
   await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
 
@@ -402,17 +411,20 @@ test("«Modifica i parametri» chiede conferma prima di scartare la proposta di 
   expect(state.tables.plan_generations[0].status).toBe("discarded");
 });
 
-test("settimane da generare oltre il massimo: errore sul campo e generazione disattivata (A-27)", async ({ page }) => {
+test("settimane da generare: un selettore da 1 a 4, il massimo non si supera (ADR 0058, A-27)", async ({ page }) => {
   await openPlan(page, createState());
   await planAction(page, "Prosegui il piano");
   const dialog = page.getByRole("dialog");
-  const weeks = dialog.getByLabel("Settimane da generare");
-  await weeks.fill("9");
-  await expect(weeks).toHaveAttribute("aria-invalid", "true");
-  await expect(dialog.getByText("Scegli da 1 a 4 settimane.")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Genera la proposta" })).toBeDisabled();
-  await weeks.fill("2");
+  const weeks = dialog.getByRole("group", { name: "Settimane da generare" });
+  await expect(weeks.getByRole("button")).toHaveText(["1", "2", "3", "4"]);
+  await expect(weeks.getByRole("button", { name: "4" })).toHaveAttribute("aria-pressed", "true");
+  await weeks.getByRole("button", { name: "2" }).click();
+  await expect(weeks.getByRole("button", { name: "2" })).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByRole("button", { name: "Genera la proposta" })).toBeEnabled();
+  // L'aiuto sta dietro l'icona Info.
+  await expect(dialog.getByText("Al massimo 4 settimane per volta.")).toBeHidden();
+  await dialog.getByRole("button", { name: "Informazioni: Settimane da generare" }).click();
+  await expect(dialog.getByText("Al massimo 4 settimane per volta.")).toBeVisible();
 });
 
 test("«Indietro» dal passo manuale: conferma solo con una risposta incollata, e la si può tenere (A-07)", async ({ page }) => {
@@ -423,7 +435,7 @@ test("«Indietro» dal passo manuale: conferma solo con una risposta incollata, 
     route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "false" }));
   await page.goto("./#/atleta/ATL00001/piano?dialogo=prosegui");
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Settimane da generare").fill("1");
+  await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "1", exact: true }).click();
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();
   await expect(dialog.getByLabel("Risposta di Claude")).toBeVisible();
 

@@ -125,6 +125,14 @@ export const FIELD_HELP = {
     text: "Ogni lunedì PCoach confronta la settimana appena finita con le sedute approvate e Claude scrive un feedback. Lo rivedi qui e lo approvi: il messaggio approvato lo consegni tu all'atleta.",
     more: "Puoi correggere il testo prima di approvarlo: le correzioni si salvano da sole (la nuvola in alto è verde quando sono salvate). «Rigenera» chiede a Claude di riscriverlo e rifà la valutazione con i dati aggiornati. Anche un feedback approvato si può rigenerare. Le settimane chiuse si aprono con un clic."
   },
+  "workout.rpe": {
+    text: "La fatica percepita dall'atleta, da 1 (molto facile) a 10 (massimo).",
+    more: "Va con la seduta alla prossima generazione del piano e stima il carico dell'attività su Intervals.icu: minuti × RPE ÷ 6."
+  },
+  "workout.weeks": {
+    text: "Al massimo 4 settimane per volta.",
+    more: "Quando stanno per finire, usa «Prosegui il piano»: Claude parte da come sono andate le ultime settimane e il ciclo di carico e scarico continua da dove era rimasto."
+  },
   "workout.primary_target": {
     text: "La misura con cui l'atleta vede le zone su Intervals.icu: potenza, frequenza cardiaca o passo.",
     more: "PCoach invia solo il numero di zona: i valori sono quelli dell'account Intervals.icu dell'atleta."

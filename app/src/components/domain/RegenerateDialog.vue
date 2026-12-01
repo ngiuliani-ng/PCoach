@@ -25,6 +25,7 @@ import { buildApplyPayload, defaultKeep, diffCounts, isForcedKeep, parseProposal
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 import { formatMinutes } from "../../domain/workoutState";
+import InfoToggle from "../ui/InfoToggle.vue";
 import { ChevronLeft, LoaderCircle, RotateCcw, Sparkles, X } from "lucide-vue-next";
 
 const props = defineProps<{ kind: GenerationKind }>();
@@ -154,17 +155,16 @@ function candidateReason(w: (typeof candidates.value)[number]): string {
   if (w.completed_at) return "Svolta: resta com'è";
   if (w.locked) return "Bloccata dal coach";
   const s = store.syncRows[w.id];
-  if (s?.remote_event_id != null) return "Su Intervals.icu: se la sostituisci, la rimozione ti verrà proposta in «Sincronizza settimana»";
+  if (s?.remote_event_id != null) return "Su Intervals.icu";
   return w.status === "draft" ? "Bozza" : "Approvata";
 }
-
-// Un numero di settimane fuori dai limiti si segnala sul campo, invece di essere corretto in silenzio (audit A-27).
-const weeksError = computed(() =>
-  Number.isInteger(weeks.value) && weeks.value >= 1 && weeks.value <= MAX_PLAN_WEEKS ? "" : `Scegli da 1 a ${MAX_PLAN_WEEKS} settimane.`
-);
+// La nota sulle sedute gia' su Intervals.icu una volta sopra l'elenco, non su ogni riga (ADR 0058).
+const anyRemote = computed(() => candidates.value.some((w) => !w.completed_at && !w.locked && store.syncRows[w.id]?.remote_event_id != null));
+// Settimane da generare: un selettore da 1 a MAX_PLAN_WEEKS, un valore fuori dai limiti non si puo' scegliere (ADR 0058).
+const WEEK_CHOICES = Array.from({ length: MAX_PLAN_WEEKS }, (_, i) => i + 1);
 
 async function generate() {
-  if (starting.value || !dataReady.value || weeksError.value) return;
+  if (starting.value || !dataReady.value) return;
   starting.value = true;
   try {
     await startGeneration();
@@ -319,19 +319,21 @@ function dayLabel(date: string) {
           <div class="field-row">
             <label class="field"><span class="field-label">{{ replan ? "Ripianifica da" : "Primo giorno" }}</span>
               <input type="date" :min="todayISO()" :value="fromDate" @change="onFromDateChange(($event.target as HTMLInputElement).value)" /></label>
-            <label class="field"><span class="field-label">Settimane da generare</span>
-              <input type="number" min="1" :max="MAX_PLAN_WEEKS" step="1" v-model.number="weeks" :aria-invalid="!!weeksError" :aria-describedby="weeksError ? 'regen-weeks-error' : undefined" />
-              <span v-if="weeksError" id="regen-weeks-error" class="error-text helper-text">{{ weeksError }}</span></label>
+            <div class="field">
+              <div class="label-with-info"><span id="regen-weeks-label" class="field-label">Settimane da generare</span><InfoToggle field="workout.weeks" label="Settimane da generare" /></div>
+              <div class="segmented regen-weeks" role="group" aria-labelledby="regen-weeks-label">
+                <button v-for="n in WEEK_CHOICES" :key="n" type="button" :aria-pressed="weeks === n" @click="weeks = n">{{ n }}</button>
+              </div>
+            </div>
           </div>
           <div v-if="patternMissing" class="drawer-note warn" role="note">
             Lo schema di carico e scarico dell'atleta non è riconosciuto: le settimane non avranno una fase e Claude deciderà da solo carichi e scarichi. Sceglilo nel Profilo, sezione Metodologia.
           </div>
-          <p class="helper-text">Al massimo {{ MAX_PLAN_WEEKS }} settimane per volta.<template v-if="kind !== 'continue'"> Quando stanno per finire, usa «Prosegui il piano»: Claude parte da come sono andate le ultime settimane e il ciclo di carico e scarico continua da dove era rimasto.</template></p>
           <label class="field"><span class="field-label">{{ replan ? "Cosa è cambiato" : "Indicazioni per Claude (facoltative)" }}</span>
             <textarea v-model="reason" rows="2" :placeholder="!replan ? '' : 'Ad esempio: affaticamento dopo la gara, ridurre l\'intensità per due settimane'"></textarea></label>
           <div v-if="candidates.length" class="op-group">
             <h3>Sedute dal {{ formatDate(fromDate, false) }} in poi <span class="count">{{ candidates.length }}</span></h3>
-            <p class="helper-text">Le sedute che mantieni vengono passate a Claude come vincoli fissi. Quelle prima del {{ formatDate(fromDate, false) }} non vengono toccate.</p>
+            <p class="helper-text">Le sedute che mantieni vengono passate a Claude come vincoli fissi. Quelle prima del {{ formatDate(fromDate, false) }} non vengono toccate.<template v-if="anyRemote"> Se sostituisci una seduta già su Intervals.icu, la rimozione ti verrà proposta in «Sincronizza settimana».</template></p>
             <div class="op-list keep-list">
               <label v-for="w in candidates" :key="w.id">
                 <input type="checkbox" :checked="keep[w.id] || isForcedKeep(w)" :disabled="isForcedKeep(w)" @change="keep[w.id] = ($event.target as HTMLInputElement).checked" />
@@ -388,7 +390,7 @@ function dayLabel(date: string) {
       <footer class="dialog-foot">
         <template v-if="step === 'params'">
           <button type="button" class="secondary" :disabled="starting" @click="emit('close')">Annulla</button>
-          <button type="button" class="primary" :disabled="starting || !initialized || !dataReady || !!weeksError" @click="generate">
+          <button type="button" class="primary" :disabled="starting || !initialized || !dataReady" @click="generate">
             <LoaderCircle v-if="starting" :size="16" class="spin" aria-hidden="true" /><Sparkles v-else :size="16" aria-hidden="true" />{{ starting ? "Preparo la richiesta…" : "Genera la proposta" }}
           </button>
         </template>

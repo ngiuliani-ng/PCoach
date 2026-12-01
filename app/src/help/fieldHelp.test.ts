@@ -63,9 +63,10 @@ const SOURCES = Object.values(
 const EXAMPLES = new Set(["uscita in bici col gruppo", "carico 1", "carico 1 di 3", "scarico"]);
 
 describe("guida dei gruppi di dati (D-04)", () => {
-  it("ogni voce della guida ha un testo, e ogni testo e' in una guida o nel pannello della seduta", () => {
+  it("ogni voce della guida ha un testo, e ogni testo e' in una guida o in un'icona Info dei dialoghi del piano", () => {
     const used = new Set<string>(Object.values(GUIDES).flatMap((g) => g.entries.map((e) => e.help)));
-    used.add("workout.primary_target");
+    // InfoToggle: pannello della seduta, «Segna come svolta», «Ripianifica» (ADR 0058).
+    for (const k of ["workout.primary_target", "workout.rpe", "workout.weeks"]) used.add(k);
     expect(entries.map(([k]) => k).filter((k) => !used.has(k))).toEqual([]);
   });
 
