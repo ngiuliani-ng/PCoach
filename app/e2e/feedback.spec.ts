@@ -14,12 +14,12 @@ test("rivede una bozza di feedback, modifica il testo e la approva", async ({ pa
   await page.getByRole("tab", { name: /^Feedback/ }).click();
 
   await expect(page.getByText("Da approvare", { exact: true })).toBeVisible();
-  await expect(page.locator(".kpi").first()).toContainText("75%");
+  await expect(page.locator(".fw-figures > div").first()).toContainText("75%");
   await expect(page.getByText("1 senza attività registrata")).toBeVisible();
   await page.getByText("Sedute della settimana").click();
   await expect(page.getByText("Nessuna attività registrata")).toBeVisible();
 
-  const text = page.getByLabel("Messaggio per l'atleta (modificabile)");
+  const text = page.getByLabel("Messaggio per l'atleta");
   await text.fill("Ciao Giulia, tre sedute su quattro: com'è andata giovedì?");
   await page.getByRole("button", { name: "Approva", exact: true }).click();
 

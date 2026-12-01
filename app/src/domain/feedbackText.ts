@@ -8,7 +8,7 @@ type Metrics = NonNullable<FeedbackInput["metrics"]>;
 export interface CoachFacts {
   /** «Aderenza 71%» o «Aderenza non calcolabile (…)»: c'e' sempre. */
   adherence: string;
-  /** «7 sedute: 5 svolte, 2 senza attività registrata · 1 attività extra». Le parti a zero non compaiono. */
+  /** «7 sedute: 5 svolte, 2 senza attività registrata; 1 attività extra». Le parti a zero non compaiono. */
   counts: string;
 }
 
@@ -30,7 +30,10 @@ interface Volume { planned_min: number; matched_min: number; volume_ratio: numbe
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "0");
 const it = (n: number, digits = 0) => n.toLocaleString("it-IT", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-/** Tre numeri sempre visibili nella sintesi per il coach: aderenza, sedute svolte, volume sulla settimana prima. */
+/**
+ * Tre numeri sempre visibili nella sintesi per il coach: aderenza, sedute svolte, volume sulla settimana
+ * prima. Didascalie brevi, senza punti mediani (ADR 0059).
+ */
 export function coachKpis(input: Input | null | undefined): Kpi[] {
   const m = input?.metrics;
   if (!m) return [];
@@ -39,15 +42,15 @@ export function coachKpis(input: Input | null | undefined): Kpi[] {
   const done = s.completed + s.moved;
   const missing = [s.not_recorded && `${s.not_recorded} senza attività`, s.partial && `${s.partial} in parte`, s.unknown && `${s.unknown} non valutabili`, s.pending && `${s.pending} in programma`].filter(Boolean);
   const kpis: Kpi[] = [
-    { label: "Aderenza", value: a.pct !== null ? `${a.pct}%` : "n.c.", detail: a.pct !== null ? "sulle sedute valutabili" : a.reason === "no_past" ? "nessuna seduta passata" : "troppe sedute non valutabili" },
-    { label: "Sedute svolte", value: `${done} su ${s.assigned}`, detail: [...missing, s.extra ? `${s.extra} extra` : ""].filter(Boolean).join(" · ") || "tutte svolte" }
+    { label: "Aderenza", value: a.pct !== null ? `${a.pct}%` : "n.c.", detail: a.pct !== null ? `su ${m.completion_rate.denominator} valutabili` : a.reason === "no_past" ? "nessuna seduta passata" : "troppe non valutabili" },
+    { label: "Sedute svolte", value: `${done} su ${s.assigned}`, detail: [...missing, s.extra ? `${s.extra} extra` : ""].filter(Boolean).join(", ") || "tutte svolte" }
   ];
   const t = m.trend;
   if (t?.endurance_minutes) {
     const e = t.endurance_minutes;
     kpis.push(t.comparable && e.change_pct !== null
-      ? { label: "Volume", value: `${signed(e.change_pct)}%`, detail: `sulla settimana prima (${it(e.current)} / ${it(e.previous)} min)` }
-      : { label: "Volume", value: "—", detail: "non confrontabile con la settimana prima" });
+      ? { label: "Volume", value: `${signed(e.change_pct)}%`, detail: `${it(e.current)} contro ${it(e.previous)} min` }
+      : { label: "Volume", value: "—", detail: "non confrontabile" });
   }
   return kpis;
 }
@@ -68,7 +71,7 @@ export function wellnessSummary(input: Input | null | undefined): string {
   add("sonno", w?.sleep_hours as { change_pct: number | null } | null);
   const ctl = input?.metrics?.load_status?.ctl_end;
   if (ctl != null) parts.push(`CTL ${it(ctl, 1)}`);
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 export function coachFacts(m: Metrics | null | undefined): CoachFacts | null {
@@ -86,5 +89,5 @@ export function coachFacts(m: Metrics | null | undefined): CoachFacts | null {
     : `${s.assigned} ${s.assigned === 1 ? "seduta" : "sedute"}${detail.length ? `: ${detail.join(", ")}` : ""}`;
   const parts = [head];
   if (s.extra) parts.push(`${s.extra} attività extra`);
-  return { adherence: coachAdherence(adherenceOf(m)), counts: parts.join(" · ") };
+  return { adherence: coachAdherence(adherenceOf(m)), counts: parts.join("; ") };
 }

@@ -50,7 +50,8 @@ export const GUIDES = {
     { label: "Note libere", help: "notes_free_text" }
   ] },
   "feedback": { title: "Feedback settimanale", entries: [
-    { label: "Come funziona", help: "review.flow" }
+    { label: "Come funziona", help: "review.flow" },
+    { label: "Intensità bassa, media e alta", help: "review.intensity" }
   ] },
   "impostazioni-claude": { title: "Claude e generazione", entries: [
     { label: "Chiave e modello", help: "settings.claude_api_key" },

@@ -1474,16 +1474,15 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
 .fw-sintesi.review-card, .fw-message .review-card { margin: 0; }
 .feedback-cols .review-card, .feedback-cols .review-text { max-width: none; }
 
-/* Numeri chiave della sintesi: widget sulla superficie, dentro la card grigia. */
-.kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--sp-2); margin: 0 0 var(--sp-3); }
-.kpi { padding: var(--sp-2) var(--sp-3); background: var(--surface); border-radius: var(--radius-md); }
-.kpi dt { font-size: var(--fs-xs); color: var(--text-muted); }
-.kpi dd { margin: 0; }
-.kpi-value { font-size: var(--fs-xl); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.kpi-detail { font-size: var(--fs-xs); color: var(--text-muted); }
+/* Numeri chiave della sintesi: cifre come testo dentro la card grigia, senza riquadri (ADR 0059). */
+.fw-figures { margin-bottom: var(--sp-3); }
+.figures > .figure-wide { flex-basis: 100%; max-width: none; }
+/* «chiave» nella tabella delle sedute: un mini badge al posto del punto mediano. */
+.key-badge { margin-left: var(--sp-1); padding: 0 var(--sp-1); }
+/* L'icona Info accanto al titolo, non all'estremo destro (Feedback, ADR 0059). */
+.section-head.title-with-info .section-title { flex: 0 1 auto; }
 
 /* Dettagli: voci richiudibili in un solo riquadro, chiuse all'arrivo, con il riepilogo da chiuse. */
-.fw-details-title { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted); }
 .detail-group { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
 .detail + .detail { border-top: 1px solid var(--border); }
 .detail > summary {
@@ -1554,19 +1553,17 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
 .int-1 { background: var(--chart-int-mid); }
 .int-2 { background: var(--chart-int-high); }
 .int-text { grid-area: text; color: var(--text-muted); }
-.stat-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--sp-2); margin: 0; }
-.stat-tile { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-md); }
-.stat-tile-wide { grid-column: 1 / -1; }
-.stat-tile dt { font-size: var(--fs-xs); color: var(--text-muted); }
-.stat-tile dd { margin: 0; }
-.stat-value { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
-.stat-detail { font-size: var(--fs-xs); color: var(--text-muted); }
 
 /* Sedute della settimana in tabella; in uno spazio stretto ogni seduta diventa un blocco con le etichette. */
-.sessions-table { width: 100%; margin-top: var(--sp-2); border-collapse: collapse; font-size: var(--fs-sm); }
-.sessions-table th { text-align: left; font-weight: 600; color: var(--text-muted); padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; border-bottom: 1px solid var(--border); }
-.sessions-table td { padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; border-bottom: 1px solid var(--border); vertical-align: top; }
-.sessions-table .num { font-variant-numeric: tabular-nums; }
+.sessions-table, .wellness-table { width: 100%; margin-top: var(--sp-2); border-collapse: collapse; font-size: var(--fs-sm); }
+.sessions-table th, .wellness-table th { text-align: left; font-weight: 600; color: var(--text-muted); padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; border-bottom: 1px solid var(--border); }
+.sessions-table td, .wellness-table td { padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+.sessions-table .num, .wellness-table .num { font-variant-numeric: tabular-nums; }
+/* Benessere (ADR 0059): quattro colonne corte, stanno anche su un telefono; la metrica e' l'intestazione di riga. */
+.wellness-table { margin-top: 0; }
+.wellness-table caption { text-align: left; }
+.wellness-table tbody th { font-weight: 400; color: var(--text); }
+.wellness-table .num { text-align: right; }
 @container (max-width: 520px) {
   .sessions-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .sessions-table,

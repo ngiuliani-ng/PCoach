@@ -140,13 +140,16 @@ test("le settimane chiuse sono una riga che si apre con un clic; l'errore resta 
   await expect(draft).not.toContainText("sedute assegnate");
   const coach = draft.locator(".review-card-coach");
   await expect(coach).toContainText("Sintesi per te");
-  // Numeri chiave in widget (ADR 0046): aderenza sempre presente, sedute svolte, volume sulla settimana prima.
-  await expect(coach.locator(".kpi").nth(0)).toContainText("Aderenza75%");
-  await expect(coach.locator(".kpi").nth(1)).toContainText("Sedute svolte3 su 4");
-  await expect(coach.locator(".kpi").nth(2)).toContainText("Volume+9%");
+  // Numeri chiave come testo, con didascalie brevi (ADR 0046, 0059): aderenza sempre presente, sedute svolte, volume.
+  const kpi = coach.locator(".fw-figures > div");
+  await expect(kpi.nth(0)).toHaveText("Aderenza75%su 4 valutabili");
+  await expect(kpi.nth(1)).toHaveText("Sedute svolte3 su 41 senza attività");
+  await expect(kpi.nth(2)).toHaveText("Volume+9%273 contro 250 min");
+  await expect(coach.locator(".kpi, .stat-tile")).toHaveCount(0);
   // Messaggio per l'atleta in un oggetto separato dalla sintesi.
-  await expect(draft.locator(".review-card-athlete").getByLabel("Messaggio per l'atleta (modificabile)")).toBeVisible();
-  await expect(coach.getByLabel("Messaggio per l'atleta (modificabile)")).toHaveCount(0);
+  await expect(draft.locator(".review-card-athlete").getByLabel("Messaggio per l'atleta")).toBeVisible();
+  await expect(coach.getByLabel("Messaggio per l'atleta")).toHaveCount(0);
+  await expect(draft).not.toContainText("(modificabile)");
   // Dettagli richiudibili, chiusi all'arrivo, ognuno con il riepilogo da chiuso (ADR 0046).
   await expect(draft.locator(".detail-title")).toHaveText(["Volume e intensità", "Benessere e carico", "Sedute della settimana", "Limiti dei dati"]);
   await expect(draft.locator("details.detail[open]")).toHaveCount(0);
@@ -167,7 +170,7 @@ test("il feedback lo prepara solo il server: nessun comando per prepararlo a man
   await expect(page.getByText("Prepara il feedback di un'altra settimana")).toHaveCount(0);
 });
 
-test("«Volume e intensità» dice con quali domini si è contato: dal modello di zone, o il testo di un feedback precedente (ADR 0050)", async ({ page }) => {
+test("«Volume e intensità»: l'intestazione è la disciplina, i domini sono nella guida (ADR 0050, 0059)", async ({ page }) => {
   const state = createState();
   const review = state.tables.weekly_reviews.find((r) => r.id === "review-1")!;
   const intensity = ((review.input as Record<string, any>).metrics.intensity) as Record<string, any>;
@@ -182,7 +185,31 @@ test("«Volume e intensità» dice con quali domini si è contato: dal modello d
   const volume = draft.locator("details.detail", { hasText: "Volume e intensità" });
   await volume.locator("summary").click();
   const names = volume.locator(".int-name");
-  await expect(names).toHaveText(["Corsa (7 zone: bassa ≤ Z2, media Z3, alta ≥ Z4)", "Bici, potenza: bassa Z1-Z2, media Z3-Z4, alta Z5-Z7"]);
+  await expect(names).toHaveText(["Corsa", "Bici"]);
   await expect(volume.locator(".int-text").first()).toHaveText("bassa 80%, media 10%, alta 10%");
   await expect(volume).not.toContainText("·");
+});
+
+test("benessere in tabella, carico come testo, «chiave» come badge, Info accanto al titolo (ADR 0059)", async ({ page }) => {
+  await installMockBackend(page, createState());
+  await page.goto(`./#/atleta/${ATHLETE_ID}/feedback`);
+  const draft = page.locator("#feedback-review-1");
+  await expect(draft.getByText("Dettagli", { exact: true })).toHaveCount(0);
+  const wellness = draft.locator("details.detail", { hasText: "Benessere e carico" });
+  await wellness.locator("summary").click();
+  const table = wellness.getByRole("table", { name: "Benessere e RPE" });
+  await expect(table.getByRole("columnheader")).toHaveText(["Metrica", "Settimana", "Media 28 gg", "Variazione"]);
+  await expect(table.getByRole("row", { name: /HRV/ })).toHaveText(/HRV\s*62 ms\s*60 ms\s*\+3%/);
+  await expect(wellness.locator(".stat-tile")).toHaveCount(0);
+  await expect(wellness).not.toContainText("media del carico a 42 giorni");
+  const sessions = draft.locator("details.detail", { hasText: "Sedute della settimana" });
+  await sessions.locator("summary").click();
+  await expect(sessions.locator(".key-badge")).toHaveText("chiave");
+  await expect(sessions).not.toContainText("·");
+  // L'icona della guida sta subito dopo il titolo.
+  const title = (await page.getByRole("heading", { name: "Feedback settimanale" }).boundingBox())!;
+  const info = (await page.getByRole("button", { name: "Guida: Feedback settimanale" }).boundingBox())!;
+  expect(info.x - (title.x + title.width)).toBeLessThan(24);
+  // Sotto l'andamento nessuna didascalia.
+  await expect(page.getByText(/un clic su una settimana la apre qui sotto/)).toHaveCount(0);
 });

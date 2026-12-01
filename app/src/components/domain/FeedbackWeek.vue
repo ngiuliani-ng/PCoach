@@ -168,11 +168,12 @@ async function onRetry() {
         <!-- Due oggetti distinti (ADR 0045): la sintesi resta al coach, il messaggio va all'atleta. -->
         <section v-if="kpis.length || review.output?.summary" class="fw-sintesi review-card review-card-coach" :aria-labelledby="`feedback-${review.id}-coach`">
           <p :id="`feedback-${review.id}-coach`" class="review-card-title">Sintesi per te</p>
-          <dl v-if="kpis.length" class="kpi-row">
-            <div v-for="k in kpis" :key="k.label" class="kpi">
+          <!-- Cifre come testo dentro la sintesi: un solo livello di card (ADR 0059). -->
+          <dl v-if="kpis.length" class="figures fw-figures">
+            <div v-for="k in kpis" :key="k.label">
               <dt>{{ k.label }}</dt>
-              <dd class="kpi-value">{{ k.value }}</dd>
-              <dd class="kpi-detail">{{ k.detail }}</dd>
+              <dd>{{ k.value }}</dd>
+              <dd class="figure-detail">{{ k.detail }}</dd>
             </div>
           </dl>
           <p v-if="review.output?.summary" class="review-summary">{{ review.output.summary }}</p>
@@ -182,7 +183,7 @@ async function onRetry() {
           <template v-if="isDraft">
             <section class="review-card review-card-athlete">
               <label class="field review-text">
-                <span class="review-card-title">Messaggio per l'atleta (modificabile)</span>
+                <span class="review-card-title">Messaggio per l'atleta</span>
                 <textarea ref="textarea" v-model="text" rows="4" @blur="reviews.flushText(review.id)"></textarea>
               </label>
             </section>
@@ -208,7 +209,6 @@ async function onRetry() {
         </div>
 
         <div v-if="details.length" class="fw-details">
-          <p class="fw-details-title">Dettagli</p>
           <div class="detail-group">
             <details v-if="details.includes('volume')" class="detail">
               <summary><ChevronRight :size="16" class="detail-caret" aria-hidden="true" /><span class="detail-title">Volume e intensità</span><span class="detail-sum">{{ volSum }}</span></summary>
@@ -228,7 +228,7 @@ async function onRetry() {
                   <tbody>
                     <tr v-for="s in review.input!.sessions" :key="s.workout_id">
                       <td data-label="Giorno" class="review-session-date">{{ dayText(s.weekday, s.date) }}</td>
-                      <td data-label="Seduta">{{ s.title || disciplineLabel(s.discipline) }}<span v-if="s.key_session" class="review-muted"> · chiave</span></td>
+                      <td data-label="Seduta">{{ s.title || disciplineLabel(s.discipline) }} <span v-if="s.key_session" class="w-badge plain key-badge">chiave</span></td>
                       <td data-label="Esito" :class="{ 'review-caution': CAUTION.has(s.outcome) }">{{ OUTCOME_LABELS[s.outcome] }}</td>
                       <td data-label="Svolto" class="num" :class="{ 'review-muted': s.done_minutes == null }">{{ doneText(s.done_minutes, s.planned_minutes) }}</td>
                       <td data-label="In zona" class="num"><template v-if="s.quality && s.quality.done_min != null">{{ s.quality.done_min }} / {{ s.quality.planned_min }} min Z{{ s.quality.from_zone }}+</template><span v-else class="review-muted">—</span></td>

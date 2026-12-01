@@ -94,6 +94,5 @@ const last = computed(() => weeks.value.length - 1);
       </div>
     </div>
     </div>
-    <p class="helper-text">Sedute svolte sulle sedute valutabili; un clic su una settimana la apre qui sotto. «n.c.»: non calcolabile.</p>
   </section>
 </template>

@@ -6,7 +6,7 @@
 // numeri scritti accanto, cosi' si legge anche senza colori.
 import { computed } from "vue";
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
-import { domainsText, type ZoneBands } from "@shared/workouts/intensity.ts";
+import type { ZoneBands } from "@shared/workouts/intensity.ts";
 import { disciplineLabel, formatSigned } from "../../constants";
 import { intensityText } from "../../domain/weekSummary";
 
@@ -42,32 +42,28 @@ const intensities = computed(() => Object.entries((props.input.metrics?.intensit
   .filter(([, v]) => v.planned || v.observed)
   .map(([d, v]) => ({ d, label: disciplineLabel(d), ...v })));
 const shareText = (s: number[] | null) => (s ? intensityText(s) : "—");
-// Domini con cui si e' contato: dal modello di zone (ADR 0050); i feedback precedenti hanno solo il testo salvato.
-const domainsLine = (it: Intensity & { label: string }) => (it.bands ? `${it.bands.model}: ${domainsText(it.bands)}` : `${it.label} (${it.domains})`);
 
-// ---------- Benessere e RPE ----------
+// ---------- Benessere e RPE: una tabella, metrica per riga (ADR 0059) ----------
 const wellness = computed(() => {
   const r = props.input.response;
   if (!r?.wellness || !r.rpe) return [];
   const w = r.wellness;
-  const tile = (label: string, c: Compare | null, unit: string, digits = 0) => ({
+  const row = (label: string, c: Compare | null, unit: string, digits = 0) => ({
     label,
-    value: c ? `${num(c.week_mean, digits)}${unit}` : "—",
-    detail: !c ? "nessun dato"
-      : c.change_pct !== null && c.baseline_mean_28d !== null ? `${formatSigned(c.change_pct)}% sulla media di 28 giorni (${num(c.baseline_mean_28d, digits)}${unit})`
-      : `${c.week_days} giorni con il dato, media di 28 giorni non disponibile`
+    week: c ? `${num(c.week_mean, digits)}${unit}` : "—",
+    base: c?.baseline_mean_28d != null ? `${num(c.baseline_mean_28d, digits)}${unit}` : "—",
+    change: c?.change_pct != null ? `${formatSigned(c.change_pct)}%` : "—"
   });
-  const rpe = r.rpe;
   return [
-    tile("HRV", w.hrv as Compare | null, " ms"),
-    tile("Frequenza a riposo", w.resting_hr as Compare | null, " bpm"),
-    tile("Sonno", w.sleep_hours as Compare | null, " h", 1),
-    {
-      label: "RPE medio",
-      value: rpe.mean !== null ? num(rpe.mean, 1) : "—",
-      detail: rpe.of ? `inserito in ${rpe.rated} attività su ${rpe.of}` : "nessuna attività"
-    }
+    row("HRV", w.hrv as Compare | null, " ms"),
+    row("Frequenza a riposo", w.resting_hr as Compare | null, " bpm"),
+    row("Sonno", w.sleep_hours as Compare | null, " h", 1),
+    { label: "RPE medio", week: r.rpe.mean !== null ? num(r.rpe.mean, 1) : "—", base: "—", change: "—" }
   ];
+});
+const rpeNote = computed(() => {
+  const rpe = props.input.response?.rpe;
+  return rpe?.of ? `RPE inserito in ${rpe.rated} attività su ${rpe.of}.` : "";
 });
 
 // ---------- Carico e confronto con la settimana precedente ----------
@@ -77,7 +73,7 @@ const trend = computed(() => {
   if (!t?.endurance_minutes) return null;
   const e = t.endurance_minutes;
   const change = e.change_pct !== null ? ` (${formatSigned(e.change_pct)}%)` : "";
-  const expected = t.expected_change_pct ? ` · atteso da ${formatSigned(t.expected_change_pct.min_pct)}% a ${formatSigned(t.expected_change_pct.max_pct)}%` : "";
+  const expected = t.expected_change_pct ? `, atteso da ${formatSigned(t.expected_change_pct.min_pct)}% a ${formatSigned(t.expected_change_pct.max_pct)}%` : "";
   return {
     value: `${num(e.current)} min contro ${num(e.previous)}${change}`,
     detail: t.comparable ? `${t.comparison_reason}${expected}` : `non confrontabile: ${t.comparison_reason}`
@@ -111,7 +107,7 @@ const trend = computed(() => {
     <div v-if="part === 'volume' && intensities.length" class="week-data-group">
       <p class="week-data-label">Intensità prevista e svolta</p>
       <div v-for="it in intensities" :key="it.d" class="int-block">
-        <p class="int-name">{{ domainsLine(it) }}</p>
+        <p class="int-name">{{ it.label }}</p>
         <div v-for="[name, shares] in ([['Previsto', it.planned], ['Svolto', it.observed]] as const)" :key="name" class="int-row">
           <span class="int-kind">{{ name }}</span>
           <span v-if="shares" class="int-bar" aria-hidden="true">
@@ -130,33 +126,39 @@ const trend = computed(() => {
     </div>
 
     <div v-if="part === 'wellness' && wellness.length" class="week-data-group">
-      <p class="week-data-label">Benessere e RPE</p>
-      <dl class="stat-tiles">
-        <div v-for="t in wellness" :key="t.label" class="stat-tile">
-          <dt>{{ t.label }}</dt>
-          <dd class="stat-value">{{ t.value }}</dd>
-          <dd class="stat-detail">{{ t.detail }}</dd>
-        </div>
-      </dl>
+      <table class="wellness-table">
+        <caption class="week-data-label">Benessere e RPE</caption>
+        <thead>
+          <tr><th scope="col">Metrica</th><th scope="col" class="num">Settimana</th><th scope="col" class="num">Media 28 gg</th><th scope="col" class="num">Variazione</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="t in wellness" :key="t.label">
+            <th scope="row">{{ t.label }}</th>
+            <td data-label="Settimana" class="num">{{ t.week }}</td>
+            <td data-label="Media 28 gg" class="num" :class="{ 'review-muted': t.base === '—' }">{{ t.base }}</td>
+            <td data-label="Variazione" class="num" :class="{ 'review-muted': t.change === '—' }">{{ t.change }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-if="rpeNote" class="helper-text">{{ rpeNote }}</p>
     </div>
 
     <div v-if="part === 'wellness' && (load || trend)" class="week-data-group">
       <p class="week-data-label">Carico e settimana precedente</p>
-      <dl class="stat-tiles">
-        <div v-if="load" class="stat-tile">
+      <!-- Cifre come testo, senza riquadri; cosa sono CTL e ATL lo dice la guida del feedback (ADR 0059). -->
+      <dl class="figures">
+        <div v-if="load">
           <dt>Fitness (CTL)</dt>
-          <dd class="stat-value">{{ load.ctl_start !== null ? `${num(load.ctl_start, 1)} → ` : "" }}{{ num(load.ctl_end, 1) }}</dd>
-          <dd class="stat-detail">media del carico a 42 giorni, da Intervals.icu</dd>
+          <dd>{{ load.ctl_start !== null ? `${num(load.ctl_start, 1)} → ` : "" }}{{ num(load.ctl_end, 1) }}</dd>
         </div>
-        <div v-if="load && load.atl_end !== null" class="stat-tile">
+        <div v-if="load && load.atl_end !== null">
           <dt>Fatica (ATL)</dt>
-          <dd class="stat-value">{{ num(load.atl_end, 1) }}</dd>
-          <dd class="stat-detail">media del carico a 7 giorni, a fine settimana</dd>
+          <dd>{{ num(load.atl_end, 1) }}</dd>
         </div>
-        <div v-if="trend" class="stat-tile stat-tile-wide">
+        <div v-if="trend" class="figure-wide">
           <dt>Endurance rispetto alla settimana prima</dt>
-          <dd class="stat-value">{{ trend.value }}</dd>
-          <dd class="stat-detail">{{ trend.detail }}</dd>
+          <dd>{{ trend.value }}</dd>
+          <dd class="figure-detail">{{ trend.detail }}</dd>
         </div>
       </dl>
     </div>

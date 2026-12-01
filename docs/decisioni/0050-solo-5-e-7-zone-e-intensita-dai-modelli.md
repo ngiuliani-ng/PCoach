@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare i sistemi di zone ammessi, il modo in cui una zona diventa intensità bassa, media o alta, o una delle parti che usano quei domini (feedback, sedute di qualità, «Intensità alta» della seduta, generazione del piano).
 
-**Stato**: attiva. Supera [0028](0028-domini-d-intensita-per-sistema-di-zone.md); toglie da [0025](0025-sistema-di-zone-e-dati-personali-a-claude.md) il sistema a 3 zone.
+**Stato**: attiva. Supera [0028](0028-domini-d-intensita-per-sistema-di-zone.md); toglie da [0025](0025-sistema-di-zone-e-dati-personali-a-claude.md) il sistema a 3 zone. Per l'interfaccia del feedback il punto 4 è modificato da [0059](0059-feedback-un-livello-di-card.md): i domini sono nella guida, non sopra le barre.
 
 ## Contesto
 

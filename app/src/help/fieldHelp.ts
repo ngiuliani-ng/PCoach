@@ -121,6 +121,10 @@ export const FIELD_HELP = {
     text: "Limiti delle zone in percentuale della soglia, per tutti gli atleti. Ogni valore è il limite superiore della zona; l'ultima zona non ha limite.",
     more: "PCoach li usa per stimare il passo di ogni zona, e quindi la durata degli step a distanza: totali delle sedute, durata massima del giorno (che segna le sedute «Da verificare»), abbinamento delle attività e feedback. Li scrive anche su Intervals.icu con «Porta Intervals.icu a N zone». I predefiniti sono i modelli più usati."
   },
+  "review.intensity": {
+    text: "Bassa sono Z1 e Z2, alta le zone che iniziano dalla soglia in su, media quelle in mezzo.",
+    more: "Le zone sono quelle del modello di zone della seduta, nelle Impostazioni: con 7 zone di potenza della bici, per esempio, l'alta è Z5-Z7. Un feedback preparato prima di un cambio di modello resta contato con i domini di allora."
+  },
   "review.flow": {
     text: "Ogni lunedì PCoach confronta la settimana appena finita con le sedute approvate e Claude scrive un feedback. Lo rivedi qui e lo approvi: il messaggio approvato lo consegni tu all'atleta.",
     more: "Puoi correggere il testo prima di approvarlo: le correzioni si salvano da sole (la nuvola in alto è verde quando sono salvate). «Rigenera» chiede a Claude di riscriverlo e rifà la valutazione con i dati aggiornati. Anche un feedback approvato si può rigenerare. Le settimane chiuse si aprono con un clic."

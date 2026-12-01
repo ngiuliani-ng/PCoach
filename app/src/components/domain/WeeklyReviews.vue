@@ -50,7 +50,8 @@ watch(
 
 <template>
   <section class="block" id="sec-feedback">
-    <div class="section-head">
+    <!-- L'icona Info sta accanto al titolo, non all'estremo destro (ADR 0059). -->
+    <div class="section-head title-with-info">
       <h2 class="section-title">Feedback settimanale</h2>
       <IconButton label="Guida: Feedback settimanale" @click="guideLayer.open('feedback')"><Info :size="18" aria-hidden="true" /></IconButton>
     </div>
