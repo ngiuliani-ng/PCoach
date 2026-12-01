@@ -30,6 +30,20 @@ test("a 280 px Piano e Feedback non scorrono in orizzontale (testo ingrandito su
   expect(await overflow()).toBeLessThanOrEqual(0);
 });
 
+test("un piano dal nome lungo si taglia con i puntini e non allarga la pagina sul telefono", async ({ page }, info) => {
+  if (info.project.name === "desktop") await page.setViewportSize({ width: 412, height: 800 });
+  const state = createState();
+  const plan = (state.tables.training_plans as Record<string, any>[])[0];
+  plan.name = "Preparazione SiRun 10K + Build Misano Run";
+  plan.weeks_meta = [{ week_start: "2026-10-12", label: "Settimana 8 - Recovery Post-Gara", is_deload: true }];
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
+  await page.getByRole("button", { name: "Settimana successiva" }).click();
+  await expect(page.locator(".week-summary .week-meta")).toContainText("Preparazione SiRun 10K");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
 test("una seduta di oggi in Panoramica apre il suo pannello, e «indietro» torna alla Panoramica (UX-12, ADR 0046)", async ({ page }) => {
   const state = createState();
   // La Panoramica mostra solo le sedute di oggi (TODAY nel backend finto).

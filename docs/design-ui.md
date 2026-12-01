@@ -275,7 +275,7 @@ Altre compattazioni:
 - sotto `480px`: campi e checkbox su una colonna, pulsanti delle barre d'azione a tutta larghezza, «Salva il profilo» dice «Salva» (vedi [§ Layout](#layout)); la barra del Piano ha una soglia sua, sulla larghezza della tab (vedi [§ Tab Piano](#tab-piano));
 - sotto `360px` (telefono piccolo o testo ingrandito): l'intestazione delle settimane del feedback mette lo stato su una riga sua (vedi [§ Feedback settimanale](#feedback-settimanale)).
 
-**Larghezza minima**: nessun elemento sporge dallo schermo fino a 280px di larghezza. Su Android il testo ingrandito nelle impostazioni rimpicciolisce la larghezza utile (un telefono da 412px diventa ~280px), e una sola riga più larga dello schermo fa rimpicciolire al browser tutta la pagina, che sembra quella del PC. Le righe con elementi affiancati vanno a capo invece di sporgere (test in `e2e/ux.spec.ts`).
+**Larghezza minima**: nessun elemento sporge dallo schermo fino a 280px di larghezza. Su Android il testo ingrandito nelle impostazioni rimpicciolisce la larghezza utile (un telefono da 412px diventa ~280px), e una sola riga più larga dello schermo fa rimpicciolire al browser tutta la pagina, che sembra quella del PC. Le righe con elementi affiancati vanno a capo invece di sporgere, e un testo tenuto su una riga (il nome del piano nel riepilogo della settimana) si taglia con i puntini: in una griglia o in un flex il suo contenitore ha `min-width: 0` o una colonna `minmax(0, 1fr)`, altrimenti si allarga al testo intero (test in `e2e/ux.spec.ts`).
 
 **Dispositivi touch** (`@media (pointer: coarse)`, decisione in [decisioni/0026](decisioni/0026-touch-e-orientamento-pwa.md)):
 - i campi hanno il testo a 16px, perché sotto quella misura Safari su iOS ingrandisce la pagina al tocco;

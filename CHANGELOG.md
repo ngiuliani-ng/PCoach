@@ -12,6 +12,12 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Corretto
+- Sul telefono la tab Piano di un atleta con un piano dal nome lungo («Preparazione SiRun 10K + Build Misano Run, Settimana 8 - Recovery Post-Gara») non è più larga dello schermo: il nome si taglia con i puntini — la riga del piano allargava il riepilogo della settimana al nome intero e con lui tutta la pagina, che scorreva in orizzontale e sembrava quella del PC, pannello della seduta compreso; la 1.15.1 aveva corretto un altro caso, non questo — docs: design-ui.
+
+### Interno
+- Test e2e: un piano dal nome lungo non allarga la pagina sul telefono — i test usavano solo nomi corti — docs: nessuno.
+
 ## [1.15.1] — 2026-12-01
 
 Correzione per il telefono: con il testo ingrandito su Android le tab Piano e Feedback non si rimpiccioliscono più come la pagina del PC.

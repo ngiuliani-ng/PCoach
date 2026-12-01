@@ -827,7 +827,9 @@ input[type="checkbox"] {
 /* Riepilogo della settimana (ADR 0056, 0062): il piano su una riga, poi le cifre in colonne di larghezza
    fissa, sempre tutte presenti, con l'intensita' prevista (barra dei tre domini e percentuali sotto) per
    ultima. Le colonne non dipendono dal contenuto: fra atleti e settimane nulla si sposta. */
-.week-summary { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-4); }
+/* Colonna minmax(0, 1fr): senza, la riga del piano (testo su una riga) allarga la colonna al nome intero
+   invece di tagliarlo, e un piano dal nome lungo spinge tutta la pagina oltre lo schermo del telefono. */
+.week-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: 0 0 var(--sp-4); }
 /* Riga del piano ad altezza fissa: il badge «Scarico» non la alza, e un nome lungo si taglia con i puntini. */
 .week-summary .week-meta { margin: 0; height: 24px; line-height: 24px; flex-wrap: nowrap; }
 .week-summary .week-meta > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
