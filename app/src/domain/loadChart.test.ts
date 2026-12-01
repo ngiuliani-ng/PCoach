@@ -67,6 +67,12 @@ describe("asse del tempo del grafico del carico: oggi e gare (ADR 0055)", () => 
     expect(chartDomain(entries, "2026-10-10")).toEqual({ start: "2026-07-13", end: "2026-10-10" });
   });
 
+  it("le voci dopo oggi (proiezioni di Intervals.icu) non si mostrano", () => {
+    const entries = chartWindow(log(120, "2026-10-11"), LOAD_CHART_DAYS, "2026-10-10");
+    expect(entries.at(-1)!.date).toBe("2026-10-10");
+    expect(chartDomain(entries, "2026-10-10")).toEqual({ start: "2026-07-13", end: "2026-10-10" });
+  });
+
   it("con il log fermo da giorni, il grafico arriva fino a oggi e i 90 giorni finiscono oggi", () => {
     const entries = chartWindow(log(120, "2026-10-01"), LOAD_CHART_DAYS, "2026-10-10");
     expect(entries[0].date).toBe("2026-07-13");
@@ -93,8 +99,13 @@ describe("asse del tempo del grafico del carico: oggi e gare (ADR 0055)", () => 
 describe("ultima forma nota (ADR 0057)", () => {
   it("la voce più recente con il TSB, anche se il log non è in ordine", () => {
     const log = [{ date: "2026-10-09", tsb: -5 }, { date: "2026-10-10", tsb: null }, { date: "2026-10-08", tsb: 3 }, { tsb: 9 }];
-    expect(latestLoad(log)).toEqual({ date: "2026-10-09", tsb: -5 });
-    expect(latestLoad([])).toBeNull();
-    expect(latestLoad(undefined)).toBeNull();
+    expect(latestLoad(log, "2026-10-10")).toEqual({ date: "2026-10-09", tsb: -5 });
+    expect(latestLoad([], "2026-10-10")).toBeNull();
+    expect(latestLoad(undefined, "2026-10-10")).toBeNull();
+  });
+
+  it("la voce di domani è una proiezione: la forma è quella di oggi", () => {
+    const log = [{ date: "2026-10-10", tsb: -5 }, { date: "2026-10-11", tsb: -2 }];
+    expect(latestLoad(log, "2026-10-10")).toEqual({ date: "2026-10-10", tsb: -5 });
   });
 });

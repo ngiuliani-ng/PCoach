@@ -7,26 +7,30 @@ export const LOAD_CHART_DAYS = 90;
 export const LOAD_CHART_MAX_TICKS = 6;
 
 /**
- * Le voci degli ultimi `days` giorni, in ordine di data. Il periodo finisce oggi (`today`), o all'ultima
- * voce se il log arriva piu' avanti: un log fermo da giorni lascia vuota la parte recente, non la nasconde.
+ * Le voci degli ultimi `days` giorni, in ordine di data. Il periodo finisce oggi (`today`): un log fermo da
+ * giorni lascia vuota la parte recente, non la nasconde, e le voci dopo oggi (Intervals.icu proietta il
+ * carico dei giorni futuri) non si mostrano. Senza `today` il periodo finisce all'ultima voce.
  */
 export function chartWindow<T extends { date?: string }>(log: T[], days = LOAD_CHART_DAYS, today?: string): T[] {
-  const sorted = log.filter((e) => !!e.date).sort((a, b) => a.date!.localeCompare(b.date!));
+  const sorted = log.filter((e) => !!e.date && (!today || e.date <= today)).sort((a, b) => a.date!.localeCompare(b.date!));
   const last = sorted.at(-1)?.date;
   if (!last) return [];
-  const end = today && today > last ? today : last;
+  const end = today ?? last;
   const from = addDaysISO(end, -(days - 1));
   return sorted.filter((e) => e.date! >= from);
 }
 
-/** Ultima voce del log con la forma (TSB): la cifra «Forma» della Panoramica e la sidebar (ADR 0057). */
-export function latestLoad<T extends { date?: string; tsb?: number | null }>(log: T[] | null | undefined): (T & { date: string; tsb: number }) | null {
+/**
+ * Ultima voce del log con la forma (TSB), non oltre oggi: la cifra «Forma» della Panoramica e la sidebar
+ * (ADR 0057). Una voce di domani e' una proiezione di Intervals.icu, non la forma di oggi.
+ */
+export function latestLoad<T extends { date?: string; tsb?: number | null }>(log: T[] | null | undefined, today: string): (T & { date: string; tsb: number }) | null {
   let last: T | null = null;
-  for (const e of log ?? []) if (e.date && e.tsb != null && (!last || e.date > last.date!)) last = e;
+  for (const e of log ?? []) if (e.date && e.date <= today && e.tsb != null && (!last || e.date > last.date!)) last = e;
   return last as (T & { date: string; tsb: number }) | null;
 }
 
-/** Asse del tempo del grafico: dalla prima voce mostrata a oggi, o all'ultima voce se e' piu' avanti. */
+/** Asse del tempo del grafico: dalla prima voce mostrata a oggi. */
 export interface ChartDomain {
   start: string;
   end: string;

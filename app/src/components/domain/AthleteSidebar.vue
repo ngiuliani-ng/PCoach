@@ -9,7 +9,7 @@ import { useAthletesStore } from "../../stores/athletes";
 import { useAuthStore } from "../../stores/auth";
 import { useTodoStore } from "../../stores/todo";
 import { CONNECTION_STATUS_LABELS, useConnectionStatus } from "../../composables/useConnectionStatus";
-import { disciplineLabel, fullName, formatSigned } from "../../constants";
+import { disciplineLabel, fullName, formatSigned, todayISO } from "../../constants";
 import { latestLoad } from "../../domain/loadChart";
 import { confirmLeaveProfile, confirmLeaveSettings } from "../../router";
 import IconButton from "../ui/IconButton.vue";
@@ -39,14 +39,15 @@ const statusLabel = computed(() => CONNECTION_STATUS_LABELS[status.value]);
 
 // Sotto il nome: discipline praticate e ultimo TSB noto, su righe proprie (cosi' il TSB
 // e' sempre allineato a sinistra, qualunque sia la lunghezza del nome).
-const items = computed(() =>
-  athletes.sortedList.map((a) => {
+const items = computed(() => {
+  const today = todayISO();
+  return athletes.sortedList.map((a) => {
     const p = athletes.athletes[a.id];
     const disciplines = (p?.disciplines || []).map((d) => disciplineLabel(d.sport)).join(", ");
-    const last = latestLoad(p?.training_status?.load_metrics_log as { date?: string; tsb?: number | null }[] | undefined);
+    const last = latestLoad(p?.training_status?.load_metrics_log as { date?: string; tsb?: number | null }[] | undefined, today);
     return { ...a, disciplines, tsb: last ? formatSigned(last.tsb) : null };
-  })
-);
+  });
+});
 
 // Una voce gia' aperta chiude solo l'elenco su mobile; le altre navigano.
 function go(location: Parameters<typeof router.push>[0], alreadyThere: boolean) {

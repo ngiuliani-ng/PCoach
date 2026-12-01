@@ -5,7 +5,7 @@
 // - aggiorna il carico (CTL, ATL, TSB) nella scheda senza cambiare updated_at, cosi' chi sta modificando
 //   la scheda non vede «modificata altrove». La scrittura vale solo se nessuno ha salvato nel frattempo.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
-import { addDaysISO, todayISO } from "../_shared/workouts/calendar.ts";
+import { todayISO } from "../_shared/workouts/calendar.ts";
 import { athleteCheck, pickZones } from "../_shared/workouts/athleteChecks.ts";
 import { mergeLoadMetrics, syncWindowStart, type IcuWellness, type LoadMetricsEntry } from "../_shared/workouts/loadMetrics.ts";
 import type { ProfileLike } from "../_shared/workouts/thresholds.ts";
@@ -70,7 +70,7 @@ async function checkAthlete(db: SupabaseClient, row: { id: string; data: Profile
   // Carico: stessa finestra e stessa unione dell'app (_shared/workouts/loadMetrics.ts).
   const currentLog = profile.training_status?.load_metrics_log ?? [];
   const oldest = syncWindowStart(currentLog, today);
-  const newest = addDaysISO(today, 1);
+  const newest = today;
   const [wellness, activities] = await Promise.all([
     icuGet(apiKey, `/wellness?oldest=${oldest}&newest=${newest}`),
     icuGet(apiKey, `/activities?oldest=${oldest}&newest=${newest}`),

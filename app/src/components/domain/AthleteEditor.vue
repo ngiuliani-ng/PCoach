@@ -259,7 +259,7 @@ const today = computed(() => todayISO());
 const todayWorkouts = computed(() =>
   workouts.workouts.filter((w) => w.planned_date === today.value && (w.status === "draft" || w.status === "approved")));
 // Cifre in cima alla Panoramica (ADR 0057): l'ultima forma nota e le sedute svolte nella settimana di oggi.
-const formNow = computed(() => latestLoad(profile.value.training_status?.load_metrics_log as { date?: string; tsb?: number | null }[] | undefined));
+const formNow = computed(() => latestLoad(profile.value.training_status?.load_metrics_log as { date?: string; tsb?: number | null }[] | undefined, today.value));
 const weekNow = computed(() => {
   const start = weekStartISO(today.value);
   const pace = athletes.currentId ? athletes.paceContexts[athletes.currentId] : null;
