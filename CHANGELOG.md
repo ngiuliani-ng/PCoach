@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.17.0] — 2026-12-01
+
+«Svolte» conta anche le sedute di oggi non ancora svolte: il totale dice le sedute previste fino a oggi.
+
 ### Modificato
 - «Svolte» nel riepilogo della settimana e nello Storico, e «Svolte questa settimana» e «Tempo svolto» nella Panoramica, contano anche le sedute di oggi non ancora svolte: un atleta con tre sedute fino a oggi, di cui una svolta, ha «1 di 3», non «1 di 2» — richiesta del coach: il totale deve dire le sedute previste fino a oggi; prima quelle di oggi entravano solo una volta svolte — docs: design-ui.
 
