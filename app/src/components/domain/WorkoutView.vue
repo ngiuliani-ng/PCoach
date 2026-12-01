@@ -39,14 +39,16 @@ const durationText = computed(() => {
   if (strength.value) return props.content.duration_min ? formatMinutes(props.content.duration_min * 60) : "Non indicata";
   return formatMinutes(totals.value.seconds);
 });
-// La parte di durata stimata dagli step a distanza, e con quale passo.
+// La parte di durata stimata dagli step a distanza, e con quale passo: «di cui 12 min stimati dai 2 km»
+// dice che e' una parte del totale, non la durata (ADR 0058).
 const durationDetail = computed(() => {
   const t = totals.value;
   if (strength.value || !t.distanceSeconds) return null;
   const how = t.paceFromThreshold ? "" : " con un passo medio";
-  return t.allDistance ? `stimata dal passo delle zone${how}` : `${formatMinutes(t.distanceSeconds)} stimati dai ${formatMeters(t.meters)}${how}`;
+  return t.allDistance ? `stimata dal passo delle zone${how}` : `di cui ${formatMinutes(t.distanceSeconds)} stimati dai ${formatMeters(t.meters)}${how}`;
 });
-// Distanza totale: esatta, stimata dal passo delle zone (corsa e nuoto con la soglia) o assente.
+// Distanza totale: esatta, stimata dal passo delle zone (corsa e nuoto con la soglia) o assente. «circa»
+// nel valore basta a dire che e' stimata.
 const distance = computed(() => (strength.value ? null : workoutDistance(props.content, props.pace)));
 const high = computed(() => {
   const b = props.bands;
@@ -54,7 +56,7 @@ const high = computed(() => {
   if (strength.value || !b || first === null || !blocks.value.length) return null;
   const seconds = zoneTimes.value.filter((z) => z.zone !== null && z.zone >= first).reduce((t, z) => t + z.seconds, 0);
   const share = totals.value.seconds ? Math.round((seconds / totals.value.seconds) * 100) : 0;
-  return { value: formatMinutes(seconds), detail: `Z${first} e oltre, ${share}%` };
+  return { value: `${formatMinutes(seconds)}, ${share}%`, detail: `Z${first} e oltre` };
 });
 const splitRanges = computed(() => hasZoneRange(props.content.structure));
 
@@ -112,7 +114,6 @@ function describe(step: WorkoutStep): string[] {
       <div v-if="distance">
         <dt>Distanza</dt>
         <dd>{{ distance.estimated ? "circa " : "" }}{{ formatMeters(distance.meters) }}</dd>
-        <dd v-if="distance.estimated" class="figure-detail">stimata dal passo delle zone</dd>
       </div>
       <div v-if="high">
         <dt>Intensità alta</dt>
@@ -170,7 +171,8 @@ function describe(step: WorkoutStep): string[] {
       </template>
     </section>
 
-    <section v-if="zoneRows.length > 1" class="drawer-section">
+    <!-- Con una o due zone la barra e «Intensità alta» dicono gia' tutto (ADR 0058). -->
+    <section v-if="zoneRows.length > 2" class="drawer-section">
       <h2>Tempo per zona</h2>
       <ul class="wv-zones">
         <li v-for="z in zoneRows" :key="z.key">

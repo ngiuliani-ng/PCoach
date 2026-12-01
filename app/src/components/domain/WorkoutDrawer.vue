@@ -44,9 +44,10 @@ const athletes = useAthletesStore();
 const settings = useSettingsStore();
 const root = ref<HTMLElement | null>(null);
 const titleInput = ref<HTMLInputElement | null>(null);
-// In visualizzazione il focus va al primo comando (su telefono non apre la tastiera); il campo del
-// nome lo riceve passando a «Modifica».
-useModalFocus(root, () => requestClose());
+const titleHeading = ref<HTMLElement | null>(null);
+// In visualizzazione il focus va al titolo (ADR 0058): sulla freccia «seduta precedente» sembrava una
+// selezione, e un campo aprirebbe la tastiera del telefono. Il campo del nome lo riceve passando a «Modifica».
+useModalFocus(root, () => requestClose(), titleHeading);
 
 // Contenuto su cui si lavora: una seduta non di palestra senza struttura (una proposta di Claude
 // senza step) ha una struttura vuota, cosi' l'editor offre «Aggiungi step». Aprirla non e' una modifica.
@@ -321,7 +322,7 @@ const exec = computed(() => execState(original.value, todayISO()));
           <label id="wd-title-label" class="visually-hidden" for="wd-title">Nome della seduta</label>
           <input id="wd-title" ref="titleInput" v-model="draft.title" class="drawer-title" />
         </template>
-        <h2 v-else id="wd-title-label" class="drawer-title drawer-title-text">{{ original.title }}</h2>
+        <h2 v-else id="wd-title-label" ref="titleHeading" class="drawer-title drawer-title-text" tabindex="-1">{{ original.title }}</h2>
         <p class="drawer-subtitle">{{ subtitle }}</p>
       </div>
       <button type="button" class="icon-btn" aria-label="Chiudi" @click="requestClose"><X :size="18" aria-hidden="true" /></button>
@@ -461,9 +462,10 @@ const exec = computed(() => execState(original.value, todayISO()));
 
     <footer class="drawer-foot">
       <template v-if="editing">
-        <button type="button" class="ghost" :disabled="saving" @click="discardChanges">Scarta modifiche</button>
+        <!-- Sul telefono etichette corte: il piede sta su una riga (ADR 0058). -->
+        <button type="button" class="ghost" :disabled="saving" aria-label="Scarta modifiche" @click="discardChanges"><span class="label-long">Scarta modifiche</span><span class="label-short" aria-hidden="true">Scarta</span></button>
         <span class="drawer-spacer"></span>
-        <button type="button" class="secondary" :disabled="!changed || hasErrors || saving" @click="save(false)">Salva modifiche</button>
+        <button type="button" class="secondary" :disabled="!changed || hasErrors || saving" aria-label="Salva modifiche" @click="save(false)"><span class="label-long">Salva modifiche</span><span class="label-short" aria-hidden="true">Salva</span></button>
         <button v-if="original.status === 'draft'" type="button" class="primary" :disabled="hasErrors || saving" @click="save(true)">
           <Check :size="16" aria-hidden="true" />{{ changed ? "Salva e approva" : "Approva" }}
         </button>
@@ -472,8 +474,9 @@ const exec = computed(() => execState(original.value, todayISO()));
         </button>
       </template>
       <template v-else-if="editable">
-        <button v-if="original.status === 'draft' && !syncRow" type="button" class="ghost danger-text" @click="onDeleteDraft"><Trash2 :size="16" aria-hidden="true" />Elimina bozza</button>
-        <button v-else type="button" class="ghost danger-text" @click="onCancelWorkout"><Ban :size="16" aria-hidden="true" />Annulla seduta</button>
+        <!-- Sul telefono solo l'icona (il nome resta per i lettori di schermo): l'azione chiede comunque conferma. -->
+        <button v-if="original.status === 'draft' && !syncRow" type="button" class="ghost danger-text foot-danger" aria-label="Elimina bozza" @click="onDeleteDraft"><Trash2 :size="16" aria-hidden="true" /><span class="label-long">Elimina bozza</span></button>
+        <button v-else type="button" class="ghost danger-text foot-danger" aria-label="Annulla seduta" @click="onCancelWorkout"><Ban :size="16" aria-hidden="true" /><span class="label-long">Annulla seduta</span></button>
         <span class="drawer-spacer"></span>
         <button type="button" class="secondary" @click="startEdit"><Pencil :size="16" aria-hidden="true" />Modifica</button>
         <button v-if="canMarkDone && !original.completed_at" type="button" :class="original.needs_review ? 'secondary' : 'primary'" :disabled="registering" @click="doneDialog = 'mark'">

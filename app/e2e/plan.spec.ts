@@ -65,7 +65,7 @@ test("vista della seduta: cifre, tempo per zona, frecce della settimana, cronolo
   await expect(figures).toContainText("Durata");
   // Bici a tempo: nessuna distanza da stimare; l'intensità alta dice da quale zona conta (ADR 0050, 0051).
   await expect(figures).not.toContainText("Distanza");
-  await expect(figures).toContainText("Intensità alta20 minZ5 e oltre, 31%");
+  await expect(figures).toContainText("Intensità alta20 min, 31%Z5 e oltre");
   await expect(drawer.getByRole("heading", { name: "Tempo per zona" })).toBeVisible();
   // Il testo per Intervals.icu si vede solo in modifica; la cronologia è chiusa con il riepilogo.
   await expect(drawer.getByText("Testo inviato a Intervals.icu")).toHaveCount(0);
@@ -100,8 +100,12 @@ test("cifre della seduta spiegate: distanza totale stimata e parte stimata della
   await expect(row).toContainText("circa 7,2 km");
   await row.click();
   const figures = page.getByRole("dialog").locator(".wv-figures");
-  await expect(figures).toContainText("Durata42 min12 min stimati dai 2 km");
-  await expect(figures).toContainText("Distanzacirca 7,2 kmstimata dal passo delle zone");
+  // «di cui»: i 12 minuti sono una parte della durata, non la durata (ADR 0058).
+  await expect(figures).toContainText("Durata42 mindi cui 12 min stimati dai 2 km");
+  // «circa» basta a dire che la distanza è stimata.
+  await expect(figures.locator("div", { hasText: "Distanza" })).toHaveText("Distanzacirca 7,2 km");
+  // Una sola zona: niente «Tempo per zona».
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Tempo per zona" })).toHaveCount(0);
 });
 
 test("«Segna come svolta» chiede l'RPE obbligatorio, registra l'attività su Intervals.icu e «non svolta» la toglie (ADR 0049, 0054)", async ({ page }) => {
@@ -596,4 +600,23 @@ test("riepilogo della settimana: piano, cifre, svolte e intensità prevista (ADR
   await expect(figures).toContainText("Svolte 1 di 2");
   await expect(figures).toContainText("Tempo 1 h 30 min");
   await expect(figures).not.toContainText("(");
+});
+
+test("il pannello della seduta si apre con il focus sul titolo; sul telefono il piede sta su una riga (ADR 0058)", async ({ page }, info) => {
+  await openPlan(page, createState());
+  await page.getByRole("button", { name: /Apri Tempo/ }).click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByRole("heading", { name: "Tempo", level: 2 })).toBeFocused();
+  await expect(drawer.getByRole("button", { name: /Seduta precedente/ })).not.toBeFocused();
+  const foot = drawer.locator(".drawer-foot");
+  const buttons = foot.getByRole("button");
+  await expect(buttons).toHaveText(["Annulla seduta", "Modifica"]);
+  const boxes = await Promise.all((await buttons.all()).map((b) => b.boundingBox()));
+  // Tutti i pulsanti sulla stessa riga.
+  expect(new Set(boxes.map((b) => Math.round(b!.y))).size).toBe(1);
+  if (info.project.name === "mobile") {
+    // Solo l'icona per «Annulla seduta», con il nome per i lettori di schermo.
+    await expect(foot.getByRole("button", { name: "Annulla seduta" }).locator(".label-long")).toBeHidden();
+    expect(boxes[0]!.width).toBeLessThan(60);
+  }
 });
