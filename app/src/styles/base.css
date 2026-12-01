@@ -266,6 +266,12 @@ button:focus-visible, a:focus-visible {
 .figures dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; line-height: 1.2; font-variant-numeric: proportional-nums; }
 .figures dd.figure-detail { margin-top: 2px; font-size: var(--fs-xs); font-weight: 400; line-height: 1.35; color: var(--text-muted); }
 .overview-figures { margin-bottom: var(--sp-5); }
+/* Sul telefono le cifre della Panoramica stanno in una griglia 2 × 2 a colonne uguali (ADR 0062): a capo
+   libero le quattro cifre finivano su righe di lunghezza diversa. */
+@media (max-width: 560px) {
+  .figures.overview-figures { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4) var(--sp-4); }
+  .figures.overview-figures > div { max-width: none; }
+}
 .page-sub {
   display: flex;
   flex-wrap: wrap;
@@ -648,6 +654,10 @@ input[type="checkbox"] {
   line-height: 1.45;
   max-width: 70ch;
 }
+/* «Ripianifica»: la spiegazione delle sedute da mantenere a tutta larghezza, una frase per riga (ADR 0062). */
+.helper-text.keep-help { max-width: none; margin-bottom: 0; }
+.helper-text.keep-help + .keep-help { margin-top: 0; }
+.helper-text.keep-help:last-of-type { margin-bottom: var(--sp-3); }
 .status-text { margin-top: var(--sp-2); }
 .error-text { color: var(--danger); }
 
@@ -816,16 +826,21 @@ input[type="checkbox"] {
    fissa, sempre tutte presenti, con l'intensita' prevista (barra dei tre domini e percentuali sotto) per
    ultima. Le colonne non dipendono dal contenuto: fra atleti e settimane nulla si sposta. */
 .week-summary { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-4); }
-.week-summary .week-meta { margin: 0; min-height: 1.5em; }
+/* Riga del piano ad altezza fissa: il badge «Scarico» non la alza, e un nome lungo si taglia con i puntini. */
+.week-summary .week-meta { margin: 0; height: 24px; line-height: 24px; flex-wrap: nowrap; }
+.week-summary .week-meta > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week-summary .deload-badge { flex-shrink: 0; }
 .figures.week-figures { display: grid; grid-template-columns: repeat(3, minmax(7rem, 10rem)) minmax(12rem, 20rem); gap: var(--sp-3) var(--sp-4); }
 @media (max-width: 640px) { .figures.week-figures { grid-template-columns: 1fr 1fr; } }
 .figures.week-figures > div { max-width: none; }
 .figures.week-figures dd { font-size: var(--fs-lg); }
 .figures.week-figures dd.figure-detail { font-size: var(--fs-xs); }
 .week-intensity .int-bar { height: 8px; margin-top: 7px; }
+/* Il badge sta dentro l'altezza della riga del piano: comparendo non la alza (ADR 0062). */
 .deload-badge {
   font-size: var(--fs-xs);
-  padding: 1px var(--sp-2);
+  line-height: 18px;
+  padding: 0 var(--sp-2);
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   background: var(--surface-2);
@@ -1026,6 +1041,7 @@ input[type="checkbox"] {
 button.ghost.danger-text { color: var(--danger); }
 /* Azione distruttiva in fondo al pannello, solo sul telefono (ADR 0062): sopra i 480px sta nel piede. */
 .drawer-danger { display: none; margin-top: var(--sp-5); }
+.drawer-danger > button { width: 100%; justify-content: center; }
 button.secondary.danger-text { color: var(--danger); }
 
 .dialog-wrap {

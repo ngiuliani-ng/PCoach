@@ -332,7 +332,9 @@ function dayLabel(date: string) {
             <textarea v-model="reason" rows="2" :placeholder="!replan ? '' : 'Ad esempio: affaticamento dopo la gara, ridurre l\'intensità per due settimane'"></textarea></label>
           <div v-if="candidates.length" class="op-group">
             <h3>Sedute dal {{ formatDate(fromDate, false) }} in poi <span class="count">{{ candidates.length }}</span></h3>
-            <p class="helper-text">Le sedute che mantieni vengono passate a Claude come vincoli fissi. Quelle prima del {{ formatDate(fromDate, false) }} non vengono toccate.<template v-if="anyRemote"> Se sostituisci una seduta già su Intervals.icu, la rimozione ti verrà proposta in «Sincronizza settimana».</template></p>
+            <!-- Ogni frase su una riga propria, a tutta larghezza (ADR 0062). -->
+            <p class="helper-text keep-help">Le sedute che mantieni vengono passate a Claude come vincoli fissi. Quelle prima del {{ formatDate(fromDate, false) }} non vengono toccate.</p>
+            <p v-if="anyRemote" class="helper-text keep-help">Se sostituisci una seduta già su Intervals.icu, la rimozione ti verrà proposta in «Sincronizza settimana».</p>
             <div class="op-list keep-list">
               <label v-for="w in candidates" :key="w.id">
                 <input type="checkbox" :checked="keep[w.id] || isForcedKeep(w)" :disabled="isForcedKeep(w)" @change="keep[w.id] = ($event.target as HTMLInputElement).checked" />

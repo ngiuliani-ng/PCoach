@@ -15,6 +15,7 @@ import { useReviewsStore } from "../../stores/reviews";
 import { disciplineLabel, fullName, formatDate, formatSigned, todayISO } from "../../constants";
 import { parseLoadPattern, raceEvents } from "../../domain/planWeeks";
 import { formatMinutes, miniBarScaleSeconds } from "../../domain/workoutState";
+import { isActiveStatus } from "../../domain/regeneration";
 import { latestLoad } from "../../domain/loadChart";
 import { weekProgress } from "../../domain/weekSummary";
 import { daysBetween, weekStartISO } from "@shared/workouts/calendar.ts";
@@ -261,12 +262,16 @@ watch(
 const today = computed(() => todayISO());
 const todayWorkouts = computed(() =>
   workouts.workouts.filter((w) => w.planned_date === today.value && (w.status === "draft" || w.status === "approved")));
-// Cifre in cima alla Panoramica (ADR 0057): l'ultima forma nota e le sedute svolte nella settimana di oggi.
+// Cifre in cima alla Panoramica (ADR 0057, 0062): l'ultima forma nota e le sedute svolte nella settimana di
+// oggi, contate come «Svolte» nel Piano. Con sedute in settimana ma nessuna ancora dovuta le cifre ci sono, con «—».
 const formNow = computed(() => latestLoad(profile.value.training_status?.load_metrics_log as { date?: string; tsb?: number | null }[] | undefined, today.value));
-const weekNow = computed(() => {
+const weekWorkouts = computed(() => {
   const start = weekStartISO(today.value);
+  return workouts.workouts.filter((w) => w.planned_date >= start && daysBetween(start, w.planned_date) <= 6 && isActiveStatus(w.status));
+});
+const weekNow = computed(() => {
   const pace = athletes.currentId ? athletes.paceContexts[athletes.currentId] : null;
-  return weekProgress(workouts.workouts.filter((w) => w.planned_date >= start && daysBetween(start, w.planned_date) <= 6), () => pace);
+  return weekProgress(weekWorkouts.value, today.value, () => pace);
 });
 // Barra mini in scala sulle sedute di oggi (ADR 0055).
 const todayScale = computed(() => miniBarScaleSeconds(todayWorkouts.value, athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));
@@ -388,20 +393,20 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
     <!-- ===================== Panoramica ===================== -->
     <div v-show="tab === 'panoramica'" id="panel-panoramica" role="tabpanel" aria-labelledby="tab-panoramica">
       <!-- Le cifre dell'atleta, come testo (ADR 0057, 0062): forma, settimana, tempo svolto, giorni alla gara. -->
-      <dl v-if="formNow || weekNow.total || nextEvent" class="figures overview-figures">
+      <dl v-if="formNow || weekWorkouts.length || nextEvent" class="figures overview-figures">
         <div v-if="formNow">
           <dt>Forma (TSB)</dt>
           <dd>{{ formatSigned(formNow.tsb) }}</dd>
           <dd class="figure-detail">{{ formNow.date === today ? "oggi" : `dati al ${formatDate(formNow.date, false)}` }}</dd>
         </div>
-        <div v-if="weekNow.total">
+        <div v-if="weekWorkouts.length">
           <dt>Svolte questa settimana</dt>
-          <dd>{{ weekNow.done }} di {{ weekNow.total }}</dd>
+          <dd>{{ weekNow.due ? `${weekNow.done} di ${weekNow.due}` : "—" }}</dd>
         </div>
-        <div v-if="weekNow.total">
+        <div v-if="weekWorkouts.length">
           <dt>Tempo svolto</dt>
-          <dd>{{ formatMinutes(weekNow.doneSeconds) }}</dd>
-          <dd class="figure-detail">su {{ formatMinutes(weekNow.plannedSeconds) }}</dd>
+          <dd>{{ weekNow.due ? formatMinutes(weekNow.doneSeconds) : "—" }}</dd>
+          <dd v-if="weekNow.due" class="figure-detail">su {{ formatMinutes(weekNow.dueSeconds) }}</dd>
         </div>
         <div v-if="nextEvent">
           <dt>Giorni alla gara</dt>

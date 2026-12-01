@@ -14,20 +14,22 @@ Decisioni del coach del 1° dicembre 2026.
 
 1. **Panoramica** (modifica i punti 1 e 2 di [0057](0057-panoramica-con-le-cifre-dell-atleta.md)).
    - Sotto il nome tornano le discipline, sole: la riga dice chi è l'atleta.
-   - Le cifre sono quattro, ognuna un elemento: «Forma (TSB)», con «oggi» o «dati al …»; «Svolte questa settimana», «2 di 4»; «Tempo svolto», «1 h 32» con «su 3 h 20»; «Giorni alla gara», il numero con nome e data dell'evento. Il tempo svolto sul previsto era una didascalia, ma è un dato a sé, e i giorni alla gara si leggono meglio accanto alla forma.
+   - Le cifre sono quattro, ognuna un elemento: «Forma (TSB)», con «oggi» o «dati al …»; «Svolte questa settimana», «2 di 3»; «Tempo svolto», «1 h 06» con «su 2 h 15»; «Giorni alla gara», il numero con nome e data dell'evento. Il tempo svolto sul previsto era una didascalia, ma è un dato a sé, e i giorni alla gara si leggono meglio accanto alla forma.
+   - «Svolte» si conta come nel Piano: sulle sedute che a oggi dovevano già esserci, senza le future e quelle di oggi non ancora svolte. Il tempo svolto è sul previsto delle stesse sedute. Prima la Panoramica contava su tutta la settimana: la stessa settimana diceva «2 di 3» nel Piano e «2 di 4» nella Panoramica, e a metà settimana sembrava un ritardo anche con l'atleta in pari.
+   - Sul telefono le cifre stanno in una griglia 2 × 2 a colonne uguali: a capo libero finivano su righe di lunghezza diversa. Restano testo, senza riquadri: per poche cifre principali basta etichetta, valore e dettaglio, e un riquadro per cifra sarebbe un livello di card in più sopra il grafico.
 
 2. **Righe delle sedute** (modifica i punti 5 e 6 di [0056](0056-tab-piano-ordinata.md)).
    - L'RPE è un chip con l'icona del manometro e il testo pieno («RPE 8»), non più testo grigio: è il dato che il coach cerca per primo in una seduta svolta.
    - Una seduta annullata o sostituita mostra di nuovo «Annullata» o «Sostituita», oltre ai badge che chiedono un'azione. Il titolo barrato non dice quale delle due, e «Sostituita» spiega perché c'è un'altra seduta lo stesso giorno.
 
-3. **Riepilogo della settimana** (modifica il punto 8 di [0056](0056-tab-piano-ordinata.md)). Il piano su una riga, poi quattro cifre in colonne di larghezza fissa: «Sedute» (con quante sono da sincronizzare), «Tempo», «Svolte», «Intensità prevista» (barra e percentuali sotto). Le colonne ci sono sempre, con «—» per un dato che manca, e il riepilogo c'è anche in una settimana vuota. Le tre righe di testo non avevano gerarchia, cambiavano lunghezza da un atleta all'altro e, con un atleta con molti sport, il tempo per disciplina andava a capo e spostava tutto: il tempo per disciplina esce dal riepilogo.
+3. **Riepilogo della settimana** (modifica il punto 8 di [0056](0056-tab-piano-ordinata.md)). Il piano su una riga, poi quattro cifre in colonne di larghezza fissa: «Sedute» (con quante sono da sincronizzare), «Tempo», «Svolte», «Intensità prevista» (barra e percentuali sotto). Le colonne ci sono sempre, con «—» per un dato che manca, e il riepilogo c'è anche in una settimana vuota. Le tre righe di testo non avevano gerarchia, cambiavano lunghezza da un atleta all'altro e, con un atleta con molti sport, il tempo per disciplina andava a capo e spostava tutto: il tempo per disciplina esce dal riepilogo. La riga del piano ha un'altezza fissa: il badge «Scarico» la alzava di un pixel e spostava le cifre sotto.
 
 4. **Pannello della seduta** (modifica i punti 2 e 4 di [0058](0058-pannello-della-seduta-e-dialoghi-asciutti.md)).
    - «Tempo per zona» c'è sempre, anche con una o due zone: il coach la usa per leggere i minuti, che la barra non scrive.
-   - Sul telefono «Annulla seduta» o «Elimina bozza» escono dal piede e vanno in fondo al contenuto, con il nome intero; il piede tiene «Modifica» e l'azione principale. La sola icona nel piede non si capiva.
+   - Sul telefono «Annulla seduta» o «Elimina bozza» escono dal piede e vanno in fondo al contenuto, a tutta larghezza con il nome intero centrato; il piede tiene «Modifica» e l'azione principale. La sola icona nel piede non si capiva.
 
 5. **Dialoghi** (modifica i punti 6 e 7 di [0058](0058-pannello-della-seduta-e-dialoghi-asciutti.md)).
-   - In «Ripianifica» «Settimane da generare» non ha più l'icona Info: l'etichetta più alta disallineava la riga, e aprire l'aiuto spostava tutto. Il selettore 1-4 dice già da sé il massimo; il selettore ha l'altezza del campo data.
+   - In «Ripianifica» «Settimane da generare» non ha più l'icona Info: l'etichetta più alta disallineava la riga, e aprire l'aiuto spostava tutto. Il selettore 1-4 dice già da sé il massimo; il selettore ha l'altezza del campo data. La spiegazione delle sedute da mantenere sta a tutta larghezza, una frase per riga: con la larghezza massima dei testi d'aiuto andava a capo a metà.
    - «Sincronizza settimana» torna com'era: tutti i gruppi visibili, anche «Non verranno inviate» e «Già allineate». Il coach li legge per controllare la settimana prima di inviarla.
 
 6. **Feedback** (modifica i punti di [0059](0059-feedback-un-livello-di-card.md) sull'intestazione delle settimane).

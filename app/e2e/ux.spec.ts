@@ -325,14 +325,27 @@ test("Panoramica: in cima la forma, le sedute e il tempo svolti nella settimana 
   const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
   state.tables.workouts.push(
     { ...base, id: "00000000-0000-4000-8000-000000000995", planned_date: "2026-10-06", title: "Corsa svolta", completed_at: "2026-10-06T18:00:00Z", completion_source: "intervals", activity_minutes: 46 },
-    { ...base, id: "00000000-0000-4000-8000-000000000996", planned_date: "2026-10-09", title: "Corsa saltata" }
+    { ...base, id: "00000000-0000-4000-8000-000000000996", planned_date: "2026-10-09", title: "Corsa saltata" },
+    // Domenica: non ancora dovuta, non conta (come «Svolte» nel Piano, ADR 0062).
+    { ...base, id: "00000000-0000-4000-8000-000000000997", planned_date: "2026-10-11", title: "Corsa di domenica" }
   );
+  data.goals.target_events = [{ name: "Mezza di Bergamo", date: "2026-11-15", discipline: "running", priority: "A" }];
   await installMockBackend(page, state);
   await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
   const figures = page.locator(".overview-figures");
   await expect(figures.locator("> div").nth(0)).toHaveText(/Forma \(TSB\)\s*−4\s*dati al 8 ott/);
   await expect(figures.locator("> div").nth(1)).toHaveText(/Svolte questa settimana\s*1 di 2$/);
   await expect(figures.locator("> div").nth(2)).toHaveText(/Tempo svolto\s*46 min\s*su 1 h 30 min$/);
+  await expect(figures.locator("> div")).toHaveCount(4);
+  if (test.info().project.name === "mobile") {
+    // Sul telefono una griglia 2 × 2 a colonne uguali.
+    const b = await Promise.all([0, 1, 2, 3].map(async (i) => (await figures.locator("> div").nth(i).boundingBox())!));
+    expect(Math.round(b[0].y)).toBe(Math.round(b[1].y));
+    expect(Math.round(b[2].y)).toBe(Math.round(b[3].y));
+    expect(Math.round(b[0].x)).toBe(Math.round(b[2].x));
+    expect(Math.round(b[1].x)).toBe(Math.round(b[3].x));
+    expect(Math.round(b[0].width)).toBe(Math.round(b[1].width));
+  }
   // Le cifre stanno sopra il grafico.
   const chart = (await page.getByRole("heading", { name: "Carico e forma" }).boundingBox())!;
   expect((await figures.boundingBox())!.y).toBeLessThan(chart.y);

@@ -4,6 +4,7 @@
 import { domainOf, intensityBands, modelKeyForMetric, type ZoneBands } from "@shared/workouts/intensity.ts";
 import { timeByZone, workoutTotals, type Discipline, type WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
+import { execState } from "./workoutState";
 import type { ZoneModels } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
 
@@ -44,20 +45,24 @@ export function weekIntensity(
 }
 
 /**
- * Avanzamento della settimana per la Panoramica (ADR 0057): sedute svolte sulle attive e tempo svolto sul
- * previsto. Il tempo svolto e' quello dell'attivita' abbinata; una seduta segnata a mano conta il previsto.
+ * Avanzamento della settimana per la Panoramica (ADR 0057, 0062): sedute svolte su quelle che a oggi dovevano
+ * gia' esserci, come «Svolte» nel Piano (`executionTally`): le future e quelle di oggi non ancora svolte non
+ * contano. Il tempo svolto e' quello dell'attivita' abbinata (una seduta segnata a mano conta il previsto), sul
+ * previsto delle stesse sedute.
  */
-export function weekProgress<W extends Content & { status: string; completed_at: string | null; activity_minutes?: number | null }>(
+export function weekProgress<W extends Content & { status: string; planned_date: string; completed_at: string | null; activity_minutes?: number | null }>(
   workouts: W[],
+  today: string,
   paceOf?: (w: W) => PaceContext | null | undefined
-): { done: number; total: number; doneSeconds: number; plannedSeconds: number } {
-  const out = { done: 0, total: 0, doneSeconds: 0, plannedSeconds: 0 };
+): { done: number; due: number; doneSeconds: number; dueSeconds: number } {
+  const out = { done: 0, due: 0, doneSeconds: 0, dueSeconds: 0 };
   for (const w of workouts) {
-    if (w.status !== "draft" && w.status !== "approved") continue;
+    const e = execState(w, today);
+    if (e !== "done" && e !== "unrecorded") continue;
     const planned = workoutTotals(w, paceOf?.(w)).seconds;
-    out.total++;
-    out.plannedSeconds += planned;
-    if (w.completed_at) {
+    out.due++;
+    out.dueSeconds += planned;
+    if (e === "done") {
       out.done++;
       out.doneSeconds += w.activity_minutes != null ? w.activity_minutes * 60 : planned;
     }

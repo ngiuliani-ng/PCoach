@@ -643,6 +643,21 @@ test("riepilogo della settimana: piano, cifre in colonne fisse, svolte e intensi
   expect(await boxes()).toEqual(before);
 });
 
+test("il badge «Scarico» non sposta il riepilogo della settimana (ADR 0062)", async ({ page }) => {
+  const state = createState();
+  (state.tables.training_plans[0] as Record<string, unknown>).weeks_meta = [
+    { week_start: "2026-10-05", label: "Carico 3", is_deload: false },
+    { week_start: "2026-10-12", label: "Scarico", is_deload: true }
+  ];
+  await openPlan(page, state);
+  const figures = page.locator(".week-figures");
+  await expect(page.locator(".deload-badge")).toBeVisible();
+  const withBadge = (await figures.boundingBox())!.y;
+  await page.getByRole("button", { name: "Settimana precedente" }).click();
+  await expect(page.locator(".deload-badge")).toHaveCount(0);
+  expect((await figures.boundingBox())!.y).toBe(withBadge);
+});
+
 test("il pannello della seduta si apre con il focus sul titolo; sul telefono «Annulla seduta» sta in fondo al contenuto (ADR 0058, 0062)", async ({ page }, info) => {
   await openPlan(page, createState());
   await page.getByRole("button", { name: /Apri Tempo/ }).click();
@@ -658,7 +673,11 @@ test("il pannello della seduta si apre con il focus sul titolo; sul telefono «A
   await expect(drawer.getByRole("button", { name: "Annulla seduta" })).toHaveCount(1);
   await expect(drawer.locator(".drawer-danger")).toBeVisible({ visible: mobile });
   if (mobile) {
-    await drawer.locator(".drawer-danger").getByRole("button", { name: "Annulla seduta" }).click();
+    // A tutta larghezza, con il testo al centro (ADR 0062).
+    const danger = drawer.locator(".drawer-danger").getByRole("button", { name: "Annulla seduta" });
+    expect(Math.round((await danger.boundingBox())!.width)).toBe(Math.round((await drawer.locator(".drawer-danger").boundingBox())!.width));
+    await expect(danger).toHaveCSS("justify-content", "center");
+    await danger.click();
     await expect(page.getByRole("alertdialog")).toContainText("Annullare «Tempo»");
   }
 });
