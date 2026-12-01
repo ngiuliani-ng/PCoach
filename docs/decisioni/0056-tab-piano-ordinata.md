@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare la barra della tab Piano, il riepilogo della settimana, l'avviso delle bozze, le righe dei giorni della settimana, i badge e l'esito nelle righe delle sedute.
 
-**Stato**: attiva. Modificata da [0062](0062-correzioni-dopo-la-revisione-del-coach.md): l'RPE è un chip e le sedute annullate o sostituite tornano a dirlo (punti 5 e 6); il riepilogo della settimana ha le cifre in colonne fisse, senza il tempo per disciplina (punto 8).
+**Stato**: attiva. Modificata da [0062](0062-correzioni-dopo-la-revisione-del-coach.md): la barra ha Settimana / Storico per primo, il menu «Piano» anche su PC e «Sincronizza» sempre presente (punti 1 e 2); l'RPE è un chip e le sedute annullate o sostituite tornano a dirlo (punti 5 e 6); il riepilogo della settimana ha le cifre in colonne fisse, senza il tempo per disciplina (punto 8).
 
 ## Contesto
 

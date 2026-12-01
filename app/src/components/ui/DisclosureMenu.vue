@@ -1,12 +1,11 @@
 <script setup lang="ts">
 // Azioni secondarie dietro un pulsante (ADR 0056): un pulsante con `aria-expanded` apre l'elenco sotto;
 // Esc, un clic fuori o la scelta di un'azione lo chiudono, e Esc riporta il focus al pulsante.
-// Con `narrowOnly` il pulsante esiste solo sotto i 480px: sopra, le azioni stanno in riga come pulsanti normali.
 // Con `align="start"` l'elenco si allinea a sinistra del pulsante (un pulsante al bordo sinistro della colonna).
 import { onBeforeUnmount, ref, watch } from "vue";
 import { ChevronDown } from "lucide-vue-next";
 
-const props = defineProps<{ label: string; narrowOnly?: boolean; align?: "start" | "end" }>();
+const props = defineProps<{ label: string; align?: "start" | "end" }>();
 const open = ref(false);
 const root = ref<HTMLElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
@@ -37,7 +36,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocPointer))
 </script>
 
 <template>
-  <div ref="root" class="disclosure-menu" :class="{ 'narrow-only': props.narrowOnly, 'align-start': props.align === 'start', open }" @keydown="onKey">
+  <div ref="root" class="disclosure-menu" :class="{ 'align-start': props.align === 'start', open }" @keydown="onKey">
     <button ref="trigger" type="button" class="secondary disclosure-trigger" :aria-expanded="open" :aria-controls="id" @click="open = !open">
       {{ label }}<ChevronDown :size="16" class="disclosure-caret" aria-hidden="true" />
     </button>

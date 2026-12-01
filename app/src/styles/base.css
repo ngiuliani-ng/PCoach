@@ -752,18 +752,32 @@ input[type="checkbox"] {
 .chart-legend .swatch-today { width: 0; height: 12px; border-radius: 0; border-left: 1px dashed var(--border-control); }
 
 /* ---------- Piano: settimana, righe delle sedute, stati (ADR 0017) ---------- */
+/* Barra del Piano (ADR 0062): su una riga, Settimana/Storico, la settimana, poi a destra il menu «Piano» e
+   «Sincronizza». Quando la tab e' piu' stretta di 660px (telefono, finestra stretta) passa a tre righe:
+   Settimana/Storico con il menu, la settimana con «Oggi», «Sincronizza settimana» a tutta riga. La soglia
+   dipende dalla larghezza della tab, non dello schermo: la barra non va mai a capo da sola. */
+.plan-tab { container: plan / inline-size; }
 .plan-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
   padding: var(--sp-4) 0 var(--sp-3);
 }
+.plan-toolbar .plan-mode button { padding: 0 var(--sp-3); }
+.plan-sync-week { display: none; }
 .plan-toolbar .segmented { margin-bottom: 0; }
 .week-nav { display: flex; align-items: center; gap: var(--sp-1); }
 .week-title { font-size: var(--fs-lg); font-weight: 600; min-width: 13ch; text-align: center; }
-.toolbar-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-left: auto; }
+.toolbar-actions { display: flex; gap: var(--sp-2); margin-left: auto; }
 .week-nav button.ghost:disabled { opacity: 0.5; cursor: default; background: transparent; color: var(--text-muted); }
+@container plan (max-width: 659px) {
+  .toolbar-actions { display: contents; }
+  .plan-toolbar .plan-menu, .plan-toolbar .toolbar-actions > button.secondary { order: 1; margin-left: auto; }
+  .plan-toolbar .week-nav { order: 2; flex-basis: 100%; }
+  .plan-toolbar .plan-sync { order: 3; flex: 1 1 100%; }
+  .plan-sync-week { display: inline; }
+}
 
 /* Menu a scomparsa (DisclosureMenu, ADR 0056): elenco di azioni sotto il pulsante, allineato a destra. */
 .disclosure-menu { position: relative; }
@@ -787,11 +801,6 @@ input[type="checkbox"] {
 .disclosure-menu.align-start .disclosure-panel { right: auto; left: 0; }
 .disclosure-menu.open .disclosure-panel > button { justify-content: flex-start; width: 100%; background: transparent; border-color: transparent; }
 .disclosure-menu.open .disclosure-panel > button:hover { background: var(--surface-2); }
-/* Menu solo per il telefono: sopra i 480px pulsante e pannello spariscono e le azioni stanno in riga. */
-@media (min-width: 481px) {
-  .disclosure-menu.narrow-only, .disclosure-menu.narrow-only .disclosure-panel { display: contents; }
-  .disclosure-menu.narrow-only .disclosure-trigger { display: none; }
-}
 @media (prefers-reduced-motion: reduce) { .disclosure-caret { transition: none; } }
 .week-meta {
   display: flex;
@@ -1440,13 +1449,7 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
   .checkbox-grid { grid-template-columns: 1fr; }
   .action-bar { flex-direction: column; }
   .action-bar > * { width: 100%; }
-  /* Barra del Piano su tre righe (ADR 0056): settimana e «Oggi»; Settimana/Storico con il menu «Piano»
-     a destra; «Sincronizza settimana» a tutta riga. */
-  .plan-toolbar .week-nav { flex-basis: 100%; }
   .page-sub.wide-only { display: none; }
-  .toolbar-actions { display: contents; }
-  .toolbar-actions > :first-child { margin-left: auto; }
-  .toolbar-actions > button.primary { flex: 1 1 100%; }
   .drawer-foot > button { flex: 1 1 auto; padding-inline: var(--sp-2); }
   .drawer-foot > button.foot-danger { display: none; }
   .drawer-spacer { display: none; }

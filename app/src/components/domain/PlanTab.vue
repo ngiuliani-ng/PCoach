@@ -183,26 +183,30 @@ function rangeText(ws: string) {
 
 <template>
   <div class="plan-tab">
+    <!-- Barra (ADR 0062): Settimana/Storico per primo, poi la settimana; a destra il menu «Piano» e, nella
+         vista Settimana, «Sincronizza settimana», sempre presente (disattivato se non c'e' nulla da inviare).
+         Nessun elemento compare o sparisce passando da una settimana all'altra. -->
     <div class="plan-toolbar">
-      <div v-if="mode === 'week'" class="week-nav">
-        <button type="button" class="icon-btn" aria-label="Settimana precedente" @click="shiftWeek(-1)"><ChevronLeft :size="18" aria-hidden="true" /></button>
-        <span class="week-title" aria-live="polite">{{ rangeText(weekStart) }}</span>
-        <button type="button" class="icon-btn" aria-label="Settimana successiva" @click="shiftWeek(1)"><ChevronRight :size="18" aria-hidden="true" /></button>
-        <!-- Sempre presente, disattivato nella settimana di oggi: la barra non cambia forma (ADR 0056). -->
-        <button type="button" class="ghost" :disabled="isThisWeek" @click="weekStart = weekStartISO(today)">Oggi</button>
-      </div>
       <div class="segmented plan-mode" role="group" aria-label="Vista del piano">
         <button type="button" :aria-pressed="mode === 'week'" @click="mode = 'week'">Settimana</button>
         <button type="button" :aria-pressed="mode === 'history'" @click="mode = 'history'">Storico</button>
       </div>
+      <div v-if="mode === 'week'" class="week-nav">
+        <button type="button" class="icon-btn" aria-label="Settimana precedente" @click="shiftWeek(-1)"><ChevronLeft :size="18" aria-hidden="true" /></button>
+        <span class="week-title" aria-live="polite">{{ rangeText(weekStart) }}</span>
+        <button type="button" class="icon-btn" aria-label="Settimana successiva" @click="shiftWeek(1)"><ChevronRight :size="18" aria-hidden="true" /></button>
+        <!-- Sempre presente, disattivato nella settimana di oggi (ADR 0056). -->
+        <button type="button" class="ghost" :disabled="isThisWeek" @click="weekStart = weekStartISO(today)">Oggi</button>
+      </div>
       <div class="toolbar-actions">
-        <DisclosureMenu v-if="hasActiveWorkouts" label="Piano" narrow-only class="plan-menu">
+        <DisclosureMenu v-if="hasActiveWorkouts" label="Piano" class="plan-menu">
           <button type="button" class="secondary" @click="openGeneration('continue')"><CalendarPlus :size="16" aria-hidden="true" />Prosegui il piano</button>
           <button type="button" class="secondary" @click="openGeneration('regenerate')"><CalendarSync :size="16" aria-hidden="true" />Ripianifica da…</button>
         </DisclosureMenu>
         <button v-else type="button" class="secondary" @click="openGeneration('initial')"><Sparkles :size="16" aria-hidden="true" />Genera il piano</button>
-        <button v-if="mode === 'week' && inWeek.length" type="button" class="primary" :disabled="!hasKey" @click="dialogLayer.open('sincronizza')">
-          <CloudUpload :size="16" aria-hidden="true" />Sincronizza settimana
+        <!-- In riga dice «Sincronizza» (la settimana e' accanto); a tutta riga, sul telefono, il nome intero. -->
+        <button v-if="mode === 'week'" type="button" class="primary plan-sync" aria-label="Sincronizza settimana" :disabled="!hasKey || !inWeek.length" @click="dialogLayer.open('sincronizza')">
+          <CloudUpload :size="16" aria-hidden="true" /><span>Sincronizza<span class="plan-sync-week"> settimana</span></span>
         </button>
       </div>
     </div>

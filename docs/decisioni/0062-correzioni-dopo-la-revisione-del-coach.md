@@ -34,6 +34,8 @@ Decisioni del coach del 1° dicembre 2026.
    - Le attività fuori dal piano sono righe della tabella «Sedute della settimana», al loro giorno, con «Extra» come esito e i minuti svolti. Prima se ne leggeva solo il numero («1 extra») e i minuti nel volume: il coach vuole vedere quali sono.
    - L'intestazione di ogni settimana è una riga a colonne di larghezza fissa: settimana, aderenza, svolte, poi stato e versione. L'esito c'è in ogni settimana con dati, non solo nelle approvate. Prima il testo seguiva badge e versione, quindi cambiava posizione da una riga all'altra e con molti feedback non si confrontava.
 
+7. **Barra del Piano** (modifica i punti 1 e 2 di [0056](0056-tab-piano-ordinata.md)). Settimana / Storico per primo, poi la settimana, a destra il menu «Piano» (anche su PC) e «Sincronizza», sempre presente e disattivato quando non c'è nulla da inviare. Su PC la barra sta su una riga; quando la tab è più stretta di 660px passa a tre righe (Settimana / Storico con il menu, la settimana, «Sincronizza settimana» a tutta riga). Su PC la barra si spostava ancora passando a una settimana senza sedute, dove «Sincronizza settimana» spariva, e andava a capo con le azioni allineate a destra sotto la navigazione allineata a sinistra. In riga il pulsante dice «Sincronizza» (la settimana è accanto): con il nome intero la riga non stava nei 680px della colonna.
+
 ## Alternative considerate
 
 - **Lasciare il prossimo evento sotto il nome, insieme alle discipline**: scartata. Il coach vuole lì solo gli sport; il conto alla rovescia sta meglio fra le cifre.
@@ -44,8 +46,11 @@ Decisioni del coach del 1° dicembre 2026.
 
 - **L'aiuto di «Settimane da generare» in un fumetto sopra il dialogo**, che non sposta nulla: scartata. Un componente in più per una frase che il selettore rende superflua.
 
+- **Due righe, azioni allineate a sinistra sotto la navigazione**: scartata dal coach. Una riga sola con Settimana / Storico fermo per primo è più stabile e più bassa.
+
 ## Conseguenze
 
 - `countdownText` non serve più e si toglie.
 - `timeByDiscipline` non serve più e si toglie.
 - La voce `workout.weeks` della guida dei campi si toglie: non ha più un'icona che la mostri.
+- `DisclosureMenu` perde l'opzione `narrow-only`, che nessuno usa più.

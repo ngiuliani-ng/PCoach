@@ -474,19 +474,34 @@ test("la barra della struttura è lunga quanto la seduta, rispetto alla più lun
   expect(vo2).toBeCloseTo(Math.min(420, column), 0);
 });
 
-test("barra del Piano ferma: «Oggi» c'è sempre, disattivato nella settimana di oggi (ADR 0056)", async ({ page }) => {
+test("barra del Piano ferma: Settimana/Storico per primo, «Oggi» e «Sincronizza settimana» sempre presenti (ADR 0056, 0062)", async ({ page }) => {
   await openPlan(page, createState());
   const oggi = page.locator(".week-nav").getByRole("button", { name: "Oggi" });
-  const modeBox = async () => (await page.getByRole("group", { name: "Vista del piano" }).boundingBox())!;
+  const sync = page.getByRole("button", { name: "Sincronizza settimana" });
+  const menu = page.getByRole("button", { name: "Piano", exact: true });
+  const boxes = async () => Promise.all([page.getByRole("group", { name: "Vista del piano" }), page.locator(".week-nav"), menu, sync].map(async (l) => {
+    const b = (await l.boundingBox())!;
+    return [Math.round(b.x), Math.round(b.y), Math.round(b.width)];
+  }));
   await expect(oggi).toBeEnabled();
-  const next = await modeBox();
+  const next = await boxes();
   await oggi.click();
   await expect(page.getByText("5 ott – 11 ott")).toBeVisible();
   await expect(oggi).toBeDisabled();
-  // Il selettore Settimana/Storico non si sposta fra le due settimane.
-  const current = await modeBox();
-  expect(current.x).toBeCloseTo(next.x, 0);
-  expect(current.y).toBeCloseTo(next.y, 0);
+  expect(await boxes()).toEqual(next);
+  // Una settimana senza sedute: «Sincronizza settimana» resta, disattivato; nulla si sposta.
+  await page.getByRole("button", { name: "Settimana precedente" }).click();
+  await expect(page.getByText("Nessuna seduta in questa settimana.")).toBeVisible();
+  await expect(sync).toBeDisabled();
+  expect(await boxes()).toEqual(next);
+  // Settimana/Storico è il primo elemento della barra, e nello Storico non si sposta.
+  const mode = page.getByRole("group", { name: "Vista del piano" });
+  const toolbar = (await page.locator(".plan-toolbar").boundingBox())!;
+  expect(Math.round((await mode.boundingBox())!.x)).toBe(Math.round(toolbar.x));
+  const before = (await mode.boundingBox())!;
+  await page.getByRole("button", { name: "Storico" }).click();
+  await expect(sync).toHaveCount(0);
+  expect((await mode.boundingBox())!).toEqual(before);
 });
 
 test("con una sola bozza non c'è l'avviso: basta «Approva» sulla riga (ADR 0056)", async ({ page }) => {
@@ -518,26 +533,28 @@ test("i giorni di riposo stanno su una riga sola, più bassi dei giorni con sedu
   expect(restHeight).toBeLessThan(44);
 });
 
-test("sul telefono «Prosegui il piano» e «Ripianifica da…» stanno nel menu «Piano» (ADR 0056)", async ({ page }, info) => {
+test("«Prosegui il piano» e «Ripianifica da…» stanno nel menu «Piano»; sul telefono la barra sta su tre righe (ADR 0056, 0062)", async ({ page }, info) => {
   await openPlan(page, createState());
   const menu = page.getByRole("button", { name: "Piano", exact: true });
   const prosegui = page.getByRole("button", { name: "Prosegui il piano" });
-  if (info.project.name !== "mobile") {
-    // Su desktop le azioni stanno in riga, senza menu.
-    await expect(menu).toBeHidden();
-    await expect(prosegui).toBeVisible();
-    return;
-  }
   await expect(prosegui).toBeHidden();
   await expect(menu).toHaveAttribute("aria-expanded", "false");
-  // Tre righe: settimana, Settimana/Storico con il menu, «Sincronizza settimana».
   const mode = (await page.getByRole("group", { name: "Vista del piano" }).boundingBox())!;
   const menuBox = (await menu.boundingBox())!;
   const sync = (await page.getByRole("button", { name: "Sincronizza settimana" }).boundingBox())!;
   const nav = (await page.locator(".week-nav").boundingBox())!;
-  expect(Math.abs(menuBox.y - mode.y)).toBeLessThan(4);
-  expect(nav.y + nav.height).toBeLessThanOrEqual(mode.y);
-  expect(mode.y + mode.height).toBeLessThanOrEqual(sync.y);
+  if (info.project.name === "mobile") {
+    // Settimana/Storico con il menu, poi la settimana, poi «Sincronizza settimana».
+    expect(Math.abs(menuBox.y - mode.y)).toBeLessThan(4);
+    expect(mode.y + mode.height).toBeLessThanOrEqual(nav.y);
+    expect(nav.y + nav.height).toBeLessThanOrEqual(sync.y);
+  } else {
+    // Una riga: Settimana/Storico, la settimana, poi il menu e «Sincronizza settimana» a destra.
+    for (const b of [nav, menuBox, sync]) expect(Math.abs(b.y + b.height / 2 - (mode.y + mode.height / 2))).toBeLessThan(4);
+    expect(mode.x).toBeLessThan(nav.x);
+    expect(nav.x).toBeLessThan(menuBox.x);
+    expect(menuBox.x).toBeLessThan(sync.x);
+  }
 
   await menu.click();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
