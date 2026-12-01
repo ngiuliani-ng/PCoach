@@ -96,14 +96,16 @@ export type MetricFieldDef = {
   label: string;
   type: "text" | "number" | "select";
   options?: [string, string][];
+  /** Spesso vuoto: sta dietro «Altri dati» nella rilevazione (ADR 0060). */
+  optional?: boolean;
 };
 
 export const RUN_THRESHOLD_FIELDS: MetricFieldDef[] = [
   { key: "threshold_pace_per_km", label: "Passo soglia (min/km)", type: "text" },
-  { key: "lthr_bpm", label: "LTHR (bpm)", type: "number" },
-  { key: "vo2max_estimated", label: "VO2max stimato", type: "number" },
+  { key: "lthr_bpm", label: "LTHR (bpm)", type: "number", optional: true },
+  { key: "vo2max_estimated", label: "VO2max stimato", type: "number", optional: true },
   {
-    key: "test_type", label: "Tipo test", type: "select", options: [
+    key: "test_type", label: "Tipo test", type: "select", optional: true, options: [
       ["campo_time_trial", "Time trial in campo"], ["laboratorio", "Laboratorio"],
       ["stima_gara", "Stima da gara"], ["nessun_test", "Nessun test (stima)"]
     ]

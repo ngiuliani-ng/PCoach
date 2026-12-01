@@ -236,7 +236,45 @@ test("rilevazioni delle soglie: nessun valore tagliato nei selettori, a 1440 e s
   await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
   await openSection(page, "Soglie e zone");
   await expect(page.locator("#sec-soglie select").first()).toBeVisible();
+  // Il tipo di test è fra gli «Altri dati», aperti perché hanno un valore (ADR 0060).
+  await expect(page.locator("#sec-soglie details.metric-more").first()).toHaveAttribute("open", "");
   expect(await clippedSelects(page, "#sec-soglie")).toEqual([]);
+});
+
+test("profilo compatto: disponibilità in tabella, sport scelto aggiungendo la disciplina, «Altri dati» delle soglie (ADR 0060)", async ({ page }, info) => {
+  const state = createState();
+  const athlete = state.tables.athletes[0] as { data: { physiological_thresholds: { running: { thresholds_log: Record<string, unknown>[] } } } };
+  athlete.data.physiological_thresholds.running.thresholds_log = [{ date: "2026-09-01", source: "manual", threshold_pace_per_km: "4:46" }];
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
+
+  await openSection(page, "Vincoli e disponibilità");
+  const table = page.locator(".avail-table");
+  await expect(table.getByRole("row")).toHaveCount(8);
+  await page.getByLabel("Lunedì: durata massima (min)").fill("60");
+  await expect(page.getByLabel("Martedì: attività abituale")).toBeVisible();
+  await expect(page.getByLabel("Durata massima (min)", { exact: true })).toHaveCount(0);
+  if (info.project.name === "mobile") {
+    // Sul telefono ogni giorno è un blocco, con l'etichetta sopra il campo.
+    const label = await page.locator('.avail-table td[data-label="Attività abituale"]').first().evaluate((el) => getComputedStyle(el, "::before").content);
+    expect(label).toContain("Attività abituale");
+  }
+
+  await openSection(page, "Discipline");
+  await expect(page.locator("#sec-discipline").getByRole("combobox", { name: "Sport" })).toHaveCount(0);
+  const add = page.getByRole("button", { name: "Aggiungi disciplina" });
+  await add.click();
+  // Solo gli sport non ancora presenti.
+  await expect(page.locator("#sec-discipline .disclosure-panel").getByRole("button")).toHaveText(["Nuoto", "Palestra"]);
+  await page.getByRole("button", { name: "Nuoto", exact: true }).click();
+  await expect(page.locator("#sec-discipline .unit-title")).toHaveText(["Corsa", "Bici", "Nuoto"]);
+
+  await openSection(page, "Soglie e zone");
+  const more = page.locator("#sec-soglie details.metric-more").first();
+  await expect(more).not.toHaveAttribute("open", "");
+  await expect(page.locator("#sec-soglie").getByLabel("LTHR (bpm)")).toBeHidden();
+  await more.locator("summary").click();
+  await expect(page.locator("#sec-soglie").getByLabel("LTHR (bpm)")).toBeVisible();
 });
 
 test("intestazione della scheda: su telefono solo il prossimo evento e le tab in alto; la nuvola del salvataggio sempre, in ogni tab e stato (UX-05)", async ({ page }, info) => {

@@ -120,7 +120,10 @@ Regole per chi modifica il layout:
   - **Panoramica**: in cima le cifre dell'atleta, come testo (`.figures`, lo stile delle cifre della seduta; [decisioni/0057](decisioni/0057-panoramica-con-le-cifre-dell-atleta.md)): «Forma (TSB)», l'ultimo valore con il segno e sotto «dati al 10 ott»; «Svolte questa settimana», «2 di 4» con sotto il tempo svolto su quello previsto («1 h 06 min su 3 h 02 min»: per una seduta segnata a mano conta il previsto). Ognuna compare solo se ha un dato. Poi carico e forma, poi «Oggi» con la data e le sole sedute di oggi in sola lettura (un clic su una seduta apre il suo pannello nel Piano), con «Apri il piano»; senza sedute, «Nessuna seduta in programma oggi.»;
   - **Piano**: vedi [sotto](#tab-piano);
   - **Feedback** (solo per una scheda salvata): vedi [sotto](#feedback-settimanale). L'etichetta porta, nello stesso quadrato giallo delle anomalie, il numero dei feedback da approvare o non riusciti;
-  - **Profilo**: sezioni comprimibili (`PageSection`) per identità, Intervals.icu, discipline, soglie e zone, stato di allenamento, obiettivi, vincoli e disponibilità, metodologia, note, gestione scheda, tutte chiuse all'arrivo;
+  - **Profilo**: sezioni comprimibili (`PageSection`) per identità, Intervals.icu, discipline, soglie e zone, stato di allenamento, obiettivi, vincoli e disponibilità, metodologia, note, gestione scheda, tutte chiuse all'arrivo ([decisioni/0060](decisioni/0060-profilo-e-impostazioni-compatti.md) per le parti compatte):
+    - discipline: una unità per sport, intitolata con lo sport, senza un selettore «Sport»; lo sport si sceglie con «Aggiungi disciplina» (un `DisclosureMenu` con gli sport non ancora presenti);
+    - soglie: in ogni rilevazione data, fonte e soglia; LTHR, VO2max, tipo di test e nota stanno in «Altri dati» (`details.metric-more`), aperto se uno di loro ha un valore;
+    - disponibilità: una tabella (`.avail-table`) con giorno, «Disponibile», «Durata massima (min)», «Attività abituale» e le intestazioni una volta sola; ogni campo ha il nome con il giorno («Lunedì: durata massima (min)»). Sotto i 560px ogni giorno è un blocco, con le etichette sopra i campi;
   - **Anomalie** (solo per una scheda salvata): vedi [sotto](#tab-anomalie). L'etichetta della tab porta il numero di anomalie nello stesso quadrato giallo del contatore «Da fare» (22 px, `--warning` su `--warning-bg`, bordo `--warning`).
 
   Si apre sulla Panoramica; una bozza di nuovo atleta si apre sul Profilo e il suo primo salvataggio non cambia vista.
@@ -267,7 +270,8 @@ L'hamburger è fisso in alto a sinistra e sta dentro la fascia dell'header di pa
 
 Altre compattazioni:
 - sotto `480px`: le tab si avvicinano (`--sp-3`); quando non stanno tutte la barra scorre e sfuma dal lato delle tab nascoste (vedi [§ Layout](#layout));
-- sotto `720px`: titolo di pagina a `--fs-xl`; la disponibilità settimanale passa da quattro colonne a due (giorno e "Disponibile", poi durata e attività);
+- sotto `720px`: titolo di pagina a `--fs-xl`;
+- sotto `560px`: la tabella della disponibilità diventa un blocco per giorno (giorno e casella, poi durata e attività con l'etichetta sopra);
 - sotto `480px`: campi e checkbox su una colonna, pulsanti delle barre d'azione a tutta larghezza, «Salva il profilo» dice «Salva» (vedi [§ Layout](#layout)); la barra del Piano sta su tre righe: settimana e «Oggi»; Settimana/Storico con a destra il menu «Piano» (`DisclosureMenu`) che contiene «Prosegui il piano» e «Ripianifica da…»; «Sincronizza settimana» a tutta riga.
 
 **Dispositivi touch** (`@media (pointer: coarse)`, decisione in [decisioni/0026](decisioni/0026-touch-e-orientamento-pwa.md)):

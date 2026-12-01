@@ -5,7 +5,7 @@ import { formatDate, todayISO } from "../../constants";
 import type { MetricFieldDef } from "../../constants";
 import { SOURCE_OPTIONS } from "../../constants";
 import IconButton from "../ui/IconButton.vue";
-import { Plus, Trash2 } from "lucide-vue-next";
+import { ChevronRight, Plus, Trash2 } from "lucide-vue-next";
 
 type LogEntry = Record<string, unknown> & { date: string; source: string; note?: string };
 
@@ -32,6 +32,11 @@ function removeRow(index: number) {
     rows.splice(index, 1);
   });
 }
+
+// Campi spesso vuoti (LTHR, VO2max, tipo di test, nota) dietro «Altri dati», aperto se uno ha un valore (ADR 0060).
+const mainFields = () => props.fieldDefs.filter((f) => !f.optional);
+const optionalFields = () => props.fieldDefs.filter((f) => f.optional);
+const hasOptional = (row: LogEntry) => !!row.note || optionalFields().some((f) => row[f.key] != null && row[f.key] !== "");
 
 function setField(index: number, key: string, value: unknown) {
   update((rows) => {
@@ -61,7 +66,7 @@ function setField(index: number, key: string, value: unknown) {
             <option v-for="[v, l] in SOURCE_OPTIONS" :key="v" :value="v">{{ l }}</option>
           </select>
         </label>
-        <label v-for="f in fieldDefs" :key="f.key" class="field">
+        <label v-for="f in mainFields()" :key="f.key" class="field">
           <span class="field-label">{{ f.label }}</span>
           <input
             v-if="f.type !== 'select'"
@@ -75,10 +80,28 @@ function setField(index: number, key: string, value: unknown) {
           </select>
         </label>
       </div>
-      <label class="field">
-        <span class="field-label">Nota</span>
-        <input type="text" :value="row.note ?? ''" @change="setField(index, 'note', ($event.target as HTMLInputElement).value)" />
-      </label>
+      <details class="metric-more" :open="hasOptional(row)">
+        <summary><ChevronRight :size="16" class="detail-caret" aria-hidden="true" />Altri dati</summary>
+        <div class="field-row metric-fields">
+          <label v-for="f in optionalFields()" :key="f.key" class="field">
+            <span class="field-label">{{ f.label }}</span>
+            <input
+              v-if="f.type !== 'select'"
+              :type="f.type"
+              :value="row[f.key] ?? ''"
+              @change="setField(index, f.key, f.type === 'number' ? ($event.target as HTMLInputElement).valueAsNumber || null : ($event.target as HTMLInputElement).value)"
+            />
+            <select v-else :value="row[f.key] ?? ''" @change="setField(index, f.key, ($event.target as HTMLSelectElement).value)">
+              <option value=""></option>
+              <option v-for="[v, l] in f.options" :key="v" :value="v">{{ l }}</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-label">Nota</span>
+          <input type="text" :value="row.note ?? ''" @change="setField(index, 'note', ($event.target as HTMLInputElement).value)" />
+        </label>
+      </details>
     </div>
     <button type="button" class="add-row" @click="addRow"><Plus :size="16" aria-hidden="true" />Aggiungi rilevazione</button>
   </div>

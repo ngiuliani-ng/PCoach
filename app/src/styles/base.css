@@ -784,6 +784,7 @@ input[type="checkbox"] {
   box-shadow: 0 2px 8px rgba(0,0,0,0.15);
 }
 .disclosure-menu.open .disclosure-panel { display: flex; }
+.disclosure-menu.align-start .disclosure-panel { right: auto; left: 0; }
 .disclosure-menu.open .disclosure-panel > button { justify-content: flex-start; width: 100%; background: transparent; border-color: transparent; }
 .disclosure-menu.open .disclosure-panel > button:hover { background: var(--surface-2); }
 /* Menu solo per il telefono: sopra i 480px pulsante e pannello spariscono e le azioni stanno in riga. */
@@ -1175,19 +1176,32 @@ button.ghost.danger-text { color: var(--danger); }
 .review-text textarea { width: 100%; overflow: hidden; resize: none; }
 .review-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 
-/* ---------- Disponibilita' settimanale ---------- */
-.day-row {
-  display: grid;
-  grid-template-columns: 100px 130px 150px 1fr;
-  gap: var(--sp-3);
-  align-items: end;
-  padding: var(--sp-2) 0 var(--sp-3);
-  border-bottom: 1px solid var(--border);
+/* ---------- Disponibilita' settimanale: una tabella (ADR 0060) ---------- */
+.avail-table { width: 100%; margin-bottom: var(--sp-4); border-collapse: collapse; font-size: var(--fs-sm); }
+.avail-table th { text-align: left; font-weight: 600; padding: var(--sp-1) var(--sp-3) var(--sp-1) 0; border-bottom: 1px solid var(--border); }
+.avail-table thead th { color: var(--text-muted); }
+.avail-table td { padding: var(--sp-1) var(--sp-3) var(--sp-1) 0; border-bottom: 1px solid var(--border); }
+.avail-table td:last-child { padding-right: 0; width: 45%; }
+.avail-table td[data-label="Durata massima (min)"] input { max-width: 120px; }
+.avail-table input[type="checkbox"] { width: 18px; height: 18px; }
+.avail-table tr.inactive td:nth-child(n+3) { opacity: 0.5; }
+@media (max-width: 560px) {
+  .avail-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .avail-table, .avail-table tbody { display: block; }
+  .avail-table tr { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-1) var(--sp-3); align-items: center; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
+  .avail-table th, .avail-table td { display: block; border: 0; padding: 0; width: auto !important; }
+  .avail-table td[data-label="Durata massima (min)"], .avail-table td[data-label="Attività abituale"] { grid-column: 1 / -1; }
+  .avail-table td[data-label="Durata massima (min)"]::before, .avail-table td[data-label="Attività abituale"]::before {
+    content: attr(data-label); display: block; margin-bottom: 2px; font-size: var(--fs-xs); color: var(--text-muted);
+  }
+  .avail-table td[data-label="Durata massima (min)"] input { max-width: none; }
 }
-.day-row:last-of-type { margin-bottom: var(--sp-4); }
-.day-row .day-label { font-weight: 600; padding-bottom: var(--sp-2); }
-.day-row .checkbox-line { min-height: 36px; }
-.day-row.inactive .field { opacity: 0.5; }
+/* Rilevazione delle soglie: i campi spesso vuoti dietro «Altri dati» (ADR 0060). */
+.metric-more { margin-top: var(--sp-2); }
+.metric-more > summary { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 32px; cursor: pointer; list-style: none; font-size: var(--fs-sm); color: var(--text-muted); }
+.metric-more > summary::-webkit-details-marker { display: none; }
+.metric-more[open] > summary .detail-caret { transform: rotate(90deg); }
+.metric-more > .field-row { margin-top: var(--sp-2); }
 
 /* ---------- Pulsanti ---------- */
 .icon-btn {
@@ -1387,8 +1401,6 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
   }
   .page-header h1 { font-size: var(--fs-xl); }
   .placeholder { padding-top: 96px; }
-  .day-row { grid-template-columns: 1fr 1fr; }
-  .day-row .day-label { padding-bottom: 0; align-self: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar { transition: none; }
