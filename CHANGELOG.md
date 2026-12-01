@@ -12,6 +12,12 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Modificato
+- «Svolte» nel riepilogo della settimana e nello Storico, e «Svolte questa settimana» e «Tempo svolto» nella Panoramica, contano anche le sedute di oggi non ancora svolte: un atleta con tre sedute fino a oggi, di cui una svolta, ha «1 di 3», non «1 di 2» — richiesta del coach: il totale deve dire le sedute previste fino a oggi; prima quelle di oggi entravano solo una volta svolte — docs: design-ui.
+
+### Interno
+- Test unitari ed e2e: una seduta di oggi non svolta conta nel totale di «Svolte» — docs: nessuno.
+
 ## [1.16.0] — 2026-12-01
 
 Tab Piano: le sedute annullate e sostituite si vedono solo nello Storico, e la barra «Intensità prevista» è arrotondata anche senza intensità alta.

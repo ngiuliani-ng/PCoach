@@ -46,7 +46,7 @@ describe("intensità prevista della settimana", () => {
 describe("avanzamento della settimana (ADR 0057, 0062)", () => {
   const sess = (minutes: number, planned_date: string, over: Record<string, unknown> = {}) =>
     ({ ...w("running", [step(minutes, 2)]), status: "approved", planned_date, completed_at: null as string | null, activity_minutes: null as number | null, ...over });
-  it("svolte su quelle che dovevano già esserci, come «Svolte» nel Piano; tempo svolto sul previsto delle stesse", () => {
+  it("svolte su quelle previste fino a oggi, come «Svolte» nel Piano; tempo svolto sul previsto delle stesse", () => {
     const today = "2026-10-10";
     const list = [
       sess(45, "2026-10-06", { completed_at: "x", activity_minutes: 46 }),
@@ -56,8 +56,9 @@ describe("avanzamento della settimana (ADR 0057, 0062)", () => {
       sess(55, "2026-10-11"),
       sess(40, "2026-10-07", { status: "cancelled", completed_at: "x", activity_minutes: 40 })
     ];
-    expect(weekProgress(list, today)).toEqual({ done: 2, due: 3, doneSeconds: (46 + 60) * 60, dueSeconds: (45 + 60 + 30) * 60 });
-    // Una seduta di oggi conta appena e' svolta.
+    expect(weekProgress(list, today)).toEqual({ done: 2, due: 4, doneSeconds: (46 + 60) * 60, dueSeconds: (45 + 60 + 30 + 50) * 60 });
+    // Una seduta di oggi conta nel totale anche prima di essere svolta.
+    expect(weekProgress([sess(50, today)], today)).toEqual({ done: 0, due: 1, doneSeconds: 0, dueSeconds: 50 * 60 });
     expect(weekProgress([sess(50, today, { completed_at: "x" })], today)).toEqual({ done: 1, due: 1, doneSeconds: 50 * 60, dueSeconds: 50 * 60 });
   });
 });

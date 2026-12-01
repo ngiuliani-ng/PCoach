@@ -53,9 +53,9 @@ describe("esito delle sedute nelle righe (ADR 0056)", () => {
     expect(execBadgeText(w({ status: "cancelled" }), today, 2700)).toBeNull();
   });
 
-  it("svolte fra le sedute con un esito: oggi non svolta, futuro e annullate non contano", () => {
+  it("svolte fra le sedute previste fino a oggi: oggi conta anche se non svolta, futuro e annullate no", () => {
     const list = [done(), done({ planned_date: today }), w(), w({ planned_date: today }), w({ planned_date: "2026-10-12" }), w({ status: "cancelled" })];
-    expect(executionTally(list, today)).toEqual({ done: 2, due: 3 });
+    expect(executionTally(list, today)).toEqual({ done: 2, due: 4 });
     expect(executionTally([], today)).toEqual({ done: 0, due: 0 });
   });
 });

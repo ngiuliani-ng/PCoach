@@ -67,9 +67,14 @@ export function execBadgeText(
   return `${label} ${pair}`;
 }
 
+/** Seduta che a oggi conta nel totale di «Svolte»: svolta, oppure attiva con la data passata o di oggi. */
+export function isDue(e: ExecState | null): boolean {
+  return e === "done" || e === "unrecorded" || e === "today";
+}
+
 /**
- * Sedute svolte fra quelle con un esito (attive, svolte o con la data passata): "Svolte 3 di 4" (ADR 0056).
- * Le sedute di oggi non svolte e quelle future non contano ancora.
+ * Sedute svolte fra quelle previste fino a oggi (attive, svolte o con la data passata o di oggi): "Svolte 3 di 4"
+ * (ADR 0056). Le sedute di oggi contano anche se non ancora svolte; le future no.
  */
 export function executionTally(workouts: { status: string; planned_date: string; completed_at: string | null }[], today: string): { done: number; due: number } {
   let done = 0;
@@ -77,7 +82,7 @@ export function executionTally(workouts: { status: string; planned_date: string;
   for (const w of workouts) {
     const e = execState(w, today);
     if (e === "done") done++;
-    if (e === "done" || e === "unrecorded") due++;
+    if (isDue(e)) due++;
   }
   return { done, due };
 }

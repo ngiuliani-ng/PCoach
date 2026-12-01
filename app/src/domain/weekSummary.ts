@@ -4,7 +4,7 @@
 import { domainOf, intensityBands, modelKeyForMetric, type ZoneBands } from "@shared/workouts/intensity.ts";
 import { timeByZone, workoutTotals, type Discipline, type WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
-import { execState } from "./workoutState";
+import { execState, isDue } from "./workoutState";
 import type { ZoneModels } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
 
@@ -46,8 +46,8 @@ export function weekIntensity(
 
 /**
  * Avanzamento della settimana per la Panoramica (ADR 0057, 0062): sedute svolte su quelle che a oggi dovevano
- * gia' esserci, come «Svolte» nel Piano (`executionTally`): le future e quelle di oggi non ancora svolte non
- * contano. Il tempo svolto e' quello dell'attivita' abbinata (una seduta segnata a mano conta il previsto), sul
+ * gia' esserci, come «Svolte» nel Piano (`executionTally`): contano anche quelle di oggi non ancora svolte, le
+ * future no. Il tempo svolto e' quello dell'attivita' abbinata (una seduta segnata a mano conta il previsto), sul
  * previsto delle stesse sedute.
  */
 export function weekProgress<W extends Content & { status: string; planned_date: string; completed_at: string | null; activity_minutes?: number | null }>(
@@ -58,7 +58,7 @@ export function weekProgress<W extends Content & { status: string; planned_date:
   const out = { done: 0, due: 0, doneSeconds: 0, dueSeconds: 0 };
   for (const w of workouts) {
     const e = execState(w, today);
-    if (e !== "done" && e !== "unrecorded") continue;
+    if (!isDue(e)) continue;
     const planned = workoutTotals(w, paceOf?.(w)).seconds;
     out.due++;
     out.dueSeconds += planned;

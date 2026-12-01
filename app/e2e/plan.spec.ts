@@ -628,7 +628,8 @@ test("riepilogo della settimana: piano, cifre in colonne fisse, svolte e intensi
   const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
   state.tables.workouts.push(
     { ...base, id: "00000000-0000-4000-8000-000000000993", planned_date: "2026-10-07", title: "Corsa svolta", completed_at: "2026-10-07T18:00:00Z", completion_source: "manual", activity_rpe: 5 },
-    { ...base, id: "00000000-0000-4000-8000-000000000994", planned_date: "2026-10-08", title: "Corsa saltata" }
+    { ...base, id: "00000000-0000-4000-8000-000000000994", planned_date: "2026-10-08", title: "Corsa saltata" },
+    { ...base, id: "00000000-0000-4000-8000-000000000995", planned_date: "2026-10-10", title: "Corsa di oggi" }
   );
   await openPlan(page, state);
   const summary = page.locator(".week-summary");
@@ -643,10 +644,11 @@ test("riepilogo della settimana: piano, cifre in colonne fisse, svolte e intensi
   const boxes = async () => Promise.all([0, 1, 2, 3].map(async (i) => (await fig.nth(i).boundingBox())!.x));
   const before = await boxes();
 
-  // Settimana di oggi: una svolta e una non registrata; le colonne restano dove sono.
+  // Settimana di oggi: una svolta, una non registrata e una di oggi non ancora svolta, che conta già;
+  // le colonne restano dove sono.
   await page.locator(".week-nav").getByRole("button", { name: "Oggi" }).click();
-  await expect(fig.nth(2)).toHaveText(/^Svolte\s*1 di 2$/);
-  await expect(fig.nth(1)).toHaveText(/^Tempo\s*1 h 30 min$/);
+  await expect(fig.nth(2)).toHaveText(/^Svolte\s*1 di 3$/);
+  await expect(fig.nth(1)).toHaveText(/^Tempo\s*2 h 15 min$/);
   expect(await boxes()).toEqual(before);
 
   // Settimana vuota: il riepilogo resta, con i dati che mancano.
