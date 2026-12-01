@@ -13,6 +13,7 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 ## [Unreleased]
 
 ### Aggiunto
+- Il riepilogo della settimana nella tab Piano sta su tre righe: piano; «Sedute 4», «Tempo 3 h 20 min» con il tempo per disciplina, «Svolte 1 di 2» e quante sono da sincronizzare; «Intensità prevista», una barra con i domini bassa, media e alta e le percentuali — era una riga di testo piatta, e per sapere se la settimana rispettava la distribuzione voluta bisognava aprire ogni seduta ([decisioni/0056](docs/decisioni/0056-tab-piano-ordinata.md)) — docs: design-ui.
 - Le righe delle sedute passate dicono l'esito con i minuti («Svolta 42/49 min», «Svolta in parte 20/49 min», «Non registrata») e l'RPE («RPE 8»); lo storico dice «Svolte 3 di 4» accanto a ogni settimana. Nelle righe una seduta passata non dice più «Non su Intervals.icu», e una annullata mostra solo i badge che chiedono un'azione — per sapere com'era andata una seduta bisognava aprirla, e i badge di stato non più utili affollavano le righe ([decisioni/0056](docs/decisioni/0056-tab-piano-ordinata.md)) — docs: design-ui.
 - Il grafico Carico e forma segna le gare del periodo con una linea sottile, con il nome nel tooltip, e oggi con una linea tratteggiata quando il log è fermo da giorni; le date finiscono oggi — il grafico non diceva dov'era oggi né quando c'era stata una gara, e un log fermo sembrava aggiornato ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
 
@@ -26,6 +27,7 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 - La barra delle zone nelle righe delle sedute è lunga quanto la seduta, rispetto alla più lunga della lista (la settimana, un gruppo dello storico, «Oggi»), con un minimo di 60 minuti. «Approva» passa in alto a destra della riga — la barra era sempre lunga uguale, e su telefono una bozza da 65 minuti appariva più corta delle corse da 45 accanto ([decisioni/0055](docs/decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)) — docs: design-ui.
 
 ### Interno
+- `domain/weekSummary.ts` (`workoutBands`, `weekIntensity`, `timeByDiscipline`, `intensityText`) con test Vitest; il pannello della seduta e il feedback ne usano i domini e il testo delle percentuali. E2e del riepilogo in `plan.spec.ts`.
 - `execBadgeText` ed `executionTally` in `domain/workoutState.ts`, con test Vitest; e2e in `plan.spec.ts` per esito, RPE, badge delle sedute annullate e conteggio nello storico.
 - `ui/DisclosureMenu.vue`, menu a scomparsa per le azioni secondarie, solo sul telefono con `narrow-only`. Aiuto e2e `planAction` per le azioni del piano; e2e in `plan.spec.ts` per barra, avviso, riposi e menu.
 - `miniBarScaleSeconds` in `domain/workoutState.ts`, con test Vitest. E2e in `plan.spec.ts` per la proporzione della barra su desktop e telefono.

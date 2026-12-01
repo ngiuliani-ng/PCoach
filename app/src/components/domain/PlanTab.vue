@@ -11,11 +11,14 @@ import { useWorkoutsStore, type GenerationKind, type WorkoutRecord } from "../..
 import { useAthletesStore } from "../../stores/athletes";
 import { showResultToast, showToast } from "../../composables/useToast";
 import { choiceDialog } from "../../composables/useConfirmDialog";
-import { DAY_LABELS, formatDate, todayISO } from "../../constants";
+import { DAY_LABELS, disciplineLabel, formatDate, todayISO } from "../../constants";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { useZoneChange } from "../../composables/useZoneChange";
 import { execState, executionTally, formatMinutes, isPartlyDone, miniBarScaleSeconds, STATE_LABELS } from "../../domain/workoutState";
 import { isActiveStatus } from "../../domain/regeneration";
+import { zoneLimits } from "../../domain/athlete";
+import { intensityText, timeByDiscipline, weekIntensity, workoutBands } from "../../domain/weekSummary";
+import { useSettingsStore } from "../../stores/settings";
 import WorkoutRow from "./WorkoutRow.vue";
 import WorkoutDrawer from "./WorkoutDrawer.vue";
 import RegenerateDialog from "./RegenerateDialog.vue";
@@ -27,6 +30,7 @@ const emit = defineEmits<{ (e: "go-profile", section: string): void }>();
 
 const store = useWorkoutsStore();
 const athletes = useAthletesStore();
+const settings = useSettingsStore();
 
 const today = todayISO();
 const mode = ref<"week" | "history">("week");
@@ -86,6 +90,16 @@ const toSyncCount = computed(() =>
 const pace = computed(() => (athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));
 const weekScale = computed(() => miniBarScaleSeconds(inWeek.value, pace.value));
 const weekSeconds = computed(() => activeInWeek.value.reduce((sum, w) => sum + workoutTotals(w, athletes.paceContexts[w.athlete_id]).seconds, 0));
+// Riepilogo della settimana (ADR 0056): tempo per disciplina, svolte, intensita' prevista nei tre domini.
+const weekTally = computed(() => executionTally(activeInWeek.value, today));
+const weekTimeDetail = computed(() => {
+  const list = timeByDiscipline(activeInWeek.value, () => pace.value);
+  return list.length > 1 ? list.map((d) => `${disciplineLabel(d.discipline).toLowerCase()} ${formatMinutes(d.seconds)}`).join(", ") : "";
+});
+const limits = computed(() => zoneLimits(athletes.currentId ? athletes.athletes[athletes.currentId] : null));
+const weekShares = computed(() =>
+  weekIntensity(activeInWeek.value, (w) => workoutBands(w, settings.settings.zone_models, limits.value), () => pace.value)
+);
 const weekPlan = computed(() => {
   const ids = new Set(activeInWeek.value.map((w) => w.plan_id).filter(Boolean));
   return store.plans.find((p) => ids.has(p.id) && p.status === "active") ?? store.plans.find((p) => ids.has(p.id)) ?? null;
@@ -201,13 +215,27 @@ function rangeText(ws: string) {
     <p v-else-if="store.loading && !hasAnything" class="helper-text">Carico le sedute…</p>
 
     <template v-else-if="mode === 'week'">
-      <p class="week-meta">
-        <span v-if="weekPlan"><strong>{{ weekPlan.name }}</strong><template v-if="weekMeta?.label">, {{ weekMeta.label }}</template></span>
-        <span v-if="weekMeta?.is_deload" class="deload-badge">Scarico</span>
-        <span v-if="activeInWeek.length">{{ activeInWeek.length }} {{ activeInWeek.length === 1 ? "seduta" : "sedute" }}, {{ formatMinutes(weekSeconds) }}</span>
-        <span v-if="toSyncCount">{{ toSyncCount }} da sincronizzare</span>
-        <span v-else-if="activeInWeek.length && hasKey">Allineata con Intervals.icu</span>
-      </p>
+      <!-- Riepilogo su tre righe: piano, cifre, intensita' prevista (ADR 0056). -->
+      <div v-if="weekPlan || activeInWeek.length" class="week-summary">
+        <p v-if="weekPlan || weekMeta?.is_deload" class="week-meta">
+          <span v-if="weekPlan"><strong>{{ weekPlan.name }}</strong><template v-if="weekMeta?.label">, {{ weekMeta.label }}</template></span>
+          <span v-if="weekMeta?.is_deload" class="deload-badge">Scarico</span>
+        </p>
+        <p v-if="activeInWeek.length" class="week-figures">
+          <span class="wf"><span class="wf-label">Sedute</span> {{ activeInWeek.length }}</span>
+          <span class="wf"><span class="wf-label">Tempo</span> {{ formatMinutes(weekSeconds) }}<span v-if="weekTimeDetail" class="wf-detail"> ({{ weekTimeDetail }})</span></span>
+          <span v-if="weekTally.due" class="wf"><span class="wf-label">Svolte</span> {{ weekTally.done }} di {{ weekTally.due }}</span>
+          <span v-if="toSyncCount" class="wf-sync">{{ toSyncCount }} da sincronizzare</span>
+          <span v-else-if="hasKey" class="wf-sync">Allineata con Intervals.icu</span>
+        </p>
+        <p v-if="weekShares" class="week-intensity">
+          <span class="wf-label">Intensità prevista</span>
+          <span class="int-bar" aria-hidden="true">
+            <span v-for="(s, i) in weekShares" v-show="s > 0" :key="i" class="int-seg" :class="`int-${i}`" :style="{ flexGrow: s }"></span>
+          </span>
+          <span>{{ intensityText(weekShares, true) }}</span>
+        </p>
+      </div>
       <p v-if="!hasKey && inWeek.length" class="helper-text">
         Per sincronizzare serve la chiave Intervals.icu dell'atleta:
         <button type="button" class="link-btn" @click="emit('go-profile', 'sec-intervals')">aggiungila nel Profilo</button>.

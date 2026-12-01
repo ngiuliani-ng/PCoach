@@ -794,6 +794,16 @@ input[type="checkbox"] {
   color: var(--text-muted);
 }
 .week-meta strong { color: var(--text); font-weight: 600; }
+/* Riepilogo della settimana (ADR 0056): piano, cifre come testo (etichetta grigia, valore in grassetto),
+   intensita' prevista con la barra dei tre domini e le percentuali scritte accanto. */
+.week-summary { display: grid; gap: var(--sp-1); margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text-muted); }
+.week-summary .week-meta { margin: 0; }
+.week-figures, .week-intensity { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); margin: 0; }
+.wf { color: var(--text); font-weight: 600; }
+.wf-label, .wf-detail { color: var(--text-muted); font-weight: 400; }
+.wf-sync { margin-left: auto; }
+.week-intensity { column-gap: var(--sp-3); }
+.week-intensity .int-bar { flex: 0 1 200px; min-width: 80px; height: 8px; }
 .deload-badge {
   font-size: var(--fs-xs);
   padding: 1px var(--sp-2);
@@ -1386,6 +1396,7 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
   /* Barra del Piano su tre righe (ADR 0056): settimana e «Oggi»; Settimana/Storico con il menu «Piano»
      a destra; «Sincronizza settimana» a tutta riga. */
   .plan-toolbar .week-nav { flex-basis: 100%; }
+  .wf-sync { margin-left: 0; }
   .toolbar-actions { display: contents; }
   .toolbar-actions > :first-child { margin-left: auto; }
   .toolbar-actions > button.primary { flex: 1 1 100%; }

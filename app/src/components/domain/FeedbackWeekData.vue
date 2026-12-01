@@ -8,6 +8,7 @@ import { computed } from "vue";
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
 import { domainsText, type ZoneBands } from "@shared/workouts/intensity.ts";
 import { disciplineLabel, formatSigned } from "../../constants";
+import { intensityText } from "../../domain/weekSummary";
 
 // part: quale voce dei «Dettagli» della settimana (FeedbackWeek.vue) mostrare.
 const props = defineProps<{ input: FeedbackInput; part: "volume" | "wellness" }>();
@@ -37,11 +38,10 @@ const volumes = computed(() => {
 });
 
 // ---------- Intensita' ----------
-const DOMAINS = ["Bassa", "Media", "Alta"] as const;
 const intensities = computed(() => Object.entries((props.input.metrics?.intensity ?? {}) as Record<string, Intensity>)
   .filter(([, v]) => v.planned || v.observed)
   .map(([d, v]) => ({ d, label: disciplineLabel(d), ...v })));
-const shareText = (s: number[] | null) => (s ? s.map((x, i) => `${DOMAINS[i].toLowerCase()} ${Math.round(x * 100)}%`).join(", ") : "—");
+const shareText = (s: number[] | null) => (s ? intensityText(s) : "—");
 // Domini con cui si e' contato: dal modello di zone (ADR 0050); i feedback precedenti hanno solo il testo salvato.
 const domainsLine = (it: Intensity & { label: string }) => (it.bands ? `${it.bands.model}: ${domainsText(it.bands)}` : `${it.label} (${it.domains})`);
 

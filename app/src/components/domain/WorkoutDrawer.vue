@@ -12,8 +12,6 @@ import { manualLoad } from "@shared/workouts/manualActivity.ts";
 import { intervalsDescription } from "@shared/workouts/intervals.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
-import { intensityBands, modelKeyForMetric } from "@shared/workouts/intensity.ts";
-import type { ZoneCount } from "@shared/workouts/zones.ts";
 import { useWorkoutsStore, type WorkoutEventRecord } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
 import { useSettingsStore } from "../../stores/settings";
@@ -26,6 +24,7 @@ import { hasFtp, zoneIssue, zoneLimits, type ZoneDiscipline } from "../../domain
 import { isActiveStatus } from "../../domain/regeneration";
 import { availabilityIssues } from "../../domain/availability";
 import { targetRange } from "../../domain/zoneTargets";
+import { workoutBands } from "../../domain/weekSummary";
 import StepEditor from "./StepEditor.vue";
 import StructureBar from "./StructureBar.vue";
 import WorkoutBadges from "./WorkoutBadges.vue";
@@ -95,11 +94,7 @@ const dateClash = computed(
 );
 const canMarkDone = computed(() => original.value.status === "approved" && original.value.planned_date <= todayISO() && original.value.completion_source !== "intervals");
 // Domini d'intensita' dal modello di zone della seduta, come nel feedback (ADR 0050): «Intensita' alta».
-const bands = computed(() => {
-  const d = draft.discipline;
-  if (d === "strength" || draft.primary_target === "none") return null;
-  return intensityBands(settings.settings.zone_models, modelKeyForMetric(d, draft.primary_target), limits.value[d as ZoneDiscipline] as ZoneCount);
-});
+const bands = computed(() => workoutBands(draft, settings.settings.zone_models, limits.value));
 const subtitle = computed(() => `${formatLongDate(draft.planned_date)}, ${disciplineLabel(draft.discipline).toLowerCase()}`);
 
 // ---------- Altre sedute della settimana (ADR 0049) ----------

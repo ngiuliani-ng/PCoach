@@ -139,7 +139,10 @@ Regole per chi modifica il layout:
 Una sola vista, un pannello e due dialoghi, al posto di schermate separate (motivazione in [decisioni/0017](decisioni/0017-sedute-entita-proprie-sincronizzazione-intervals.md)).
 
 - **Barra**: navigazione per settimana (frecce, intervallo di date, «Oggi», sempre presente e disattivato nella settimana di oggi, così la barra non cambia forma), selettore `.segmented` Settimana / Storico, «Prosegui il piano» e «Ripianifica da…» (oppure «Genera il piano» se non ci sono sedute attive) e il pulsante primario «Sincronizza settimana». Quest'ultimo è disattivato senza chiave Intervals.icu; un testo spiega dove aggiungerla.
-- **Riepilogo della settimana**: piano ed etichetta della settimana, badge «Scarico» neutro, numero di sedute e durata, quante sono da sincronizzare.
+- **Riepilogo della settimana** (`.week-summary`, [decisioni/0056](decisioni/0056-tab-piano-ordinata.md)), tre righe in `--fs-sm`:
+  1. piano ed etichetta della settimana, badge «Scarico» neutro;
+  2. cifre come testo, etichetta in `--text-muted` e valore in grassetto: «Sedute 4», «Tempo 3 h 20 min» con il tempo per disciplina tra parentesi se sono più d'una, «Svolte 1 di 2» se qualche seduta ha già un esito; a destra «3 da sincronizzare» o «Allineata con Intervals.icu» (sotto i 480px va a capo a sinistra);
+  3. «Intensità prevista»: barra di 8px con i tre domini (bassa, media, alta) nei colori `--chart-int-*` del feedback e le percentuali scritte accanto, senza i domini a zero («bassa 90%, alta 10%»). I domini vengono dal modello di zone di ogni seduta, come nel feedback, così si sommano sedute a 5 e a 7 zone (`domain/weekSummary.ts`).
 - **Avviso** con filetto `--warning` se ci sono almeno due bozze approvabili, con «Approva le N»: le bozze non vanno a Intervals.icu finché non sono approvate. Con una sola bozza basta «Approva» sulla sua riga.
 - **Settimana**: un'unità (`.week-unit`) con una riga per giorno, giorno e data su una riga a sinistra (148px, «Mercoledì 14 ott») e le sedute a destra. Un giorno senza sedute è una riga sola e più bassa, «Riposo» accanto al giorno anche sul telefono. Il giorno di oggi ha un filetto d'accento a sinistra e la scritta «Oggi». Sotto i 560px il giorno va sopra le sedute.
 - **Riga di una seduta** (`WorkoutRow`): tutta la riga è un `<button>` che apre il pannello. Contiene:

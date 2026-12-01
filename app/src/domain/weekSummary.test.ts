@@ -1,0 +1,55 @@
+// Riepilogo della settimana nella tab Piano (ADR 0056).
+import { describe, expect, it } from "vitest";
+import { defaultZoneModels } from "@shared/workouts/zoneModels.ts";
+import type { WorkoutStep } from "@shared/workouts/structure.ts";
+import { intensityText, timeByDiscipline, weekIntensity, workoutBands } from "./weekSummary";
+
+const models = defaultZoneModels();
+const step = (minutes: number, zone: number | null, zone_to?: number): WorkoutStep =>
+  ({ kind: "step", role: "steady", duration: { type: "time", seconds: minutes * 60 }, ...(zone === null ? {} : { target: { zone, ...(zone_to ? { zone_to } : {}) } }) }) as WorkoutStep;
+const w = (discipline: "running" | "cycling" | "strength", steps: WorkoutStep[], primary_target: "pace" | "power" | "none" = discipline === "cycling" ? "power" : "pace") =>
+  ({ discipline, primary_target, duration_min: discipline === "strength" ? 45 : null, structure: discipline === "strength" ? null : { version: 2 as const, steps } });
+
+describe("domini d'intensità di una seduta", () => {
+  it("dal modello della disciplina e dal numero di zone dell'atleta; niente per palestra e sedute senza target", () => {
+    expect(workoutBands(w("cycling", []), models, { cycling: 7 })).toMatchObject({ zones: 7, low_max: 2, moderate_max: 4 });
+    expect(workoutBands(w("running", []), models, { running: 5 })).toMatchObject({ zones: 5, moderate_max: 4 });
+    expect(workoutBands(w("strength", []), models, { running: 7 })).toBeNull();
+    expect(workoutBands(w("running", [], "none"), models, { running: 7 })).toBeNull();
+  });
+});
+
+describe("intensità prevista della settimana", () => {
+  const limits = { running: 5, cycling: 7 };
+  const bandsOf = (x: Parameters<typeof workoutBands>[0]) => workoutBands(x, models, limits);
+
+  it("somma sedute a 5 e a 7 zone nei tre domini", () => {
+    // Corsa a 5 zone: 40 min Z2 (bassa), 20 min Z5 (alta). Bici a 7 zone: 30 min Z3 (media), 10 min Z6 (alta).
+    const shares = weekIntensity([w("running", [step(40, 2), step(20, 5)]), w("cycling", [step(30, 3), step(10, 6)])], bandsOf)!;
+    expect(shares.map((s) => Math.round(s * 100))).toEqual([40, 30, 30]);
+    expect(intensityText(shares)).toBe("bassa 40%, media 30%, alta 30%");
+  });
+
+  it("gli step senza zona e la palestra non contano; un intervallo di zone si divide in parti uguali", () => {
+    const shares = weekIntensity([w("running", [step(10, null), step(20, 2, 3)]), w("strength", [])], bandsOf)!;
+    expect(shares).toEqual([0.5, 0.5, 0]);
+    expect(intensityText(shares)).toBe("bassa 50%, media 50%, alta 0%");
+    expect(intensityText(shares, true)).toBe("bassa 50%, media 50%");
+  });
+
+  it("senza tempo in zona non c'è intensità", () => {
+    expect(weekIntensity([w("strength", [])], bandsOf)).toBeNull();
+    expect(weekIntensity([], bandsOf)).toBeNull();
+  });
+});
+
+describe("tempo per disciplina", () => {
+  it("dalla disciplina con più tempo; la palestra conta la sua durata", () => {
+    const list = [w("running", [step(45, 2)]), w("cycling", [step(65, 2)]), w("running", [step(30, 2)]), w("strength", [])];
+    expect(timeByDiscipline(list)).toEqual([
+      { discipline: "running", seconds: 75 * 60 },
+      { discipline: "cycling", seconds: 65 * 60 },
+      { discipline: "strength", seconds: 45 * 60 }
+    ]);
+  });
+});

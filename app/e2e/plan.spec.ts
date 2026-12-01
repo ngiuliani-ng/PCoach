@@ -572,3 +572,28 @@ test("le sedute passate dicono l'esito con i minuti e l'RPE; lo storico conta le
   await expect(page.locator(".history-week h2", { hasText: "5 ott – 11 ott" })).toContainText("Svolte 1 di 2");
   await expect(page.locator(".history-week h2", { hasText: "12 ott – 18 ott" })).not.toContainText("Svolte");
 });
+
+test("riepilogo della settimana: piano, cifre, svolte e intensità prevista (ADR 0056)", async ({ page }) => {
+  const state = createState();
+  const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
+  state.tables.workouts.push(
+    { ...base, id: "00000000-0000-4000-8000-000000000993", planned_date: "2026-10-07", title: "Corsa svolta", completed_at: "2026-10-07T18:00:00Z", completion_source: "manual", activity_rpe: 5 },
+    { ...base, id: "00000000-0000-4000-8000-000000000994", planned_date: "2026-10-08", title: "Corsa saltata" }
+  );
+  await openPlan(page, state);
+  const summary = page.locator(".week-summary");
+  await expect(summary.locator(".week-meta")).toHaveText("Base autunnale, Carico");
+  // Settimana futura: niente «Svolte». Corsa 3 × 45 min, bici 1 h 05; la bici ha 20 min in Z5 (alta).
+  const figures = summary.locator(".week-figures");
+  await expect(figures).toContainText("Sedute 4");
+  await expect(figures).toContainText("Tempo 3 h 20 min (corsa 2 h 15 min, bici 1 h 05 min)");
+  await expect(figures).toContainText("3 da sincronizzare");
+  await expect(figures).not.toContainText("Svolte");
+  await expect(summary.locator(".week-intensity")).toHaveText(/Intensità prevista\s*bassa 90%, alta 10%/);
+
+  // Settimana di oggi: una svolta e una non registrata; una sola disciplina, senza dettaglio.
+  await page.locator(".week-nav").getByRole("button", { name: "Oggi" }).click();
+  await expect(figures).toContainText("Svolte 1 di 2");
+  await expect(figures).toContainText("Tempo 1 h 30 min");
+  await expect(figures).not.toContainText("(");
+});
