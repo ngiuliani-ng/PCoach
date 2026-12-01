@@ -238,7 +238,7 @@ test("ripianifica da una data: anteprima delle differenze e applicazione in bozz
   await expect(page.getByRole("button", { name: /Apri Corsa facile/ })).toBeVisible();
   await expect(page.getByText(/Ripresa graduale/)).toBeVisible();
 
-  // La sostituita («Tempo», già su Intervals.icu) non è nella settimana, ma resta da rimuovere con «Sincronizza».
+  // La sostituita («Tempo», già su Intervals.icu), come l'annullata, non è nella settimana, ma resta da rimuovere con «Sincronizza».
   await expect(page.getByRole("button", { name: /Apri Tempo/ })).toHaveCount(0);
   await expect(page.locator(".week-figures")).toContainText("da sincronizzare");
   await expect(page.getByRole("button", { name: "Sincronizza settimana" })).toBeEnabled();
@@ -603,8 +603,14 @@ test("le sedute passate dicono l'esito con i minuti e l'RPE; lo storico conta le
   await expect(page.getByRole("button", { name: /Apri Corsa svolta/ })).toHaveAccessibleName(/svolta 46\/45 min, RPE 6, duro$/);
   await expect(row("Corsa saltata").locator(".workout-badges")).toHaveText("Non registrata");
 
-  // Seduta annullata: titolo barrato, «Annullata» e il badge che chiede un'azione (ADR 0062); «annullata» resta nel nome.
+  // La seduta annullata non è nella settimana, ma resta da rimuovere da Intervals.icu.
   await page.getByRole("button", { name: "Settimana successiva" }).click();
+  await expect(page.getByRole("button", { name: /Apri Corsa rigenerativa/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Apri Forza massima/ })).toHaveCount(0);
+  await expect(page.locator(".week-figures")).toContainText("da sincronizzare");
+
+  // Nello storico: titolo barrato, «Annullata» e il badge che chiede un'azione (ADR 0062); «annullata» resta nel nome.
+  await page.getByRole("button", { name: "Storico" }).click();
   const cancelled = row("Forza massima");
   await expect(cancelled.locator(".w-badge")).toHaveText(["Annullata", "Da rimuovere da Intervals.icu"]);
   await expect(page.getByRole("button", { name: /Apri Forza massima/ })).toHaveAccessibleName(/, annullata$/);
@@ -613,7 +619,6 @@ test("le sedute passate dicono l'esito con i minuti e l'RPE; lo storico conta le
   await expect(page.getByRole("dialog")).toContainText("Annullata");
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "Storico" }).click();
   await expect(page.locator(".history-week h2", { hasText: "5 ott – 11 ott" })).toContainText("Svolte 1 di 2");
   await expect(page.locator(".history-week h2", { hasText: "12 ott – 18 ott" })).not.toContainText("Svolte");
 });

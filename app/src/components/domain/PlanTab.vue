@@ -76,8 +76,8 @@ const hasAnything = computed(() => store.workouts.length > 0 || store.plans.leng
 const hasActiveWorkouts = computed(() => store.workouts.some((w) => isActiveStatus(w.status)));
 
 const inWeek = computed(() => store.workouts.filter((w) => w.planned_date >= weekStart.value && w.planned_date <= weekEnd.value));
-// Le sostituite si vedono solo nello storico; restano in `inWeek` perche' «Sincronizza» le rimuova da Intervals.icu.
-const shownInWeek = computed(() => inWeek.value.filter((w) => w.status !== "superseded"));
+// La settimana mostra solo le sedute attive: annullate e sostituite si vedono nello storico. Restano in
+// `inWeek` perche' «Sincronizza» le rimuova da Intervals.icu.
 const activeInWeek = computed(() => inWeek.value.filter((w) => isActiveStatus(w.status)));
 const approvableDrafts = computed(() =>
   activeInWeek.value.filter((w) => w.status === "draft" && !w.needs_review && !Object.keys(validateWorkout(w)).length)
@@ -90,7 +90,7 @@ const toSyncCount = computed(() =>
 );
 // Riferimento della barra mini (ADR 0055): la seduta piu' lunga della lista mostrata.
 const pace = computed(() => (athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));
-const weekScale = computed(() => miniBarScaleSeconds(shownInWeek.value, pace.value));
+const weekScale = computed(() => miniBarScaleSeconds(activeInWeek.value, pace.value));
 const weekSeconds = computed(() => activeInWeek.value.reduce((sum, w) => sum + workoutTotals(w, athletes.paceContexts[w.athlete_id]).seconds, 0));
 // Riepilogo della settimana (ADR 0056, 0062): svolte e intensita' prevista nei tre domini.
 const weekTally = computed(() => executionTally(activeInWeek.value, today));
@@ -106,9 +106,7 @@ const weekMeta = computed(() => weekPlan.value?.weeks_meta.find((m) => m.week_st
 const days = computed(() =>
   DAY_LABELS.map(([, label], i) => {
     const date = addDaysISO(weekStart.value, i);
-    const items = shownInWeek.value
-      .filter((w) => w.planned_date === date)
-      .sort((a, b) => Number(isActiveStatus(b.status)) - Number(isActiveStatus(a.status)) || a.slot - b.slot);
+    const items = activeInWeek.value.filter((w) => w.planned_date === date).sort((a, b) => a.slot - b.slot);
     return { date, label, items };
   })
 );
@@ -264,7 +262,7 @@ function rangeText(ws: string) {
         <p><strong>Nessun piano.</strong> Scegli da quando partire e per quante settimane: Claude propone le sedute, tu le controlli e le approvi.</p>
         <button type="button" class="primary" @click="openGeneration('initial')"><Sparkles :size="16" aria-hidden="true" />Genera il piano</button>
       </div>
-      <div v-else-if="!shownInWeek.length" class="unit plan-empty"><p>Nessuna seduta in questa settimana.</p></div>
+      <div v-else-if="!activeInWeek.length" class="unit plan-empty"><p>Nessuna seduta in questa settimana.</p></div>
       <div v-else class="week-unit">
         <div v-for="d in days" :key="d.date" class="week-day" :class="{ today: d.date === today, 'rest-day': !d.items.length }">
           <div class="week-day-label">
