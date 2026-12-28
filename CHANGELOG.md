@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.24.0] — 2026-12-29
+
+Ultime settimane e fasi del ciclo in un solo disegno, prima di generare il piano.
+
 ### Modificato
 - Dialogo di generazione: ore delle ultime settimane e fasi delle nuove in un solo riquadro disegnato, barre piene per lo svolto e gradini per il ciclo, al posto di due elenchi di testo; «Prosegui il ciclo» e «Riparti da carico 1» stanno accanto a data e settimane — gli elenchi occupavano metà del dialogo e il confronto fra settimane andava letto riga per riga — docs: design-ui, architettura, decisioni/0070.
 
