@@ -463,10 +463,12 @@ section.block:first-child,
 .section-nav + section.block { border-top: none; }
 section.page-section { padding: var(--sp-3) 0; }
 section.page-section:not(.closed) { padding-bottom: var(--sp-6); }
-/* Titolo, icona Info subito accanto e, sotto, il riepilogo (ADR 0064). L'icona e' centrata sul titolo: il
-   margine negativo toglie la sua area di tocco dall'altezza della riga, cosi' non la sposta. */
-.section-head { position: relative; display: grid; grid-template-columns: minmax(0, auto) auto minmax(0, 1fr); align-items: center; }
-.section-head .icon-square-btn { position: relative; z-index: 1; margin-block: -10px; }
+/* Titolo, icona Info a destra e, sotto, il riepilogo (ADR 0065). L'icona e' centrata sul titolo e a filo del
+   bordo della colonna, incolonnata con le altre: i margini negativi tolgono la sua area di tocco dall'altezza
+   della riga e dal bordo. */
+.section-head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.section-head .icon-square-btn { position: relative; z-index: 1; margin: -10px -10px -10px 0; }
+@media (pointer: coarse) { .section-head .icon-square-btn { margin-right: -14px; } }
 .page-section .section-head { padding: var(--sp-2) 0; }
 section.block:not(.page-section) > .section-head { margin-bottom: var(--sp-3); }
 /* Titolo di una sezione comprimibile: h2, o h3 sotto un titolo di gruppo («Avanzate»); stile dalla classe (audit A-10). */

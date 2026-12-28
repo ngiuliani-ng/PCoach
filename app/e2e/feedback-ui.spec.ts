@@ -217,10 +217,6 @@ test("benessere in tabella, carico come testo, «chiave» come badge, Info accan
   // Le attività fuori dal piano sono righe della tabella, in ordine di giorno (ADR 0062).
   await expect(sessions.locator("tbody tr td:first-child")).toHaveText(["lun 6 ott", "mar 7 ott", "mer 8 ott", "gio 9 ott"]);
   await expect(sessions.locator("tr.extra-row")).toHaveText(/mar 7 ott\s*Bici\s*Extra\s*40 min\s*—/);
-  // L'icona della guida sta subito dopo il titolo.
-  const title = (await page.getByRole("heading", { name: "Feedback settimanale" }).boundingBox())!;
-  const info = (await page.getByRole("button", { name: "Guida: Feedback settimanale" }).boundingBox())!;
-  expect(info.x - (title.x + title.width)).toBeLessThan(24);
   // Sotto l'andamento nessuna didascalia.
   await expect(page.getByText(/un clic su una settimana la apre qui sotto/)).toHaveCount(0);
 });

@@ -731,21 +731,20 @@ test("cambiare tab in fondo a una vista lunga riporta le tab sotto l'intestazion
   expect(tabs.y + tabs.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
-test("icone Info: accanto al titolo e centrate, il riepilogo apre la sezione, guida a punti (ADR 0064)", async ({ page }) => {
+test("icone Info: a destra, a filo della colonna e centrate sul titolo; il riepilogo apre la sezione, guida a punti (ADR 0064, 0065)", async ({ page }) => {
   await installMockBackend(page, createState());
   const offsets = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("button[aria-label^='Guida: ']")].filter((b) => b.offsetParent).map((b) => {
     const icon = b.querySelector("svg")!.getBoundingClientRect();
     const head = b.closest(".section-head")!;
     const title = (head.querySelector(".section-name") ?? head.querySelector("h2"))!.getBoundingClientRect();
-    return { dy: Math.abs(icon.top + icon.height / 2 - (title.top + title.height / 2)), gap: icon.left - title.right };
+    return { dy: Math.abs(icon.top + icon.height / 2 - (title.top + title.height / 2)), right: Math.abs(head.getBoundingClientRect().right - icon.right) };
   }));
   for (const [url, n] of [[`./#/atleta/${ATHLETE_ID}/profilo`, 9], ["./#/impostazioni", 4], [`./#/atleta/${ATHLETE_ID}/feedback`, 1]] as const) {
     await page.goto(url);
     await expect.poll(async () => (await offsets()).length).toBe(n);
     for (const o of await offsets()) {
       expect(o.dy).toBeLessThanOrEqual(1);
-      expect(o.gap).toBeGreaterThan(0);
-      expect(o.gap).toBeLessThan(20);
+      expect(o.right).toBeLessThanOrEqual(2);
     }
   }
   await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);

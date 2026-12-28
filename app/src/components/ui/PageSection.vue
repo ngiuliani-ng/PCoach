@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Sezione comprimibile di una pagina lunga (D-02): l'intestazione e' un pulsante che apre e chiude;
-// chiusa, mostra una riga di riepilogo del contenuto. Accanto al titolo l'icona Info apre la guida del
-// gruppo (D-04, ADR 0064); il resto dell'intestazione, riepilogo compreso, apre e chiude. Il contenuto resta nel DOM anche chiuso (v-show): i campi non perdono stato ne' validazione.
+// chiusa, mostra una riga di riepilogo del contenuto. A destra l'icona Info apre la guida del
+// gruppo (D-04, ADR 0065); il resto dell'intestazione, riepilogo compreso, apre e chiude. Il contenuto resta nel DOM anche chiuso (v-show): i campi non perdono stato ne' validazione.
 import { Info, ChevronRight } from "lucide-vue-next";
 import IconButton from "./IconButton.vue";
 

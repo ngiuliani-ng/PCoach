@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare la sintesi per il coach, i dettagli, le didascalie o la riga delle settimane chiuse della tab Feedback.
 
-**Stato**: attiva. Modifica il punto 4 di [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md) per l'interfaccia del feedback: i domini d'intensità non si scrivono più sopra le barre, ma nella guida. L'intestazione delle settimane è modificata da [0062](0062-correzioni-dopo-la-revisione-del-coach.md): colonne fisse, con l'esito in ogni settimana con dati.
+**Stato**: attiva. Modifica il punto 4 di [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md) per l'interfaccia del feedback: i domini d'intensità non si scrivono più sopra le barre, ma nella guida. L'intestazione delle settimane è modificata da [0062](0062-correzioni-dopo-la-revisione-del-coach.md): colonne fisse, con l'esito in ogni settimana con dati. Il punto 4 (icona Info accanto al titolo) è superato da [0065](0065-icone-info-a-destra.md).
 
 ## Contesto
 
