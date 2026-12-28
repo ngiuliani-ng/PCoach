@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.22.0] — 2026-12-28
+
+Fasi visibili prima di generare, con il ciclo che può ripartire, e soglie superate in sola lettura.
+
 ### Aggiunto
 - Dialogo di generazione: la fase di ogni settimana si vede prima di generare e si può scegliere «Riparti da carico 1»; sotto, i minuti svolti nelle ultime quattro settimane, attività fuori piano comprese — il ciclo prosegue per calendario anche se le settimane non sono state svolte, e un'indicazione scritta a Claude non poteva cambiarlo — docs: integrazioni, design-ui, modello-dati, decisioni/0067.
 
