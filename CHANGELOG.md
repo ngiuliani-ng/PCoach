@@ -12,6 +12,12 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Modificato
+- Dialogo di generazione: ore delle ultime settimane e fasi delle nuove in un solo riquadro disegnato, barre piene per lo svolto e gradini per il ciclo, al posto di due elenchi di testo; «Prosegui il ciclo» e «Riparti da carico 1» stanno accanto a data e settimane — gli elenchi occupavano metà del dialogo e il confronto fra settimane andava letto riga per riga — docs: design-ui, architettura, decisioni/0070.
+
+### Corretto
+- Sui dispositivi touch i selettori del dialogo di generazione sono alti 44px come il campo della data — erano più bassi e non allineati — docs: nessuno.
+
 ## [1.23.0] — 2026-12-28
 
 La scelta delle attività entra nella cronologia della seduta, e la matita sostituisce i link di correzione.

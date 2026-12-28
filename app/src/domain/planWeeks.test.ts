@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { continueFromDate, cycleAnchor, DEFAULT_TAPER_WEEKS, parseLoadPattern, planWeeks, raceEvents, restartChanges, withPhases } from "./planWeeks";
+import { continueFromDate, cycleAnchor, DEFAULT_TAPER_WEEKS, parseLoadPattern, phaseLevel, planWeeks, raceEvents, restartChanges, withPhases } from "./planWeeks";
 import { planningCalendar } from "./availability";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 
@@ -78,6 +78,28 @@ describe("il coach fa ripartire il ciclo (ADR 0067)", () => {
     expect(restartChanges(continued, restarted)).toBe(true);
     expect(restartChanges(restarted, restarted)).toBe(false);
     expect(restartChanges(planWeeks("2026-12-28", 4, null, anchor), planWeeks("2026-12-28", 4, null))).toBe(false);
+  });
+});
+
+describe("altezza delle fasi nel profilo del ciclo (ADR 0070)", () => {
+  it("i carichi salgono fino a 1, lo scarico sta sotto il primo carico", () => {
+    const [c1, c2, c3, down] = planWeeks("2026-12-28", 4, pattern, null).map((w) => phaseLevel(w, pattern));
+    expect(c1).toBeLessThan(c2);
+    expect(c2).toBeLessThan(c3);
+    expect(c3).toBeCloseTo(1);
+    expect(down).toBeLessThan(c1);
+  });
+
+  it("il tapering scende verso la gara, sotto ogni carico; con un solo carico l'altezza e' piena", () => {
+    const race = { date: "2027-01-17", name: "Maratona", priority: "A", taperWeeks: 2, taperDecreasePct: null };
+    const weeks = planWeeks("2026-12-28", 3, pattern, null, [race]);
+    expect(weeks.map((w) => w.phase)).toEqual(["tapering", "tapering", "gara"]);
+    const [t2, t1, raceWeek] = weeks.map((w) => phaseLevel(w, pattern));
+    expect(t2).toBeLessThan(0.6);
+    expect(t1).toBeLessThan(t2);
+    expect(raceWeek).toBeLessThan(t1);
+    const single = { load: 1, deload: 1 };
+    expect(planWeeks("2026-12-28", 2, single, null).map((w) => phaseLevel(w, single))).toEqual([1, 0.3]);
   });
 });
 

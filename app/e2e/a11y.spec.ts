@@ -43,6 +43,12 @@ const SCREENS: Screen[] = [
     state: (s) => { (s.tables.athletes[0].data as { physiological_thresholds: { running: { zone_system: string } } }).physiological_thresholds.running.zone_system = "5-zone"; }
   },
   { name: "Pannello della seduta", url: (s) => `${A}/piano?seduta=${idOf(s, "VO2max 5 × 4'")}` },
+  {
+    // Ore delle ultime settimane, fasi e scelta del ciclo (ADR 0070).
+    name: "Prosegui il piano", url: () => `${A}/piano?dialogo=prosegui`,
+    state: (s) => { s.tables.training_plans[0].weeks_meta = [{ week_start: "2026-11-02", label: "Carico 3", is_deload: false, cycle_week: 3 }]; },
+    prep: async (p) => { await expect(p.getByRole("button", { name: "Riparti da carico 1" })).toBeVisible(); }
+  },
   { name: "Ripianifica", url: () => `${A}/piano?dialogo=ripianifica` },
   { name: "Sincronizza settimana", url: () => `${A}/piano?settimana=2026-10-12&dialogo=sincronizza` },
   { name: "Guida", url: () => `${A}/profilo?guida=profilo-soglie` },

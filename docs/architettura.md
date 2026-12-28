@@ -119,6 +119,7 @@ App.vue
      │    │    │    ├─ domain/MarkDoneDialog.vue (conferma di «Segna come svolta» con l'RPE)
      │    │    │    └─ domain/StepEditor.vue    (editor della struttura, StepFields per ogni step)
      │    │    ├─ domain/RegenerateDialog.vue   (genera o ripianifica: parametri, proposta di Claude, anteprima delle differenze)
+     │    │    ├─ domain/WeeksOutlook.vue       (nel dialogo di generazione: ore delle ultime settimane e fasi delle nuove)
      │    │    └─ domain/SyncWeekDialog.vue     (Sincronizza settimana: anteprima, scelte, esito per riga)
      │    ├─ Profilo: ui/PageSection.vue per ogni sezione, ui/SectionNav.vue (indice), ui/GuidePanel.vue (?guida=);
      │    │    l'editor tiene ordine, riepiloghi e stato condiviso, il contenuto di ogni sezione è una componente

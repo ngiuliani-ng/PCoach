@@ -30,6 +30,28 @@ test("a 280 px Piano e Feedback non scorrono in orizzontale (testo ingrandito su
   expect(await overflow()).toBeLessThanOrEqual(0);
 });
 
+test("a 280 px le settimane del dialogo di generazione stanno nel riquadro, etichette comprese (ADR 0070)", async ({ page }) => {
+  await page.setViewportSize({ width: 280, height: 640 });
+  const state = createState();
+  // Quattro settimane svolte e un raccordo prima di quattro settimane: il caso con piu' colonne.
+  state.tables.training_plans[0].end_date = "2026-11-06";
+  const review = state.tables.weekly_reviews[0];
+  for (const [i, start, end] of [[1, "2026-09-28", "2026-10-04"], [2, "2026-09-21", "2026-09-27"], [3, "2026-09-14", "2026-09-20"]] as const)
+    state.tables.weekly_reviews.push({ ...review, id: `review-w${i}`, period_start: start, period_end: end });
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano?dialogo=prosegui`);
+  const outlook = page.locator(".weeks-outlook");
+  await expect(outlook.locator(".outlook-past li")).toHaveCount(4);
+  await expect(outlook.locator(".outlook-next li")).toHaveCount(5);
+  expect(await page.locator(".dialog-body").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  const outside = await outlook.locator("li strong").evaluateAll((els) => els.filter((e) => {
+    const col = e.closest("li")!.getBoundingClientRect(); const r = document.createRange(); r.selectNodeContents(e);
+    const t = r.getBoundingClientRect();
+    return t.width > col.width + 0.5 || t.top < col.top - 0.5;
+  }).map((e) => e.textContent));
+  expect(outside).toEqual([]);
+});
+
 test("un piano dal nome lungo si taglia con i puntini e non allarga la pagina sul telefono", async ({ page }, info) => {
   if (info.project.name === "desktop") await page.setViewportSize({ width: 412, height: 800 });
   const state = createState();

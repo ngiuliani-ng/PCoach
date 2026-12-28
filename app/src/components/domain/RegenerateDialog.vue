@@ -25,6 +25,7 @@ import { buildApplyPayload, defaultKeep, diffCounts, isForcedKeep, parseProposal
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 import { formatMinutes } from "../../domain/workoutState";
+import WeeksOutlook from "./WeeksOutlook.vue";
 import { ChevronLeft, LoaderCircle, RotateCcw, Sparkles, X } from "lucide-vue-next";
 
 const props = defineProps<{ kind: GenerationKind }>();
@@ -45,7 +46,7 @@ const athleteId = computed(() => athletes.currentId!);
 // Con modifiche non salvate, PlanTab chiede prima se salvarle.
 const profile = computed(() => athletes.athletes[athleteId.value]);
 // Uno schema di carico non riconosciuto toglie le fasi del ciclo: va detto prima di generare.
-const patternMissing = computed(() => !parseLoadPattern(profile.value.methodology_preferences?.load_deload_pattern));
+const patternMissing = computed(() => !pattern.value);
 // Una proposta in sospeso riapre il dialogo nel modo in cui era stata chiesta.
 const kind = ref<GenerationKind>(props.kind);
 const replan = computed(() => kind.value === "regenerate");
@@ -87,6 +88,7 @@ watch(dataReady, async (ok) => {
   if (!ok || initialized.value || initializing) return;
   initializing = true;
   await initialize();
+  await loadRecentWeeks();
   initialized.value = true;
 }, { immediate: true });
 
@@ -149,20 +151,22 @@ function parseOptions(from: string, w: number) {
 // Numero e fase del ciclo di carico e scarico di ogni settimana, calcolati qui e non da Claude:
 // il ciclo prosegue da quello del piano attivo (ripianificazione o finestra successiva), oppure riparte
 // da «carico 1» se lo sceglie il coach.
+const pattern = computed(() => parseLoadPattern(profile.value.methodology_preferences?.load_deload_pattern));
 function weeksOfPlan(from: string, w: number, fromStart = restart.value) {
-  const pattern = parseLoadPattern(profile.value.methodology_preferences?.load_deload_pattern);
-  return planWeeks(from, w, pattern, fromStart ? null : cycleAnchor(store.activePlan?.weeks_meta, from), raceEvents(profile.value.goals?.target_events));
+  return planWeeks(from, w, pattern.value, fromStart ? null : cycleAnchor(store.activePlan?.weeks_meta, from), raceEvents(profile.value.goals?.target_events));
 }
 const phases = computed(() => weeksOfPlan(fromDate.value, weeks.value).filter((w) => w.phase));
 const canRestart = computed(() => restartChanges(weeksOfPlan(fromDate.value, weeks.value, false), weeksOfPlan(fromDate.value, weeks.value, true)));
 
 // Cosa ha fatto davvero l'atleta nelle ultime settimane, per scegliere se proseguire o ripartire.
 const recentWeeks = ref<NonNullable<ReturnType<typeof reviewFacts>>[]>([]);
-watch([initialized, fromDate], async ([ready, date]) => {
-  if (!ready || !date) return;
+async function loadRecentWeeks() {
+  const date = fromDate.value;
   const rows = await useReviewsStore().analysesBefore(athleteId.value, date, REVIEW_WEEKS);
   if (date === fromDate.value) recentWeeks.value = rows.map(reviewFacts).filter((x) => x !== null);
-});
+}
+// Alla prima apertura si leggono con il resto, cosi' il riquadro compare intero; poi a ogni cambio di data.
+watch(fromDate, () => { if (initialized.value) void loadRecentWeeks(); });
 
 function candidateReason(w: (typeof candidates.value)[number]): string {
   if (w.completed_at) return "Svolta: resta com'è";
@@ -302,7 +306,6 @@ async function discard() {
   emit("close");
 }
 
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 function dayLabel(date: string) {
   return new Intl.DateTimeFormat("it-IT", { weekday: "long" }).format(new Date(date + "T12:00:00"));
 }
@@ -330,7 +333,7 @@ function dayLabel(date: string) {
         </template>
 
         <template v-else-if="step === 'params'">
-          <div class="field-row">
+          <div class="regen-params">
             <label class="field"><span class="field-label">{{ replan ? "Ripianifica da" : "Primo giorno" }}</span>
               <input type="date" :min="todayISO()" :value="fromDate" @change="onFromDateChange(($event.target as HTMLInputElement).value)" /></label>
             <div class="field">
@@ -339,28 +342,18 @@ function dayLabel(date: string) {
                 <button v-for="n in WEEK_CHOICES" :key="n" type="button" :aria-pressed="weeks === n" @click="weeks = n">{{ n }}</button>
               </div>
             </div>
+            <div v-if="canRestart" class="field">
+              <span id="regen-cycle-label" class="field-label">Ciclo di carico e scarico</span>
+              <div class="segmented regen-weeks" role="group" aria-labelledby="regen-cycle-label">
+                <button type="button" :aria-pressed="!restart" @click="restart = false">Prosegui il ciclo</button>
+                <button type="button" :aria-pressed="restart" @click="restart = true">Riparti da carico 1</button>
+              </div>
+            </div>
           </div>
           <div v-if="patternMissing" class="drawer-note warn" role="note">
             Lo schema di carico e scarico dell'atleta non è riconosciuto: le settimane non avranno una fase e Claude deciderà da solo carichi e scarichi. Sceglilo nel Profilo, sezione Metodologia.
           </div>
-          <div v-if="phases.length" class="op-group phase-group">
-            <h3 id="regen-phases">Fasi delle settimane</h3>
-            <div v-if="canRestart" class="segmented regen-weeks" role="group" aria-label="Ciclo di carico e scarico">
-              <button type="button" :aria-pressed="!restart" @click="restart = false">Prosegui il ciclo</button>
-              <button type="button" :aria-pressed="restart" @click="restart = true">Riparti da carico 1</button>
-            </div>
-            <ul class="phase-list" aria-labelledby="regen-phases" aria-live="polite">
-              <li v-for="w in phases" :key="w.weekStart"><span>{{ formatDate(w.from, false) }} – {{ formatDate(w.to, false) }}</span><strong>{{ capitalize(w.phase) }}</strong></li>
-            </ul>
-            <p class="helper-text keep-help">Claude segue queste fasi anche se nelle indicazioni scrivi altro.</p>
-            <template v-if="recentWeeks.length">
-              <h3 id="regen-recent">Svolto nelle ultime settimane</h3>
-              <ul class="phase-list" aria-labelledby="regen-recent">
-                <li v-for="r in recentWeeks" :key="r.start"><span>{{ formatDate(r.start, false) }} – {{ formatDate(r.end, false) }}</span><strong>{{ formatMinutes(r.minutes * 60) }}</strong><span>{{ r.done }} {{ r.done === 1 ? "seduta svolta" : "sedute svolte" }} su {{ r.assigned }}</span></li>
-              </ul>
-              <p class="helper-text keep-help">I minuti comprendono le attività fuori dal piano.</p>
-            </template>
-          </div>
+          <WeeksOutlook v-if="phases.length" :phases="phases" :pattern="pattern" :recent="recentWeeks" />
           <label class="field"><span class="field-label">{{ replan ? "Cosa è cambiato" : "Indicazioni per Claude (facoltative)" }}</span>
             <textarea v-model="reason" rows="2" :placeholder="!replan ? '' : 'Ad esempio: affaticamento dopo la gara, ridurre l\'intensità per due settimane'"></textarea></label>
           <div v-if="candidates.length" class="op-group">

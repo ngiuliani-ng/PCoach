@@ -162,6 +162,16 @@ export function planWeeks(fromDate: string, weeks: number, pattern: LoadPattern 
 }
 
 /**
+ * Altezza (0-1) della fase nel profilo del ciclo mostrato prima di generare: i carichi salgono fino a 1, le
+ * settimane leggere stanno sotto il primo carico. E' un ordine, non una stima del volume.
+ */
+export function phaseLevel(w: PlanWeek, pattern: LoadPattern | null): number {
+  if (w.weeksToRace) return Math.min(0.3 + 0.1 * w.weeksToRace, 0.55);
+  if (w.isDeload || !w.cycleWeek || !pattern) return 0.3;
+  return pattern.load === 1 ? 1 : 0.6 + (0.4 * (w.cycleWeek - 1)) / (pattern.load - 1);
+}
+
+/**
  * Primo giorno per proseguire il piano: il giorno dopo l'ultima data coperta (fine del piano attivo
  * o ultima seduta attiva), ma mai prima di domani.
  */

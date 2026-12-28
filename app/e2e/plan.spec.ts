@@ -794,11 +794,11 @@ test("fasi prima di generare: «Riparti da carico 1» cambia il calendario per C
   await planAction(page, "Prosegui il piano");
   const dialog = page.getByRole("dialog");
   const phases = dialog.getByRole("list", { name: "Fasi delle settimane" }).getByRole("listitem");
-  await expect(phases).toHaveText([/9 nov – 15 nov\s*Scarico/, /Carico 1 di 3/, /Carico 2 di 3/, /Carico 3 di 3/]);
+  await expect(phases).toHaveText([/9 nov – 15 nov: Scarico/, /Carico 1 di 3/, /Carico 2 di 3/, /Carico 3 di 3/]);
   // Minuti reali della settimana (141 di corsa e 132 di bici, extra comprese), non solo le sedute del piano.
-  await expect(dialog.getByRole("list", { name: "Svolto nelle ultime settimane" }).getByRole("listitem")).toHaveText([/5 ott – 11 ott\s*4 h 33 min\s*3 sedute svolte su 4/]);
+  await expect(dialog.getByRole("list", { name: "Svolto nelle ultime settimane" }).getByRole("listitem")).toHaveText([/5 ott – 11 ott: 4 h 33 min, 3 sedute svolte su 4/]);
   await dialog.getByRole("button", { name: "Riparti da carico 1" }).click();
-  await expect(phases).toHaveText([/9 nov – 15 nov\s*Carico 1 di 3/, /Carico 2 di 3/, /Carico 3 di 3/, /Scarico/]);
+  await expect(phases).toHaveText([/9 nov – 15 nov: Carico 1 di 3/, /Carico 2 di 3/, /Carico 3 di 3/, /Scarico/]);
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();
   await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
   const generation = state.tables.plan_generations[0];
