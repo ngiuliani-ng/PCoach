@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.21.0] — 2026-12-28
+
+Il coach sceglie quali attività di Intervals.icu compongono una seduta.
+
 ### Aggiunto
 - «Cambia attività» nel pannello della seduta: il coach sceglie quali attività di Intervals.icu compongono la seduta, anche più di una, oppure nessuna — un avvio per sbaglio di 4 minuti aveva chiuso un'uscita di quasi 3 ore e dall'app non si poteva correggere; riscaldamento e defaticamento registrati a parte restavano fuori dalla seduta — docs: integrazioni, modello-dati, backend, design-ui, limiti-roadmap, decisioni/0066.
 
