@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.19.0] — 2026-12-28
+
+Sweet Spot (SS) come target della bici in potenza: nel selettore della zona, nella generazione e su Intervals.icu.
+
 ### Aggiunto
 - Sweet Spot (SS) come target degli step della bici in potenza: «SS» nel selettore della zona con i watt accanto, limiti in Impostazioni › Modelli di zone (predefiniti 84-97% dell'FTP), usato da Claude nella generazione e inviato a Intervals.icu come `SS` — le sedute generate dicevano «Sweet Spot» ma i loro step erano Z3 o Z3-Z4, cioè 75-105% dell'FTP — docs: modello-dati, integrazioni, design-ui, limiti-roadmap, decisioni/0063.
 - Anomalia «SS della bici diversa da Intervals.icu», con «Aggiorna la SS su Intervals.icu»: ferma solo l'invio delle sedute con la SS, e compare anche in «Da fare» — su Intervals.icu lo step vale la fascia impostata sull'account dell'atleta — docs: backend, integrazioni, design-ui, modello-dati.
