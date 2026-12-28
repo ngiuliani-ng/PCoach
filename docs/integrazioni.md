@@ -74,7 +74,7 @@ Sintassi del testo, dal workout builder documentato sul forum di Intervals.icu:
 - uno step per riga, come `- Riscaldamento<!> 15m Z1-Z2`: l'indicazione precede la durata ed è chiusa da `<!>`, così i numeri che contiene («1000m», «8'») restano testo e non diventano la durata ([decisioni/0032](decisioni/0032-indicazioni-separate-e-verifica-di-ritorno.md)); dall'indicazione si tolgono `<!>` e `^`;
 - `m` significa minuti; le distanze si scrivono `2km` o `400mtr`;
 - le zone sono di potenza senza suffisso, altrimenti `Z2 HR` o `Z2 Pace`;
-- lo Sweet Spot si scrive `SS` (`- 10m SS`): la sintassi viene da un utente del forum, non dalla guida, ed è da verificare su una seduta reale ([limiti-roadmap.md](limiti-roadmap.md#sincronizzazione-delle-sedute-con-intervalsicu));
+- lo Sweet Spot si scrive `SS` (`- 10m SS`): la sintassi non è nella guida di Intervals.icu, ma è verificata su una seduta reale ([decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md));
 - una ripetuta ha un'intestazione `Serie principale 4x`, con una riga vuota prima e una dopo; il testo dell'intestazione non viene interpretato e non ha separatore.
 
 Le zone si riferiscono a quelle impostate sull'account Intervals.icu dell'atleta (FTP, LTHR, passo soglia, CSS). Dopo ogni invio la funzione confronta, step per step, la struttura letta da Intervals.icu (`workout_doc.steps`) con quella della seduta (`workoutDocIssue`): numero di step, ripetizioni, durata o distanza di ogni step, e per gli step in SS la presenza di un target di potenza. Al primo scostamento salva un avviso (`last_warning`) che compare nel pannello della seduta, per esempio «Intervals.icu ha letto lo step 1 come 1000' invece di 4'».

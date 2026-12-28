@@ -34,7 +34,7 @@ Scelte dell'assistente:
 
 ## Conseguenze
 
-- `SS` nel testo del workout viene da un utente del forum di Intervals.icu, non dalla documentazione. Il coach la prova dopo il rilascio, sulla prima seduta reale inviata con la SS. La verifica di ritorno avvisa se lo step arriva senza target di potenza; in quel caso si invia la percentuale.
+- `SS` nel testo del workout viene da un utente del forum di Intervals.icu, non dalla documentazione. Il coach l'ha verificata il 28 dicembre 2026, dopo il rilascio, su una seduta reale: Intervals.icu la legge come SS. La verifica di ritorno avvisa se lo step arriva senza target di potenza; in quel caso si può inviare la percentuale.
 - Le sedute già salvate con «Sweet Spot» nel titolo e step in Z3 o Z3-Z4 non cambiano: vanno modificate a mano e inviate di nuovo.
 - Cambiare i limiti in Impostazioni rende diversa la SS di tutti gli atleti con la bici in potenza, finché non si allinea Intervals.icu.
 - App ed Edge Function (`intervals-sync`, `athlete-checks`) vanno pubblicate insieme. Con `intervals-sync` precedente l'app non confronta la SS e gli step in SS partirebbero come `Z3-Z4`.

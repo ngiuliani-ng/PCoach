@@ -33,8 +33,7 @@ Le zone delle sedute si riferiscono a quelle dell'account Intervals.icu dell'atl
 - **Identità remota per id**: con le chiavi API personali le operazioni per `external_id` non sono disponibili (vedi [integrazioni.md](integrazioni.md#intervalsicu-sincronizzazione-delle-sedute)). Se un evento viene cancellato su Intervals.icu e ricreato a mano, PCoach lo vede come sparito e propone di ricrearlo.
 - **Da verificare con un account di prova**:
   - se `external_id` viene conservato per gli eventi creati con chiave API (la riconciliazione dopo un timeout lo usa per primo e, in mancanza, ripiega su nome e tipo nel giorno);
-  - come Intervals.icu interpreta il testo per nuoto e palestra;
-  - se Intervals.icu legge `SS` come target di potenza ([decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md)): se non lo legge, la verifica di ritorno lascia un avviso sulla seduta e la conversione va cambiata nella percentuale (`84-97%`).
+  - come Intervals.icu interpreta il testo per nuoto e palestra.
 
   L'avviso sul numero di step letti segnala i casi anomali.
 - **Una settimana alla volta**: niente sincronizzazione automatica né di più settimane insieme, per scelta: ogni scrittura sul calendario dell'atleta passa da un'anteprima confermata.
