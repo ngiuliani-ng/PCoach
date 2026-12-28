@@ -10,7 +10,7 @@ import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { paceContextOf, type PaceContext } from "@shared/workouts/thresholds.ts";
 import { useSettingsStore } from "./settings";
 import { zoneScalesOf, type ZoneScales } from "../domain/zoneTargets";
-import { sortTargetEvents } from "../domain/athlete";
+import { sortDatedLists } from "../domain/athlete";
 
 const NOT_SAVED = "Scheda non salvata: il server non ha risposto. Le modifiche restano qui: riprova a salvare.";
 
@@ -118,8 +118,8 @@ export const useAthletesStore = defineStore("athletes", {
       if (!profile) return;
       this.currentId = id;
       this.currentProfile = JSON.parse(JSON.stringify(profile));
-      // Gare in ordine di data prima della fotografia: l'ordinamento non conta come modifica.
-      sortTargetEvents(this.currentProfile!);
+      // Gare e rilevazioni in ordine di data prima della fotografia: l'ordinamento non conta come modifica.
+      sortDatedLists(this.currentProfile!);
       this.baselineSnapshot = snapshotForCompare(this.currentProfile!);
       this.currentBaseVersion = this.rowVersions[id] ?? null;
       this.nameRequiredAttempts = 0;
@@ -133,7 +133,7 @@ export const useAthletesStore = defineStore("athletes", {
       const fresh = this.athletes[this.currentId];
       if (!fresh) return;
       this.currentProfile = JSON.parse(JSON.stringify(fresh));
-      sortTargetEvents(this.currentProfile!);
+      sortDatedLists(this.currentProfile!);
       this.baselineSnapshot = snapshotForCompare(this.currentProfile!);
       this.currentBaseVersion = this.rowVersions[this.currentId] ?? null;
     },
@@ -181,8 +181,8 @@ export const useAthletesStore = defineStore("athletes", {
         profile.meta.created_at = todayISO();
       }
       profile.meta.updated_at = todayISO();
-      // Si salva con le gare in ordine di data: una gara nuova o con la data cambiata va al suo posto.
-      sortTargetEvents(profile);
+      // Si salva con gare e rilevazioni in ordine di data: una nuova o con la data cambiata va al suo posto.
+      sortDatedLists(profile);
       const id = profile.meta.athlete_id;
       const nowIso = new Date().toISOString();
 

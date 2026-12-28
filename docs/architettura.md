@@ -82,6 +82,9 @@ supabase/
   migrations/0016_activity_rpe_manuale.sql  RPE indicato dal coach per le sedute segnate a mano (solo il commento della colonna)
   migrations/0017_solo_5_e_7_zone.sql  pulizia dei modelli a 3 zone e delle soglie d'intensità per sistema di zone
   migrations/0018_niente_email_del_feedback.sql  via l'invio email del feedback: impostazione e stato di consegna
+  migrations/0019_completed_activity_manuale.sql  attività creata da PCoach per le sedute segnate a mano (solo il commento della colonna)
+  migrations/0020_scelta_attivita.sql  attività scelte dal coach per una seduta
+  migrations/0021_ciclo_ripartito.sql  scelta «Riparti da carico 1» salvata con la generazione
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blankProfile } from "../constants";
-import { isPastEvent, sortTargetEvents } from "./athlete";
+import { hasFtp, isPastEvent, sortTargetEvents, sortThresholdLogs } from "./athlete";
 
 describe("gare degli obiettivi", () => {
   it("in ordine di data, stabile; quelle senza una data valida in fondo, nell'ordine in cui sono", () => {
@@ -25,5 +25,24 @@ describe("gare degli obiettivi", () => {
     expect(isPastEvent({ date: today }, today)).toBe(false);
     expect(isPastEvent({ date: "" }, today)).toBe(false);
     expect(isPastEvent({}, today)).toBe(false);
+  });
+});
+
+describe("rilevazioni delle soglie (ADR 0068)", () => {
+  it("dalla meno alla più recente, stabile, senza data per prime: l'ultima è quella che il codice usa", () => {
+    const p = blankProfile();
+    const log = [
+      { date: "2026-12-28", source: "manual", ftp_watts: 220 },
+      { date: "", source: "manual", ftp_watts: 1 },
+      { date: "2026-09-20", source: "manual", ftp_watts: 230 },
+      { date: "2026-12-28", source: "manual", ftp_watts: null }
+    ];
+    p.physiological_thresholds!.cycling!.thresholds_log = log as never;
+    const before = hasFtp(p);
+    sortThresholdLogs(p);
+    const sorted = p.physiological_thresholds!.cycling!.thresholds_log as unknown as typeof log;
+    expect(sorted.map((e) => e.ftp_watts)).toEqual([1, 230, 220, null]);
+    expect(before).toBe(false); // a parità di data vale l'ultima inserita, prima e dopo l'ordinamento
+    expect(hasFtp(p)).toBe(false);
   });
 });

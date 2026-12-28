@@ -69,6 +69,8 @@ export interface GenerationRecord {
   weeks: number;
   reason: string;
   kept_workout_ids: string[];
+  /** Il coach ha fatto ripartire il ciclo da «carico 1» (ADR 0067). */
+  cycle_restart: boolean;
   proposal: unknown;
   status: "proposed" | "applied" | "discarded" | "failed";
   created_at: string;
@@ -422,7 +424,7 @@ export const useWorkoutsStore = defineStore("workouts", {
     // ---------- Generazioni ----------
     /** Registra la richiesta prima di chiamare Claude, con il prompt esatto che verra' inviato (ADR 0020). */
     async createGeneration(g: {
-      athleteId: string; kind: GenerationKind; fromDate: string; weeks: number; reason: string; keptIds: string[]; model: string;
+      athleteId: string; kind: GenerationKind; fromDate: string; weeks: number; reason: string; keptIds: string[]; cycleRestart: boolean; model: string;
       prompt: { system: string; user: string; version: string }; preferencesDefault: boolean; maxTokens: number;
     }): Promise<Result<string>> {
       if (!supabase) return { ok: false, message: "Supabase non configurato." };
@@ -433,7 +435,7 @@ export const useWorkoutsStore = defineStore("workouts", {
         .lt("created_at", new Date(Date.now() - ORPHAN_MINUTES * 60_000).toISOString());
       const { data, error } = await supabase.from("plan_generations").insert({
         athlete_id: g.athleteId, kind: g.kind, from_date: g.fromDate, weeks: g.weeks, reason: g.reason,
-        kept_workout_ids: g.keptIds, model: g.model, status: "proposed",
+        kept_workout_ids: g.keptIds, cycle_restart: g.cycleRestart, model: g.model, status: "proposed",
         prompt_version: g.prompt.version, system_prompt: g.prompt.system, user_prompt: g.prompt.user,
         preferences_default: g.preferencesDefault, max_tokens: g.maxTokens
       }).select("id").single();

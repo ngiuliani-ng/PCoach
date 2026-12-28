@@ -34,6 +34,25 @@ export function sortTargetEvents(profile: AthleteTrainingProfile): void {
 }
 
 /**
+ * Ordina in loco le rilevazioni delle soglie dalla meno alla piu' recente (stabile), quelle senza una data
+ * valida per prime: l'ultima e' quella attuale, come per tutto il codice che la legge. Il Profilo le mostra
+ * al contrario (ADR 0068).
+ */
+export function sortThresholdLogs(profile: AthleteTrainingProfile): void {
+  const key = (e: { date?: string | null }) => (e.date && ISO_DATE.test(e.date) ? e.date : "");
+  for (const sport of ["running", "cycling", "swimming"] as const) {
+    const log = profile.physiological_thresholds?.[sport]?.thresholds_log as { date?: string | null }[] | undefined;
+    if (log && log.length > 1) log.sort((a, b) => key(a).localeCompare(key(b)));
+  }
+}
+
+/** Gare e rilevazioni in ordine di data: all'apertura della scheda e al salvataggio, non mentre si scrive. */
+export function sortDatedLists(profile: AthleteTrainingProfile): void {
+  sortTargetEvents(profile);
+  sortThresholdLogs(profile);
+}
+
+/**
  * Zone del sistema impostato per l'atleta (decisione del coach D-UX-3): corsa e bici dal loro
  * `zone_system` (5 o 7 zone), il nuoto senza un sistema proprio usa 7 zone. Le sedute devono
  * restare entro queste zone, le stesse impostate sull'account Intervals.icu dell'atleta.

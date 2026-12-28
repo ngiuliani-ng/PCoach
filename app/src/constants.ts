@@ -98,14 +98,16 @@ export type MetricFieldDef = {
   options?: [string, string][];
   /** Spesso vuoto: sta dietro «Altri dati» nella rilevazione (ADR 0060). */
   optional?: boolean;
+  /** Come si scrive il valore nella riga di una rilevazione in sola lettura (ADR 0068). */
+  brief: (value: string) => string;
 };
 
 export const RUN_THRESHOLD_FIELDS: MetricFieldDef[] = [
-  { key: "threshold_pace_per_km", label: "Passo soglia (min/km)", type: "text" },
-  { key: "lthr_bpm", label: "LTHR (bpm)", type: "number", optional: true },
-  { key: "vo2max_estimated", label: "VO2max stimato", type: "number", optional: true },
+  { key: "threshold_pace_per_km", label: "Passo soglia (min/km)", type: "text", brief: (v) => `${v} /km` },
+  { key: "lthr_bpm", label: "LTHR (bpm)", type: "number", optional: true, brief: (v) => `LTHR ${v}` },
+  { key: "vo2max_estimated", label: "VO2max stimato", type: "number", optional: true, brief: (v) => `VO2max ${v}` },
   {
-    key: "test_type", label: "Tipo test", type: "select", optional: true, options: [
+    key: "test_type", label: "Tipo test", type: "select", optional: true, brief: (v) => v.charAt(0).toLowerCase() + v.slice(1), options: [
       ["campo_time_trial", "Time trial in campo"], ["laboratorio", "Laboratorio"],
       ["stima_gara", "Stima da gara"], ["nessun_test", "Nessun test (stima)"]
     ]
@@ -113,11 +115,11 @@ export const RUN_THRESHOLD_FIELDS: MetricFieldDef[] = [
 ];
 
 export const BIKE_THRESHOLD_FIELDS: MetricFieldDef[] = [
-  { key: "ftp_watts", label: "FTP (watt)", type: "number" }
+  { key: "ftp_watts", label: "FTP (watt)", type: "number", brief: (v) => `FTP ${v} W` }
 ];
 
 export const SWIM_THRESHOLD_FIELDS: MetricFieldDef[] = [
-  { key: "css_pace_per_100m", label: "CSS (min/100m)", type: "text" }
+  { key: "css_pace_per_100m", label: "CSS (min/100m)", type: "text", brief: (v) => `CSS ${v} /100 m` }
 ];
 
 // Formato della risposta richiesto a Claude per generare le sedute (ADR 0017). PCoach ricava
@@ -159,7 +161,7 @@ Regole del formato:
 // Preferenze metodologiche del coach per la generazione (ADR 0020): l'unica parte del prompt del piano
 // modificabile in Impostazioni. Regole fisse, dati e formato sono in services/planPrompt.ts.
 export const DEFAULT_PLAN_PREFERENCES = `- Nella settimana di scarico c'è pochissimo lavoro intenso.
-- Un nuovo ciclo riparte da un carico simile alla seconda settimana di carico del ciclo precedente: guarda le sedute recenti.
+- Un nuovo ciclo riparte da un carico simile alla seconda settimana di carico del ciclo precedente, se è stata svolta; altrimenti da quanto l'atleta si è allenato davvero nelle ultime settimane.
 - La settimana di raccordo (fase "raccordo"), se presente, è leggera.
 - Tieni conto del carico recente (CTL, ATL, TSB) e delle sedute senza un'attività registrata.
 - Le ripetute di corsa e nuoto sono di solito a distanza, quelle di bici a tempo. Gli allunghi sono ripetute di circa 100 m.`;

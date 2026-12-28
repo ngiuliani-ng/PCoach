@@ -58,6 +58,11 @@ export function cycleAnchor(meta: StoredWeekMeta[] | null | undefined, fromDate:
   return last ? { weekStart: last.week_start, cycleWeek: last.cycle_week! } : null;
 }
 
+/** true se far ripartire il ciclo da «carico 1» cambia almeno una fase: solo allora il coach ha una scelta (ADR 0067). */
+export function restartChanges(continued: PlanWeek[], restarted: PlanWeek[]): boolean {
+  return continued.some((w, i) => w.phase !== restarted[i]?.phase);
+}
+
 /** Gara dell'atleta con il suo tapering (decisione del coach D-03, ADR 0022). */
 export interface RaceEvent {
   date: string;
@@ -176,7 +181,7 @@ export function loadChangeText(w: PlanWeek, p: LoadProgression): string {
     return w.race.taperDecreasePct !== null ? `tapering: volume −${w.race.taperDecreasePct}% rispetto all'ultima settimana di carico, ${left}` : `tapering: volume in calo, ${left}`;
   }
   if (w.isDeload) return `volume −${p.deload_decrease_pct}% rispetto all'ultima settimana di carico`;
-  if (w.cycleWeek === 1) return "inizio ciclo: carico simile alla seconda settimana di carico del ciclo precedente, o di partenza se è il primo ciclo";
+  if (w.cycleWeek === 1) return "inizio ciclo: carico simile alla seconda settimana di carico del ciclo precedente se è stata svolta, altrimenti in linea con i minuti realmente svolti nelle ultime settimane";
   if (w.cycleWeek) return `carico +${p.increase_min_pct}-${p.increase_max_pct}% rispetto alla settimana precedente`;
   return "";
 }

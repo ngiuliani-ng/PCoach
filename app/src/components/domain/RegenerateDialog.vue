@@ -16,10 +16,10 @@ import { useIntervalsSync } from "../../composables/useIntervalsSync";
 import { showToast } from "../../composables/useToast";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { addDaysISO, DEFAULT_PLAN_PREFERENCES, formatDate, todayISO } from "../../constants";
-import { buildPlanPrompt, promptAsText } from "../../services/planPrompt";
+import { buildPlanPrompt, promptAsText, REVIEW_WEEKS, reviewFacts } from "../../services/planPrompt";
 import { callClaudeProxy, copyToClipboardFallback, extractJsonBlock } from "../../services/claude";
 import { hasFtp, zoneLimits } from "../../domain/athlete";
-import { continueFromDate, cycleAnchor, MAX_PLAN_WEEKS, parseLoadPattern, planMaxTokens, planWeeks, raceEvents } from "../../domain/planWeeks";
+import { continueFromDate, cycleAnchor, MAX_PLAN_WEEKS, parseLoadPattern, planMaxTokens, planWeeks, raceEvents, restartChanges } from "../../domain/planWeeks";
 import type { DiffDay, Proposal } from "../../domain/regeneration";
 import { buildApplyPayload, defaultKeep, diffCounts, isForcedKeep, parseProposal, regenerationCandidates, regenerationDiff } from "../../domain/regeneration";
 import { workoutTotals } from "@shared/workouts/structure.ts";
@@ -57,6 +57,8 @@ const step = ref<Step>("params");
 const fromDate = ref("");
 const weeks = ref(props.kind === "regenerate" ? 2 : MAX_PLAN_WEEKS);
 const reason = ref("");
+// Il ciclo di carico e scarico riparte da «carico 1» invece di proseguire quello del piano attivo (ADR 0067).
+const restart = ref(false);
 const keep = ref<Record<string, boolean>>({});
 const generationId = ref<string | null>(null);
 const proposal = ref<Proposal | null>(null);
@@ -107,6 +109,7 @@ async function initialize() {
     fromDate.value = pending.from_date;
     weeks.value = pending.weeks;
     reason.value = pending.reason;
+    restart.value = pending.cycle_restart;
     const kept = new Set(pending.kept_workout_ids);
     const k: Record<string, boolean> = {};
     candidates.value.forEach((w) => { k[w.id] = kept.has(w.id) || isForcedKeep(w); });
@@ -144,11 +147,22 @@ function parseOptions(from: string, w: number) {
 }
 
 // Numero e fase del ciclo di carico e scarico di ogni settimana, calcolati qui e non da Claude:
-// il ciclo prosegue da quello del piano attivo (ripianificazione o finestra successiva).
-function weeksOfPlan(from: string, w: number) {
+// il ciclo prosegue da quello del piano attivo (ripianificazione o finestra successiva), oppure riparte
+// da «carico 1» se lo sceglie il coach.
+function weeksOfPlan(from: string, w: number, fromStart = restart.value) {
   const pattern = parseLoadPattern(profile.value.methodology_preferences?.load_deload_pattern);
-  return planWeeks(from, w, pattern, cycleAnchor(store.activePlan?.weeks_meta, from), raceEvents(profile.value.goals?.target_events));
+  return planWeeks(from, w, pattern, fromStart ? null : cycleAnchor(store.activePlan?.weeks_meta, from), raceEvents(profile.value.goals?.target_events));
 }
+const phases = computed(() => weeksOfPlan(fromDate.value, weeks.value).filter((w) => w.phase));
+const canRestart = computed(() => restartChanges(weeksOfPlan(fromDate.value, weeks.value, false), weeksOfPlan(fromDate.value, weeks.value, true)));
+
+// Cosa ha fatto davvero l'atleta nelle ultime settimane, per scegliere se proseguire o ripartire.
+const recentWeeks = ref<NonNullable<ReturnType<typeof reviewFacts>>[]>([]);
+watch([initialized, fromDate], async ([ready, date]) => {
+  if (!ready || !date) return;
+  const rows = await useReviewsStore().analysesBefore(athleteId.value, date, REVIEW_WEEKS);
+  if (date === fromDate.value) recentWeeks.value = rows.map(reviewFacts).filter((x) => x !== null);
+});
 
 function candidateReason(w: (typeof candidates.value)[number]): string {
   if (w.completed_at) return "Svolta: resta com'è";
@@ -177,7 +191,7 @@ async function startGeneration() {
   // Carico aggiornato prima di chiedere il piano (trigger di sincronizzazione "generazione").
   await useIntervalsSync().syncNow(athleteId.value, profile.value.integrations?.intervals_icu_api_key);
   const preferences = settings.settings.plan_generation_prompt_template;
-  const reviews = await useReviewsStore().analysesBefore(athleteId.value, fromDate.value);
+  const reviews = await useReviewsStore().analysesBefore(athleteId.value, fromDate.value, REVIEW_WEEKS);
   const prompt = buildPlanPrompt(
     profile.value,
     { weeks: w, fromDate: fromDate.value, reason: reason.value, fixed: keptWorkouts.value, recent: recentWorkouts.value, reviews, planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models },
@@ -186,7 +200,7 @@ async function startGeneration() {
   const maxTokens = planMaxTokens(w);
   const created = await store.createGeneration({
     athleteId: athleteId.value, kind: kind.value, fromDate: fromDate.value,
-    weeks: w, reason: reason.value.trim(), keptIds: keptIds.value, model: settings.settings.claude_model,
+    weeks: w, reason: reason.value.trim(), keptIds: keptIds.value, cycleRestart: restart.value && canRestart.value, model: settings.settings.claude_model,
     prompt, preferencesDefault: preferences.trim() === DEFAULT_PLAN_PREFERENCES.trim(), maxTokens
   });
   if (!created.ok) { showToast(created.message, "error"); return; }
@@ -288,6 +302,7 @@ async function discard() {
   emit("close");
 }
 
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 function dayLabel(date: string) {
   return new Intl.DateTimeFormat("it-IT", { weekday: "long" }).format(new Date(date + "T12:00:00"));
 }
@@ -327,6 +342,24 @@ function dayLabel(date: string) {
           </div>
           <div v-if="patternMissing" class="drawer-note warn" role="note">
             Lo schema di carico e scarico dell'atleta non è riconosciuto: le settimane non avranno una fase e Claude deciderà da solo carichi e scarichi. Sceglilo nel Profilo, sezione Metodologia.
+          </div>
+          <div v-if="phases.length" class="op-group phase-group">
+            <h3 id="regen-phases">Fasi delle settimane</h3>
+            <div v-if="canRestart" class="segmented regen-weeks" role="group" aria-label="Ciclo di carico e scarico">
+              <button type="button" :aria-pressed="!restart" @click="restart = false">Prosegui il ciclo</button>
+              <button type="button" :aria-pressed="restart" @click="restart = true">Riparti da carico 1</button>
+            </div>
+            <ul class="phase-list" aria-labelledby="regen-phases" aria-live="polite">
+              <li v-for="w in phases" :key="w.weekStart"><span>{{ formatDate(w.from, false) }} – {{ formatDate(w.to, false) }}</span><strong>{{ capitalize(w.phase) }}</strong></li>
+            </ul>
+            <p class="helper-text keep-help">Claude segue queste fasi anche se nelle indicazioni scrivi altro.</p>
+            <template v-if="recentWeeks.length">
+              <h3 id="regen-recent">Svolto nelle ultime settimane</h3>
+              <ul class="phase-list" aria-labelledby="regen-recent">
+                <li v-for="r in recentWeeks" :key="r.start"><span>{{ formatDate(r.start, false) }} – {{ formatDate(r.end, false) }}</span><strong>{{ formatMinutes(r.minutes * 60) }}</strong><span>{{ r.done }} {{ r.done === 1 ? "seduta svolta" : "sedute svolte" }} su {{ r.assigned }}</span></li>
+              </ul>
+              <p class="helper-text keep-help">I minuti comprendono le attività fuori dal piano.</p>
+            </template>
           </div>
           <label class="field"><span class="field-label">{{ replan ? "Cosa è cambiato" : "Indicazioni per Claude (facoltative)" }}</span>
             <textarea v-model="reason" rows="2" :placeholder="!replan ? '' : 'Ad esempio: affaticamento dopo la gara, ridurre l\'intensità per due settimane'"></textarea></label>

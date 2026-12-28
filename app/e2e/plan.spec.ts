@@ -775,3 +775,33 @@ test("«Cambia attività»: il coach sceglie le attività della seduta, le togli
   await expect(drawer).toContainText("Svolta in parte su Intervals.icu");
   expect(saved()).toMatchObject({ completed_activity_id: "falsa", activity_choice: null });
 });
+
+test("fasi prima di generare: «Riparti da carico 1» cambia il calendario per Claude, resta dopo un ricaricamento e si salva nel piano (ADR 0067)", async ({ page }) => {
+  const state = createState();
+  state.tables.training_plans[0].weeks_meta = [{ week_start: "2026-11-02", label: "Carico 3", is_deload: false, cycle_week: 3 }];
+  state.claudeResponse = {
+    plan_name: "Prosecuzione", weeks: [{ week_start: "2026-11-09", label: "Ripresa", is_deload: false }],
+    workouts: [{ date: "2026-11-10", discipline: "running", title: "Corsa facile", steps: [{ kind: "step", role: "steady", duration_sec: 2400, zone: "Z2" }] }]
+  };
+  await openPlan(page, state);
+  await planAction(page, "Prosegui il piano");
+  const dialog = page.getByRole("dialog");
+  const phases = dialog.getByRole("list", { name: "Fasi delle settimane" }).getByRole("listitem");
+  await expect(phases).toHaveText([/9 nov – 15 nov\s*Scarico/, /Carico 1 di 3/, /Carico 2 di 3/, /Carico 3 di 3/]);
+  // Minuti reali della settimana (141 di corsa e 132 di bici, extra comprese), non solo le sedute del piano.
+  await expect(dialog.getByRole("list", { name: "Svolto nelle ultime settimane" }).getByRole("listitem")).toHaveText([/5 ott – 11 ott\s*4 h 33 min\s*3 sedute svolte su 4/]);
+  await dialog.getByRole("button", { name: "Riparti da carico 1" }).click();
+  await expect(phases).toHaveText([/9 nov – 15 nov\s*Carico 1 di 3/, /Carico 2 di 3/, /Carico 3 di 3/, /Scarico/]);
+  await dialog.getByRole("button", { name: "Genera la proposta" }).click();
+  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
+  const generation = state.tables.plan_generations[0];
+  expect(generation.cycle_restart).toBe(true);
+  expect(generation.user_prompt).toContain('"data":"2026-11-09","giorno":"lunedì","disponibile":true,"durata_massima_min":null,"attivita_abituale":"","settimana":1,"fase":"carico 1 di 3"');
+
+  await page.reload();
+  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Applica la nuova programmazione" }).click();
+  await expect(dialog).toBeHidden();
+  const plan = state.tables.training_plans.at(-1)!;
+  expect(plan.weeks_meta.map((m: { cycle_week?: number }) => m.cycle_week)).toEqual([1, 2, 3, 4]);
+});

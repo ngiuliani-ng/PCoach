@@ -43,3 +43,53 @@ test("le gare sono in ordine di data; quelle passate non si modificano né si ri
   const saved = (state.tables.athletes[0].data as Record<string, any>).goals.target_events as { name: string }[];
   expect(saved.map((e) => e.name)).toEqual(["Cross", "Trail", "Mezza", "Maratona"]);
 });
+
+test("rilevazioni: la più recente in cima e «Attuale», le precedenti in sola lettura finché non si usa «Correggi» (ADR 0068)", async ({ page }) => {
+  const state = createState();
+  const running = (state.tables.athletes[0].data as Record<string, any>).physiological_thresholds.running;
+  running.thresholds_log = [
+    { date: "2026-09-20", source: "manual", threshold_pace_per_km: "4:21", lthr_bpm: 172, vo2max_estimated: 55, test_type: "campo_time_trial" },
+    { date: "2026-06-24", source: "manual", threshold_pace_per_km: "4:26", note: "Test in pista" },
+    { date: "2026-10-05", source: "manual", threshold_pace_per_km: "4:19" }
+  ];
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
+  await openSection(page, "Soglie e zone");
+  const section = page.locator("#sec-soglie");
+  const units = section.locator(".unit");
+  const titles = section.locator(".unit-title");
+  const save = page.getByRole("button", { name: "Salva", exact: true });
+  await expect(titles).toHaveText(["Rilevazione del 5 ott 2026Attuale", "Rilevazione del 20 set 2026", "Rilevazione del 24 giu 2026"]);
+  await expect(save).toHaveCount(0);
+  await expect(units.nth(1)).toContainText("4:21 /km, LTHR 172, VO2max 55, time trial in campo");
+  await expect(units.nth(2)).toContainText("Test in pista");
+  await expect(units.nth(1).locator("input, select")).toHaveCount(0);
+  await expect(section.getByRole("button", { name: /^Rimuovi/ })).toHaveCount(1);
+
+  // «Correggi» riapre solo quella; uscendo senza salvare torna com'era.
+  await page.getByRole("button", { name: "Correggi la rilevazione del 20 set 2026" }).click();
+  await expect(units.nth(1).getByLabel("Data", { exact: true })).toBeFocused();
+  await units.nth(1).getByLabel("Passo soglia (min/km)").fill("4:23");
+  await units.nth(1).getByLabel("Passo soglia (min/km)").blur();
+  await expect(units.nth(2).locator("input, select")).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#/"; });
+  await page.getByRole("alertdialog").getByRole("button", { name: "Esci senza salvare" }).click();
+  await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
+  await openSection(page, "Soglie e zone");
+  await expect(units.nth(1)).toContainText("4:21 /km");
+  await expect(units.nth(1).locator("input, select")).toHaveCount(0);
+
+  // Una nuova rilevazione compare in cima; al salvataggio diventa l'attuale e la precedente si chiude.
+  await page.getByRole("button", { name: "Aggiungi rilevazione" }).click();
+  await expect(units.first().getByLabel("Data", { exact: true })).toBeFocused();
+  await units.first().getByLabel("Passo soglia (min/km)").fill("4:15");
+  await units.first().getByLabel("Passo soglia (min/km)").blur();
+  await expect(titles.nth(1)).toHaveText("Rilevazione del 5 ott 2026Attuale");
+  await save.click();
+  await expect(page.getByText("Scheda salvata.")).toBeVisible();
+  await expect(titles.first()).toHaveText("Rilevazione del 10 ott 2026Attuale");
+  await expect(units.nth(1)).toContainText("4:19 /km");
+  await expect(units.nth(1).locator("input, select")).toHaveCount(0);
+  const saved = (state.tables.athletes[0].data as Record<string, any>).physiological_thresholds.running.thresholds_log as { date: string }[];
+  expect(saved.map((e) => e.date)).toEqual(["2026-06-24", "2026-09-20", "2026-10-05", "2026-10-10"]);
+});

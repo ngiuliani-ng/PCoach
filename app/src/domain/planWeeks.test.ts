@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { continueFromDate, cycleAnchor, DEFAULT_TAPER_WEEKS, parseLoadPattern, planWeeks, raceEvents, withPhases } from "./planWeeks";
+import { continueFromDate, cycleAnchor, DEFAULT_TAPER_WEEKS, parseLoadPattern, planWeeks, raceEvents, restartChanges, withPhases } from "./planWeeks";
 import { planningCalendar } from "./availability";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 
@@ -59,6 +59,25 @@ describe("ciclo ancorato al piano attivo", () => {
   it("con un ancora il raccordo di fine settimana segue la fase di quella settimana", () => {
     const weeks = planWeeks("2026-11-08", 1, pattern, cycleAnchor(stored, "2026-11-08"));
     expect(weeks.map((w) => [w.number, w.phase])).toEqual([[0, "scarico"], [1, "carico 1 di 3"]]);
+  });
+});
+
+describe("il coach fa ripartire il ciclo (ADR 0067)", () => {
+  // Piano finito su «carico 3»: proseguendo, la settimana dopo e' di scarico.
+  const anchor = cycleAnchor([{ week_start: "2026-12-21", label: "Carico 3", is_deload: false, cycle_week: 3 }], "2026-12-28");
+  const continued = planWeeks("2026-12-28", 4, pattern, anchor);
+  const restarted = planWeeks("2026-12-28", 4, pattern, null);
+
+  it("senza ancora le fasi ripartono da carico 1, e cosi' si salvano nel piano", () => {
+    expect(continued.map((w) => w.phase)).toEqual(["scarico", "carico 1 di 3", "carico 2 di 3", "carico 3 di 3"]);
+    expect(restarted.map((w) => w.phase)).toEqual(["carico 1 di 3", "carico 2 di 3", "carico 3 di 3", "scarico"]);
+    expect(withPhases([], restarted).map((m) => m.cycle_week)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("la scelta c'e' solo se cambia almeno una fase", () => {
+    expect(restartChanges(continued, restarted)).toBe(true);
+    expect(restartChanges(restarted, restarted)).toBe(false);
+    expect(restartChanges(planWeeks("2026-12-28", 4, null, anchor), planWeeks("2026-12-28", 4, null))).toBe(false);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blankProfile, DEFAULT_PLAN_PREFERENCES, isLegacyPlanTemplate, todayISO } from "../constants";
 import { parseLoadPattern, planWeeks } from "../domain/planWeeks";
-import { buildAthleteContextForPrompt, buildPlanPrompt, PLAN_PROMPT_VERSION, PLAN_RULES, promptAsText, type PromptWorkout, type RecentReview } from "./planPrompt";
+import { buildAthleteContextForPrompt, buildPlanPrompt, PLAN_PROMPT_VERSION, PLAN_RULES, promptAsText, reviewFacts, type PromptWorkout, type RecentReview } from "./planPrompt";
 import { buildFeedbackInput } from "@shared/feedback/contract.ts";
 import { DEFAULT_FEEDBACK_PARAMS, loadProgressionOf } from "@shared/feedback/params.ts";
 import { zoneCountsOf } from "@shared/workouts/zones.ts";
@@ -99,6 +99,21 @@ describe("buildPlanPrompt", () => {
     expect(ctx.recent_reviews).toHaveLength(1); // il contratto incompleto viene tralasciato
     expect(ctx.recent_reviews[0]).toMatchObject({ settimana: "2026-09-28/2026-10-04", completa: true, sedute: { assegnate: 1, nessuna_attivita_registrata: 1 } });
     expect(JSON.stringify(ctx.recent_reviews)).not.toContain("athlete_message");
+  });
+
+  it("riepilogo settimanale con i minuti realmente svolti, attività extra comprese (ADR 0067)", () => {
+    const review = {
+      period_start: "2026-12-21", period_end: "2026-12-27",
+      input: { period: { complete: true }, metrics: {
+        sessions: { assigned: 5, completed: 1, partial: 0, moved: 0, not_recorded: 3, unknown: 0, extra: 1 },
+        by_discipline: { cycling: { planned_min: 205, matched_min: 177, extra_min: 286, observed_min: 463, volume_ratio: 0.86, deviation: null }, running: { planned_min: 167, matched_min: 0, volume_ratio: 0, deviation: null } }
+      } }
+    } as unknown as RecentReview;
+    const [r] = buildAthleteContextForPrompt(profile, [], [review]).recent_reviews;
+    expect(r!.volume_per_disciplina.cycling).toMatchObject({ previsti_min: 205, svolti_min: 177, extra_min: 286, totale_svolto_min: 463 });
+    expect(reviewFacts(review)).toEqual({ start: "2026-12-21", end: "2026-12-27", done: 1, assigned: 5, minutes: 463 });
+    expect(reviewFacts({ ...review, input: {} as RecentReview["input"] })).toBeNull();
+    expect(PLAN_RULES).toContain('"totale_svolto_min"');
   });
 
   it("un segnaposto scritto nei dati dell'atleta resta testo", () => {

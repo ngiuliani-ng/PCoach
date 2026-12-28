@@ -63,6 +63,7 @@ export const FIELD_HELP = {
     text: "Per ogni sport conta la rilevazione più recente, la sola che va a Claude.",
     points: [
       "Watt e passi di una seduta vengono dalla rilevazione valida quel giorno.",
+      "Le rilevazioni superate sono in sola lettura: «Correggi» serve per un errore di scrittura, un nuovo test si aggiunge.",
       "Corsa e nuoto hanno bisogno di passo di soglia e CSS: se mancano, feedback e invio delle sedute si fermano.",
       "Una soglia diversa da Intervals.icu li ferma allo stesso modo: si corregge dalla tab Anomalie.",
       "Senza un FTP la bici si pianifica in frequenza cardiaca."

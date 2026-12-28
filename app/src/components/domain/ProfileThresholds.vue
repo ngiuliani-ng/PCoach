@@ -52,7 +52,7 @@ const zoneSystem = computed({
   </div>
   <MetricLogList
     :key="sport"
-    v-model="profile.physiological_thresholds![sport]!.thresholds_log as never"
+    :rows="profile.physiological_thresholds![sport]!.thresholds_log as never"
     :field-defs="THRESHOLD_FIELDS[sport]"
   />
 </template>

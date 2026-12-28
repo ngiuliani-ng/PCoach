@@ -52,7 +52,21 @@ export interface RecentReview {
   input: FeedbackInput;
 }
 
-type DisciplineVolume = { planned_min: number; matched_min: number; volume_ratio: number | null; deviation: { direction: string; level: string } | null };
+type DisciplineVolume = { planned_min: number; matched_min: number; extra_min?: number; observed_min?: number; volume_ratio: number | null; deviation: { direction: string; level: string } | null };
+
+/** Settimane di riepilogo inviate a Claude e mostrate al coach prima di generare (ADR 0067). */
+export const REVIEW_WEEKS = 4;
+
+/** Sedute svolte e minuti realmente svolti in una settimana, attivita' fuori piano comprese; null se il contratto e' incompleto. */
+export function reviewFacts(r: RecentReview): { start: string; end: string; done: number; assigned: number; minutes: number } | null {
+  const m = r.input?.metrics;
+  if (!m?.sessions) return null;
+  const volumes = Object.values((m.by_discipline ?? {}) as Record<string, DisciplineVolume>);
+  return {
+    start: r.period_start, end: r.period_end, done: m.sessions.completed + m.sessions.partial, assigned: m.sessions.assigned,
+    minutes: volumes.reduce((t, v) => t + (v.observed_min ?? v.matched_min), 0)
+  };
+}
 
 /**
  * Riepilogo dei soli dati calcolati di una valutazione: mai il testo scritto da Claude o dal coach.
@@ -74,7 +88,7 @@ export function reviewSummaryForPrompt(r: RecentReview) {
     },
     tasso_completamento: m.completion_rate?.reportable ? m.completion_rate.value : null,
     volume_per_disciplina: Object.fromEntries(Object.entries(volumes).map(([d, v]) => [d, {
-      previsti_min: v.planned_min, svolti_min: v.matched_min, rapporto: v.volume_ratio, scostamento: level(v.deviation)
+      previsti_min: v.planned_min, svolti_min: v.matched_min, extra_min: v.extra_min ?? null, totale_svolto_min: v.observed_min ?? null, rapporto: v.volume_ratio, scostamento: level(v.deviation)
     }])),
     variazione_volume: m.trend?.comparable ? { percentuale: m.trend.endurance_minutes?.change_pct ?? null, rispetto_attesa: m.trend.within_expected ?? null } : null,
     rpe_medio: r.input.response?.rpe?.mean ?? null,
@@ -160,7 +174,7 @@ export interface PlanPromptInput {
   fixed: PromptWorkout[];
   /** Sedute delle ultime due settimane prima della data di inizio. */
   recent: PromptWorkout[];
-  /** Ultime analisi settimanali prima della data di inizio. */
+  /** Ultime analisi settimanali (REVIEW_WEEKS) prima della data di inizio. */
   reviews?: RecentReview[];
   /** Scale di passo dell'atleta, per i minuti delle sedute con step a distanza (ADR 0030). */
   pace?: PaceContext | null;
@@ -169,7 +183,7 @@ export interface PlanPromptInput {
 }
 
 /** Versione delle istruzioni fisse e della forma del messaggio: salvata con ogni generazione. */
-export const PLAN_PROMPT_VERSION = "2.7.0";
+export const PLAN_PROMPT_VERSION = "2.8.0";
 
 // Regole e formato fissi nel codice (ADR 0020, decisione del coach D-01): il coach modifica solo le
 // preferenze metodologiche, che non possono togliere a Claude i dati dell'atleta, i vincoli o il formato.
@@ -187,6 +201,7 @@ Regole:
 - Le settimane con fase "tapering" o "gara" preparano la gara indicata nel calendario (campo "gara" nel giorno della gara): rispetta la variazione di carico indicata e non pianificare altre sedute nel giorno della gara.
 - Le sedute già fissate nel periodo non vanno ripetute né spostate: pianifica intorno a queste, tenendone conto nel carico.
 - "recent_workouts" e "recent_reviews" descrivono com'è andato il periodo precedente, con dati calcolati da PCoach (esiti, minuti svolti, RPE, scostamenti di volume): usali per calibrare il carico, senza ricalcolarli. "nessuna attività registrata" non significa che l'atleta non si sia allenato.
+- Per il volume di partenza conta ciò che l'atleta ha fatto davvero: in "recent_reviews" guarda "totale_svolto_min" (sedute del piano e attività extra) delle ultime settimane, non "previsti_min".
 - Uno step a distanza ha "distance_m" e "duration_sec": null, uno step a tempo il contrario. Il "cue" non ripete la durata o la distanza dello step: la dicono già "duration_sec" o "distance_m".
 
 Restituisci SOLO un oggetto JSON valido (puoi racchiuderlo in un blocco di codice \`\`\`json, oppure scriverlo senza altro testo prima o dopo), con questa struttura esatta:
@@ -217,7 +232,7 @@ ${prefs}`
   const calendar = planningCalendar(profile.constraints, input.fromDate, toDate, input.planWeeks, loadProgressionOf(profile.methodology_preferences));
   const user = `Prepara le sedute di ${input.weeks} ${input.weeks === 1 ? "settimana" : "settimane"} per ${name}, dal ${input.fromDate} al ${toDate} compresi.
 
-Dati dell'atleta (profilo, soglie, carico recente, sedute approvate delle ultime due settimane con l'esito, ultime valutazioni settimanali):
+Dati dell'atleta (profilo, soglie, carico recente, sedute approvate delle ultime due settimane con l'esito, riepilogo delle ultime quattro settimane):
 ${JSON.stringify(buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace, input.zoneModels), null, 2)}
 
 Motivo della pianificazione indicato dal coach:

@@ -12,6 +12,16 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Dialogo di generazione: la fase di ogni settimana si vede prima di generare e si può scegliere «Riparti da carico 1»; sotto, i minuti svolti nelle ultime quattro settimane, attività fuori piano comprese — il ciclo prosegue per calendario anche se le settimane non sono state svolte, e un'indicazione scritta a Claude non poteva cambiarlo — docs: integrazioni, design-ui, modello-dati, decisioni/0067.
+
+### Modificato
+- Claude riceve il riepilogo di quattro settimane invece di due, con i minuti delle attività extra e il totale svolto, e parte da quello per il volume (prompt 2.8.0); un nuovo ciclo riparte dal precedente solo se è stato svolto — le attività fuori piano arrivavano solo come conteggio — docs: integrazioni.
+- Profilo › Soglie e zone: la rilevazione più recente è in cima con il badge «Attuale», le precedenti sono in sola lettura con «Correggi» — da loro vengono watt e passi delle sedute passate, e una modifica per sbaglio li cambiava — docs: design-ui, modello-dati, decisioni/0068.
+
+### Interno
+- Migrazione `0021` (colonna `plan_generations.cycle_restart`), da applicare prima dell'app — docs: backend, architettura.
+
 ## [1.21.0] — 2026-12-28
 
 Il coach sceglie quali attività di Intervals.icu compongono una seduta.
