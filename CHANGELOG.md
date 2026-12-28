@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.20.1] — 2026-12-28
+
+Icone Info a destra in ogni sezione, incolonnate.
+
 ### Modificato
 - Icone Info di nuovo a destra, in ogni sezione e anche nel Feedback, centrate sul titolo e a filo del bordo — richiesta del coach: accanto a titoli di lunghezza diversa non erano incolonnate — docs: design-ui, decisioni/0065.
 
