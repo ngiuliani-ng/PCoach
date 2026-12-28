@@ -12,6 +12,16 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Modificato
+- La matita sostituisce i link «Correggi» (rilevazioni delle soglie) e «Cambia attività» / «Scegli attività» (Esecuzione della seduta), sempre a destra del titolo — un solo segno per correggere ciò che si legge, al posto di testo sottolineato in mezzo alle frasi — docs: design-ui.
+- Cronologia della seduta: la scelta delle attività ha un evento suo, con attività e minuti prima e dopo; «Svolta su Intervals.icu» e «Segnata come svolta a mano» al posto di «intervals» e «manual» — una scelta del coach sembrava un abbinamento automatico, o non compariva — docs: design-ui, backend, modello-dati, decisioni/0069.
+
+### Corretto
+- La cronologia si aggiorna anche a pannello aperto — dopo un salvataggio mostrava ancora gli eventi letti all'apertura — docs: design-ui.
+
+### Interno
+- Migrazione `0022` (trigger `workouts_audit` e funzione `private.workout_execution`), da applicare prima dell'app — docs: backend, architettura.
+
 ## [1.22.0] — 2026-12-28
 
 Fasi visibili prima di generare, con il ciclo che può ripartire, e soglie superate in sola lettura.

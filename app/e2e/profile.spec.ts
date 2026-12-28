@@ -44,7 +44,7 @@ test("le gare sono in ordine di data; quelle passate non si modificano né si ri
   expect(saved.map((e) => e.name)).toEqual(["Cross", "Trail", "Mezza", "Maratona"]);
 });
 
-test("rilevazioni: la più recente in cima e «Attuale», le precedenti in sola lettura finché non si usa «Correggi» (ADR 0068)", async ({ page }) => {
+test("rilevazioni: la più recente in cima e «Attuale», le precedenti in sola lettura finché non si usa la matita (ADR 0068)", async ({ page }) => {
   const state = createState();
   const running = (state.tables.athletes[0].data as Record<string, any>).physiological_thresholds.running;
   running.thresholds_log = [
@@ -66,7 +66,7 @@ test("rilevazioni: la più recente in cima e «Attuale», le precedenti in sola 
   await expect(units.nth(1).locator("input, select")).toHaveCount(0);
   await expect(section.getByRole("button", { name: /^Rimuovi/ })).toHaveCount(1);
 
-  // «Correggi» riapre solo quella; uscendo senza salvare torna com'era.
+  // La matita riapre solo quella; uscendo senza salvare torna com'era.
   await page.getByRole("button", { name: "Correggi la rilevazione del 20 set 2026" }).click();
   await expect(units.nth(1).getByLabel("Data", { exact: true })).toBeFocused();
   await units.nth(1).getByLabel("Passo soglia (min/km)").fill("4:23");

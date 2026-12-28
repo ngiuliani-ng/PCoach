@@ -22,7 +22,8 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - `0016`: commento di `workouts.activity_rpe`, scritto anche dal coach quando segna una seduta svolta ([decisioni/0049](decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md));
 - `0017`: pulizia dei dati del sistema a 3 zone e delle soglie d'intensità tolte ([decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md));
 - `0020`: colonna `workouts.activity_choice`, le attività scelte dal coach per una seduta ([decisioni/0066](decisioni/0066-attivita-della-seduta-scelte-dal-coach.md));
-- `0021`: colonna `plan_generations.cycle_restart`, la scelta «Riparti da carico 1» ([decisioni/0067](decisioni/0067-fasi-visibili-e-ciclo-che-riparte.md)).
+- `0021`: colonna `plan_generations.cycle_restart`, la scelta «Riparti da carico 1» ([decisioni/0067](decisioni/0067-fasi-visibili-e-ciclo-che-riparte.md));
+- `0022`: la scelta delle attività nella cronologia della seduta, funzione `private.workout_execution` ([decisioni/0069](decisioni/0069-scelta-delle-attivita-nella-cronologia.md)).
 
 - **`athletes`**: `id` (text, chiave primaria: l'identificativo di 8 caratteri generato dall'app), `data` (jsonb, l'intero `AthleteTrainingProfile` — vedi [modello-dati.md](modello-dati.md)), `updated_at` (timestamptz, usato per il controllo di concorrenza ottimistico).
 - **`app_settings`**: riga singola (`id = 1`), contiene configurazione globale del coach: `claude_api_key` (scritta dall'app solo quando il coach ne inserisce una nuova, mai riletta: l'app sa solo se c'è, con `claude_key_configured()`), `claude_model` (uno dei modelli ammessi), preferenze del piano e tono del feedback (vuoti = predefiniti nel codice), `weekly_feedback_*` (timezone, giorno, ora), `feedback_params` (soglie dell'analisi del feedback, jsonb; i valori assenti prendono i predefiniti di `_shared/feedback/params.ts`, le chiavi sconosciute si ignorano), `zone_models` (modelli di zone a 5 e 7 zone per allineare Intervals.icu a PCoach, da cui vengono anche i domini d'intensità, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md); jsonb; i valori assenti o non validi prendono i predefiniti di `_shared/workouts/zoneModels.ts`; la chiave `sweet_spot`, `{min, max}` in % intere dell'FTP, sono i limiti dello Sweet Spot, [decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md)).
@@ -43,7 +44,8 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
   - approvata, annullata, sostituita o ripristinata;
   - passata a un altro piano;
   - bloccata o sbloccata;
-  - svolta o non svolta.
+  - svolta o non svolta, con l'origine (`intervals` o `manual`) nella nota;
+  - attività scelte dal coach, tolte o tornate all'abbinamento automatico (`activities_chosen`, `activities_removed`, `activities_automatic`), con attività e minuti prima e dopo (`private.workout_execution`). Sostituisce l'evento svolta o non svolta dello stesso salvataggio.
 
   Quando una seduta già inviata (e non svolta) viene annullata o sostituita, imposta `workout_sync.pending_delete`. Se la seduta torna attiva, lo azzera.
 

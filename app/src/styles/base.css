@@ -592,8 +592,6 @@ section.block h2 {
   gap: var(--sp-2);
   margin: calc(-1 * var(--sp-1)) calc(-1 * var(--sp-2)) var(--sp-2) 0;
 }
-/* Un link nella testata (non un'icona) si allinea ai campi. */
-.unit-head > .link-btn { margin-right: var(--sp-2); }
 .unit-title {
   display: inline-flex;
   align-items: center;
@@ -1023,6 +1021,8 @@ input[type="checkbox"] {
 .drawer-section h2 { margin: 0; font-size: var(--fs-md); }
 .drawer-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
 .drawer-section-head .muted { margin-left: auto; }
+/* Un'icona accanto al titolo sta a destra e non alza la riga. */
+.drawer-section-head > .icon-square-btn { align-self: center; margin: calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)) auto; }
 .muted { font-size: var(--fs-sm); color: var(--text-muted); }
 .drawer-note {
   display: flex;

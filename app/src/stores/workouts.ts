@@ -47,14 +47,16 @@ export interface PlanRecord {
   created_at: string;
 }
 
+/** Contenuto della seduta oppure, per la scelta delle attivita' (ADR 0069), attivita' e minuti svolti. */
+export type WorkoutEventSnapshot = Partial<WorkoutContent> & { activity_ids?: string[]; minutes?: number | null };
 export interface WorkoutEventRecord {
   id: number;
   workout_id: string;
   at: string;
   type: string;
   revision: number;
-  before: Partial<WorkoutContent> | null;
-  after: Partial<WorkoutContent> | null;
+  before: WorkoutEventSnapshot | null;
+  after: WorkoutEventSnapshot | null;
   note: string | null;
 }
 

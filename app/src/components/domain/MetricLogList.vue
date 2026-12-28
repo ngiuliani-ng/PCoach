@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // Rilevazioni delle soglie di una disciplina (corsa, bici, nuoto), dalla piu' recente. Nella scheda sono
 // salvate dalla meno alla piu' recente: l'ultima e' quella attuale. Le precedenti sono in sola lettura,
-// perche' da loro vengono watt e passi delle sedute passate: «Correggi» ne riapre una (ADR 0068).
+// perche' da loro vengono watt e passi delle sedute passate: la matita ne riapre una (ADR 0068).
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { useAthletesStore } from "../../stores/athletes";
 import { formatDate, SOURCE_OPTIONS, todayISO } from "../../constants";
 import type { MetricFieldDef } from "../../constants";
 import IconButton from "../ui/IconButton.vue";
-import { ChevronRight, Plus, Trash2 } from "lucide-vue-next";
+import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-vue-next";
 
 type LogEntry = Record<string, unknown> & { date: string; source: string; note?: string };
 
@@ -72,7 +72,9 @@ function summary(row: LogEntry): string {
       <div v-if="locked.has(row)" class="unit">
         <div class="unit-head">
           <span class="unit-title">{{ title(row) }}</span>
-          <button type="button" class="link-btn" :aria-label="`Correggi la rilevazione del ${formatDate(row.date)}`" @click="correct(row, index)">Correggi</button>
+          <IconButton :label="`Correggi la rilevazione del ${formatDate(row.date)}`" @click="correct(row, index)">
+            <Pencil :size="16" aria-hidden="true" />
+          </IconButton>
         </div>
         <p class="field-static">{{ summary(row) }}</p>
         <p v-if="row.note" class="helper-text metric-note">{{ row.note }}</p>

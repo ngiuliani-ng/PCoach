@@ -4,7 +4,7 @@
 // settimana; «Modifica» passa all'editor di dati e struttura, con l'anteprima del testo per
 // Intervals.icu. La cronologia e' in fondo, chiusa. Si lavora su una bozza locale; il salvataggio e'
 // condizionato alla revisione (vedi stores/workouts.ts).
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from "vue-router";
 import type { Discipline, WorkoutContent, ZoneTarget } from "@shared/workouts/structure.ts";
 import { DISCIPLINES, allowsSweetSpot, contentOf, defaultTargetMetric, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
@@ -24,6 +24,7 @@ import { hasFtp, zoneIssue, zoneLimits, type ZoneDiscipline } from "../../domain
 import { isActiveStatus } from "../../domain/regeneration";
 import { availabilityIssues } from "../../domain/availability";
 import { targetRange } from "../../domain/zoneTargets";
+import { eventDetail, eventLabel, eventNote } from "../../domain/workoutEvents";
 import { workoutBands } from "../../domain/weekSummary";
 import StepEditor from "./StepEditor.vue";
 import StructureBar from "./StructureBar.vue";
@@ -31,6 +32,7 @@ import WorkoutBadges from "./WorkoutBadges.vue";
 import WorkoutView from "./WorkoutView.vue";
 import MarkDoneDialog from "./MarkDoneDialog.vue";
 import ActivityChoiceDialog from "./ActivityChoiceDialog.vue";
+import IconButton from "../ui/IconButton.vue";
 import InfoToggle from "../ui/InfoToggle.vue";
 import { Ban, Check, ChevronLeft, ChevronRight, CircleCheck, Pencil, RotateCcw, Trash2, X } from "lucide-vue-next";
 
@@ -285,25 +287,10 @@ async function onUndone() {
 
 // ---------- Cronologia ----------
 const events = ref<WorkoutEventRecord[]>([]);
-onMounted(async () => {
-  events.value = await store.events(props.workoutId);
-});
-const EVENT_LABELS: Record<string, string> = {
-  created: "Creata", edited: "Modificata", moved: "Spostata", approved: "Approvata", cancelled: "Annullata",
-  superseded: "Sostituita", restored: "Ripristinata come bozza", plan_changed: "Passata a un altro piano",
-  locked: "Bloccata per le rigenerazioni", unlocked: "Sbloccata", completed: "Segnata come svolta",
-  uncompleted: "Segnata come non svolta", synced: "Intervals.icu", sync_failed: "Intervals.icu", remote_deleted: "Intervals.icu",
-  manual_activity: "Intervals.icu"
-};
-const FIELD_LABELS: Record<string, string> = {
-  planned_date: "data", discipline: "disciplina", title: "nome", objective: "obiettivo", notes_for_athlete: "note",
-  duration_min: "durata", structure: "struttura", primary_target: "metrica dei target"
-};
-function diffText(e: WorkoutEventRecord): string {
-  if (!e.before || !e.after) return "";
-  const keys = Object.keys(FIELD_LABELS).filter((k) => JSON.stringify((e.before as Record<string, unknown>)[k]) !== JSON.stringify((e.after as Record<string, unknown>)[k]));
-  return keys.map((k) => k === "planned_date" ? `data dal ${formatDate(String(e.before!.planned_date), false)} al ${formatDate(String(e.after!.planned_date), false)}` : FIELD_LABELS[k]).join(", ");
-}
+// Lo store sostituisce la seduta a ogni salvataggio: la cronologia si rilegge, anche a pannello aperto.
+watch(() => store.byId(props.workoutId), async (w) => {
+  if (w) events.value = await store.events(props.workoutId);
+}, { immediate: true });
 function when(at: string): string {
   return new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at));
 }
@@ -311,7 +298,7 @@ const historySummary = computed(() => {
   const last = events.value[0];
   if (!last) return "Nessun evento";
   const count = events.value.length === 1 ? "1 evento" : `${events.value.length} eventi`;
-  return `${count}, ultimo: ${EVENT_LABELS[last.type] || last.type} il ${formatDate(last.at, false)}`;
+  return `${count}, ultimo: ${eventLabel(last)} il ${formatDate(last.at, false)}`;
 });
 const exec = computed(() => execState(original.value, todayISO()));
 </script>
@@ -415,7 +402,12 @@ const exec = computed(() => execState(original.value, todayISO()));
         <WorkoutView :content="draft" :pace="pace" :scales="scales" :bands="bands">
           <template #execution>
             <section v-if="showExecution" class="drawer-section">
-              <h2>Esecuzione</h2>
+              <div class="drawer-section-head">
+                <h2>Esecuzione</h2>
+                <IconButton v-if="canChoose" :label="fromIntervals ? 'Cambia attività' : 'Scegli attività'" @click="choosing = true">
+                  <Pencil :size="16" aria-hidden="true" />
+                </IconButton>
+              </div>
               <template v-if="fromIntervals">
                 <p class="drawer-exec-state">{{ isPartlyDone(original) ? "Svolta in parte" : "Svolta" }} su Intervals.icu</p>
                 <span v-if="doneBar" class="vol-track drawer-exec-bar" aria-hidden="true">
@@ -423,10 +415,7 @@ const exec = computed(() => execState(original.value, todayISO()));
                   <span class="vol-done" :style="{ width: doneBar.doneW + '%' }"></span>
                 </span>
                 <p v-if="activitySummary(original, totals.seconds)" class="drawer-done">{{ activitySummary(original, totals.seconds) }}.</p>
-                <p v-if="chosenCount || canChoose" class="drawer-done">
-                  <template v-if="chosenCount">{{ chosenCount === 1 ? "Attività scelta da te." : `${chosenCount} attività scelte da te.` }} </template>
-                  <button v-if="canChoose" type="button" class="link-btn" @click="choosing = true">Cambia attività</button>
-                </p>
+                <p v-if="chosenCount" class="drawer-done">{{ chosenCount === 1 ? "Attività scelta da te." : `${chosenCount} attività scelte da te.` }}</p>
               </template>
               <template v-else-if="exec === 'done'">
                 <p class="drawer-done">
@@ -441,10 +430,7 @@ const exec = computed(() => execState(original.value, todayISO()));
                   <button type="button" class="link-btn" :disabled="registering" @click="doneDialog = 'register'">Registra su Intervals.icu</button>
                 </p>
               </template>
-              <p v-else class="drawer-done">
-                Non risulta svolta su Intervals.icu.
-                <button v-if="canChoose" type="button" class="link-btn" @click="choosing = true">Scegli attività</button>
-              </p>
+              <p v-else class="drawer-done">Non risulta svolta su Intervals.icu.</p>
             </section>
           </template>
         </WorkoutView>
@@ -469,9 +455,7 @@ const exec = computed(() => execState(original.value, todayISO()));
               <li v-for="e in events" :key="e.id">
                 <time :datetime="e.at">{{ when(e.at) }}</time>
                 <span>
-                  <strong>{{ EVENT_LABELS[e.type] || e.type }}</strong>
-                  <template v-if="diffText(e)">: {{ diffText(e) }}</template>
-                  <template v-if="e.note">. {{ e.note }}</template>
+                  <strong>{{ eventLabel(e) }}</strong>{{ eventDetail(e) }}<template v-if="eventNote(e)">. {{ eventNote(e) }}</template>
                 </span>
               </li>
             </ul>

@@ -756,6 +756,11 @@ test("«Cambia attività»: il coach sceglie le attività della seduta, le togli
   await ask.getByRole("button", { name: "Salva" }).click();
   await expect(ask).toBeHidden();
   await expect(drawer).toContainText("2 attività scelte da te.");
+  // La cronologia si aggiorna a pannello aperto (ADR 0069).
+  const history = drawer.locator("details.detail", { hasText: "Cronologia" });
+  await history.locator("summary").click();
+  const events = history.getByRole("listitem");
+  await expect(events.first()).toContainText("Attività scelte dal coach: 2 attività, 45 min (prima 4 min)");
   expect(saved()).toMatchObject({ completed_activity_id: "vera", completion_outcome: "completed", activity_minutes: 45, activity_rpe: 7, activity_choice: { included: ["vera", "fine"], excluded: ["falsa"] } });
 
   // Nessuna attività: la seduta non risulta svolta e, riaprendo la scheda, le escluse non tornano.
@@ -764,6 +769,7 @@ test("«Cambia attività»: il coach sceglie le attività della seduta, le togli
   await ask.getByRole("checkbox", { name: /09:41/ }).uncheck();
   await ask.getByRole("button", { name: "Salva" }).click();
   await expect(drawer).toContainText("Non risulta svolta su Intervals.icu.");
+  await expect(events.first()).toContainText("Nessuna attività, scelta dal coach (prima 2 attività, 45 min)");
   const reread = page.waitForResponse((r) => r.url().includes("intervals.icu") && r.url().includes("/activities"));
   await page.reload();
   await reread;
@@ -774,6 +780,7 @@ test("«Cambia attività»: il coach sceglie le attività della seduta, le togli
   await ask.getByRole("button", { name: "Torna all'automatico" }).click();
   await expect(drawer).toContainText("Svolta in parte su Intervals.icu");
   expect(saved()).toMatchObject({ completed_activity_id: "falsa", activity_choice: null });
+  await expect(history.locator(".detail-sum")).toContainText("Tornata all'abbinamento automatico");
 });
 
 test("fasi prima di generare: «Riparti da carico 1» cambia il calendario per Claude, resta dopo un ricaricamento e si salva nel piano (ADR 0067)", async ({ page }) => {

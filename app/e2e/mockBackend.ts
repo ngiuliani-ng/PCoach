@@ -193,6 +193,21 @@ function matches(row: Row, key: string, raw: string): boolean {
 
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 
+/** Come il trigger workouts_audit per la scelta delle attivita' (migrazione 0022). */
+function recordChoice(state: MockState, before: Row, after: Row) {
+  if (JSON.stringify(before.activity_choice) === JSON.stringify(after.activity_choice)) return;
+  type Choice = { included: string[] } | null;
+  const execution = (w: Row) => w.completed_at
+    ? { activity_ids: (w.activity_choice as Choice)?.included.length ? (w.activity_choice as Choice)!.included : [w.completed_activity_id], minutes: w.activity_minutes }
+    : null;
+  const choice = after.activity_choice as Choice;
+  state.tables.workout_events.unshift({
+    id: state.tables.workout_events.length + 1, workout_id: after.id, athlete_id: after.athlete_id, at: new Date().toISOString(), revision: after.revision, note: null,
+    type: !choice ? "activities_automatic" : choice.included.length ? "activities_chosen" : "activities_removed",
+    before: execution(before), after: execution(after)
+  });
+}
+
 function filterRows(state: MockState, table: string, params: URLSearchParams): Row[] {
   let rows = state.tables[table] ?? [];
   const embedWorkouts = (params.get("select") ?? "").includes("workouts!inner");
@@ -251,7 +266,9 @@ async function handleRest(state: MockState, route: Route, table: string, params:
     const rows = filterRows(state, table, params);
     for (const r of rows) {
       const contentChanged = table === "workouts" && CONTENT.some((k) => k in patch && JSON.stringify(patch[k]) !== JSON.stringify(r[k]));
+      const before = { ...r };
       Object.assign(r, patch);
+      if (table === "workouts") recordChoice(state, before, r);
       if (contentChanged) r.revision = Number(r.revision) + 1;
       if (table === "workouts" && (patch.status === "cancelled" || patch.status === "superseded")) {
         const s = state.tables.workout_sync.find((x) => x.workout_id === r.id);
