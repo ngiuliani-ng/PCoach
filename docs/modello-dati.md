@@ -49,7 +49,7 @@ Le sedute vivono in tabelle Postgres proprie, separate dalla scheda (definizione
 - Uno step ha:
   - `role`: `warmup` / `work` / `recovery` / `steady` / `cooldown`;
   - `duration`: `{type: "time", seconds}` oppure `{type: "distance", meters}`;
-  - `target`: `{zone, zone_to?}`, con zone da 1 a 7;
+  - `target`: `{zone, zone_to?, sweet_spot?}`, con zone da 1 a 7. Lo Sweet Spot è `{zone: 3, zone_to: 4, sweet_spot: true}` e vale solo per la bici con `primary_target` `power` ([decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md));
   - `cue`: indicazione facoltativa per l'atleta.
 - Una ripetuta (`{kind: "repeat", count, label?, steps[]}`) contiene solo step, non altre ripetute.
 - La palestra non ha struttura: esercizi e serie stanno in `notes_for_athlete`.
@@ -111,7 +111,7 @@ Tabella `weekly_reviews` (migrazione `0007_weekly_reviews.sql`, motivazioni in [
 `athlete_checks` (migrazione `0013`, [decisioni/0037](decisioni/0037-controllo-periodico-degli-atleti.md)): una riga per atleta, cancellata con l'atleta.
 - `athlete_id` (chiave, riferimento ad `athletes`), `checked_at`;
 - `key_status`: `valid`, `invalid` (401/403), `none` (nessuna chiave), `unreachable` (Intervals.icu non risponde: nessuna anomalia);
-- `zone_problems`, `threshold_problems`: elenchi di testi, ad esempio «Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu».
+- `zone_problems`, `threshold_problems`: elenchi di testi, ad esempio «Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu»; lo Sweet Spot diverso è fra gli `zone_problems`.
 
 La scrivono la Edge Function `athlete-checks` ogni 30 minuti e `intervals-sync` all'apertura della scheda; la leggono la pagina «Da fare» e il contatore della barra laterale.
 

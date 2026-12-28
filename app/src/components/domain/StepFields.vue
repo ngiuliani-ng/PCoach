@@ -12,6 +12,7 @@ const unitOverrides = new WeakMap<WorkoutStep, Unit>();
 // serve) e indicazione per l'atleta. Etichette visibili e compatte (audit UX-25): su desktop solo sulla
 // prima riga di ogni gruppo, su telefono su ogni riga. Modifica lo step in place, come StepEditor.
 import type { StepRole, ZoneTarget } from "@shared/workouts/structure.ts";
+import { sweetSpotTarget } from "@shared/workouts/structure.ts";
 import { ROLE_LABELS } from "../../domain/workoutState";
 import { Plus } from "lucide-vue-next";
 
@@ -20,6 +21,8 @@ const props = defineProps<{
   roles: readonly StepRole[];
   readonly?: boolean;
   maxZone?: number;
+  /** Propone anche la SS (Sweet Spot): solo per la bici in potenza (ADR 0063). */
+  sweetSpot?: boolean;
   durationInvalid?: boolean;
   zoneInvalid?: boolean;
   /** Prima riga del gruppo: etichette visibili anche su desktop. */
@@ -76,9 +79,11 @@ function displayValue(step: WorkoutStep): number {
 }
 
 function setZone(step: WorkoutStep, raw: string) {
+  if (raw === "SS") { step.target = sweetSpotTarget(); return; }
   const z = Number(raw);
   if (!z) { step.target = null; return; }
-  const to = step.target?.zone_to;
+  // Uscendo dalla SS non resta il suo Z3-Z4: la zona scelta e' singola.
+  const to = step.target?.sweet_spot ? null : step.target?.zone_to;
   step.target = to && to > z ? { zone: z, zone_to: to } : { zone: z };
 }
 function setZoneTo(step: WorkoutStep, raw: string) {
@@ -120,13 +125,15 @@ function setCue(step: WorkoutStep, value: string) {
     <div class="step-field">
       <span class="step-label" aria-hidden="true">Zona</span>
       <span class="step-pair">
-        <select :value="step.target?.zone ?? ''" :disabled="readonly" aria-label="Zona" :class="{ invalid: zoneInvalid }"
+        <select :value="step.target?.sweet_spot ? 'SS' : step.target?.zone ?? ''" :disabled="readonly" aria-label="Zona" :class="{ invalid: zoneInvalid }"
           @change="setZone(step, ($event.target as HTMLSelectElement).value)">
           <option value="">Zona…</option>
           <option v-for="z in zoneChoices(step.target?.zone)" :key="z" :value="z">{{ zoneText(z) }}</option>
+          <!-- Una SS gia' scelta resta visibile anche dove non vale piu': l'errore dello step dice perche'. -->
+          <option v-if="sweetSpot || step.target?.sweet_spot" value="SS">SS</option>
         </select>
         <!-- Il limite superiore compare solo per un intervallo di zone: «Z2 fino a Z3». -->
-        <template v-if="step.target?.zone_to">
+        <template v-if="step.target?.zone_to && !step.target.sweet_spot">
           <span class="step-to" aria-hidden="true">fino a</span>
           <select :value="step.target.zone_to" :disabled="readonly" aria-label="Fino alla zona"
             @change="setZoneTo(step, ($event.target as HTMLSelectElement).value)">

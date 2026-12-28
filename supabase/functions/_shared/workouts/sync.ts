@@ -2,7 +2,7 @@
 // una seduta. Modulo puro condiviso: l'app lo usa per l'anteprima e i badge, l'Edge Function
 // intervals-sync per ricontrollare ogni operazione prima di eseguirla.
 import type { WorkoutContent } from "./structure.ts";
-import { validateWorkout } from "./structure.ts";
+import { usesSweetSpot, validateWorkout } from "./structure.ts";
 import { buildIntervalsEvent, intervalsPayloadHash } from "./intervals.ts";
 
 export type WorkoutStatus = "draft" | "approved" | "cancelled" | "superseded";
@@ -99,13 +99,15 @@ export function localSyncState(w: SyncableWorkout, row: SyncRow | null | undefin
 
 /**
  * `blockReason`: zone o soglie non allineate con Intervals.icu (ADR 0033). Le sedute da creare o
- * aggiornare restano bloccate con il motivo; le rimozioni restano possibili.
+ * aggiornare restano bloccate con il motivo; le rimozioni restano possibili. `sweetSpotReason`: SS
+ * diversa da Intervals.icu, ferma solo le sedute che la usano (ADR 0063).
  */
 export function classifySyncOp(
   w: SyncableWorkout,
   row: SyncRow | null | undefined,
   remote: RemoteSnapshot | null,
-  blockReason: string | null = null
+  blockReason: string | null = null,
+  sweetSpotReason: string | null = null
 ): SyncOp | null {
   const op = (kind: SyncOpKind, detail = "", selected = true): SyncOp => ({ workoutId: w.id, kind, detail, selected });
   const remoteId = row?.remote_event_id ?? null;
@@ -127,7 +129,8 @@ export function classifySyncOp(
   if (row?.state === "unlinked") return op("same", "unlinked", false);
   // Zone o soglie non allineate (ADR 0033): nulla da creare o aggiornare parte verso Intervals.icu.
   const result = classifyApproved();
-  if (blockReason && result.kind !== "same") return op("blocked", blockReason, false);
+  const reason = blockReason ?? (usesSweetSpot(w.structure) ? sweetSpotReason : null);
+  if (reason && result.kind !== "same") return op("blocked", reason, false);
   return result;
 
   function classifyApproved(): SyncOp {
@@ -148,10 +151,11 @@ export function classifyWeek(
   workouts: SyncableWorkout[],
   rows: Record<string, SyncRow | undefined>,
   remote: RemoteSnapshot | null,
-  blockReason: string | null = null
+  blockReason: string | null = null,
+  sweetSpotReason: string | null = null
 ): SyncOp[] {
   return workouts
-    .map((w) => classifySyncOp(w, rows[w.id], remote, blockReason))
+    .map((w) => classifySyncOp(w, rows[w.id], remote, blockReason, sweetSpotReason))
     .filter((o): o is SyncOp => o !== null);
 }
 

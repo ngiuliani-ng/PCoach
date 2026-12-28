@@ -7,7 +7,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from "vue-router";
 import type { Discipline, WorkoutContent, ZoneTarget } from "@shared/workouts/structure.ts";
-import { DISCIPLINES, contentOf, defaultTargetMetric, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
+import { DISCIPLINES, allowsSweetSpot, contentOf, defaultTargetMetric, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
 import { manualLoad } from "@shared/workouts/manualActivity.ts";
 import { intervalsDescription } from "@shared/workouts/intervals.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
@@ -383,7 +383,8 @@ const exec = computed(() => execState(original.value, todayISO()));
               </div>
             </div>
             <StructureBar :discipline="draft.discipline" :structure="draft.structure" :pace="pace" />
-            <StepEditor v-if="draft.structure" :structure="draft.structure" :errors="errors" :max-zone="maxZone" :target-text="targetText" />
+            <StepEditor v-if="draft.structure" :structure="draft.structure" :errors="errors" :max-zone="maxZone"
+              :sweet-spot="allowsSweetSpot(draft.discipline, draft.primary_target)" :target-text="targetText" />
             <p v-if="currentZoneIssue" class="helper-text error-text">{{ currentZoneIssue }} Le zone devono essere quelle impostate per l'atleta nel Profilo e su Intervals.icu.</p>
             <p v-if="errors.structure" class="helper-text error-text">{{ errors.structure }}</p>
           </template>

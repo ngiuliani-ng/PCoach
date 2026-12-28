@@ -8,6 +8,7 @@
 //   pagina chiusa a meta' lascia uno stato coerente.
 // - zones_read: legge le zone dell'atleta su Intervals.icu (sport-settings), per confrontarle con la scheda.
 // - zones_apply: porta le zone di uno sport al modello scelto in Impostazioni, su richiesta del coach.
+// - sweet_spot_apply: porta lo Sweet Spot della bici ai limiti di Impostazioni, senza toccare le zone (ADR 0063).
 // - threshold_apply: porta la soglia di uno sport su Intervals.icu al valore della scheda (ADR 0030).
 // - manual_activity: crea (o rimuove) l'attivita' di una seduta segnata come svolta a mano, cosi'
 //   il carico la conta (ADR 0054).
@@ -21,13 +22,13 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { addDaysISO, isISODate, todayISO } from "../_shared/workouts/calendar.ts";
 import { buildIntervalsEvent, externalIdFor, type IcuDocStep, INTERVALS_TYPES, intervalsPayloadHash, workoutDocIssue } from "../_shared/workouts/intervals.ts";
 import type { WorkoutContent } from "../_shared/workouts/structure.ts";
-import { validateWorkout } from "../_shared/workouts/structure.ts";
+import { usesSweetSpot, validateWorkout } from "../_shared/workouts/structure.ts";
 import { completionColumns, completionsIn } from "../_shared/feedback/completion.ts";
 import { resolveFeedbackParams } from "../_shared/feedback/params.ts";
 import type { PlannedWorkout, RawActivity } from "../_shared/feedback/types.ts";
-import { type IcuSportSettings, icuZoneCount, icuZonesUpdate, resolveZoneModels, sportSettingsFor, ZONE_MODEL_KEYS, type ZoneModelKey } from "../_shared/workouts/zoneModels.ts";
+import { type IcuSportSettings, icuSweetSpotBody, icuZoneCount, icuZonesUpdate, resolveZoneModels, sportSettingsFor, ZONE_MODEL_KEYS, type ZoneModelKey } from "../_shared/workouts/zoneModels.ts";
 import { ZONE_COUNTS, type ZoneCount, type ZoneDiscipline } from "../_shared/workouts/zones.ts";
-import { alignmentProblems, paceContextOf, syncBlockReason, thresholdChecks } from "../_shared/workouts/thresholds.ts";
+import { alignmentProblems, paceContextOf, sweetSpotBlockReason, syncBlockReason, thresholdChecks } from "../_shared/workouts/thresholds.ts";
 import { manualActivityPayload } from "../_shared/workouts/manualActivity.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
 import { athleteCheck, pickZones } from "../_shared/workouts/athleteChecks.ts";
@@ -136,14 +137,22 @@ async function athleteKey(db: SupabaseClient, athleteId: string): Promise<string
 
 /**
  * Motivo per cui le sedute non si inviano: zone o soglie della scheda non allineate con Intervals.icu
- * (ADR 0033). Una lettura non riuscita non blocca: la scrittura dell'evento fallirebbe comunque.
+ * (ADR 0033), e a parte quello delle sole sedute con la SS (ADR 0063). Una lettura non riuscita non
+ * blocca: la scrittura dell'evento fallirebbe comunque.
  */
-async function alignmentBlock(db: SupabaseClient, athleteId: string, apiKey: string): Promise<string | null> {
+async function alignmentBlock(db: SupabaseClient, athleteId: string, apiKey: string): Promise<{ all: string | null; sweetSpot: string | null }> {
   const { data } = await db.from("athletes").select("data").eq("id", athleteId).maybeSingle();
   const profile = (data as { data?: Parameters<typeof alignmentProblems>[0] } | null)?.data;
   const res = await icu(apiKey, "GET", "/sport-settings");
-  if (!res.ok) return null;
-  return syncBlockReason(alignmentProblems(profile, pickZones(res.data)));
+  if (!res.ok) return { all: null, sweetSpot: null };
+  const problems = alignmentProblems(profile, pickZones(res.data), (await savedZoneModels(db)).sweet_spot);
+  return { all: syncBlockReason(problems), sweetSpot: sweetSpotBlockReason(problems) };
+}
+
+/** Modelli di zone salvati in Impostazioni (predefiniti se mancano). */
+async function savedZoneModels(db: SupabaseClient) {
+  const { data } = await db.from("app_settings").select("zone_models").eq("id", 1).maybeSingle();
+  return resolveZoneModels((data as { zone_models?: unknown } | null)?.zone_models);
 }
 
 async function logEvent(db: SupabaseClient, w: WorkoutRow, type: string, note: string) {
@@ -209,10 +218,12 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
     }
   }
 
+  const blocked = await alignmentBlock(db, athleteId, apiKey);
   return jsonResponse({
     remote: { events: [...known.values()].map((e) => ({ id: e.id, updated: e.updated ?? null })), missingIds },
     completed,
-    blocked: await alignmentBlock(db, athleteId, apiKey),
+    blocked: blocked.all,
+    blocked_sweet_spot: blocked.sweetSpot,
   });
 }
 
@@ -262,7 +273,8 @@ async function apply(db: SupabaseClient, athleteId: string, workoutId: string, o
   if (workout.needs_review) return jsonResponse({ error: workout.needs_review }, 400);
   const errors = validateWorkout(workout);
   if (Object.keys(errors).length) return jsonResponse({ error: Object.values(errors)[0] }, 400);
-  const blocked = await alignmentBlock(db, athleteId, apiKey);
+  const block = await alignmentBlock(db, athleteId, apiKey);
+  const blocked = block.all ?? (usesSweetSpot(workout.structure) ? block.sweetSpot : null);
   if (blocked) return jsonResponse({ ok: false, error: blocked });
   const payload = buildIntervalsEvent(workoutId, workout);
 
@@ -400,7 +412,7 @@ async function zonesRead(db: SupabaseClient, athleteId: string) {
   const res = await icu(apiKey, "GET", "/sport-settings");
   const sports = res.ok ? pickZones(res.data) : null;
   // Lo stesso controllo del giro periodico (ADR 0037): la pagina «Da fare» si aggiorna appena si apre la scheda.
-  await db.from("athlete_checks").upsert(athleteCheck(athleteId, profile, true, sports, res.ok ? null : res.status ?? null, new Date()));
+  await db.from("athlete_checks").upsert(athleteCheck(athleteId, profile, true, sports, res.ok ? null : res.status ?? null, new Date(), (await savedZoneModels(db)).sweet_spot));
   if (!res.ok) return jsonResponse({ error: res.status === 401 || res.status === 403 ? "Chiave Intervals.icu non valida." : res.error }, 502);
   return jsonResponse({ settings: sports });
 }
@@ -408,8 +420,7 @@ async function zonesRead(db: SupabaseClient, athleteId: string) {
 async function zonesApply(db: SupabaseClient, athleteId: string, discipline: ZoneDiscipline, key: ZoneModelKey, zones: ZoneCount) {
   const apiKey = await athleteKey(db, athleteId);
   if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu." }, 400);
-  const { data: cfg } = await db.from("app_settings").select("zone_models").eq("id", 1).maybeSingle();
-  const models = resolveZoneModels((cfg as { zone_models?: unknown } | null)?.zone_models);
+  const models = await savedZoneModels(db);
   const list = await icu(apiKey, "GET", "/sport-settings");
   if (!list.ok) return jsonResponse({ error: list.error }, 502);
   const sport = sportSettingsFor(pickZones(list.data), discipline);
@@ -425,6 +436,31 @@ async function zonesApply(db: SupabaseClient, athleteId: string, discipline: Zon
   const saved = pickZones([res.data])[0];
   const count = saved ? icuZoneCount(saved, key) : null;
   if (count !== zones) return jsonResponse({ ok: false, error: `Intervals.icu ha salvato ${count ?? "nessuna"} zone invece di ${zones}: controlla le impostazioni dell'atleta.` });
+  const ss = models.sweet_spot;
+  if (key === "cycling_power" && (saved.sweet_spot_min !== ss.min || saved.sweet_spot_max !== ss.max)) {
+    return jsonResponse({ ok: false, error: "Intervals.icu ha salvato le zone ma non la SS: controlla le impostazioni dell'atleta." });
+  }
+  return jsonResponse({ ok: true, settings: saved });
+}
+
+/** Scrive su Intervals.icu i limiti dello Sweet Spot di Impostazioni e controlla quelli salvati (ADR 0063). */
+async function sweetSpotApply(db: SupabaseClient, athleteId: string) {
+  const apiKey = await athleteKey(db, athleteId);
+  if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu." }, 400);
+  const { sweet_spot: ss } = await savedZoneModels(db);
+  const list = await icu(apiKey, "GET", "/sport-settings");
+  if (!list.ok) return jsonResponse({ error: list.error }, 502);
+  const sport = sportSettingsFor(pickZones(list.data), "cycling");
+  if (!sport) return jsonResponse({ error: "Su Intervals.icu non ci sono impostazioni per questo sport." }, 400);
+  const res = await icu(apiKey, "PUT", `/sport-settings/${sport.id}?recalcHrZones=false`, icuSweetSpotBody(ss));
+  if (!res.ok) {
+    const error = res.status === 401 || res.status === 403 ? "Chiave Intervals.icu senza permesso di modificare le impostazioni." : res.uncertain ? `${res.error} Ricontrolla la SS: la modifica potrebbe essere avvenuta.` : res.error;
+    return jsonResponse({ ok: false, error });
+  }
+  const saved = pickZones([res.data])[0];
+  if (saved?.sweet_spot_min !== ss.min || saved?.sweet_spot_max !== ss.max) {
+    return jsonResponse({ ok: false, error: "Intervals.icu non ha salvato la SS richiesta: controlla le impostazioni dell'atleta." });
+  }
   return jsonResponse({ ok: true, settings: saved });
 }
 
@@ -503,6 +539,7 @@ Deno.serve(async (req: Request) => {
       if (!["running", "cycling", "swimming"].includes(discipline)) return jsonResponse({ error: "Richiesta di allineamento non valida." }, 400);
       return await thresholdApply(db, athleteId, discipline);
     }
+    if (body.action === "sweet_spot_apply") return await sweetSpotApply(db, athleteId);
     if (body.action === "zones_apply") {
       const discipline = body.discipline as ZoneDiscipline;
       const key = body.key as ZoneModelKey;

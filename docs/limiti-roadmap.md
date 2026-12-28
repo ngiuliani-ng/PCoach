@@ -22,7 +22,7 @@ Il modello dati ([modello-dati.md](modello-dati.md)) non include deliberatamente
 
 La struttura v2 (vedi [modello-dati.md](modello-dati.md#sedute-e-piani)) ha queste limitazioni:
 - **Ripetute annidate**: non sono ammesse (come su Intervals.icu). Una piramide, ad esempio 1-2-3-2-1 minuti, si scrive come sequenza di step.
-- **Target**: solo zone 1-7, con una metrica per seduta. Niente watt, passi assoluti o percentuali salvati o inviati, e niente step con metriche diverse nella stessa seduta. Il pannello mostra accanto alla zona i watt o il passo calcolati dalle soglie della scheda ([decisioni/0047](decisioni/0047-seduta-in-visualizzazione-e-target-assoluti.md)); la frequenza cardiaca resta in zone, perché la scheda non ha una FC di soglia della bici.
+- **Target**: solo zone 1-7 e, per la bici in potenza, lo Sweet Spot ([decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md)), con una metrica per seduta. Lo Sweet Spot conta sempre metà in Z3 e metà in Z4, anche con limiti che cadono in una sola zona. Niente watt, passi assoluti o percentuali salvati o inviati, e niente step con metriche diverse nella stessa seduta. Il pannello mostra accanto alla zona i watt o il passo calcolati dalle soglie della scheda ([decisioni/0047](decisioni/0047-seduta-in-visualizzazione-e-target-assoluti.md)); la frequenza cardiaca resta in zone, perché la scheda non ha una FC di soglia della bici.
 - **Rampe e cadenza**: non sono modellate.
 - **Palestra**: è testo libero più una durata.
 
@@ -33,7 +33,8 @@ Le zone delle sedute si riferiscono a quelle dell'account Intervals.icu dell'atl
 - **Identità remota per id**: con le chiavi API personali le operazioni per `external_id` non sono disponibili (vedi [integrazioni.md](integrazioni.md#intervalsicu-sincronizzazione-delle-sedute)). Se un evento viene cancellato su Intervals.icu e ricreato a mano, PCoach lo vede come sparito e propone di ricrearlo.
 - **Da verificare con un account di prova**:
   - se `external_id` viene conservato per gli eventi creati con chiave API (la riconciliazione dopo un timeout lo usa per primo e, in mancanza, ripiega su nome e tipo nel giorno);
-  - come Intervals.icu interpreta il testo per nuoto e palestra.
+  - come Intervals.icu interpreta il testo per nuoto e palestra;
+  - se Intervals.icu legge `SS` come target di potenza ([decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md)): se non lo legge, la verifica di ritorno lascia un avviso sulla seduta e la conversione va cambiata nella percentuale (`84-97%`).
 
   L'avviso sul numero di step letti segnala i casi anomali.
 - **Una settimana alla volta**: niente sincronizzazione automatica né di più settimane insieme, per scelta: ogni scrittura sul calendario dell'atleta passa da un'anteprima confermata.

@@ -21,6 +21,19 @@ export type StepDuration = { type: "time"; seconds: number } | { type: "distance
 export interface ZoneTarget {
   zone: number;
   zone_to?: number | null;
+  /** Sweet Spot (ADR 0063): la SS di Intervals.icu, a cavallo di Z3 e Z4. Le zone restano scritte
+   * (Z3-Z4), cosi' colore, tempo per zona e intensita' la contano senza regole proprie. */
+  sweet_spot?: true;
+}
+
+/** Target Sweet Spot, sempre nuovo: gli step si modificano in place. */
+export function sweetSpotTarget(): ZoneTarget {
+  return { zone: 3, zone_to: 4, sweet_spot: true };
+}
+
+/** Lo Sweet Spot e' in % dell'FTP: vale solo per la bici in potenza (ADR 0063). */
+export function allowsSweetSpot(discipline: Discipline, metric: TargetMetric): boolean {
+  return discipline === "cycling" && metric === "power";
 }
 
 export interface WorkoutStep {
@@ -91,6 +104,7 @@ export function parseZones(text: unknown): ZoneTarget | null {
 
 export function zoneLabel(target: ZoneTarget | null | undefined): string {
   if (!target) return "";
+  if (target.sweet_spot) return "SS";
   return target.zone_to && target.zone_to > target.zone ? `Z${target.zone}-Z${target.zone_to}` : `Z${target.zone}`;
 }
 
@@ -237,9 +251,14 @@ export function hasZoneRange(structure: WorkoutStructure | null | undefined): bo
   return flattenSteps(structure).some((s) => !!s.target?.zone_to && s.target.zone_to > s.target.zone);
 }
 
+/** true se almeno uno step e' in Sweet Spot. */
+export function usesSweetSpot(structure: WorkoutStructure | null | undefined): boolean {
+  return flattenSteps(structure).some((s) => !!s.target?.sweet_spot);
+}
+
 export type ValidationErrors = Record<string, string>;
 
-function validateStep(step: WorkoutStep, path: string, errors: ValidationErrors): void {
+function validateStep(step: WorkoutStep, path: string, errors: ValidationErrors, sweetSpot: boolean): void {
   if (!(STEP_ROLES as readonly string[]).includes(step.role)) errors[path] = "Tipo di step non valido.";
   const d = step.duration;
   const value = d?.type === "time" ? d.seconds : d?.type === "distance" ? d.meters : NaN;
@@ -249,6 +268,10 @@ function validateStep(step: WorkoutStep, path: string, errors: ValidationErrors)
   }
   if (!step.target) {
     errors[path] = "Scegli una zona.";
+    return;
+  }
+  if (step.target.sweet_spot && !sweetSpot) {
+    errors[path] = "La SS vale solo per la bici con i target in potenza: scegli una zona.";
     return;
   }
   const { zone, zone_to } = step.target;
@@ -274,13 +297,14 @@ export function validateWorkout(content: WorkoutContent): ValidationErrors {
     errors.structure = "Aggiungi almeno uno step.";
     return errors;
   }
+  const sweetSpot = allowsSweetSpot(content.discipline, content.primary_target);
   blocks.forEach((block, i) => {
     if (block.kind === "repeat") {
       if (!Number.isInteger(block.count) || block.count < 1) errors[`step:${i}`] = "Indica almeno una ripetizione.";
       else if (!block.steps.length) errors[`step:${i}`] = "La ripetuta non contiene step.";
-      block.steps.forEach((s, j) => validateStep(s, `step:${i}.${j}`, errors));
+      block.steps.forEach((s, j) => validateStep(s, `step:${i}.${j}`, errors, sweetSpot));
     } else {
-      validateStep(block, `step:${i}`, errors);
+      validateStep(block, `step:${i}`, errors, sweetSpot);
     }
   });
   return errors;

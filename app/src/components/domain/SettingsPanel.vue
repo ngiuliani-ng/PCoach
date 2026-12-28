@@ -16,7 +16,7 @@ import { useQueryLayer } from "../../composables/useQueryLayer";
 import { DEFAULT_PLAN_PREFERENCES, formatDate } from "../../constants";
 import { SUPPORTED_MODELS } from "@shared/claude/models.ts";
 import { isValidTimeZone } from "@shared/feedback/period.ts";
-import { defaultZoneModels, zoneModelsErrors } from "@shared/workouts/zoneModels.ts";
+import { defaultZoneModels, ZONE_MODEL_KEYS, zoneModelsErrors } from "@shared/workouts/zoneModels.ts";
 import { isGuideKey, type GuideKey } from "../../help/guide";
 import PasswordField from "../ui/PasswordField.vue";
 import PageSection from "../ui/PageSection.vue";
@@ -106,9 +106,12 @@ const classificationSummary = computed(() => customText(customParams(CLASSIFICAT
 const customModels = computed(() => {
   const defaults = defaultZoneModels();
   let n = 0;
-  for (const [key, byCount] of Object.entries(settings.settings.zone_models)) {
-    for (const [count, m] of Object.entries(byCount)) {
-      const d = (defaults as Record<string, Record<string, { preset: string; bounds: number[] }>>)[key]?.[count];
+  const { zone_models: models } = settings.settings;
+  // Lo Sweet Spot conta come un modello (ADR 0063).
+  if (models.sweet_spot.min !== defaults.sweet_spot.min || models.sweet_spot.max !== defaults.sweet_spot.max) n++;
+  for (const key of ZONE_MODEL_KEYS) {
+    for (const [count, m] of Object.entries(models[key])) {
+      const d = (defaults[key] as Record<string, { preset: string; bounds: number[] }>)[count];
       if (m && d && (m.preset !== d.preset || m.bounds.join() !== d.bounds.join())) n++;
     }
   }

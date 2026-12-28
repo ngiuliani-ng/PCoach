@@ -33,6 +33,9 @@ export interface MockState {
   thresholdApplyCalls: Row[];
   /** Motivo del blocco dell'invio restituito dall'anteprima (zone o soglie non allineate, ADR 0033). */
   previewBlocked: string | null;
+  /** Motivo del blocco delle sole sedute con la SS (ADR 0063), e chiamate per allinearla. */
+  previewBlockedSweetSpot: string | null;
+  sweetSpotApplyCalls: Row[];
   /** Errore restituito da «Rigenera» del feedback (null: la rigenerazione riesce). */
   regenerateError: string | null;
 }
@@ -150,12 +153,14 @@ export function createState(): MockState {
     manualActivityError: null,
     // Zone allineate alla scheda (7 zone): nessun avviso, salvo i test che le cambiano.
     icuSportSettings: [
-      { id: 11, types: ["Ride", "VirtualRide"], ftp: 230, lthr: 165, max_hr: 190, threshold_pace: null, power_zones: [55, 75, 90, 105, 120, 150, 999], hr_zones: [133, 146, 153, 163, 168, 175, 190], pace_zones: null },
+      { id: 11, types: ["Ride", "VirtualRide"], ftp: 230, lthr: 165, max_hr: 190, threshold_pace: null, power_zones: [55, 75, 90, 105, 120, 150, 999], hr_zones: [133, 146, 153, 163, 168, 175, 190], pace_zones: null, sweet_spot_min: 84, sweet_spot_max: 97 },
       { id: 12, types: ["Run", "TrailRun"], ftp: null, lthr: 170, max_hr: 190, threshold_pace: 3.5, power_zones: null, hr_zones: [144, 151, 160, 168, 173, 180, 190], pace_zones: [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999] }
     ],
     zoneApplyCalls: [],
     thresholdApplyCalls: [],
     previewBlocked: null,
+    previewBlockedSweetSpot: null,
+    sweetSpotApplyCalls: [],
     regenerateError: null,
     rpcCalls: []
   };
@@ -350,6 +355,13 @@ export async function installMockBackend(page: Page, state: MockState) {
         if (run) run.threshold_pace = 1000 / 240;
         return fulfillJson(route, { ok: true, settings: run });
       }
+      if (body.action === "sweet_spot_apply") {
+        state.sweetSpotApplyCalls.push(body);
+        const ride = state.icuSportSettings.find((x) => (x.types as string[]).includes("Ride"))!;
+        const ss = (state.tables.app_settings[0].zone_models as { sweet_spot?: { min: number; max: number } } | undefined)?.sweet_spot ?? { min: 84, max: 97 };
+        Object.assign(ride, { sweet_spot_min: ss.min, sweet_spot_max: ss.max });
+        return fulfillJson(route, { ok: true, settings: ride });
+      }
       if (body.action === "zones_apply") {
         state.zoneApplyCalls.push(body);
         const sport = state.icuSportSettings.find((x) => (x.types as string[]).includes(body.discipline === "running" ? "Run" : body.discipline === "cycling" ? "Ride" : "Swim"));
@@ -367,7 +379,7 @@ export async function installMockBackend(page: Page, state: MockState) {
         return fulfillJson(route, { ok: true, activity_id: w.completed_activity_id ?? undefined });
       }
       if (body.action === "preview") {
-        return fulfillJson(route, { remote: { events: [{ id: 501, updated: "t1" }, { id: 502, updated: "t1" }, { id: 503, updated: "t1" }], missingIds: [] }, completed: 0, blocked: state.previewBlocked });
+        return fulfillJson(route, { remote: { events: [{ id: 501, updated: "t1" }, { id: 502, updated: "t1" }, { id: 503, updated: "t1" }], missingIds: [] }, completed: 0, blocked: state.previewBlocked, blocked_sweet_spot: state.previewBlockedSweetSpot });
       }
       const id = String(body.workout_id);
       state.applyCalls.push({ workout_id: id, op: String(body.op) });

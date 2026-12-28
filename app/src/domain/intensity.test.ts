@@ -1,6 +1,6 @@
 // Domini d'intensita' ricavati dai modelli di zone (ADR 0050).
 import { describe, expect, it } from "vitest";
-import { defaultZoneModels, ZONE_PRESETS, type ZoneModels } from "@shared/workouts/zoneModels.ts";
+import { defaultZoneModels, ZONE_PRESETS, type ZoneModelKey, type ZoneModels } from "@shared/workouts/zoneModels.ts";
 import { domainOf, domainsLabel, domainsText, firstHighZone, intensityBands, modelKeyForMetric } from "@shared/workouts/intensity.ts";
 
 const models = defaultZoneModels();
@@ -24,8 +24,8 @@ describe("domini d'intensità dai modelli di zone", () => {
     for (const [key, presets] of Object.entries(ZONE_PRESETS)) {
       for (const p of presets) {
         const m = defaultZoneModels();
-        m[key as keyof ZoneModels][p.zones] = { preset: p.id, bounds: p.bounds };
-        const b = intensityBands(m, key as keyof ZoneModels, p.zones);
+        m[key as ZoneModelKey][p.zones] = { preset: p.id, bounds: p.bounds };
+        const b = intensityBands(m, key as ZoneModelKey, p.zones);
         expect(b.low_max, `${key} ${p.id}`).toBe(2);
         expect(firstHighZone(b), `${key} ${p.id}`).not.toBeNull();
       }

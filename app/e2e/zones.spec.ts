@@ -189,3 +189,61 @@ test("anomalie con la scheda modificata: «Salva o annulla prima…» è un erro
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   expect(profileOf(state).physiological_thresholds.running.zone_system).toBe("5-zone");
 });
+
+// ---------- Sweet Spot (ADR 0063) ----------
+test("SS diversa da Intervals.icu: l'anomalia la porta ai limiti di Impostazioni senza toccare le zone", async ({ page }) => {
+  const state = createState();
+  Object.assign(state.icuSportSettings[0], { sweet_spot_min: 88, sweet_spot_max: 94 });
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
+  await expect(page.getByText("SS della bici diversa da Intervals.icu")).toBeVisible();
+  await expect(page.getByText("84-97% dell'FTP in PCoach, 88-94% su Intervals.icu.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ferma: invio a Intervals.icu delle sedute con la SS", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Aggiorna la SS su Intervals.icu" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
+  await expect(page.getByText("SS aggiornata su Intervals.icu: 84-97% dell'FTP.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nessuna anomalia" })).toBeVisible();
+  expect(state.sweetSpotApplyCalls).toHaveLength(1);
+  expect(state.zoneApplyCalls).toHaveLength(0);
+});
+
+test("in Impostazioni i limiti della SS stanno con la potenza della bici", async ({ page }) => {
+  const state = createState();
+  await installMockBackend(page, state);
+  await page.goto("./#/impostazioni");
+  await openSection(page, "Modelli di zone");
+  const group = page.getByRole("group", { name: "Sweet Spot (SS), a 5 e a 7 zone" });
+  await expect(group.getByLabel("SS da")).toHaveValue("84");
+  await group.getByLabel("SS fino a").fill("80");
+  await expect(page.getByText("Il minimo della SS deve essere più basso del massimo.")).toBeVisible();
+  await group.getByLabel("SS fino a").fill("94");
+  await page.getByRole("button", { name: "Passo corsa" }).click();
+  await expect(group).toHaveCount(0);
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Salva i modelli" }).click();
+  await expect(page.getByText("Impostazioni salvate.")).toBeVisible();
+  expect((state.tables.app_settings[0].zone_models as Record<string, any>).sweet_spot).toEqual({ min: 84, max: 94 });
+});
+
+test("editor: la SS si sceglie solo per la bici in potenza, con i watt accanto, e si salva nello step", async ({ page }) => {
+  const state = createState();
+  await installMockBackend(page, state);
+  const vo2 = state.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!;
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano?seduta=${vo2.id}`);
+  const drawer = page.getByRole("dialog");
+  await drawer.getByRole("button", { name: "Modifica", exact: true }).click();
+  const zone = drawer.getByRole("combobox", { name: "Zona", exact: true }).first();
+  await zone.selectOption("SS");
+  // FTP 230 W, SS 84-97%.
+  await expect(drawer.getByText("193–223 W")).toBeVisible();
+  // Con i target in FC la SS non vale: errore sullo step, e il salvataggio e' fermo.
+  const metric = drawer.getByRole("group", { name: "Target espressi in" });
+  await metric.getByRole("button", { name: "Frequenza cardiaca" }).click();
+  await expect(drawer.getByText("La SS vale solo per la bici con i target in potenza: scegli una zona.")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Salva modifiche" })).toBeDisabled();
+  await metric.getByRole("button", { name: "Potenza" }).click();
+  await drawer.getByRole("button", { name: "Salva modifiche" }).click();
+  await expect(drawer.locator(".wv-zone", { hasText: /^SS$/ })).toBeVisible();
+  const saved = state.tables.workouts.find((w) => w.id === vo2.id)!.structure as { steps: { target: unknown }[] };
+  expect(saved.steps[0].target).toEqual({ zone: 3, zone_to: 4, sweet_spot: true });
+});

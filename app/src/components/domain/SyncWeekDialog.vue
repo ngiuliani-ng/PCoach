@@ -43,19 +43,20 @@ async function load() {
     return;
   }
   await store.reload(); // la preview puo' aver registrato sedute svolte
-  ops.value = classify(res.data.remote, res.data.blocked ?? null);
+  ops.value = classify(res.data.remote, res.data.blocked ?? null, res.data.blocked_sweet_spot ?? null);
   outcomes.value = {};
   phase.value = "preview";
 }
-function classify(remote: RemoteSnapshot, blocked: string | null): SyncOp[] {
+function classify(remote: RemoteSnapshot, blocked: string | null, sweetSpotBlocked: string | null): SyncOp[] {
   // Le sedute della settimana, piu' quelle spostate altrove il cui evento e' ancora in questa.
   const scope = store.workouts.filter((w) => {
     const row = store.syncRows[w.id];
     return (w.planned_date >= props.weekStart && w.planned_date <= weekEnd.value)
       || (row?.synced_date && row.synced_date >= props.weekStart && row.synced_date <= weekEnd.value && row.remote_event_id != null);
   });
-  // Zone o soglie non allineate (ADR 0033): da creare e da aggiornare restano bloccate.
-  return classifyWeek(scope, store.syncRows, remote, blocked);
+  // Zone o soglie non allineate (ADR 0033): da creare e da aggiornare restano bloccate;
+  // con la sola SS diversa, solo le sedute che la usano (ADR 0063).
+  return classifyWeek(scope, store.syncRows, remote, blocked, sweetSpotBlocked);
 }
 onMounted(load);
 

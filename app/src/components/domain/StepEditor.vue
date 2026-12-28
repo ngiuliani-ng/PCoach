@@ -14,6 +14,8 @@ const props = defineProps<{
   errors: Record<string, string>;
   readonly?: boolean;
   maxZone?: number;
+  /** Bici in potenza: il selettore della zona propone anche la SS (ADR 0063). */
+  sweetSpot?: boolean;
   /** Watt o passo di una zona, mostrati accanto al selettore (ADR 0047). */
   targetText?: (target: ZoneTarget | null) => string | null;
 }>();
@@ -60,9 +62,9 @@ function isRepeat(b: WorkoutBlock): b is Extract<WorkoutBlock, { kind: "repeat" 
         <p v-if="errors[`step:${i}`]" class="helper-text error-text">{{ errors[`step:${i}`] }}</p>
         <div v-for="(step, j) in block.steps" :key="j" class="step-row">
           <span class="step-swatch" :style="{ background: zoneColor(step.target) }" aria-hidden="true"></span>
-          <StepFields :step="step" :roles="REPEAT_ROLES" :readonly="readonly" :max-zone="maxZone" :target-text="targetText" :first="j === 0"
+          <StepFields :step="step" :roles="REPEAT_ROLES" :readonly="readonly" :max-zone="maxZone" :sweet-spot="sweetSpot" :target-text="targetText" :first="j === 0"
             :duration-invalid="!!errors[`step:${i}.${j}`] && !(step.duration.type === 'time' ? step.duration.seconds : step.duration.meters)"
-            :zone-invalid="!!errors[`step:${i}.${j}`] && !step.target" />
+            :zone-invalid="!!errors[`step:${i}.${j}`] && (!step.target || (!!step.target.sweet_spot && !sweetSpot))" />
           <span class="step-tools" v-if="!readonly">
             <button type="button" class="icon-btn" aria-label="Sposta su" @click="move(block.steps, j, -1)"><ArrowUp :size="16" aria-hidden="true" /></button>
             <button type="button" class="icon-btn" aria-label="Sposta giù" @click="move(block.steps, j, 1)"><ArrowDown :size="16" aria-hidden="true" /></button>
@@ -75,9 +77,9 @@ function isRepeat(b: WorkoutBlock): b is Extract<WorkoutBlock, { kind: "repeat" 
 
       <div v-else class="step-row">
         <span class="step-swatch" :style="{ background: zoneColor(block.target) }" aria-hidden="true"></span>
-        <StepFields :step="block" :roles="STEP_ROLES" :readonly="readonly" :max-zone="maxZone" :target-text="targetText" :first="startsGroup(i)"
+        <StepFields :step="block" :roles="STEP_ROLES" :readonly="readonly" :max-zone="maxZone" :sweet-spot="sweetSpot" :target-text="targetText" :first="startsGroup(i)"
           :duration-invalid="!!errors[`step:${i}`] && !(block.duration.type === 'time' ? block.duration.seconds : block.duration.meters)"
-          :zone-invalid="!!errors[`step:${i}`] && !block.target" />
+          :zone-invalid="!!errors[`step:${i}`] && (!block.target || (!!block.target.sweet_spot && !sweetSpot))" />
         <span class="step-tools" v-if="!readonly">
           <button type="button" class="icon-btn" aria-label="Sposta su" @click="move(structure.steps, i, -1)"><ArrowUp :size="16" aria-hidden="true" /></button>
           <button type="button" class="icon-btn" aria-label="Sposta giù" @click="move(structure.steps, i, 1)"><ArrowDown :size="16" aria-hidden="true" /></button>

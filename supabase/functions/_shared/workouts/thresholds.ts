@@ -5,7 +5,7 @@
 // Formato su Intervals.icu (sport-settings): threshold_pace in metri al secondo, ftp in watt; le
 // pace_zones sono percentuali della velocita' di soglia (vedi zoneModels.ts).
 import { zoneCountOf, type ZoneDiscipline } from "./zones.ts";
-import { sportSettingsFor, zoneChecks, type IcuSportSettings, type ZoneModels } from "./zoneModels.ts";
+import { sportSettingsFor, sweetSpotCheck, sweetSpotText, zoneChecks, type IcuSportSettings, type SweetSpot, type ZoneModels } from "./zoneModels.ts";
 
 /** "4:05" → 245 secondi; null se il testo non e' un passo valido. */
 export function parsePace(text: string | null | undefined): number | null {
@@ -186,12 +186,20 @@ export interface AlignmentProblems {
   missing: string[];
   /** Soglie diverse, es. "Corsa, passo di soglia: 4:00/km in PCoach, 4:10/km su Intervals.icu". */
   thresholds: string[];
+  /** Sweet Spot diverso, es. "Bici, SS: 84-97% dell'FTP in PCoach, 88-94% su Intervals.icu". Ferma solo
+   * l'invio delle sedute con la SS (ADR 0063), non le altre ne' il feedback. */
+  sweetSpot: string | null;
 }
 
-/** Problemi di allineamento fra la scheda e le impostazioni dell'atleta su Intervals.icu. */
-export function alignmentProblems(profile: ProfileLike | null | undefined, list: IcuSportSettings[]): AlignmentProblems {
+/** Problemi di allineamento fra la scheda e le impostazioni dell'atleta su Intervals.icu. Senza i limiti
+ * dello Sweet Spot di Impostazioni (`sweetSpot`) quello non si confronta. */
+export function alignmentProblems(profile: ProfileLike | null | undefined, list: IcuSportSettings[], sweetSpot?: SweetSpot): AlignmentProblems {
   const hasFtp = !!currentThresholds(profile?.physiological_thresholds).cyclingFtp;
+  const ss = sweetSpot ? sweetSpotCheck(profile, hasFtp, list, sweetSpot) : null;
   return {
+    sweetSpot: ss && !ss.aligned
+      ? `Bici, SS: ${sweetSpotText(ss.pcoach)} dell'FTP in PCoach, ${ss.intervals ? sweetSpotText(ss.intervals) : "nessuna"} su Intervals.icu`
+      : null,
     zones: zoneChecks(profile, hasFtp, list).filter((c) => !c.aligned)
       .map((c) => `${c.label}: ${c.pcoach} zone in PCoach, ${c.intervals ?? "nessuna"} su Intervals.icu`),
     missing: missingThresholds(profile),
@@ -208,4 +216,10 @@ export function syncBlockReason(p: AlignmentProblems): string | null {
     ...(p.thresholds.length ? [`soglie diverse (${p.thresholds.join("; ")})`] : [])
   ];
   return parts.length ? `Non si invia finché zone e soglie non sono allineate con Intervals.icu: ${parts.join("; ")}. Sistemale dalla tab Anomalie.` : null;
+}
+
+/** Motivo per cui le sole sedute con la SS non si inviano, oppure null (ADR 0063): lo step parte come «SS»
+ * e vale i limiti di Intervals.icu, quindi devono essere quelli di PCoach. */
+export function sweetSpotBlockReason(p: AlignmentProblems): string | null {
+  return p.sweetSpot ? `La seduta usa la SS, che è diversa su Intervals.icu (${p.sweetSpot}). Sistemala dalla tab Anomalie.` : null;
 }

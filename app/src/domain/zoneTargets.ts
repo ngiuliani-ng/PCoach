@@ -7,7 +7,7 @@
 import type { Discipline, TargetMetric, ZoneTarget } from "@shared/workouts/structure.ts";
 import { peakZone } from "@shared/workouts/structure.ts";
 import { currentThresholds, formatPace } from "@shared/workouts/thresholds.ts";
-import type { ZoneModels } from "@shared/workouts/zoneModels.ts";
+import type { SweetSpot, ZoneModels } from "@shared/workouts/zoneModels.ts";
 import { zoneCountOf } from "@shared/workouts/zones.ts";
 
 /** Soglia di riferimento e limiti delle zone (in % della soglia; per il passo, della velocità). */
@@ -17,6 +17,8 @@ export interface ZoneScale {
   bounds: number[];
   /** Data della rilevazione da cui viene la soglia (AAAA-MM-GG), se indicata. */
   since: string | null;
+  /** Limiti dello Sweet Spot in % dell'FTP, solo per la bici (ADR 0063). */
+  sweetSpot?: SweetSpot;
 }
 export type ZoneScales = Partial<Record<"cycling" | "running" | "swimming", ZoneScale>>;
 
@@ -55,7 +57,7 @@ export function zoneScalesOf(t: ThresholdsLike | null | undefined, models: ZoneM
     swimming: { thresholds_log: swim ? [swim] : [] }
   });
   const power = models.cycling_power[zoneCountOf(t?.cycling?.zone_system)];
-  if (now.cyclingFtp && power) out.cycling = { threshold: now.cyclingFtp, bounds: power.bounds, since: bike?.date ?? null };
+  if (now.cyclingFtp && power) out.cycling = { threshold: now.cyclingFtp, bounds: power.bounds, since: bike?.date ?? null, sweetSpot: models.sweet_spot };
   const runModel = models.running_pace[zoneCountOf(t?.running?.zone_system)];
   if (now.runningPace && runModel) out.running = { threshold: now.runningPace, bounds: runModel.bounds, since: run?.date ?? null };
   const swimModel = models.swimming_pace[7];
@@ -81,6 +83,10 @@ const UNIT: Record<"running" | "swimming", string> = { running: "/km", swimming:
 export function targetRange(target: ZoneTarget | null | undefined, discipline: Discipline, metric: TargetMetric, scales: ZoneScales | null | undefined): string | null {
   const scale = scaleFor(discipline, metric, scales);
   if (!scale || !target) return null;
+  if (target.sweet_spot) {
+    const ss = scale.sweetSpot;
+    return ss ? `${Math.round((scale.threshold * ss.min) / 100)}–${Math.round((scale.threshold * ss.max) / 100)} W` : null;
+  }
   const n = scale.bounds.length + 1;
   const from = Math.min(Math.max(1, target.zone), n);
   const to = Math.min(Math.max(from, target.zone_to ?? from), n);

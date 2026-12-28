@@ -2,7 +2,7 @@
 // non si riesce a leggere diventa uno step non valido (durata 0 o zona assente), che la
 // validazione mostra al coach invece di scartarlo in silenzio.
 import type { Discipline, StepRole, WorkoutBlock, WorkoutContent, WorkoutStep, WorkoutStructure, ZoneTarget } from "@shared/workouts/structure.ts";
-import { STEP_ROLES, parseZones } from "@shared/workouts/structure.ts";
+import { STEP_ROLES, parseZones, sweetSpotTarget } from "@shared/workouts/structure.ts";
 
 /** Seduta da inserire (generazione): contenuto piu' i campi di stato iniziali. */
 export interface NewWorkout extends WorkoutContent {
@@ -18,6 +18,8 @@ export function readZone(raw: unknown, rawTo?: unknown): ZoneTarget | null {
     return to ? { zone: raw, zone_to: to } : { zone: raw };
   }
   if (typeof raw !== "string") return null;
+  // Sweet Spot (ADR 0063): fuori dalla bici in potenza la validazione lo segnala, qui si legge e basta.
+  if (/^\s*(ss|sweet\s*spot)\s*$/i.test(raw)) return sweetSpotTarget();
   return parseZones(typeof rawTo === "string" && rawTo ? `${raw}-${rawTo}` : raw);
 }
 

@@ -136,7 +136,7 @@ test("il sistema di zone dell'atleta limita l'editor e chiede conferma per appro
   // L'editor propone solo Z1-Z5, piu' la zona gia' presente segnalata.
   await drawer.getByRole("button", { name: "Modifica" }).click();
   const zone = drawer.getByRole("combobox", { name: "Zona", exact: true }).first();
-  await expect(zone.locator("option")).toHaveText(["Zona…", "Z1", "Z2", "Z3", "Z4", "Z5"]);
+  await expect(zone.locator("option")).toHaveText(["Zona…", "Z1", "Z2", "Z3", "Z4", "Z5", "SS"]);
   await drawer.getByRole("button", { name: "Approva" }).click();
   await expect(page.getByRole("alertdialog")).toContainText("Usa la zona Z6, oltre le 5 zone impostate per la bici. Approvarla comunque?");
 });

@@ -12,6 +12,8 @@
 //   primo token che le somiglia, anche dentro l'indicazione ("1000m" = 1000 minuti, "8'" = 8 minuti).
 //   Il separatore "<!>" chiude l'indicazione: quello che lo precede resta testo dello step. Nelle
 //   intestazioni delle ripetute il testo non viene interpretato, e "<!>" resterebbe scritto.
+// - lo Sweet Spot si scrive "SS" (ADR 0063), come riferito da un utente sul forum: non e' nella guida
+//   ufficiale, quindi la verifica di ritorno controlla che lo step abbia un target di potenza.
 import type { Discipline, TargetMetric, WorkoutContent, WorkoutStep } from "./structure.ts";
 import { workoutTotals, zoneLabel } from "./structure.ts";
 
@@ -143,7 +145,13 @@ export interface IcuDocStep {
   distance?: number | null;
   reps?: number | null;
   steps?: IcuDocStep[] | null;
+  /** Target di potenza letto dal testo; assente se Intervals.icu non lo ha riconosciuto. */
+  power?: unknown;
 }
+
+const SS_UNREAD = "Intervals.icu non ha letto la SS come target di potenza: controlla la seduta sul suo calendario.";
+/** true se uno step in Sweet Spot e' arrivato senza target di potenza. */
+const sweetSpotUnread = (step: WorkoutStep, d: IcuDocStep) => !!step.target?.sweet_spot && !d.power;
 
 function describe(step: WorkoutStep): string {
   if (step.duration.type === "distance") return `${Math.round(step.duration.meters)} m`;
@@ -183,9 +191,12 @@ export function workoutDocIssue(content: Pick<WorkoutContent, "structure" | "dis
         if (!sameStep(block.steps[j], d.steps![j])) {
           return `Intervals.icu ha letto lo step ${j + 1} della ripetuta ${i + 1} come ${describeDoc(d.steps![j])} invece di ${describe(block.steps[j])}: controlla la seduta sul suo calendario.`;
         }
+        if (sweetSpotUnread(block.steps[j], d.steps![j])) return SS_UNREAD;
       }
     } else if (!sameStep(block, d)) {
       return `Intervals.icu ha letto lo step ${i + 1} come ${describeDoc(d)} invece di ${describe(block)}: controlla la seduta sul suo calendario.`;
+    } else if (sweetSpotUnread(block, d)) {
+      return SS_UNREAD;
     }
   }
   return null;

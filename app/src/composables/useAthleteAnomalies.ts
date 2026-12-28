@@ -13,24 +13,26 @@ import { useZoneChange } from "./useZoneChange";
 import { showResultToast, showToast } from "./useToast";
 import { confirmDialog } from "./useConfirmDialog";
 import { hasFtp, type ZoneDiscipline } from "../domain/athlete";
-import { applyThreshold, applyZones, readZones } from "../services/intervalsSync";
+import { applySweetSpot, applyThreshold, applyZones, readZones } from "../services/intervalsSync";
 import { formatDate } from "../constants";
 import { localSyncState } from "@shared/workouts/sync.ts";
 import { missingThresholds, thresholdChecks, type ThresholdCheck } from "@shared/workouts/thresholds.ts";
 import {
-  icuZonesUpdate, resolveZoneModels, sportSettingsFor, ZONE_MODEL_INFO, ZONE_PRESETS, zoneChecks,
+  icuZonesUpdate, resolveZoneModels, sportSettingsFor, sweetSpotCheck, sweetSpotText, ZONE_MODEL_INFO, ZONE_PRESETS, zoneChecks,
   type IcuSportSettings, type ZoneCheck
 } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
 
-/** Cosa ferma un'anomalia: feedback e invio insieme, solo il feedback, solo l'invio. */
-export type AnomalyGroup = "both" | "feedback" | "sync";
+/** Cosa ferma un'anomalia: feedback e invio insieme, solo il feedback, solo l'invio (di tutto, o delle
+ * sole sedute con la SS). */
+export type AnomalyGroup = "both" | "feedback" | "sync" | "sweet_spot";
 
 /** Riga «Ferma: …» di ogni anomalia. */
 export const ANOMALY_STOPS: Record<AnomalyGroup, string> = {
   both: "feedback settimanale e invio a Intervals.icu",
   feedback: "feedback settimanale",
-  sync: "invio a Intervals.icu"
+  sync: "invio a Intervals.icu",
+  sweet_spot: "invio a Intervals.icu delle sedute con la SS"
 };
 
 export interface AnomalyAction {
@@ -107,6 +109,13 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
     icu.value && saved.value ? thresholdChecks(saved.value, icu.value).filter((c) => !c.aligned) : []
   );
 
+  // Sweet Spot (ADR 0063): limiti di Impostazioni salvati, gli stessi che legge il server.
+  const sweetSpotMismatch = computed(() => {
+    if (!icu.value || !saved.value) return null;
+    const c = sweetSpotCheck(saved.value, hasFtp(saved.value), icu.value, settings.savedZoneModels.sweet_spot);
+    return c && !c.aligned ? c : null;
+  });
+
   const disciplineWord = (c: ZoneCheck) => c.label.split(" (")[0].toLowerCase();
 
   async function adoptIntervalsZones(c: ZoneCheck) {
@@ -131,7 +140,8 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
   function describeBounds(c: ZoneCheck, bounds: number[]): string {
     const unit = ZONE_MODEL_INFO[c.key].field === "hr_zones" ? " bpm" : "%";
     const upper = bounds.slice(0, -1).map((b, i) => `Z${i + 1} fino a ${b.toLocaleString("it-IT")}${unit}`);
-    return `${upper.join(", ")}, Z${bounds.length} oltre`;
+    const ss = c.key === "cycling_power" ? `; SS ${sweetSpotText(settings.savedZoneModels.sweet_spot)}` : "";
+    return `${upper.join(", ")}, Z${bounds.length} oltre${ss}`;
   }
 
   async function writeZones(c: ZoneCheck) {
@@ -157,6 +167,23 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
     busy.value = false;
     if (!res.ok || !res.data.ok) showToast(res.ok ? res.data.error ?? "Aggiornamento non riuscito." : res.error, "error");
     else showToast(`Zone aggiornate su Intervals.icu: ${c.pcoach} zone per ${disciplineWord(c)}.`);
+    await load();
+  }
+
+  async function writeSweetSpot() {
+    const id = athletes.currentId;
+    if (!id) return;
+    const text = `${sweetSpotText(settings.savedZoneModels.sweet_spot)} dell'FTP`;
+    const ok = await confirmDialog(
+      `Impostare su Intervals.icu la SS della bici a ${text}, come in Impostazioni? Cambia la SS che vede l'atleta; le sue zone restano come sono.`,
+      { confirmLabel: "Aggiorna Intervals.icu", tone: "primary" }
+    );
+    if (!ok) return;
+    busy.value = true;
+    const res = await applySweetSpot(id);
+    busy.value = false;
+    if (!res.ok || !res.data.ok) showToast(res.ok ? res.data.error ?? "Aggiornamento non riuscito." : res.error, "error");
+    else showToast(`SS aggiornata su Intervals.icu: ${text}.`);
     await load();
   }
 
@@ -194,6 +221,15 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
         // Solo la differenza (ADR 0060): cosa scrive il pulsante lo dice la sua conferma.
         detail: `${c.pcoach} zone in PCoach, ${c.intervals === null ? "nessuna" : c.intervals} su Intervals.icu.${c.intervalsBlocked ? ` ${c.intervalsBlocked}` : ""}`,
         actions
+      });
+    }
+    const ss = sweetSpotMismatch.value;
+    if (ss) {
+      out.push({
+        key: "sweet-spot", group: "sweet_spot", tone: "warn",
+        title: "SS della bici diversa da Intervals.icu",
+        detail: `${sweetSpotText(ss.pcoach)} dell'FTP in PCoach, ${ss.intervals ? sweetSpotText(ss.intervals) : "nessuna"} su Intervals.icu.`,
+        actions: [{ label: "Aggiorna la SS su Intervals.icu", kind: "write", run: writeSweetSpot }]
       });
     }
     for (const c of thresholdMismatches.value) {

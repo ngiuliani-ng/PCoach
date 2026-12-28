@@ -6,7 +6,8 @@
 // - power_zones: limite superiore di ogni zona in % dell'FTP, l'ultima vale 999 (aperta);
 // - hr_zones: limite superiore di ogni zona in bpm, l'ultimo e' la FC massima;
 // - pace_zones: limite superiore di ogni zona in % della velocita' di soglia, l'ultima vale 999.
-// Il numero di zone e' la lunghezza della lista.
+// Il numero di zone e' la lunghezza della lista. Lo Sweet Spot (SS) non e' una zona della lista: ha due
+// campi suoi, sweet_spot_min e sweet_spot_max, in % intere dell'FTP (specifica OpenAPI, ADR 0063).
 import { ZONE_COUNTS, zoneCountOf, type ZoneCount, type ZoneDiscipline } from "./zones.ts";
 
 /** Zone confrontate per ogni disciplina: quelle con cui PCoach prescrive le sedute (ADR 0017). */
@@ -69,7 +70,27 @@ export interface ZoneModel {
   preset: string;
   bounds: number[];
 }
-export type ZoneModels = Record<ZoneModelKey, Partial<Record<ZoneCount, ZoneModel>>>;
+/** Limiti dello Sweet Spot in % dell'FTP, interi come su Intervals.icu (ADR 0063). */
+export interface SweetSpot {
+  min: number;
+  max: number;
+}
+/** Un modello per misura e numero di zone, piu' lo Sweet Spot della bici, uguale a 5 e a 7 zone. */
+export type ZoneModels = Record<ZoneModelKey, Partial<Record<ZoneCount, ZoneModel>>> & { sweet_spot: SweetSpot };
+
+export const DEFAULT_SWEET_SPOT: Readonly<SweetSpot> = { min: 84, max: 97 };
+
+/** Errore dei limiti dello Sweet Spot, oppure null. */
+export function sweetSpotError(s: Partial<SweetSpot> | null | undefined): string | null {
+  const ok = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 50 && v <= 120;
+  if (!s || !ok(s.min) || !ok(s.max)) return "I limiti della SS sono numeri interi da 50 a 120.";
+  return s.min! < s.max! ? null : "Il minimo della SS deve essere più basso del massimo.";
+}
+
+/** «84-97%». */
+export function sweetSpotText(s: SweetSpot): string {
+  return `${s.min}-${s.max}%`;
+}
 
 export function presetsFor(key: ZoneModelKey, zones: ZoneCount): ZonePreset[] {
   return ZONE_PRESETS[key].filter((p) => p.zones === zones);
@@ -84,6 +105,7 @@ export function defaultZoneModels(): ZoneModels {
       out[key][n] = { preset: p.id, bounds: [...p.bounds] };
     }
   }
+  out.sweet_spot = { ...DEFAULT_SWEET_SPOT };
   return out;
 }
 
@@ -96,7 +118,7 @@ export function boundsError(key: ZoneModelKey, zones: ZoneCount, bounds: unknown
   return null;
 }
 
-/** Errori dei modelli per "chiave.zone" (vuoto se validi). */
+/** Errori dei modelli per "chiave.zone", e "sweet_spot" (vuoto se validi). */
 export function zoneModelsErrors(models: ZoneModels): Record<string, string> {
   const errors: Record<string, string> = {};
   for (const key of ZONE_MODEL_KEYS) {
@@ -105,6 +127,8 @@ export function zoneModelsErrors(models: ZoneModels): Record<string, string> {
       if (err) errors[`${key}.${n}`] = err;
     }
   }
+  const ss = sweetSpotError(models.sweet_spot);
+  if (ss) errors.sweet_spot = ss;
   return errors;
 }
 
@@ -112,6 +136,8 @@ export function zoneModelsErrors(models: ZoneModels): Record<string, string> {
 export function resolveZoneModels(raw: unknown): ZoneModels {
   const out = defaultZoneModels();
   if (!raw || typeof raw !== "object") return out;
+  const ss = (raw as { sweet_spot?: Partial<SweetSpot> }).sweet_spot;
+  if (ss && !sweetSpotError(ss)) out.sweet_spot = { min: ss.min!, max: ss.max! };
   for (const key of ZONE_MODEL_KEYS) {
     const byCount = (raw as Record<string, unknown>)[key];
     if (!byCount || typeof byCount !== "object") continue;
@@ -136,6 +162,9 @@ export interface IcuSportSettings {
   power_zones?: number[] | null;
   hr_zones?: number[] | null;
   pace_zones?: number[] | null;
+  /** Sweet Spot in % dell'FTP; null se l'atleta non lo usa, assente se la lettura non lo comprende. */
+  sweet_spot_min?: number | null;
+  sweet_spot_max?: number | null;
 }
 
 const ICU_TYPE: Record<ZoneDiscipline, string> = { running: "Run", cycling: "Ride", swimming: "Swim" };
@@ -202,7 +231,31 @@ export function zoneChecks(profile: ProfileLike | null | undefined, hasFtp: bool
   return out;
 }
 
+export interface SweetSpotCheck {
+  pcoach: SweetSpot;
+  /** Limiti su Intervals.icu, null se lo Sweet Spot non e' impostato. */
+  intervals: SweetSpot | null;
+  aligned: boolean;
+}
+
+/**
+ * Confronto dello Sweet Spot (ADR 0063), solo per la bici in potenza: null se l'atleta non la pratica,
+ * non ha un FTP, o se le impostazioni della bici mancano o sono state lette senza quei campi.
+ */
+export function sweetSpotCheck(profile: ProfileLike | null | undefined, hasFtp: boolean, list: IcuSportSettings[], pcoach: SweetSpot): SweetSpotCheck | null {
+  if (!hasFtp || !(profile?.disciplines ?? []).some((d) => d?.sport === "cycling")) return null;
+  const s = sportSettingsFor(list, "cycling");
+  if (!s || s.sweet_spot_min === undefined || s.sweet_spot_max === undefined) return null;
+  const intervals = s.sweet_spot_min && s.sweet_spot_max ? { min: s.sweet_spot_min, max: s.sweet_spot_max } : null;
+  return { pcoach, intervals, aligned: intervals?.min === pcoach.min && intervals?.max === pcoach.max };
+}
+
 // ---------- Scrittura su Intervals.icu ----------
+
+/** Campi dello Sweet Spot da inviare a Intervals.icu. */
+export function icuSweetSpotBody(s: SweetSpot): { sweet_spot_min: number; sweet_spot_max: number } {
+  return { sweet_spot_min: s.min, sweet_spot_max: s.max };
+}
 
 /** Campi da inviare a Intervals.icu per portare la misura al modello scelto, oppure l'errore. */
 export function icuZonesUpdate(
@@ -217,7 +270,9 @@ export function icuZonesUpdate(
   const field = ZONE_MODEL_INFO[key].field;
   if (field !== "hr_zones") {
     const values = [...model.bounds, 999];
-    return { ok: true, body: { [field]: values, [field.replace("_zones", "_zone_names")]: names }, bounds: values };
+    // Con le zone di potenza va anche lo Sweet Spot, che dipende dallo stesso FTP (ADR 0063).
+    const ss = key === "cycling_power" ? icuSweetSpotBody(models.sweet_spot) : {};
+    return { ok: true, body: { [field]: values, [field.replace("_zones", "_zone_names")]: names, ...ss }, bounds: values };
   }
   const lthr = s.lthr ?? 0;
   const maxHr = s.max_hr ?? 0;

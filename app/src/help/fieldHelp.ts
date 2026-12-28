@@ -125,6 +125,10 @@ export const FIELD_HELP = {
     text: "Ogni modello divide le sue zone in tre intensità: bassa Z1 e Z2; alta le zone che iniziano dalla soglia (100%) in su; media quelle in mezzo. La riga sotto i limiti dice come risulta.",
     more: "Non c'è un valore da impostare: cambiando i limiti di un modello cambiano anche le sue intensità. Una zona che contiene la soglia (per esempio la Z4 di Coggan, 90-105% dell'FTP) è media. Le usano la distribuzione dell'intensità del feedback, «Intensità alta» della seduta e la generazione del piano. Le sedute di qualità sono quelle con lavoro oltre la Z2."
   },
+  "settings.sweet_spot": {
+    text: "Fascia di potenza dello Sweet Spot, in percentuale dell'FTP: vale per tutti gli atleti, solo per la bici con i target in potenza.",
+    more: "Non è una zona in più: sta a cavallo di Z3 e Z4 e il tempo in SS conta metà in ciascuna. Si sceglie nel selettore della zona di uno step, e Claude la usa nella generazione. Su Intervals.icu lo step parte come SS e vale la fascia impostata sull'account dell'atleta: se è diversa da questa, la tab Anomalie la segnala e le sedute con la SS non si inviano."
+  },
   "settings.zone_models": {
     text: "Limiti delle zone in percentuale della soglia, per tutti gli atleti. Ogni valore è il limite superiore della zona; l'ultima zona non ha limite.",
     more: "PCoach li usa per stimare il passo di ogni zona, e quindi la durata degli step a distanza: totali delle sedute, durata massima del giorno (che segna le sedute «Da verificare»), abbinamento delle attività e feedback. Li scrive anche su Intervals.icu con «Porta Intervals.icu a N zone». I predefiniti sono i modelli più usati."

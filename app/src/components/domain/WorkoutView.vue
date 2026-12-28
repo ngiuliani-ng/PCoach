@@ -5,7 +5,7 @@
 // pannello) e le note per l'atleta. Data e disciplina sono nell'intestazione del pannello.
 import { computed, ref } from "vue";
 import type { WorkoutBlock, WorkoutContent, WorkoutStep } from "@shared/workouts/structure.ts";
-import { blockSeconds, hasZoneRange, stepSeconds, timeByZone, workoutDistance, workoutTotals, zoneLabel } from "@shared/workouts/structure.ts";
+import { blockSeconds, hasZoneRange, stepSeconds, timeByZone, usesSweetSpot, workoutDistance, workoutTotals, zoneLabel } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { firstHighZone, type ZoneBands } from "@shared/workouts/intensity.ts";
 import { formatDate } from "../../constants";
@@ -59,6 +59,7 @@ const high = computed(() => {
   return { value: `${formatMinutes(seconds)}, ${share}%`, detail: `Z${first} e oltre` };
 });
 const splitRanges = computed(() => hasZoneRange(props.content.structure));
+const sweetSpot = computed(() => usesSweetSpot(props.content.structure));
 
 // ---------- Tempo per zona: una riga per zona presente, dalla più bassa ----------
 const zoneRows = computed(() => {
@@ -182,7 +183,7 @@ function describe(step: WorkoutStep): string[] {
           <span class="wv-zone-share">{{ z.share }}%</span>
         </li>
       </ul>
-      <p v-if="splitRanges" class="wv-basis">Uno step con un intervallo di zone conta in parti uguali in ciascuna, come nel feedback.</p>
+      <p v-if="splitRanges" class="wv-basis">Uno step con un intervallo di zone{{ sweetSpot ? " o in SS (Z3 e Z4)" : "" }} conta in parti uguali in ciascuna, come nel feedback.</p>
     </section>
 
     <slot name="execution" />

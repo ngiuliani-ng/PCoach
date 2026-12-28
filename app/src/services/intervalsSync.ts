@@ -29,7 +29,7 @@ async function call<T>(body: Record<string, unknown>): Promise<Response<T>> {
 }
 
 export function previewWeek(athleteId: string, weekStart: string) {
-  return call<{ remote: RemoteSnapshot; completed: number; blocked?: string | null }>({ action: "preview", athlete_id: athleteId, week_start: weekStart });
+  return call<{ remote: RemoteSnapshot; completed: number; blocked?: string | null; blocked_sweet_spot?: string | null }>({ action: "preview", athlete_id: athleteId, week_start: weekStart });
 }
 
 export function applyOperation(athleteId: string, workoutId: string, op: ApplyOp, expectedRevision: number) {
@@ -46,6 +46,11 @@ export function readZones(athleteId: string) {
 /** Porta la soglia di uno sport su Intervals.icu al valore della scheda (ADR 0030). */
 export function applyThreshold(athleteId: string, discipline: ZoneDiscipline) {
   return call<{ ok: boolean; error?: string; settings?: IcuSportSettings }>({ action: "threshold_apply", athlete_id: athleteId, discipline });
+}
+
+/** Porta lo Sweet Spot della bici su Intervals.icu ai limiti di Impostazioni, senza toccare le zone (ADR 0063). */
+export function applySweetSpot(athleteId: string) {
+  return call<{ ok: boolean; error?: string; settings?: IcuSportSettings }>({ action: "sweet_spot_apply", athlete_id: athleteId });
 }
 
 /** Porta le zone di uno sport su Intervals.icu al modello di Impostazioni. */

@@ -67,6 +67,7 @@ export const GUIDES = {
   ] },
   "impostazioni-modelli": { title: "Modelli di zone", entries: [
     { label: "Limiti delle zone", help: "settings.zone_models" },
+    { label: "Sweet Spot (SS)", help: "settings.sweet_spot" },
     { label: "Intensità bassa, media e alta", help: "settings.intensity_domains" },
     { label: "Fonti dei modelli", help: "settings.zone_sources" }
   ] }

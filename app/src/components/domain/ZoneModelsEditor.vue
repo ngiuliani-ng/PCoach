@@ -3,9 +3,9 @@
 // zone, un modello noto (preset) o limiti personalizzati, in percentuale della soglia. Spiegazione e
 // fonti dei modelli nella guida della sezione, ripristino in SettingsPanel. Una misura alla volta, scelta
 // con un selettore a segmenti (ADR 0060).
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useSettingsStore } from "../../stores/settings";
-import { boundsError, presetsFor, ZONE_MODEL_INFO, ZONE_MODEL_KEYS, ZONE_PRESETS, type ZoneModelKey } from "@shared/workouts/zoneModels.ts";
+import { boundsError, presetsFor, sweetSpotError, ZONE_MODEL_INFO, ZONE_MODEL_KEYS, ZONE_PRESETS, type ZoneModelKey } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
 import { zoneColor } from "../../domain/zoneTargets";
 import { domainsText, intensityBands } from "@shared/workouts/intensity.ts";
@@ -34,7 +34,13 @@ const SHORT: Record<ZoneModelKey, string> = { cycling_power: "Potenza bici", cyc
 const current = ref<ZoneModelKey>(ZONE_MODEL_KEYS[0]);
 // Una misura con un limite non valido si seleziona da sola, cosi' l'errore sotto i campi si vede (audit A-14);
 // se la misura mostrata ha l'errore, resta quella.
-const invalidKeys = () => ZONE_MODEL_KEYS.filter((key) => ZONE_MODEL_INFO[key].counts.some((n) => boundsError(key, n, model(key, n).bounds)));
+// Lo Sweet Spot sta con la potenza della bici (ADR 0063).
+const ssError = computed(() => sweetSpotError(settings.settings.zone_models.sweet_spot));
+const invalidKeys = () => ZONE_MODEL_KEYS.filter((key) =>
+  (key === "cycling_power" && ssError.value) || ZONE_MODEL_INFO[key].counts.some((n) => boundsError(key, n, model(key, n).bounds)));
+function setSweetSpot(side: "min" | "max", value: number) {
+  settings.settings.zone_models.sweet_spot = { ...settings.settings.zone_models.sweet_spot, [side]: value };
+}
 watch(invalidKeys, (keys) => { if (keys.length && !keys.includes(current.value)) current.value = keys[0]; }, { immediate: true });
 </script>
 
@@ -63,6 +69,17 @@ watch(invalidKeys, (keys) => { if (keys.length && !keys.includes(current.value))
       <p v-if="boundsError(key, n, model(key, n).bounds)" class="error-text helper-text">{{ boundsError(key, n, model(key, n).bounds) }}</p>
       <!-- Domini d'intensita' ricavati dai limiti (ADR 0050): cambiano con il modello. -->
       <p v-else class="zone-domains">Intensità: {{ domainsText(intensityBands(settings.settings.zone_models, key, n)) }}</p>
+    </div>
+    <div v-if="key === 'cycling_power'" class="zone-model">
+      <span id="zone-ss" class="field-label">Sweet Spot (SS), a 5 e a 7 zone</span>
+      <div class="zone-bounds" role="group" aria-labelledby="zone-ss">
+        <label v-for="side in (['min', 'max'] as const)" :key="side" class="field">
+          <span class="field-label">{{ side === "min" ? "SS da" : "SS fino a" }}</span>
+          <input type="number" step="1" :value="settings.settings.zone_models.sweet_spot[side]" :aria-invalid="!!ssError"
+            @input="setSweetSpot(side, Number(($event.target as HTMLInputElement).value))" />
+        </label>
+      </div>
+      <p v-if="ssError" class="error-text helper-text">{{ ssError }}</p>
     </div>
   </div>
 </template>

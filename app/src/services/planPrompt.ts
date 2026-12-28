@@ -5,7 +5,7 @@ import { hasFtp, zoneLimits, type ZoneDiscipline } from "../domain/athlete";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { defaultTargetMetric, workoutTotals, zoneLabel, flattenSteps } from "@shared/workouts/structure.ts";
 import { domainsText, intensityBands, modelKeyForMetric } from "@shared/workouts/intensity.ts";
-import { resolveZoneModels, type ZoneModels } from "@shared/workouts/zoneModels.ts";
+import { resolveZoneModels, sweetSpotText, type ZoneModels } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
@@ -128,6 +128,8 @@ export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, re
     zone_per_disciplina: zoneLimits(profile),
     // Intensita' di ogni zona, come la misura il feedback (ADR 0050).
     intensita_per_disciplina: intensityByDiscipline(profile, models ?? resolveZoneModels(null)),
+    // Sweet Spot (ADR 0063): solo con la bici in potenza, altrimenti null e Claude non lo usa.
+    sweet_spot_bici: hasFtp(profile) ? `${sweetSpotText((models ?? resolveZoneModels(null)).sweet_spot)} dell'FTP` : null,
     latest_thresholds: {
       running: latestThreshold(profile.physiological_thresholds?.running?.thresholds_log),
       cycling: latestThreshold(profile.physiological_thresholds?.cycling?.thresholds_log),
@@ -167,7 +169,7 @@ export interface PlanPromptInput {
 }
 
 /** Versione delle istruzioni fisse e della forma del messaggio: salvata con ogni generazione. */
-export const PLAN_PROMPT_VERSION = "2.6.0";
+export const PLAN_PROMPT_VERSION = "2.7.0";
 
 // Regole e formato fissi nel codice (ADR 0020, decisione del coach D-01): il coach modifica solo le
 // preferenze metodologiche, che non possono togliere a Claude i dati dell'atleta, i vincoli o il formato.
@@ -180,6 +182,7 @@ Regole:
 - Rispetta il numero di sedute a settimana dell'atleta (constraints.sessions_per_week_target), se indicato.
 - Rispetta la distribuzione dell'intensità scelta per l'atleta (methodology_preferences.intensity_distribution_model), contando le zone come in "intensita_per_disciplina": è così che il feedback settimanale la misura.
 - Usa in ogni disciplina solo le zone da Z1 al numero indicato in "zone_per_disciplina": è il sistema di zone impostato per l'atleta, lo stesso del suo account Intervals.icu.
+- Sweet Spot: se "sweet_spot_bici" è indicato, uno step di bici in Sweet Spot ha "zone": "SS", senza zone_to, mai Z3, Z4 o Z3-Z4: è la fascia di potenza indicata, a cavallo di Z3 e Z4, e conta metà in ciascuna. Se è null, e in corsa e nuoto, non usare "SS" e non chiamare Sweet Spot una seduta o uno step.
 - Rispetta la fase di ogni settimana e la variazione di carico indicate nel calendario ("fase", "variazione_carico"), in ogni disciplina: le percentuali sono quelle scelte dal coach per questo atleta.
 - Le settimane con fase "tapering" o "gara" preparano la gara indicata nel calendario (campo "gara" nel giorno della gara): rispetta la variazione di carico indicata e non pianificare altre sedute nel giorno della gara.
 - Le sedute già fissate nel periodo non vanno ripetute né spostate: pianifica intorno a queste, tenendone conto nel carico.
