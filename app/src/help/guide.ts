@@ -51,6 +51,8 @@ export const GUIDES = {
   ] },
   "feedback": { title: "Feedback settimanale", entries: [
     { label: "Come funziona", help: "review.flow" },
+    { label: "Aderenza", help: "review.adherence" },
+    { label: "Sedute chiave", help: "review.key_sessions" },
     { label: "Intensità bassa, media e alta", help: "review.intensity" }
   ] },
   "impostazioni-claude": { title: "Claude e generazione", entries: [
@@ -62,13 +64,13 @@ export const GUIDES = {
     { label: "Tono del feedback", help: "settings.weekly_feedback_prompt_template" }
   ] },
   "impostazioni-classificazione": { title: "Classificazione delle sedute", entries: [
-    { label: "Soglie del feedback", help: "settings.feedback_params" },
+    { label: "Sedute e scostamenti", help: "settings.feedback_params" },
     { label: "Qualità dei dati", help: "settings.data_quality" }
   ] },
   "impostazioni-modelli": { title: "Modelli di zone", entries: [
     { label: "Limiti delle zone", help: "settings.zone_models" },
-    { label: "Sweet Spot (SS)", help: "settings.sweet_spot" },
     { label: "Intensità bassa, media e alta", help: "settings.intensity_domains" },
+    { label: "Sweet Spot (SS)", help: "settings.sweet_spot" },
     { label: "Fonti dei modelli", help: "settings.zone_sources" }
   ] }
 } satisfies Record<string, Guide>;

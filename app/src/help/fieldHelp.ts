@@ -1,153 +1,276 @@
-// Testi d'aiuto dei campi (ADR 0027, rivista dall'ADR 0035): non compaiono sotto i campi ma nella
-// guida di ogni gruppo di dati (help/guide.ts), aperta dall'icona Info della sezione. Le chiavi sono i
-// percorsi dello schema della scheda (`[]` per gli elementi di un elenco), `settings.*` per le
-// Impostazioni e `workout.*` per il pannello della seduta.
-// fieldHelp.test.ts verifica che le chiavi esistano nello schema, che cio' che un aiuto dice sull'invio
-// a Claude corrisponda al contesto costruito da planPrompt.ts e che le etichette citate fra «» esistano.
+// Testi d'aiuto dei campi (ADR 0027, 0035, 0064): non compaiono sotto i campi ma nella guida di ogni
+// gruppo di dati (help/guide.ts), aperta dall'icona Info della sezione. Le chiavi sono i percorsi dello
+// schema della scheda (`[]` per gli elementi di un elenco), `settings.*` per le Impostazioni,
+// `review.*` per il feedback e `workout.*` per il pannello della seduta.
+// Come si scrivono: `text` dice cos'e' in una frase; `points` cosa cambia per il coach, un fatto per
+// punto. fieldHelp.test.ts verifica le lunghezze, che le chiavi esistano nello schema, che cio' che un
+// aiuto dice sull'invio a Claude corrisponda al contesto di planPrompt.ts e che le etichette fra «»
+// esistano nell'interfaccia.
 
 export interface FieldHelp {
-  /** Cos'e' e a cosa serve, in una frase. */
+  /** Cos'e', in una frase. */
   text: string;
-  /** Come lo usa PCoach: effetti e limiti. */
-  more?: string;
+  /** Effetti, limiti e valori predefiniti: un fatto per punto. */
+  points?: string[];
   /**
    * Percorso del dato nel contesto inviato a Claude (`buildAthleteContextForPrompt`), oppure false se
-   * il campo non deve mai arrivare a Claude. Assente: il campo non riguarda la generazione.
+   * il campo non deve mai arrivare a Claude: in entrambi i casi il testo lo dice. Assente: il campo non
+   * riguarda la generazione.
    */
   claude?: string | false;
 }
 
 export const FIELD_HELP = {
   identity: {
-    text: "A Claude vanno solo il nome, l'età calcolata dall'anno di nascita, il sesso, l'altezza e il peso: né il cognome né l'email.",
+    text: "Claude riceve solo nome, età, sesso, altezza e peso.",
+    points: [
+      "Cognome, anno di nascita ed email restano in PCoach."
+    ],
     claude: "identity.nome"
   },
   "identity.email": {
-    text: "Un recapito dell'atleta, per te: PCoach non lo usa e non va a Claude.",
+    text: "Un recapito dell'atleta, per te.",
+    points: [
+      "PCoach non lo usa e non va a Claude."
+    ],
     claude: false
   },
   "integrations.intervals_icu_api_key": {
-    text: "Con la chiave il carico si aggiorna da solo (quando la inserisci, apri la scheda o generi un piano) e le sedute approvate si inviano al calendario dell'atleta con «Sincronizza settimana».",
-    more: "La chiave resta nel database e non va a Claude. Claude riceve il carico che ne deriva: CTL, ATL e TSB degli ultimi 30 giorni. Con una chiave non valida PCoach non invia le sedute e non legge carico, zone e attività.",
+    text: "Collega l'account dell'atleta: PCoach ne legge il carico e le attività e vi invia le sedute.",
+    points: [
+      "Il carico si aggiorna da solo ogni 30 minuti, e quando apri la scheda o generi un piano.",
+      "Le sedute approvate partono solo quando premi «Sincronizza settimana» nel Piano.",
+      "Senza una chiave valida si fermano carico, invio e feedback settimanale.",
+      "La chiave non va a Claude, che riceve solo il carico degli ultimi 30 giorni (CTL, ATL, TSB)."
+    ],
     claude: false
   },
   "disciplines[].current_weekly_volume": {
-    text: "Il volume di oggi, non quello storico: serve a capire da dove si riparte.",
+    text: "Quanto si allena adesso, non in passato.",
+    points: [
+      "Per Claude è il punto da cui riparte il piano."
+    ],
     claude: "disciplines"
   },
   "disciplines[].peak_weekly_volume_last_12_months": {
-    text: "Il volume massimo raggiunto: è il riferimento per la crescita del carico.",
+    text: "La settimana con più volume dell'ultimo anno.",
+    points: [
+      "Per Claude è il riferimento per far crescere il carico."
+    ],
     claude: "disciplines"
   },
   physiological_thresholds: {
-    text: "Conta l'ultima rilevazione per data, per ogni sport.",
-    more: "Claude riceve l'ultima rilevazione di ogni sport. Senza un FTP la bici si pianifica in frequenza cardiaca. Passo di soglia, CSS e FTP devono coincidere con quelli su Intervals.icu: se sono diversi, o se manca la soglia di uno sport praticato, il feedback settimanale e l'invio delle sedute si fermano (tab Anomalie). La soglia serve anche a stimare la durata degli step a distanza.",
+    text: "Per ogni sport conta la rilevazione più recente, la sola che va a Claude.",
+    points: [
+      "Watt e passi di una seduta vengono dalla rilevazione valida quel giorno.",
+      "Corsa e nuoto hanno bisogno di passo di soglia e CSS: se mancano, feedback e invio delle sedute si fermano.",
+      "Una soglia diversa da Intervals.icu li ferma allo stesso modo: si corregge dalla tab Anomalie.",
+      "Senza un FTP la bici si pianifica in frequenza cardiaca."
+    ],
     claude: "latest_thresholds"
   },
   "physiological_thresholds.running.zone_system": {
-    text: "5 o 7 zone. Le sedute di corsa e di bici usano solo le zone da Z1 a quella indicata, nella generazione e nell'editor. Il nuoto usa sempre 7 zone.",
-    more: "Deve coincidere con il numero di zone impostato su Intervals.icu per l'atleta: le zone delle sedute si riferiscono a quelle del suo account, e se sono diverse feedback e invio si fermano. Cambiarlo con un piano in corso rimette «Da verificare» le sedute da svolgere della disciplina. Una seduta proposta con zone oltre il limite arriva da verificare. Il feedback divide le zone in intensità bassa, media e alta secondo il modello di zone di questo sistema (Impostazioni › Modelli di zone).",
+    text: "In quante zone si dividono le sedute: 5 o 7. Il nuoto ne ha sempre 7.",
+    points: [
+      "Claude e l'editor della seduta usano solo queste zone.",
+      "Il numero deve essere uguale a Intervals.icu: se è diverso, feedback e invio delle sedute si fermano.",
+      "Se lo cambi con un piano in corso, le sedute da svolgere tornano «Da verificare».",
+      "I limiti di ogni zona sono in Impostazioni › Modelli di zone."
+    ],
     claude: "zone_per_disciplina.running"
   },
   "training_status.lifestyle_factors": {
-    text: "Condizioni ricorrenti che chiedono più prudenza con i carichi.",
-    more: "Fattori, nota e un eventuale calo degli allenamenti vanno a Claude, che li usa per dosare il carico.",
+    text: "Condizioni che chiedono più prudenza con i carichi.",
+    points: [
+      "Claude le riceve insieme alla nota e le usa per dosare il carico."
+    ],
     claude: "training_status.lifestyle_factors"
   },
   "goals.periodization_model": {
-    text: "Deriva dall'obiettivo principale: «Preparazione gara» porta a picco e scarico, gli altri obiettivi a un miglioramento continuo.",
+    text: "Dipende dall'obiettivo principale: non si imposta a mano.",
+    points: [
+      "«Preparazione gara» porta a un picco e poi allo scarico; gli altri obiettivi a un miglioramento continuo.",
+      "Claude la usa per impostare il piano."
+    ],
     claude: "goals.periodization_model"
   },
   "goals.target_events": {
-    text: "Prima della settimana di gara PCoach pianifica le settimane di tapering indicate (vuoto: A 2, B 1, C 0) e sospende il ciclo di carico; dopo una gara A il ciclo riparte da «carico 1».",
-    more: "Un evento senza una data valida non conta per le fasi del piano. Il calo del volume nel tapering, se indicato, entra nel calendario; altrimenti lo decide Claude. Le gare sono in ordine di data (al salvataggio una gara nuova va al suo posto); quelle passate restano nella scheda in sola lettura.",
+    text: "Prima di una gara il piano prevede settimane di tapering e sospende il ciclo di carico.",
+    points: [
+      "Se lasci vuote le settimane di tapering: 2 per una gara A, 1 per una B, nessuna per una C.",
+      "Dopo una gara A il ciclo riparte da «carico 1».",
+      "Se non indichi il calo del volume, lo decide Claude.",
+      "Un evento senza una data valida non conta per il piano.",
+      "Le gare passate restano in sola lettura."
+    ],
     claude: "goals.target_events"
   },
   "constraints.days_available": {
-    text: "Disponibilità e durata massima sono vincoli: PCoach controlla le sedute proposte e segna da verificare quelle che non li rispettano.",
-    more: "L'attività abituale (ad esempio «uscita in bici col gruppo») è una preferenza per Claude, non un vincolo: PCoach non la controlla.",
+    text: "Disponibilità e durata massima sono vincoli: PCoach li controlla su ogni seduta.",
+    points: [
+      "Una seduta che non li rispetta arriva «Da verificare».",
+      "L'attività abituale è solo una preferenza per Claude: PCoach non la controlla."
+    ],
     claude: "constraints.days_available"
   },
   "constraints.sessions_per_week_target": {
-    text: "Quante sedute in una settimana normale.",
-    more: "Claude deve rispettarle; se la proposta ne ha un numero diverso, l'anteprima lo segnala come punto da controllare.",
+    text: "Quante sedute in una settimana normale, palestra compresa.",
+    points: [
+      "Claude deve rispettarle: se la proposta ne ha un numero diverso, l'anteprima lo segnala."
+    ],
     claude: "constraints.sessions_per_week_target"
   },
   "methodology_preferences.intensity_distribution_model": {
-    text: "Come si divide il tempo fra intensità basse e alte.",
-    more: "È un'indicazione per Claude: PCoach non la verifica sulla proposta.",
+    text: "Come si divide il tempo fra intensità bassa, media e alta.",
+    points: [
+      "Claude la segue nella generazione; l'anteprima non la controlla.",
+      "Il feedback mostra quella prevista e quella svolta."
+    ],
     claude: "methodology_preferences.intensity_distribution_model"
   },
   "methodology_preferences.load_deload_pattern": {
-    text: "Il ciclo di carico e scarico, ad esempio 3 settimane di carico e 1 di scarico.",
-    more: "PCoach calcola da qui la fase di ogni settimana del piano («carico 1 di 3», «scarico») e la passa a Claude; senza uno schema valido le settimane non hanno fase.",
+    text: "Il ciclo: quante settimane di carico e quante di scarico, per esempio 3 e 1.",
+    points: [
+      "PCoach ne ricava la fase di ogni settimana («carico 1 di 3», «scarico») e la passa a Claude.",
+      "Il ciclo prosegue da dove era arrivato il piano precedente."
+    ],
     claude: "methodology_preferences.load_deload_pattern"
   },
   "methodology_preferences.load_increase_min_pct": {
-    text: "Aumento fra settimane di carico e calo nella settimana di scarico. Vuoti valgono 5-10% di aumento e 33% di calo.",
-    more: "Claude le riceve come variazione attesa di ogni settimana; l'anteprima segnala le settimane fuori da questa variazione (tolleranza di 5 punti) e il feedback dice se la variazione fra due settimane era quella prevista.",
+    text: "Quanto cresce il volume fra settimane di carico e quanto cala nello scarico.",
+    points: [
+      "Se lasci vuoto: dal 5 al 10% di aumento e 33% di calo.",
+      "Claude riceve questi valori; l'anteprima segnala le settimane che se ne allontanano di oltre 5 punti.",
+      "Il feedback dice se la variazione svolta era quella prevista."
+    ],
     claude: "methodology_preferences.load_increase_min_pct"
   },
   notes_free_text: {
-    text: "Informazioni utili non previste dagli altri campi.",
-    more: "Vanno a Claude a ogni generazione, insieme al resto della scheda: non scriverci ciò che non vuoi condividere con il servizio.",
+    text: "Ciò che gli altri campi non prevedono.",
+    points: [
+      "Vanno a Claude a ogni generazione: non scriverci ciò che non vuoi condividere."
+    ],
     claude: "notes_free_text"
   },
   "settings.claude_api_key": {
-    text: "La chiave del tuo account Claude e il modello con cui PCoach genera i piani e scrive i feedback. Compaiono solo i modelli verificati con entrambi.",
-    more: "La chiave resta nel database: una chiave già salvata non si mostra, e lasciando vuoto il campo resta quella. Senza chiave, la generazione copia il prompt negli appunti: lo incolli in Claude e poi incolli qui la risposta («Copia il prompt»)."
+    text: "La chiave del tuo account Claude: serve a generare i piani e a scrivere i feedback.",
+    points: [
+      "Una chiave salvata non si rivede: lascia vuoto il campo per tenerla.",
+      "Senza chiave puoi usare «Copia il prompt» quando generi: lo incolli in Claude e riporti la risposta nello stesso dialogo.",
+      "Fra i modelli compaiono solo quelli verificati con PCoach."
+    ]
   },
   "settings.plan_generation_prompt_template": {
-    text: "Come preferisci impostare le settimane: scarico, ripartenza del ciclo, uso del carico recente.",
-    more: "Si aggiungono alle regole fisse di PCoach e valgono dalla generazione successiva al salvataggio. Dati dell'atleta, calendario, disponibilità, fasi del ciclo, zone e formato della risposta li aggiunge PCoach e non dipendono da questo testo. {{nome_atleta}} diventa il nome."
+    text: "Come imposti le settimane: scarico, ripartenza del ciclo, uso del carico recente.",
+    points: [
+      "Valgono per tutti gli atleti, dalla prima generazione dopo il salvataggio.",
+      "Dati dell'atleta, calendario, disponibilità e zone li aggiunge PCoach: qui non servono.",
+      "{{nome_atleta}} diventa il nome dell'atleta."
+    ]
   },
   "settings.weekly_feedback_schedule": {
-    text: "Ogni lunedì, dall'ora indicata, il server prepara il feedback della settimana appena conclusa (da lunedì a domenica).",
-    more: "Lo trovi da approvare nella pagina iniziale e nella tab Feedback dell'atleta: il messaggio che approvi lo consegni tu all'atleta. Il fuso orario decide quando inizia il lunedì; un fuso non riconosciuto blocca il salvataggio."
+    text: "Ogni lunedì, da quest'ora, PCoach prepara il feedback della settimana appena finita.",
+    points: [
+      "Lo trovi in «Da fare» e nella tab Feedback dell'atleta.",
+      "Il fuso orario decide quando inizia il lunedì."
+    ]
   },
   "settings.weekly_feedback_prompt_template": {
-    text: "Come scrivere all'atleta: tono, lunghezza, priorità. {{nome_atleta}} diventa il nome.",
-    more: "Cosa il feedback può affermare lo decidono i dati calcolati da PCoach, non questo testo."
+    text: "Come scrivere all'atleta: tono, lunghezza, priorità.",
+    points: [
+      "Che cosa si può affermare lo decidono i dati, non questo testo.",
+      "{{nome_atleta}} diventa il nome dell'atleta."
+    ]
   },
   "settings.feedback_params": {
-    text: "Regole pratiche, non valori fisiologici: decidono come PCoach classifica le sedute e gli scostamenti prima che Claude scriva il feedback, per tutti gli atleti.",
-    more: "Esempio con i valori predefiniti: una seduta di 60 minuti è svolta da 48 minuti (80%) a 72 (120%), svolta in parte da 30 a 48 (50%), molto più breve sotto i 30. Le stesse soglie decidono «Svolta in parte» nel Piano. Le soglie sulla qualità dei dati decidono quando il feedback può parlare di completamento, RPE, benessere e distribuzione dell'intensità."
-  },
-  "settings.zone_sources": {
-    text: "I modelli noti vengono da Coggan (potenza e frequenza cardiaca della bici) e da Friel (frequenza cardiaca della bici e passo della corsa); per il nuoto è il modello predefinito di Intervals.icu.",
-    more: "I modelli a 7 zone di Coggan e di Friel sono i predefiniti di Intervals.icu; quelli a 5 zone uniscono in una sola le zone sopra la soglia."
+    text: "Decidono quando una seduta è svolta o svolta in parte, e quando il volume si scosta dal previsto.",
+    points: [
+      "Con i valori predefiniti, una seduta da 60 minuti è svolta fra 48 e 72, svolta in parte fra 30 e 48.",
+      "Le sedute si misurano sulla durata prevista, gli scostamenti sul volume settimanale di ogni disciplina.",
+      "Valgono per tutti gli atleti, nel feedback e nel Piano.",
+      "Sono regole pratiche, non valori fisiologici."
+    ]
   },
   "settings.data_quality": {
-    text: "Sotto queste soglie il feedback non parla di un dato: troppe sedute non valutabili per il tasso di completamento, poche attività con l'RPE, pochi giorni con il benessere, pochi minuti con i dati delle zone per la distribuzione dell'intensità.",
-    more: "Le soglie in alto sono in percentuale della durata prevista della seduta (svolta, in parte) o del volume previsto (scostamenti)."
-  },
-  "settings.intensity_domains": {
-    text: "Ogni modello divide le sue zone in tre intensità: bassa Z1 e Z2; alta le zone che iniziano dalla soglia (100%) in su; media quelle in mezzo. La riga sotto i limiti dice come risulta.",
-    more: "Non c'è un valore da impostare: cambiando i limiti di un modello cambiano anche le sue intensità. Una zona che contiene la soglia (per esempio la Z4 di Coggan, 90-105% dell'FTP) è media. Le usano la distribuzione dell'intensità del feedback, «Intensità alta» della seduta e la generazione del piano. Le sedute di qualità sono quelle con lavoro oltre la Z2."
-  },
-  "settings.sweet_spot": {
-    text: "Fascia di potenza dello Sweet Spot, in percentuale dell'FTP: vale per tutti gli atleti, solo per la bici con i target in potenza.",
-    more: "Non è una zona in più: sta a cavallo di Z3 e Z4 e il tempo in SS conta metà in ciascuna. Si sceglie nel selettore della zona di uno step, e Claude la usa nella generazione. Su Intervals.icu lo step parte come SS e vale la fascia impostata sull'account dell'atleta: se è diversa da questa, la tab Anomalie la segnala e le sedute con la SS non si inviano."
+    text: "Quanti dati servono perché il feedback parli di un argomento.",
+    points: [
+      "Con troppe sedute non valutabili non dà l'aderenza.",
+      "Con pochi RPE, giorni di benessere o minuti in zona non commenta quel dato."
+    ]
   },
   "settings.zone_models": {
-    text: "Limiti delle zone in percentuale della soglia, per tutti gli atleti. Ogni valore è il limite superiore della zona; l'ultima zona non ha limite.",
-    more: "PCoach li usa per stimare il passo di ogni zona, e quindi la durata degli step a distanza: totali delle sedute, durata massima del giorno (che segna le sedute «Da verificare»), abbinamento delle attività e feedback. Li scrive anche su Intervals.icu con «Porta Intervals.icu a N zone». I predefiniti sono i modelli più usati."
+    text: "Dove finisce ogni zona, in percentuale della soglia. L'ultima non ha limite.",
+    points: [
+      "Valgono per tutti gli atleti.",
+      "Danno i watt e i passi mostrati nelle sedute e la durata stimata degli step a distanza.",
+      "«Porta Intervals.icu a N zone», nella tab Anomalie, li scrive sull'account dell'atleta."
+    ]
   },
-  "review.intensity": {
-    text: "Bassa sono Z1 e Z2, alta le zone che iniziano dalla soglia in su, media quelle in mezzo.",
-    more: "Le zone sono quelle del modello di zone della seduta, nelle Impostazioni: con 7 zone di potenza della bici, per esempio, l'alta è Z5-Z7. Un feedback preparato prima di un cambio di modello resta contato con i domini di allora."
+  "settings.intensity_domains": {
+    text: "Bassa è Z1-Z2, alta sono le zone che iniziano dalla soglia in su, media quelle in mezzo.",
+    points: [
+      "Dipende dai limiti del modello: non si imposta a parte.",
+      "Una zona che contiene la soglia è media, come la Z4 di Coggan.",
+      "La usano la generazione, il feedback e «Intensità alta» nella seduta."
+    ]
+  },
+  "settings.sweet_spot": {
+    text: "La fascia di potenza dello Sweet Spot, in percentuale dell'FTP. Solo per la bici in potenza.",
+    points: [
+      "Non è una zona in più: sta fra Z3 e Z4, e il suo tempo conta metà in ciascuna.",
+      "Si sceglie come zona di uno step; Claude la usa nella generazione.",
+      "Deve essere uguale a Intervals.icu: se è diversa, le sedute con la SS non si inviano."
+    ]
+  },
+  "settings.zone_sources": {
+    text: "Potenza: Coggan. Frequenza cardiaca: Friel o Coggan. Corsa: Friel. Nuoto: Intervals.icu.",
+    points: [
+      "I modelli a 7 zone sono i predefiniti di Intervals.icu.",
+      "Quelli a 5 zone di potenza e di Friel uniscono in una sola le zone sopra la soglia."
+    ]
   },
   "review.flow": {
-    text: "Ogni lunedì PCoach confronta la settimana appena finita con le sedute approvate e Claude scrive un feedback. Lo rivedi qui e lo approvi: il messaggio approvato lo consegni tu all'atleta.",
-    more: "Puoi correggere il testo prima di approvarlo: le correzioni si salvano da sole (la nuvola in alto è verde quando sono salvate). «Rigenera» chiede a Claude di riscriverlo e rifà la valutazione con i dati aggiornati. Anche un feedback approvato si può rigenerare. Le settimane chiuse si aprono con un clic."
+    text: "Ogni lunedì PCoach confronta la settimana con le sedute approvate e Claude scrive il feedback.",
+    points: [
+      "Se correggi il messaggio, si salva da solo.",
+      "«Approva» lo rende definitivo: all'atleta lo consegni tu.",
+      "«Rigenera» rifà la valutazione con i dati aggiornati e riscrive il testo, anche dopo l'approvazione."
+    ]
+  },
+  "review.adherence": {
+    text: "Quante sedute sono state svolte, fra quelle valutabili.",
+    points: [
+      "Una seduta svolta in parte non conta come svolta.",
+      "Una seduta di cui PCoach non può leggere i dati non è valutabile.",
+      "Le attività extra non contano."
+    ]
+  },
+  "review.key_sessions": {
+    text: "Una seduta è «chiave» se ha lavoro oltre la Z2.",
+    points: [
+      "«In zona» confronta i minuti svolti da quella zona in su con quelli previsti."
+    ]
+  },
+  "review.intensity": {
+    text: "Bassa è Z1-Z2, alta sono le zone che iniziano dalla soglia in su, media quelle in mezzo.",
+    points: [
+      "Con 7 zone di potenza, per esempio, l'alta è Z5-Z7.",
+      "Se cambi i modelli di zone, i feedback già preparati restano com'erano."
+    ]
   },
   "workout.rpe": {
     text: "La fatica percepita dall'atleta, da 1 (molto facile) a 10 (massimo).",
-    more: "Va con la seduta alla prossima generazione del piano e stima il carico dell'attività su Intervals.icu: minuti × RPE ÷ 6."
+    points: [
+      "Dà il carico stimato su Intervals.icu: minuti × RPE ÷ 6.",
+      "Claude la riceve alla prossima generazione."
+    ]
   },
   "workout.primary_target": {
-    text: "La misura con cui l'atleta vede le zone su Intervals.icu: potenza, frequenza cardiaca o passo.",
-    more: "PCoach invia solo il numero di zona: i valori sono quelli dell'account Intervals.icu dell'atleta."
+    text: "La misura delle zone di questa seduta: potenza, frequenza cardiaca o passo.",
+    points: [
+      "A Intervals.icu va la zona, non il valore: watt e passi sono quelli dell'account dell'atleta.",
+      "La SS si può scegliere solo per la bici, con la potenza."
+    ]
   }
 } satisfies Record<string, FieldHelp>;
 

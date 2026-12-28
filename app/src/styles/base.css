@@ -454,16 +454,21 @@ section.block:first-child,
 .plan-tab > .plan-toolbar:first-child,
 .anomalies > :first-child,
 .anomalies > section.block:first-child { padding-top: 0; margin-top: 0; }
-/* Profilo: il primo titolo di sezione e' dentro un pulsante con 8px di margine interno; lo si allinea agli h2 delle altre viste. */
+/* Profilo: il primo titolo di sezione parte alla stessa altezza degli h2 delle altre viste. */
 [role="tabpanel"] > .section-nav + section.page-section { padding-top: 0; }
-[role="tabpanel"] > .section-nav + section.page-section .section-toggle { margin-top: calc(-1 * var(--sp-2)); }
+[role="tabpanel"] > .section-nav + section.page-section .section-head { padding-top: 0; }
 
 /* ---------- Sezioni comprimibili delle pagine lunghe (Profilo, Impostazioni; D-02) ---------- */
 /* L'intestazione e' un pulsante; chiusa, la sezione mostra una riga di riepilogo e occupa poco spazio. */
 .section-nav + section.block { border-top: none; }
 section.page-section { padding: var(--sp-3) 0; }
 section.page-section:not(.closed) { padding-bottom: var(--sp-6); }
-.section-head { display: flex; align-items: flex-start; gap: var(--sp-2); }
+/* Titolo, icona Info subito accanto e, sotto, il riepilogo (ADR 0064). L'icona e' centrata sul titolo: il
+   margine negativo toglie la sua area di tocco dall'altezza della riga, cosi' non la sposta. */
+.section-head { position: relative; display: grid; grid-template-columns: minmax(0, auto) auto minmax(0, 1fr); align-items: center; }
+.section-head .icon-square-btn { position: relative; z-index: 1; margin-block: -10px; }
+.page-section .section-head { padding: var(--sp-2) 0; }
+section.block:not(.page-section) > .section-head { margin-bottom: var(--sp-3); }
 /* Titolo di una sezione comprimibile: h2, o h3 sotto un titolo di gruppo («Avanzate»); stile dalla classe (audit A-10). */
 section.block .section-title { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--text); }
 .section-toggle {
@@ -472,7 +477,7 @@ section.block .section-title { flex: 1; min-width: 0; margin: 0; font-size: var(
   column-gap: var(--sp-2);
   align-items: center;
   width: 100%;
-  padding: var(--sp-2) 0;
+  padding: 0;
   border: none;
   background: transparent;
   color: var(--text);
@@ -480,19 +485,21 @@ section.block .section-title { flex: 1; min-width: 0; margin: 0; font-size: var(
   text-align: left;
   cursor: pointer;
 }
+/* Si apre e si chiude da tutta l'intestazione, riepilogo compreso; l'icona Info sta sopra. */
+.section-toggle::after { content: ""; position: absolute; inset: 0; }
 .section-caret { color: var(--text-muted); transition: transform 0.15s ease; }
 .section-toggle[aria-expanded="true"] .section-caret { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .section-caret { transition: none; } }
 .section-summary {
-  grid-column: 2;
-  margin-top: 2px;
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  padding-left: calc(18px + var(--sp-2));
   font-size: var(--fs-sm);
   font-weight: 400;
   color: var(--text-muted);
 }
 .section-summary.has-anomaly { color: var(--warning); }
 .section-body { padding-top: var(--sp-3); }
-.section-head .icon-btn { margin-top: var(--sp-1); }
 .advanced-head { border-top: 1px solid var(--border); padding-top: var(--sp-6); margin-top: var(--sp-3); }
 .advanced-head h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text-muted); }
 .advanced-head .helper-text { margin: var(--sp-1) 0 0; }
@@ -525,18 +532,26 @@ section.block .section-title { flex: 1; min-width: 0; margin: 0; font-size: var(
   .section-nav .link-btn:hover { color: var(--text); text-decoration: underline; }
 }
 
-/* Guida di un gruppo di dati (D-04): pannello come quello della seduta, testo leggibile. */
+/* Guida di un gruppo di dati (D-04, ADR 0064): pannello piu' stretto di quello della seduta, voci separate da
+   filetti, una frase e poi i punti. */
+.workout-drawer.guide-panel { width: min(480px, 100%); }
 .guide-title { flex: 1; margin: 0; font-size: var(--fs-lg); font-weight: 600; }
-.guide-body { gap: var(--sp-5); }
+.guide-body { gap: 0; }
+.guide-entry { padding-bottom: var(--sp-4); }
+.guide-entry + .guide-entry { border-top: 1px solid var(--border); padding-top: var(--sp-4); }
 .guide-entry h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-md); font-weight: 600; }
-.guide-entry p { margin: 0 0 var(--sp-2); max-width: 70ch; line-height: 1.5; }
-.guide-entry .guide-more { color: var(--text-muted); }
+.guide-entry p { margin: 0; line-height: 1.5; }
+.help-points { margin: var(--sp-2) 0 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-1); line-height: 1.5; color: var(--text-muted); }
 
 /* Informazione di un singolo campo dentro un pannello: icona che apre il testo sotto. */
-.label-with-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-1); }
-.label-with-info .info-toggle { width: 28px; height: 28px; color: var(--text-muted); }
-.info-text { flex-basis: 100%; font-size: var(--fs-sm); color: var(--text-muted); max-width: 70ch; }
-.info-text p { margin: var(--sp-1) 0; }
+.label-with-info { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: var(--sp-1); }
+.label-with-info .field-label { margin-bottom: 0; }
+.label-with-info .info-toggle { width: 28px; height: 28px; min-height: 28px; margin-left: var(--sp-1); padding: 0; color: var(--text-muted); }
+.label-with-info .info-toggle[aria-expanded="true"] { color: var(--accent); }
+.info-text { flex-basis: 100%; padding: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text); max-width: 70ch; }
+/* Due classi in piu': deve prevalere su «.confirm-box p». */
+.label-with-info .info-text p { margin: 0; }
+.info-text .help-points { margin-top: var(--sp-1); }
 
 /* Fasce d'intensita' per sistema di zone: tabella al posto di sei campi sparsi (UX-43). */
 
@@ -1548,8 +1563,6 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
 .figures > .figure-wide { flex-basis: 100%; max-width: none; }
 /* «chiave» nella tabella delle sedute: un mini badge al posto del punto mediano. */
 .key-badge { margin-left: var(--sp-1); padding: 0 var(--sp-1); }
-/* L'icona Info accanto al titolo, non all'estremo destro (Feedback, ADR 0059). */
-.section-head.title-with-info .section-title { flex: 0 1 auto; }
 
 /* Dettagli: voci richiudibili in un solo riquadro, chiuse all'arrivo, con il riepilogo da chiuse. */
 .detail-group { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }

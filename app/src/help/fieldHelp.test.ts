@@ -47,6 +47,8 @@ describe("aiuti contestuali", () => {
     for (const [key, help] of entries) {
       if (typeof help.claude === "string") expect(at(ctx, help.claude), key).not.toBeUndefined();
     }
+    // Chi dichiara un invio (o un divieto) a Claude lo dice anche nel testo.
+    expect(entries.filter(([, h]) => h.claude !== undefined && !/Claude/.test([h.text, ...(h.points ?? [])].join(" "))).map(([k]) => k)).toEqual([]);
     // Campi dichiarati come mai inviati.
     expect(text).not.toContain("giulia@example.test");
     expect(text).not.toContain("CHIAVE-SEGRETA");
@@ -63,6 +65,11 @@ const SOURCES = Object.values(
 const EXAMPLES = new Set(["uscita in bici col gruppo", "carico 1", "carico 1 di 3", "scarico"]);
 
 describe("guida dei gruppi di dati (D-04)", () => {
+  it("testi brevi: una frase per dire cos'e', poi al massimo cinque punti (ADR 0064)", () => {
+    expect(entries.filter(([, h]) => h.text.length > 110).map(([k]) => k)).toEqual([]);
+    expect(entries.filter(([, h]) => (h.points ?? []).length > 5 || (h.points ?? []).some((p) => p.length > 130)).map(([k]) => k)).toEqual([]);
+  });
+
   it("ogni voce della guida ha un testo, e ogni testo e' in una guida o in un'icona Info dei dialoghi del piano", () => {
     const used = new Set<string>(Object.values(GUIDES).flatMap((g) => g.entries.map((e) => e.help)));
     // InfoToggle: pannello della seduta e «Segna come svolta» (ADR 0058).
@@ -71,7 +78,7 @@ describe("guida dei gruppi di dati (D-04)", () => {
   });
 
   it("le etichette citate fra «» esistono nell'interfaccia", () => {
-    const quoted = entries.flatMap(([, h]) => [...`${h.text} ${h.more ?? ""}`.matchAll(/«([^»]+)»/g)].map((m) => m[1]));
+    const quoted = entries.flatMap(([, h]) => [...[h.text, ...(h.points ?? [])].join(" ").matchAll(/«([^»]+)»/g)].map((m) => m[1]));
     const missing = quoted.filter((q) => {
       if (EXAMPLES.has(q)) return false;
       // «Porta Intervals.icu a N zone»: N sta per un numero calcolato nel codice.

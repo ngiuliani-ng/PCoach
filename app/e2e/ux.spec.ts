@@ -86,13 +86,13 @@ test("Profilo: sezioni chiuse con il riepilogo, guida dall'icona Info chiusa da 
   await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
   const identity = page.getByRole("button", { name: /^Identità/ });
   await expect(identity).toHaveAttribute("aria-expanded", "false");
-  await expect(identity).toContainText("Giulia Ferri, 36 anni, senza email");
+  await expect(identity).toHaveAccessibleDescription("Giulia Ferri, 36 anni, senza email");
   // Nessun testo d'aiuto sotto i campi: la spiegazione e' nella guida.
   await expect(page.getByText("Come lo usa PCoach")).toHaveCount(0);
   await openSection(page, "Vincoli e disponibilità");
   await page.getByLabel("Sessioni a settimana (obiettivo)").fill("4");
   await page.getByRole("button", { name: "Guida: Vincoli e disponibilità" }).click();
-  const guide = page.getByRole("dialog", { name: "Vincoli e disponibilità" });
+  const guide = page.getByRole("dialog", { name: "Guida: Vincoli e disponibilità" });
   await expect(guide).toContainText("Disponibilità e durata massima sono vincoli");
   await page.goBack();
   await expect(guide).toHaveCount(0);
@@ -111,9 +111,9 @@ test("Impostazioni: le regole avanzate partono chiuse con il riepilogo; un ripri
   for (const title of ["Classificazione delle sedute"]) {
     const toggle = page.getByRole("button", { name: new RegExp(`^${title}`) });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toContainText("Valori predefiniti");
+    await expect(toggle).toHaveAccessibleDescription("Valori predefiniti");
   }
-  await expect(page.getByRole("button", { name: /^Modelli di zone/ })).toContainText("Modelli predefiniti");
+  await expect(page.getByRole("button", { name: /^Modelli di zone/ })).toHaveAccessibleDescription("Modelli predefiniti");
   await page.getByRole("button", { name: /^Classificazione delle sedute/ }).click();
   await page.getByLabel("Seduta svolta da (% della durata)").fill("75");
   await expect(page.getByRole("button", { name: /^Classificazione delle sedute/ })).toHaveAttribute("aria-expanded", "true");
@@ -729,4 +729,36 @@ test("cambiare tab in fondo a una vista lunga riporta le tab sotto l'intestazion
   // Le tab sono visibili, sotto l'intestazione sticky e dentro la finestra.
   expect(tabs.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
   expect(tabs.y + tabs.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+});
+
+test("icone Info: accanto al titolo e centrate, il riepilogo apre la sezione, guida a punti (ADR 0064)", async ({ page }) => {
+  await installMockBackend(page, createState());
+  const offsets = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("button[aria-label^='Guida: ']")].filter((b) => b.offsetParent).map((b) => {
+    const icon = b.querySelector("svg")!.getBoundingClientRect();
+    const head = b.closest(".section-head")!;
+    const title = (head.querySelector(".section-name") ?? head.querySelector("h2"))!.getBoundingClientRect();
+    return { dy: Math.abs(icon.top + icon.height / 2 - (title.top + title.height / 2)), gap: icon.left - title.right };
+  }));
+  for (const [url, n] of [[`./#/atleta/${ATHLETE_ID}/profilo`, 9], ["./#/impostazioni", 4], [`./#/atleta/${ATHLETE_ID}/feedback`, 1]] as const) {
+    await page.goto(url);
+    await expect.poll(async () => (await offsets()).length).toBe(n);
+    for (const o of await offsets()) {
+      expect(o.dy).toBeLessThanOrEqual(1);
+      expect(o.gap).toBeGreaterThan(0);
+      expect(o.gap).toBeLessThan(20);
+    }
+  }
+  await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
+  const toggle = page.locator("#sec-obiettivi .section-toggle");
+  const summary = (await page.locator("#sec-obiettivi .section-summary").boundingBox())!;
+  await page.mouse.click(summary.x + 40, summary.y + summary.height / 2);
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  // L'icona apre la guida, non chiude la sezione.
+  await page.getByRole("button", { name: "Guida: Obiettivi" }).click();
+  const guide = page.getByRole("dialog", { name: "Guida: Obiettivi" });
+  await expect(guide.getByRole("heading", { level: 3 })).toHaveText(["Periodizzazione", "Eventi target e tapering"]);
+  await expect(guide.getByRole("listitem").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
 });

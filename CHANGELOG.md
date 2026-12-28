@@ -12,6 +12,18 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Modificato
+- Guide delle icone Info riscritte: una frase che dice cos'è il dato, poi punti brevi su cosa cambia; voci separate da filetti, pannello più stretto con «Guida: …» nel titolo — erano paragrafi lunghi e grigi, difficili da scorrere — docs: design-ui, decisioni/0064.
+- Icone Info subito accanto al titolo e centrate anche nel Profilo e nelle Impostazioni, come nel Feedback — stavano al bordo destro, lontane da ciò che spiegano — docs: design-ui, decisioni/0064.
+- Guida del feedback: aggiunte le voci «Aderenza» e «Sedute chiave» — la tab mostra questi termini senza spiegarli — docs: design-ui.
+
+### Corretto
+- Icone Info fuori asse rispetto al titolo, fino a 6px su PC e 10px sul telefono («Identità», «Feedback settimanale») — docs: nessuno.
+- Testi delle guide non più esatti: il carico si aggiorna anche ogni 30 minuti; la risposta di Claude si incolla nel dialogo di generazione, non nelle Impostazioni; i modelli di zone danno anche i watt; il feedback mostra la distribuzione dell'intensità — docs: nessuno.
+
+### Interno
+- Test sulle lunghezze dei testi d'aiuto e su ciò che dicono di Claude; test e2e sulla posizione delle icone Info — docs: design-ui.
+
 ## [1.19.0] — 2026-12-28
 
 Sweet Spot (SS) come target della bici in potenza: nel selettore della zona, nella generazione e su Intervals.icu.
