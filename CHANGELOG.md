@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.20.0] — 2026-12-28
+
+Info: testi brevi a punti, corretti dove non erano più esatti, e icone accanto al titolo ovunque.
+
 ### Modificato
 - Guide delle icone Info riscritte: una frase che dice cos'è il dato, poi punti brevi su cosa cambia; voci separate da filetti, pannello più stretto con «Guida: …» nel titolo — erano paragrafi lunghi e grigi, difficili da scorrere — docs: design-ui, decisioni/0064.
 - Icone Info subito accanto al titolo e centrate anche nel Profilo e nelle Impostazioni, come nel Feedback — stavano al bordo destro, lontane da ciò che spiegano — docs: design-ui, decisioni/0064.
