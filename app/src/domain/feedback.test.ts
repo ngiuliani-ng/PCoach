@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { buildFeedbackInput, type AnalysisInput } from "@shared/feedback/contract.ts";
 import { normalizeActivities } from "@shared/feedback/normalize.ts";
-import { completionColumns, recentCompletions, snapshotRefreshes } from "@shared/feedback/completion.ts";
+import { chosenCompletion, completionColumns, recentCompletions, snapshotRefreshes } from "@shared/feedback/completion.ts";
 import { athleteMessageProblems, buildFeedbackSchema, validateFeedbackOutput, buildFeedbackPrompt } from "@shared/feedback/output.ts";
 import { adherenceOf, athleteAdherenceLine } from "@shared/feedback/adherence.ts";
 import { DEFAULT_FEEDBACK_PARAMS, loadProgressionOf, resolveFeedbackParams, validateFeedbackParams } from "@shared/feedback/params.ts";
@@ -346,6 +346,60 @@ describe("sedute svolte all'apertura della scheda", () => {
     const ws = [wk("old", "2026-09-30", "running", 40), wk("none", "2026-10-15", "swimming", 40)];
     const as = [act("x", "2026-09-30T08:00:00", "running", 40)];
     expect(recentCompletions(ws, as, today)).toEqual([]);
+  });
+});
+
+describe("attività scelte dal coach (ADR 0066)", () => {
+  const today = "2026-10-20";
+  // Riscaldamento, seduta e defaticamento registrati come tre corse; l'evento e' abbinato alla seconda.
+  const three = [
+    act("warm", "2026-10-20T20:04:50", "running", 10, { icu_rpe: 2, distance: 1781, icu_training_load: 8 }),
+    act("main", "2026-10-20T20:15:23", "running", 55, { icu_rpe: 9, distance: 11680, icu_training_load: 64, paired_event_id: 5 }),
+    act("cool", "2026-10-20T21:11:17", "running", 7, { icu_rpe: 1, distance: 1178, icu_training_load: 5 })
+  ];
+  const run = (extra: Partial<PlannedWorkout> = {}) => wk("w", today, "running", 55, { remote_event_id: 5, ...extra });
+
+  it("più attività: minuti, metri e carico si sommano, RPE e id della più lunga, inizio della prima", () => {
+    const c = chosenCompletion(run(), ["warm", "main", "cool"], three, today)!;
+    expect(c).toMatchObject({
+      activity_id: "main", completed_at: "2026-10-20T18:04:50Z", outcome: "over",
+      snapshot: { activity_minutes: 72, activity_meters: 14639, activity_load: 77, activity_rpe: 9 }
+    });
+    expect(c.ratio).toBeCloseTo(1.31, 2);
+    expect(chosenCompletion(run(), ["altra"], three, today)).toBeNull();
+  });
+
+  it("avvio per sbaglio: la scelta vale più dell'evento abbinato su Intervals.icu", () => {
+    const rides = [act("falso", "2026-10-20T10:16:46", "cycling", 4, { paired_event_id: 5 }), act("vero", "2026-10-20T11:30:00", "cycling", 170)];
+    const ride = wk("w", today, "cycling", 175, { remote_event_id: 5 });
+    expect(recentCompletions([ride], rides, today)[0]).toMatchObject({ activity_id: "falso", outcome: "short" });
+    expect(recentCompletions([{ ...ride, activity_choice: { included: ["vero"], excluded: ["falso"] } }], rides, today)[0]).toMatchObject({ activity_id: "vero", outcome: "completed" });
+  });
+
+  it("un'attività esclusa non si riabbina, e quella arrivata dopo sì", () => {
+    const short = act("falso", "2026-10-20T10:16:46", "cycling", 4, { paired_event_id: 5 });
+    const ride = wk("w", today, "cycling", 175, { remote_event_id: 5, activity_choice: { included: [], excluded: ["falso"] } });
+    expect(recentCompletions([ride], [short], today)).toEqual([]);
+    expect(recentCompletions([ride], [short, act("vero", "2026-10-20T11:30:00", "cycling", 170)], today)[0]).toMatchObject({ activity_id: "vero" });
+  });
+
+  it("nel feedback le attività scelte sono abbinate e non extra; se sono state eliminate valgono le regole automatiche", () => {
+    const period = { start: "2026-10-19", end: "2026-10-25" };
+    const choice = { included: ["warm", "main", "cool"], excluded: [] };
+    const r = buildFeedbackInput(input([run({ activity_choice: choice })], three, { period, today: "2026-10-26" }));
+    expect(outcome(r, "w")).toMatchObject({ method: "coach_choice", done_minutes: 72, outcome: "over" });
+    expect(r.activities.map((a) => a.classification)).toEqual(["matched", "matched", "matched"]);
+    const gone = buildFeedbackInput(input([run({ activity_choice: { included: ["eliminata"], excluded: [] } })], three, { period, today: "2026-10-26" }));
+    expect(outcome(gone, "w")).toMatchObject({ method: "paired_event", activity_ids: ["main"] });
+  });
+
+  it("la rilettura dei dati somma tutte le attività scelte e si ferma se ne manca una", () => {
+    const recorded = {
+      id: "w", completion_source: "intervals", completed_activity_id: "main", activity_choice: { included: ["warm", "main", "cool"], excluded: [] },
+      activity_minutes: 72, activity_meters: 14639, activity_load: 77, activity_rpe: null
+    };
+    expect(snapshotRefreshes([recorded], three)[0].snapshot).toEqual({ activity_minutes: 72, activity_meters: 14639, activity_load: 77, activity_rpe: 9 });
+    expect(snapshotRefreshes([recorded], three.slice(1))).toEqual([]);
   });
 });
 

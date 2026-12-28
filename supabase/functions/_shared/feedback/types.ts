@@ -2,11 +2,20 @@
 // normalizzate, abbinamenti e contratto passato al modello e salvato con la valutazione.
 import type { Discipline, TargetMetric, WorkoutStructure } from "../workouts/structure.ts";
 
-export const ANALYSIS_VERSION = "1.3.0";
+export const ANALYSIS_VERSION = "1.4.0";
 
 export interface Period {
   start: string; // lunedi'
   end: string; // domenica
+}
+
+/**
+ * Attivita' scelte dal coach per una seduta (ADR 0066). `included` non vuoto: la seduta e' fatta di
+ * quelle. `included` vuoto: abbinamento automatico, senza quelle in `excluded`.
+ */
+export interface ActivityChoice {
+  included: string[];
+  excluded: string[];
 }
 
 /** Seduta approvata del periodo, come letta dal database. */
@@ -24,6 +33,8 @@ export interface PlannedWorkout {
   completed_at: string | null;
   /** Evento su Intervals.icu (workout_sync.remote_event_id), se inviata. */
   remote_event_id: number | null;
+  /** Scelta del coach; assente o null: abbinamento automatico. */
+  activity_choice?: ActivityChoice | null;
 }
 
 /** Modifica del coach a una seduta del periodo durante il periodo (da workout_events). */
@@ -134,7 +145,7 @@ export type SessionOutcome =
   | "pending"
   | "ambiguous";
 
-export type MatchMethod = "paired_event" | "same_day" | "same_day_order" | "split" | "moved" | "substitution";
+export type MatchMethod = "coach_choice" | "paired_event" | "same_day" | "same_day_order" | "split" | "moved" | "substitution";
 export type Confidence = "confirmed" | "high" | "medium" | "low";
 
 export interface SessionResult {

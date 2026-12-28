@@ -7,8 +7,9 @@ import { supabase } from "../services/supabase";
 import type { SyncRow, SyncableWorkout } from "@shared/workouts/sync.ts";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
 import type { ApplyPayload, WeekMeta } from "../domain/regeneration";
-import { completionColumns, RECENT_COMPLETION_DAYS, recentCompletions, snapshotRefreshes, type ActivitySnapshot, type CompletionOutcome } from "@shared/feedback/completion.ts";
+import { chosenCompletion, completionColumns, completionsIn, RECENT_COMPLETION_DAYS, recentCompletions, snapshotRefreshes, type ActivitySnapshot, type CompletionOutcome } from "@shared/feedback/completion.ts";
 import type { FeedbackParams } from "@shared/feedback/params.ts";
+import type { ActivityChoice, RawActivity } from "@shared/feedback/types.ts";
 import { addDaysISO, todayISO } from "@shared/workouts/calendar.ts";
 import { fetchActivities } from "../services/intervals";
 import { manualActivity } from "../services/intervalsSync";
@@ -27,6 +28,8 @@ export interface WorkoutRecord extends SyncableWorkout, Partial<ActivitySnapshot
   /** Esito rispetto al prescritto, per le sedute svolte riconosciute da Intervals.icu (ADR 0021). */
   completion_outcome: CompletionOutcome | null;
   completion_ratio: number | null;
+  /** Attivita' scelte dal coach (ADR 0066); null: abbinamento automatico. */
+  activity_choice: ActivityChoice | null;
   created_at: string;
   updated_at: string;
 }
@@ -75,12 +78,14 @@ export interface GenerationRecord {
 export type Result<T = undefined> = { ok: true; value: T; message?: string } | { ok: false; message: string; conflict?: boolean };
 
 const WORKOUT_COLUMNS =
-  "id, athlete_id, plan_id, generation_id, planned_date, slot, discipline, title, objective, notes_for_athlete, duration_min, structure, primary_target, status, superseded_by, locked, needs_review, completed_at, completed_activity_id, completion_source, completion_outcome, completion_ratio, activity_minutes, activity_meters, activity_load, activity_rpe, revision, created_at, updated_at";
+  "id, athlete_id, plan_id, generation_id, planned_date, slot, discipline, title, objective, notes_for_athlete, duration_min, structure, primary_target, status, superseded_by, locked, needs_review, completed_at, completed_activity_id, completion_source, completion_outcome, completion_ratio, activity_minutes, activity_meters, activity_load, activity_rpe, activity_choice, revision, created_at, updated_at";
 
 /** Oltre questo tempo una generazione senza proposta non ricevera' piu' risposta (proxy: 150 s). */
 const ORPHAN_MINUTES = 30;
 /** Colonne dell'esecuzione azzerate quando una seduta e' segnata a mano o torna non svolta. */
 const NO_ACTIVITY = { completed_activity_id: null, completion_outcome: null, completion_ratio: null, activity_minutes: null, activity_meters: null, activity_load: null, activity_rpe: null };
+/** Giorni letti prima e dopo la seduta per scegliere le attivita': un evento abbinato su Intervals.icu puo' essere svolto in un altro giorno. */
+const CHOICE_DAYS = 7;
 /** Esito della registrazione su Intervals.icu di una seduta segnata a mano (ADR 0054). */
 export type ManualIcuOutcome = "created" | "no_key" | "failed";
 
@@ -350,6 +355,48 @@ export const useWorkoutsStore = defineStore("workouts", {
       const r = await this.update(id, { ...NO_ACTIVITY, completed_at: null, completion_source: null });
       if (r.ok && remote) void this.refreshLoad(w.athlete_id);
       return r;
+    },
+
+    // ---------- Attivita' scelte dal coach (ADR 0066) ----------
+    /** Attivita' di Intervals.icu intorno al giorno della seduta, fra cui scegliere. */
+    async activitiesAround(id: string): Promise<Result<RawActivity[]>> {
+      const w = this.byId(id);
+      const apiKey = w && useAthletesStore().athletes[w.athlete_id]?.integrations?.intervals_icu_api_key?.trim();
+      if (!w || !apiKey) return { ok: false, message: "Questo atleta non ha una chiave Intervals.icu." };
+      const today = todayISO();
+      const last = addDaysISO(w.planned_date, CHOICE_DAYS);
+      const res = await fetchActivities(apiKey, addDaysISO(w.planned_date, -CHOICE_DAYS), last < today ? last : today);
+      return res.ok ? { ok: true, value: res.activities } : { ok: false, message: "Non riesco a leggere le attività da Intervals.icu: riprova." };
+    },
+
+    /** La seduta e' fatta delle attivita' in `included`; senza nessuna torna non svolta e quelle in `excluded` non si riabbinano. */
+    async chooseActivities(id: string, choice: ActivityChoice, activities: RawActivity[], params?: FeedbackParams): Promise<Result<WorkoutRecord>> {
+      const w = this.byId(id);
+      if (!w) return { ok: false, message: "Seduta non trovata." };
+      if (!choice.included.length) {
+        return this.update(id, { ...NO_ACTIVITY, completed_at: null, completion_source: null, activity_choice: choice.excluded.length ? choice : null });
+      }
+      const pace = useAthletesStore().paceContexts[w.athlete_id] ?? null;
+      const c = chosenCompletion({ ...w, remote_event_id: null }, choice.included, activities, todayISO(), params, pace);
+      if (!c) return { ok: false, message: "Le attività scelte non hanno dati utilizzabili." };
+      return this.update(id, { ...(completionColumns(c) as Partial<WorkoutRecord>), activity_choice: choice });
+    },
+
+    /** Toglie la scelta del coach e riapplica subito la regola automatica. */
+    async automaticActivities(id: string, activities: RawActivity[], params?: FeedbackParams): Promise<Result<WorkoutRecord>> {
+      const w = this.byId(id);
+      if (!w) return { ok: false, message: "Seduta non trovata." };
+      const approved = this.workouts
+        .filter((x) => x.status === "approved")
+        .map((x) => ({
+          ...x, remote_event_id: this.syncRows[x.id]?.remote_event_id ?? null,
+          ...(x.id === id ? { completed_at: null, activity_choice: null } : {})
+        }));
+      const window = { start: addDaysISO(w.planned_date, -CHOICE_DAYS), end: addDaysISO(w.planned_date, CHOICE_DAYS) };
+      const pace = useAthletesStore().paceContexts[w.athlete_id] ?? null;
+      const c = completionsIn(approved, activities, window, todayISO(), params, pace).find((x) => x.workout_id === id);
+      const execution = c ? (completionColumns(c) as Partial<WorkoutRecord>) : { ...NO_ACTIVITY, completed_at: null, completion_source: null };
+      return this.update(id, { ...execution, activity_choice: null });
     },
 
     async reloadOne(id: string) {

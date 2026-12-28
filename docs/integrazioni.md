@@ -23,7 +23,14 @@ Le sedute segnate come svolte a mano entrano nel carico perché PCoach le regist
 
 Il feedback settimanale non usa il log della scheda: legge carico e benessere direttamente da Intervals.icu al momento della valutazione.
 
-**Sedute svolte all'apertura della scheda**: dopo il caricamento delle sedute, l'app legge le attività degli ultimi 14 giorni (`fetchActivities`) e segna come svolte le sedute approvate abbinate con certezza: evento abbinato su Intervals.icu (`paired_event_id`), oppure stesso giorno e stessa disciplina con una sola coppia possibile (`recentCompletions` in `_shared/feedback/completion.ts`, la stessa regola dell'analisi del feedback). Con la seduta si salvano l'esito rispetto al prescritto (sotto `completed_min_pct` è «Svolta in parte») e i dati dell'attività: minuti, metri, carico e RPE. Per le sedute già svolte nella stessa finestra i dati dell'attività vengono riletti, così un RPE inserito più tardi dall'atleta arriva comunque in PCoach. Gli abbinamenti incerti (più sedute nello stesso giorno, spostamenti, sostituzioni) restano «Non registrata». Questa lettura non scrive nulla su Intervals.icu, e un errore lascia le sedute come sono.
+**Sedute svolte all'apertura della scheda**: dopo il caricamento delle sedute, l'app legge le attività degli ultimi 14 giorni (`fetchActivities`) e segna come svolte le sedute approvate abbinate con certezza: attività scelte dal coach, evento abbinato su Intervals.icu (`paired_event_id`), oppure stesso giorno e stessa disciplina con una sola coppia possibile (`recentCompletions` in `_shared/feedback/completion.ts`, la stessa regola dell'analisi del feedback). Con la seduta si salvano l'esito rispetto al prescritto (sotto `completed_min_pct` è «Svolta in parte») e i dati dell'attività: minuti, metri, carico e RPE. Per le sedute già svolte nella stessa finestra i dati dell'attività vengono riletti, così un RPE inserito più tardi dall'atleta arriva comunque in PCoach. Una seduta già svolta non si riabbina da sola. Gli abbinamenti incerti (più sedute nello stesso giorno, spostamenti, sostituzioni) restano «Non registrata»: il coach li risolve scegliendo le attività (sotto). Questa lettura non scrive nulla su Intervals.icu, e un errore lascia le sedute come sono.
+
+**Attività scelte dal coach** ([decisioni/0066](decisioni/0066-attivita-della-seduta-scelte-dal-coach.md)): «Cambia attività» nel pannello della seduta legge le attività dei 7 giorni prima e dopo e mostra quelle del giorno nella stessa disciplina, più quelle già abbinate (`activityOptions` in `app/src/domain/activityChoice.ts`).
+- Con una o più attività la seduta è svolta con quelle: esito sul totale, dati sommati, RPE della più lunga (`chosenCompletion` in `_shared/feedback/completion.ts`). La rilettura dei dati aggiorna la somma solo se ci sono tutte.
+- Senza attività la seduta torna non svolta e quelle escluse non si riabbinano; un'attività arrivata dopo sì.
+- «Torna all'automatico» toglie la scelta e riapplica subito la regola.
+- Non si scrive nulla su Intervals.icu: attività, abbinamento all'evento e carico restano come sono.
+- Non vale per le sedute segnate a mano e serve la chiave Intervals.icu. Le attività senza dati non si possono scegliere.
 
 Errori gestiti esplicitamente: chiave non valida (401), altri errori HTTP, errori di rete/CORS. L'esito compare come stato accanto al campo della chiave nel Profilo («Chiave valida.», «Chiave non valida…», «Non verificabile ora…»), senza bloccare il resto dell'interfaccia.
 
@@ -197,6 +204,7 @@ Chiamata lato server dentro `weekly-feedback` (contratto in [backend.md](backend
   - le attività senza dati via API (ad esempio importate da Strava) sono «non disponibili»;
   - due attività della stessa disciplina iniziate entro 5 minuti e con durate entro il 10% sono un doppione: resta quella con più sensori.
 - **Abbinamento** (`match.ts`), in ordine di priorità:
+  - **R0** attività scelte dal coach ([decisioni/0066](decisioni/0066-attivita-della-seduta-scelte-dal-coach.md)), confidenza `confirmed`; quelle escluse non si abbinano alla seduta in R1-R4. Se quelle scelte non ci sono più, valgono le regole seguenti;
   - **R1** evento abbinato su Intervals.icu (`paired_event_id` = `workout_sync.remote_event_id`), confidenza `confirmed`;
   - **R2** stesso giorno e stessa disciplina, coppia unica, `high`;
   - **R3** più sedute e attività nello stesso giorno, abbinate per ordine se le durate sono compatibili, `medium`, altrimenti «ambiguo»;

@@ -197,7 +197,7 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
   if (weekStart <= today) {
     const until = weekEnd < today ? weekEnd : today;
     const { data: approved } = await db.from("workouts")
-      .select("id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, workout_sync(provider, remote_event_id)")
+      .select("id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, activity_choice, workout_sync(provider, remote_event_id)")
       .eq("athlete_id", athleteId).eq("status", "approved").gte("planned_date", weekStart).lte("planned_date", until);
     type Row = Omit<PlannedWorkout, "remote_event_id"> & { workout_sync?: { provider: string; remote_event_id: number | null }[] };
     const planned: PlannedWorkout[] = ((approved ?? []) as Row[]).map(({ workout_sync, ...w }) => ({

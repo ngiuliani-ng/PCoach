@@ -1,5 +1,5 @@
 // Abbinamento deterministico fra sedute approvate e attivita' (ADR 0019, regole R1-R7 di
-// docs/audit/2026-10-feedback/04). Ogni attivita' appartiene al massimo a una seduta; una
+// docs/audit/2026-10-feedback/04), dopo le attivita' scelte dal coach (R0, ADR 0066). Ogni attivita' appartiene al massimo a una seduta; una
 // seduta senza attivita' non e' mai "non svolta": e' "non registrata", "dato non disponibile"
 // o "in programma". Nei casi che le regole non separano l'esito e' "ambiguo".
 import { addDaysISO, daysBetween, weekdayName } from "../workouts/calendar.ts";
@@ -128,10 +128,21 @@ export function matchWeek(input: MatchInput): MatchResult {
   const freeOn = (date: string, discipline: string) =>
     usable.filter((a) => freeActs.has(a.id) && a.date === date && a.discipline === discipline);
 
-  // R1: evento abbinato su Intervals.icu.
+  const excludes = (w: PlannedWorkout, a: NormalizedActivity) => !!w.activity_choice?.excluded.includes(a.id);
+
+  // R0: attivita' scelte dal coach (ADR 0066). Di un doppione vale la copia tenuta. Se su
+  // Intervals.icu non ne resta nessuna, la seduta segue le regole automatiche.
+  const keptId = new Map(input.activities.map((a) => [a.id, a.duplicate_of ?? a.id]));
   for (const w of workouts) {
+    const chosen = new Set((w.activity_choice?.included ?? []).map((id) => keptId.get(id) ?? id));
+    const acts = usable.filter((a) => freeActs.has(a.id) && chosen.has(a.id));
+    if (acts.length) assign(w, acts, "coach_choice", "confirmed");
+  }
+
+  // R1: evento abbinato su Intervals.icu.
+  for (const w of workouts.filter(isFree)) {
     if (w.remote_event_id == null) continue;
-    const a = usable.find((x) => freeActs.has(x.id) && x.paired_event_id === w.remote_event_id);
+    const a = usable.find((x) => freeActs.has(x.id) && x.paired_event_id === w.remote_event_id && !excludes(w, x));
     if (a) assign(w, [a], "paired_event", "confirmed");
   }
 
@@ -143,13 +154,13 @@ export function matchWeek(input: MatchInput): MatchResult {
   }
   for (const [key, ws] of groups) {
     const [date, discipline] = key.split("|");
-    const acts = freeOn(date, discipline).sort((a, b) => a.start_local.localeCompare(b.start_local));
+    const acts = freeOn(date, discipline).filter((a) => !ws.every((w) => excludes(w, a))).sort((a, b) => a.start_local.localeCompare(b.start_local));
     if (!acts.length) continue;
     if (ws.length === 1 && acts.length === 1) {
       assign(ws[0], acts, "same_day", "high");
     } else if (ws.length === acts.length) {
       const ordered = [...ws].sort((a, b) => a.slot - b.slot);
-      if (ordered.every((w, i) => compatible(ratioOf(w, [acts[i]], pace).ratio))) ordered.forEach((w, i) => assign(w, [acts[i]], "same_day_order", "medium"));
+      if (ordered.every((w, i) => !excludes(w, acts[i]) && compatible(ratioOf(w, [acts[i]], pace).ratio))) ordered.forEach((w, i) => assign(w, [acts[i]], "same_day_order", "medium"));
       else markAmbiguous(ws, acts);
     } else if (ws.length === 1) {
       const { ratio } = ratioOf(ws[0], acts, pace);

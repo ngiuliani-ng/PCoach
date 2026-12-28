@@ -722,3 +722,56 @@ test("editor della struttura: nella ripetuta righe con filetti, icone al passagg
   await tools.getByRole("button", { name: "Sposta giù" }).focus();
   await expect(tools).toHaveCSS("opacity", "1");
 });
+
+test("«Cambia attività»: il coach sceglie le attività della seduta, le toglie e torna all'automatico (ADR 0066)", async ({ page }) => {
+  const state = createState();
+  const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
+  const id = "00000000-0000-4000-8000-000000000997";
+  state.tables.workouts.push({ ...base, id, planned_date: "2026-10-09", title: "Corsa facile" });
+  state.tables.workout_sync.push({ ...state.tables.workout_sync[0], workout_id: id, remote_event_id: 777, external_id: `pcoach:${id}`, synced_revision: 1, synced_date: "2026-10-09" });
+  const run = (activity: string, time: string, minutes: number, extra = {}) => ({
+    id: activity, type: "Run", source: "GARMIN_CONNECT", name: `Corsa ${activity}`, start_date_local: `2026-10-09T${time}:00`, start_date: `2026-10-09T${time}:00Z`,
+    moving_time: minutes * 60, distance: minutes * 200, icu_training_load: minutes, icu_rpe: 3, ...extra
+  });
+  // Un avvio per sbaglio abbinato all'evento su Intervals.icu, poi la corsa vera e il defaticamento.
+  state.activities = [run("falsa", "08:00", 4, { paired_event_id: 777 }), run("vera", "09:00", 40, { icu_rpe: 7 }), run("fine", "09:41", 5)];
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
+  const saved = () => state.tables.workouts.find((w) => w.id === id)!;
+
+  await expect.poll(() => saved().completed_activity_id).toBe("falsa");
+  await page.getByRole("button", { name: /Apri Corsa facile/ }).click();
+  const drawer = page.getByRole("dialog", { name: "Corsa facile", exact: true });
+  await expect(drawer).toContainText("Svolta in parte su Intervals.icu");
+
+  await drawer.getByRole("button", { name: "Cambia attività" }).click();
+  const ask = page.getByRole("dialog", { name: "Attività di «Corsa facile»" });
+  await expect(ask.getByRole("checkbox")).toHaveCount(3);
+  await expect(ask.getByRole("checkbox", { name: /08:00/ })).toBeChecked();
+  await expect(ask.getByRole("button", { name: "Salva" })).toBeDisabled();
+  await ask.getByRole("checkbox", { name: /08:00/ }).uncheck();
+  await ask.getByRole("checkbox", { name: /09:00/ }).check();
+  await ask.getByRole("checkbox", { name: /09:41/ }).check();
+  await expect(ask).toContainText("Totale 45 min, 9 km su 45 min previsti.");
+  await ask.getByRole("button", { name: "Salva" }).click();
+  await expect(ask).toBeHidden();
+  await expect(drawer).toContainText("2 attività scelte da te.");
+  expect(saved()).toMatchObject({ completed_activity_id: "vera", completion_outcome: "completed", activity_minutes: 45, activity_rpe: 7, activity_choice: { included: ["vera", "fine"], excluded: ["falsa"] } });
+
+  // Nessuna attività: la seduta non risulta svolta e, riaprendo la scheda, le escluse non tornano.
+  await drawer.getByRole("button", { name: "Cambia attività" }).click();
+  await ask.getByRole("checkbox", { name: /09:00/ }).uncheck();
+  await ask.getByRole("checkbox", { name: /09:41/ }).uncheck();
+  await ask.getByRole("button", { name: "Salva" }).click();
+  await expect(drawer).toContainText("Non risulta svolta su Intervals.icu.");
+  const reread = page.waitForResponse((r) => r.url().includes("intervals.icu") && r.url().includes("/activities"));
+  await page.reload();
+  await reread;
+  await expect(drawer).toContainText("Non risulta svolta su Intervals.icu.");
+  expect(saved().completed_at).toBeNull();
+
+  await drawer.getByRole("button", { name: "Scegli attività" }).click();
+  await ask.getByRole("button", { name: "Torna all'automatico" }).click();
+  await expect(drawer).toContainText("Svolta in parte su Intervals.icu");
+  expect(saved()).toMatchObject({ completed_activity_id: "falsa", activity_choice: null });
+});

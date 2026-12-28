@@ -30,6 +30,7 @@ import StructureBar from "./StructureBar.vue";
 import WorkoutBadges from "./WorkoutBadges.vue";
 import WorkoutView from "./WorkoutView.vue";
 import MarkDoneDialog from "./MarkDoneDialog.vue";
+import ActivityChoiceDialog from "./ActivityChoiceDialog.vue";
 import InfoToggle from "../ui/InfoToggle.vue";
 import { Ban, Check, ChevronLeft, ChevronRight, CircleCheck, Pencil, RotateCcw, Trash2, X } from "lucide-vue-next";
 
@@ -118,7 +119,7 @@ function go(w: { id: string } | null) {
   if (w) emit("open", w.id);
 }
 function onArrow(event: KeyboardEvent) {
-  if (editing.value || doneDialog.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (editing.value || doneDialog.value || choosing.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   if (document.querySelector(".confirm-overlay")) return;
   const target = event.target as HTMLElement | null;
@@ -147,6 +148,15 @@ const manualDone = computed(() => original.value.completion_source === "manual" 
 const manualLoadValue = computed(() => (original.value.activity_rpe != null ? manualLoad(totals.value.seconds / 60, original.value.activity_rpe) : null));
 const doneDialog = ref<"mark" | "register" | null>(null);
 const registering = ref(false);
+// Attivita' della seduta scelte dal coach (ADR 0066): non per le sedute segnate a mano, che hanno
+// l'attivita' creata da PCoach.
+const choosing = ref(false);
+const canChoose = computed(() => hasIcuKey.value && !manualDone.value);
+const chosenCount = computed(() => (fromIntervals.value ? original.value.activity_choice?.included.length ?? 0 : 0));
+function onChosen() {
+  choosing.value = false;
+  showToast(original.value.completed_at ? "Attività della seduta aggiornate." : "La seduta non risulta svolta.");
+}
 async function confirmDone(rpe: number) {
   const wasDone = manualDone.value;
   doneDialog.value = null;
@@ -413,6 +423,10 @@ const exec = computed(() => execState(original.value, todayISO()));
                   <span class="vol-done" :style="{ width: doneBar.doneW + '%' }"></span>
                 </span>
                 <p v-if="activitySummary(original, totals.seconds)" class="drawer-done">{{ activitySummary(original, totals.seconds) }}.</p>
+                <p v-if="chosenCount || canChoose" class="drawer-done">
+                  <template v-if="chosenCount">{{ chosenCount === 1 ? "Attività scelta da te." : `${chosenCount} attività scelte da te.` }} </template>
+                  <button v-if="canChoose" type="button" class="link-btn" @click="choosing = true">Cambia attività</button>
+                </p>
               </template>
               <template v-else-if="exec === 'done'">
                 <p class="drawer-done">
@@ -427,7 +441,10 @@ const exec = computed(() => execState(original.value, todayISO()));
                   <button type="button" class="link-btn" :disabled="registering" @click="doneDialog = 'register'">Registra su Intervals.icu</button>
                 </p>
               </template>
-              <p v-else class="drawer-done">Non risulta svolta su Intervals.icu.</p>
+              <p v-else class="drawer-done">
+                Non risulta svolta su Intervals.icu.
+                <button v-if="canChoose" type="button" class="link-btn" @click="choosing = true">Scegli attività</button>
+              </p>
             </section>
           </template>
         </WorkoutView>
@@ -512,5 +529,6 @@ const exec = computed(() => execState(original.value, todayISO()));
       @confirm="confirmDone"
       @cancel="doneDialog = null"
     />
+    <ActivityChoiceDialog v-if="choosing" :workout-id="workoutId" :planned-seconds="totals.seconds" @saved="onChosen" @cancel="choosing = false" />
   </aside>
 </template>

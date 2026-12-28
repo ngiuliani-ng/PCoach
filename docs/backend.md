@@ -20,7 +20,8 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - `0014`: colonne `weekly_reviews.coach_text` e `coach_text_at`, il testo della bozza corretto dal coach ([decisioni/0038](decisioni/0038-bozza-del-feedback-salvata-e-storico-compatto.md));
 - `0015`: modello di Claude salvato allineato al nuovo predefinito ([decisioni/0041](decisioni/0041-migrazione-a-claude-sonnet-5-5.md));
 - `0016`: commento di `workouts.activity_rpe`, scritto anche dal coach quando segna una seduta svolta ([decisioni/0049](decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md));
-- `0017`: pulizia dei dati del sistema a 3 zone e delle soglie d'intensità tolte ([decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)).
+- `0017`: pulizia dei dati del sistema a 3 zone e delle soglie d'intensità tolte ([decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md));
+- `0020`: colonna `workouts.activity_choice`, le attività scelte dal coach per una seduta ([decisioni/0066](decisioni/0066-attivita-della-seduta-scelte-dal-coach.md)).
 
 - **`athletes`**: `id` (text, chiave primaria: l'identificativo di 8 caratteri generato dall'app), `data` (jsonb, l'intero `AthleteTrainingProfile` — vedi [modello-dati.md](modello-dati.md)), `updated_at` (timestamptz, usato per il controllo di concorrenza ottimistico).
 - **`app_settings`**: riga singola (`id = 1`), contiene configurazione globale del coach: `claude_api_key` (scritta dall'app solo quando il coach ne inserisce una nuova, mai riletta: l'app sa solo se c'è, con `claude_key_configured()`), `claude_model` (uno dei modelli ammessi), preferenze del piano e tono del feedback (vuoti = predefiniti nel codice), `weekly_feedback_*` (timezone, giorno, ora), `feedback_params` (soglie dell'analisi del feedback, jsonb; i valori assenti prendono i predefiniti di `_shared/feedback/params.ts`, le chiavi sconosciute si ignorano), `zone_models` (modelli di zone a 5 e 7 zone per allineare Intervals.icu a PCoach, da cui vengono anche i domini d'intensità, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md); jsonb; i valori assenti o non validi prendono i predefiniti di `_shared/workouts/zoneModels.ts`; la chiave `sweet_spot`, `{min, max}` in % intere dell'FTP, sono i limiti dello Sweet Spot, [decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md)).
@@ -109,7 +110,7 @@ Scrive le sedute sul calendario Intervals.icu dell'atleta, registra come attivit
 - **Autenticazione del chiamante**: JWT di sessione del coach, verificato con `auth.getUser()`; la sola anon key non basta. Il database è letto e scritto con lo stesso JWT (la chiave pubblica inviata dal client nell'header `apikey`, perché la anon key legacy del progetto è disattivata, più il JWT del coach), quindi vale la RLS.
 - **Richiesta `{ action: "preview", athlete_id, week_start }`**:
   - legge gli eventi `WORKOUT` della settimana e, uno per uno, quelli memorizzati che non compaiono (404 = spariti);
-  - registra come svolte, con esito e dati dell'attività, le sedute approvate abbinate con certezza a un'attività (regola unica `completionsIn` in `_shared/feedback/completion.ts`: evento abbinato, oppure stesso giorno e disciplina con una sola coppia).
+  - registra come svolte, con esito e dati dell'attività, le sedute approvate abbinate con certezza a un'attività (regola unica `completionsIn` in `_shared/feedback/completion.ts`: attività scelte dal coach, evento abbinato, oppure stesso giorno e disciplina con una sola coppia).
 
   - confronta zone e soglie della scheda con le impostazioni su Intervals.icu (`alignmentProblems`, `syncBlockReason` in `_shared/workouts/thresholds.ts`).
 

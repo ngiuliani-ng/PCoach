@@ -12,6 +12,12 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- «Cambia attività» nel pannello della seduta: il coach sceglie quali attività di Intervals.icu compongono la seduta, anche più di una, oppure nessuna — un avvio per sbaglio di 4 minuti aveva chiuso un'uscita di quasi 3 ore e dall'app non si poteva correggere; riscaldamento e defaticamento registrati a parte restavano fuori dalla seduta — docs: integrazioni, modello-dati, backend, design-ui, limiti-roadmap, decisioni/0066.
+
+### Interno
+- Migrazione `0020` (colonna `workouts.activity_choice`), da applicare prima di `intervals-sync`, `weekly-feedback` e app; versione dell'analisi del feedback 1.4.0 — docs: backend.
+
 ## [1.20.1] — 2026-12-28
 
 Icone Info a destra in ogni sezione, incolonnate.

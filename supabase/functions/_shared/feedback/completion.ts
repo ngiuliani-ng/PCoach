@@ -1,6 +1,6 @@
 // Sedute da registrare come svolte (ADR 0019, 0021): solo quelle abbinate con certezza a
-// un'attivita' di Intervals.icu (evento abbinato su Intervals.icu, oppure stesso giorno e stessa
-// disciplina con una sola coppia possibile). Regola unica per l'analisi del feedback, l'apertura
+// un'attivita' di Intervals.icu (scelta dal coach, evento abbinato su Intervals.icu, oppure stesso
+// giorno e stessa disciplina con una sola coppia possibile). Regola unica per l'analisi del feedback, l'apertura
 // della scheda e l'anteprima di «Sincronizza settimana». Con la seduta si salvano l'esito rispetto
 // al prescritto (una seduta molto ridotta e' «svolta in parte») e i dati dell'attivita', fra cui
 // l'RPE, che la generazione successiva passa a Claude.
@@ -9,11 +9,11 @@ import { matchWeek } from "./match.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
 import { normalizeActivities } from "./normalize.ts";
 import { DEFAULT_FEEDBACK_PARAMS, type FeedbackParams } from "./params.ts";
-import type { PlannedWorkout, RawActivity, SessionResult } from "./types.ts";
+import type { ActivityChoice, PlannedWorkout, RawActivity, SessionResult } from "./types.ts";
 
 export type CompletionOutcome = "completed" | "over" | "partial" | "short";
 
-/** Dati dell'attivita' abbinata, salvati sulla seduta (colonne di workouts). */
+/** Dati dell'attivita' abbinata (o la somma di quelle scelte dal coach), salvati sulla seduta (colonne di workouts). */
 export interface ActivitySnapshot {
   activity_minutes: number | null;
   activity_meters: number | null;
@@ -23,8 +23,9 @@ export interface ActivitySnapshot {
 
 export interface Completion {
   workout_id: string;
+  /** L'attivita' della seduta; la piu' lunga se sono piu' di una. */
   activity_id: string;
-  /** Inizio dell'attivita' in UTC. */
+  /** Inizio della prima attivita' in UTC. */
   completed_at: string;
   outcome: CompletionOutcome;
   /** Rapporto svolto/prescritto (tempo, o distanza per le sedute a sola distanza). */
@@ -36,13 +37,26 @@ const DONE_OUTCOMES = new Set<string>(["completed", "over", "partial", "short"])
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-export function activitySnapshot(raw: RawActivity | undefined): ActivitySnapshot {
-  const seconds = num(raw?.moving_time);
+/** Somma dei valori presenti; null se non ce n'e' nessuno. */
+function sum(values: unknown[]): number | null {
+  const present = values.map(num).filter((v) => v !== null);
+  return present.length ? present.reduce((s, v) => s + v, 0) : null;
+}
+
+/** Attivita' principale di una seduta: la piu' lunga. */
+function mainActivity(raws: RawActivity[]): RawActivity | undefined {
+  return raws.reduce<RawActivity | undefined>((best, a) => (!best || (num(a.moving_time) ?? 0) > (num(best.moving_time) ?? 0) ? a : best), undefined);
+}
+
+/** Minuti, metri e carico si sommano; l'RPE e' quello dell'attivita' principale (ADR 0066). */
+export function activitySnapshot(raws: RawActivity[]): ActivitySnapshot {
+  const seconds = sum(raws.map((a) => a.moving_time));
+  const meters = sum(raws.map((a) => a.distance));
   return {
     activity_minutes: seconds !== null ? Math.round(seconds / 6) / 10 : null,
-    activity_meters: num(raw?.distance) !== null ? Math.round(raw!.distance as number) : null,
-    activity_load: num(raw?.icu_training_load),
-    activity_rpe: num(raw?.icu_rpe)
+    activity_meters: meters !== null ? Math.round(meters) : null,
+    activity_load: sum(raws.map((a) => a.icu_training_load)),
+    activity_rpe: num(mainActivity(raws)?.icu_rpe)
   };
 }
 
@@ -67,14 +81,15 @@ export function completionsFrom(sessions: SessionResult[], workouts: PlannedWork
     if (!w || w.completed_at || !s.activity_ids.length) continue;
     if (s.confidence !== "confirmed" && s.confidence !== "high") continue;
     if (!DONE_OUTCOMES.has(s.outcome)) continue;
-    const raw = activities.find((a) => String(a.id) === s.activity_ids[0]);
+    const raws = activities.filter((a) => s.activity_ids.includes(String(a.id)));
+    const starts = raws.map((a) => a.start_date).filter((d) => !!d).sort();
     out.push({
       workout_id: w.id,
-      activity_id: s.activity_ids[0],
-      completed_at: raw?.start_date ?? `${s.date}T12:00:00Z`,
+      activity_id: String(mainActivity(raws)?.id ?? s.activity_ids[0]),
+      completed_at: starts[0] ?? `${s.date}T12:00:00Z`,
       outcome: s.outcome as CompletionOutcome,
       ratio: s.ratio,
-      snapshot: activitySnapshot(raw)
+      snapshot: activitySnapshot(raws)
     });
   }
   return out;
@@ -90,6 +105,19 @@ export function completionsIn(
     workouts: inWindow, activities: normalizeActivities(activities, window), today, params, pace, inPlan: () => true
   });
   return completionsFrom(sessions, inWindow, activities);
+}
+
+/** Seduta con le attivita' scelte dal coach: null se fra quelle lette non ce n'e' nessuna usabile. */
+export function chosenCompletion(
+  workout: PlannedWorkout, included: string[], activities: RawActivity[], today: string,
+  params: FeedbackParams = DEFAULT_FEEDBACK_PARAMS, pace?: PaceContext | null
+): Completion | null {
+  const w: PlannedWorkout = { ...workout, completed_at: null, remote_event_id: null, activity_choice: { included, excluded: [] } };
+  const chosen = activities.filter((a) => included.includes(String(a.id)));
+  const { sessions } = matchWeek({
+    workouts: [w], activities: normalizeActivities(chosen, { start: "0000-01-01", end: "9999-12-31" }), today, params, pace, inPlan: () => true
+  });
+  return sessions[0].method === "coach_choice" ? completionsFrom(sessions, [w], chosen)[0] ?? null : null;
 }
 
 /** Giorni riletti all'apertura della scheda. */
@@ -108,6 +136,13 @@ export interface RecordedWorkout extends Partial<ActivitySnapshot> {
   id: string;
   completion_source: string | null;
   completed_activity_id: string | null;
+  activity_choice?: ActivityChoice | null;
+}
+
+/** Id delle attivita' di una seduta svolta: quelle scelte dal coach, altrimenti l'unica abbinata. */
+export function recordedActivityIds(w: Pick<RecordedWorkout, "completed_activity_id" | "activity_choice">): string[] {
+  if (!w.completed_activity_id) return [];
+  return w.activity_choice?.included.length ? w.activity_choice.included : [w.completed_activity_id];
 }
 
 /**
@@ -117,10 +152,12 @@ export interface RecordedWorkout extends Partial<ActivitySnapshot> {
 export function snapshotRefreshes(workouts: RecordedWorkout[], activities: RawActivity[]): { workout_id: string; snapshot: ActivitySnapshot }[] {
   const out: { workout_id: string; snapshot: ActivitySnapshot }[] = [];
   for (const w of workouts) {
-    if (w.completion_source !== "intervals" || !w.completed_activity_id) continue;
-    const raw = activities.find((a) => String(a.id) === w.completed_activity_id);
-    if (!raw) continue;
-    const snap = activitySnapshot(raw);
+    if (w.completion_source !== "intervals") continue;
+    const ids = recordedActivityIds(w);
+    const raws = activities.filter((a) => ids.includes(String(a.id)));
+    // Se ne manca una (eliminata, o fuori dai giorni letti) la somma sarebbe parziale: non si tocca.
+    if (!ids.length || raws.length !== ids.length) continue;
+    const snap = activitySnapshot(raws);
     const changed = (Object.keys(snap) as (keyof ActivitySnapshot)[]).some((k) => (w[k] ?? null) !== snap[k]);
     if (changed) out.push({ workout_id: w.id, snapshot: snap });
   }

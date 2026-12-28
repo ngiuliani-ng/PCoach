@@ -36,6 +36,8 @@ export interface MockState {
   /** Motivo del blocco delle sole sedute con la SS (ADR 0063), e chiamate per allinearla. */
   previewBlockedSweetSpot: string | null;
   sweetSpotApplyCalls: Row[];
+  /** Attivita' su Intervals.icu dell'atleta (GET /activities). */
+  activities: Row[];
   /** Errore restituito da «Rigenera» del feedback (null: la rigenerazione riesce). */
   regenerateError: string | null;
 }
@@ -53,7 +55,7 @@ function workout(over: Row): Row {
     discipline: "running", title: "Corsa", objective: "", notes_for_athlete: "", duration_min: null,
     structure: { version: 2, steps: [step(2700, 2)] }, primary_target: "pace", status: "approved",
     superseded_by: null, locked: false, needs_review: null, completed_at: null, completed_activity_id: null,
-    completion_source: null, revision: 1, created_at: "2026-09-27T10:00:00Z", updated_at: "2026-09-27T10:00:00Z",
+    completion_source: null, activity_choice: null, revision: 1, created_at: "2026-09-27T10:00:00Z", updated_at: "2026-09-27T10:00:00Z",
     ...over
   };
 }
@@ -146,6 +148,7 @@ export function createState(): MockState {
         }
       }]
     },
+    activities: [],
     claudeResponse: null,
     failOnceIds: new Set(),
     applyCalls: [],
@@ -304,7 +307,12 @@ export async function installMockBackend(page: Page, state: MockState) {
   }, ["sb-e2e-auth-token"]);
 
   // La sincronizzazione del carico parte dal browser: nessuna richiesta reale a Intervals.icu.
-  await page.route("https://intervals.icu/**", (route) => fulfillJson(route, []));
+  await page.route("https://intervals.icu/**", (route) => {
+    const url = new URL(route.request().url());
+    if (!url.pathname.endsWith("/activities")) return fulfillJson(route, []);
+    const [from, to] = [url.searchParams.get("oldest")!, url.searchParams.get("newest")!];
+    return fulfillJson(route, state.activities.filter((a) => a.start_date_local.slice(0, 10) >= from && a.start_date_local.slice(0, 10) <= to));
+  });
 
   await page.route(`${SUPABASE_URL}/**`, async (route) => {
     const req = route.request();
