@@ -187,15 +187,16 @@ Le preferenze uguali al predefinito si salvano vuote, così un miglioramento del
 - `alignWorkouts` e `alignStrength` (`domain/alignMinutes.ts`) portano la proposta ai minuti, toccando solo le parti in Z1-Z2 fuori dalle ripetute. Una seduta con allunghi brevi (fino a 100 m di corsa, fino a 30" in bici) resta facile. Minimi: 20' una seduta facile, 10' il riscaldamento, 5' gli altri step. Un avviso compare se lo scarto supera sia il 10% sia i 10', se manca o avanza una seduta, se una settimana senza qualità ne ha, o se una corsa supera il 110% della più lunga dei 30 giorni prima;
 - le scelte si salvano in `plan_generations.targets`, i minuti di ogni settimana in `weeks_meta.minutes`.
 
-**Durata massima**: una generazione copre al massimo 4 settimane (`MAX_PLAN_WEEKS`), in una sola chiamata. Una chiamata a `claude-proxy` non può durare più di 150 secondi (limite delle Edge Function; oltre, Supabase interrompe la funzione e risponde 546, mostrato al coach come superamento del tempo massimo), e Claude impiega circa 25-30 secondi per settimana di sedute per un atleta con circa 8 sedute a settimana. Le settimane successive si aggiungono con «Prosegui il piano»: parte dal giorno dopo la fine del piano attivo o dell'ultima seduta attiva, ma mai prima di domani (`continueFromDate`), non sostituisce nulla e il ciclo prosegue dall'ancora. «Ripianifica da…» sostituisce le sedute di un periodo quando qualcosa cambia: propone dal lunedì prossimo alla fine del piano, al massimo 4 settimane (`replanPeriod`). Le sedute dopo il periodo restano, con le loro settimane e la fine del piano, e non passano a Claude.
+**Durata massima**: una generazione copre al massimo 4 settimane (`MAX_PLAN_WEEKS`), in una sola chiamata. Una chiamata a `claude-proxy` non può durare più di 150 secondi (limite delle Edge Function; oltre, Supabase interrompe la funzione e risponde 546, mostrato al coach come superamento del tempo massimo), e Claude scrive circa 180 token al secondo: le sedute di 4 settimane ne occupano 4 000-8 000, a cui si aggiunge il ragionamento. Le settimane successive si aggiungono con «Prosegui il piano»: parte dal giorno dopo la fine del piano attivo o dell'ultima seduta attiva, ma mai prima di domani (`continueFromDate`), non sostituisce nulla e il ciclo prosegue dall'ancora. «Ripianifica da…» sostituisce le sedute di un periodo quando qualcosa cambia: propone dal lunedì prossimo alla fine del piano, al massimo 4 settimane (`replanPeriod`). Le sedute dopo il periodo restano, con le loro settimane e la fine del piano, e non passano a Claude.
 
-**`max_tokens`**: `min(64000, settimane × 5200 + 2600)` (`planMaxTokens`), quindi al massimo 23 400 con 4 settimane; `claude-proxy` applica comunque un tetto di 26 000. I valori sono dimensionati sul tokenizer di Claude Sonnet 5.5.
+**`max_tokens`**: 22 000 per qualsiasi numero di settimane (`PLAN_MAX_TOKENS`, `_shared/claude/request.ts`), ragionamento compreso: circa 122 secondi se Claude li usa tutti. È anche il tetto di `claude-proxy`.
 
 **Modello**: solo quelli dell'elenco chiuso `SUPPORTED_MODELS` (`_shared/claude/models.ts`), oggi solo Claude Sonnet 5.5 (`claude-sonnet-5-5`), scelto in Impostazioni; un valore non ammesso torna al predefinito, sia in `claude-proxy` sia in `weekly-feedback`.
 
+**Ragionamento** (decisione in [decisioni/0079](decisioni/0079-ragionamento-nella-generazione-del-piano.md)): nella generazione Claude ragiona prima di scrivere (`thinking: { type: "adaptive" }`, `PLAN_THINKING`) e decide quanto; i token usati sono in `usage.output_tokens_details.thinking_tokens`. Nel feedback non ragiona (`between_tools`, `NO_THINKING`), così durata e token restano prevedibili.
+
 **Parametri comuni delle chiamate** (`_shared/claude/request.ts`, decisione in [decisioni/0041](decisioni/0041-migrazione-a-claude-sonnet-5-5.md)), uguali per la generazione e per il feedback:
-- `thinking: { type: "between_tools" }`: Claude risponde senza ragionamento esteso, così durata e token restano prevedibili (limite di 150 s di `claude-proxy`);
-- `output_config.effort` `high`, il livello più alto ammesso con `between_tools`;
+- `output_config.effort` `high`, il livello più alto ammesso con `between_tools`, usato dal feedback;
 - fallback lato server sui rifiuti (`fallbacks: "default"`, intestazione `anthropic-beta: server-side-fallback-2026-07-01`): un rifiuto che il server sa ripetere viene ripetuto su un altro modello, e il modello effettivo resta quello salvato dalla risposta;
 - della risposta si leggono solo i blocchi di tipo `text`.
 
@@ -238,7 +239,7 @@ Chiamata lato server dentro `weekly-feedback` (contratto in [backend.md](backend
 **Chiamata**:
 - prompt di sistema con le regole fisse (`FEEDBACK_RULES`) più il tono scelto dal coach (`weekly_feedback_prompt_template`, segnaposto `{{nome_atleta}}`; se la colonna è vuota vale `DEFAULT_FEEDBACK_STYLE`);
 - messaggio con il contratto;
-- output strutturato: `output_config.format` con il JSON Schema di `buildFeedbackSchema` (argomenti limitati a quelli consentiti nella settimana), più i [parametri comuni](#claude-generazione-delle-sedute);
+- output strutturato: `output_config.format` con il JSON Schema di `buildFeedbackSchema` (argomenti limitati a quelli consentiti nella settimana), senza ragionamento, più i [parametri comuni](#claude-generazione-delle-sedute);
 - `max_tokens` 4000.
 
 **Messaggio all'atleta** (`athlete_message`, decisione in [decisioni/0042](decisioni/0042-messaggio-all-atleta-struttura-e-nessuna-domanda.md)): al massimo 250 parole, testo semplice senza markdown, che il coach consegna all'atleta. Le parti, in quest'ordine:

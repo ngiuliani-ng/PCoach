@@ -13,20 +13,28 @@ export function anthropicHeaders(apiKey: string): Record<string, string> {
   };
 }
 
-/** Effort esplicito: con `between_tools` sono ammessi solo i livelli fino a `high`. */
+/** Effort esplicito: con `NO_THINKING` sono ammessi solo i livelli fino a `high`. */
 export const EFFORT = "high";
+
+/** Generazione del piano: Claude ragiona prima di scrivere, quanto decide lui (ADR 0079). */
+export const PLAN_THINKING = { type: "adaptive" } as const;
+
+/** Feedback settimanale: nessun ragionamento esteso, durata e token prevedibili (ADR 0041).
+ *  Senza strumenti `between_tools` non produce blocchi di thinking. */
+export const NO_THINKING = { type: "between_tools" } as const;
+
+/**
+ * Token di uscita della generazione del piano, ragionamento compreso, per qualsiasi numero di
+ * settimane. A circa 180 token al secondo sono 122 s: sotto i 150 s di una Edge Function.
+ */
+export const PLAN_MAX_TOKENS = 22_000;
 
 /**
  * Parametri comuni del corpo della richiesta.
- * - `between_tools`: nessun ragionamento esteso prima della risposta (come con Sonnet 4.5), cosi'
- *   durata e token restano prevedibili; senza strumenti non produce blocchi di thinking.
  * - `fallbacks: "default"`: un rifiuto per le categorie che il server sa ripetere viene ripetuto su
  *   un altro modello; il modello effettivo e' sempre quello di `data.model`.
  */
-export const COMMON_BODY = {
-  thinking: { type: "between_tools" },
-  fallbacks: "default",
-} as const;
+export const COMMON_BODY = { fallbacks: "default" } as const;
 
 interface ContentBlock { type: string; text?: string }
 

@@ -2,17 +2,14 @@
 // browser (CORS) e la chiave di Claude, in app_settings, non deve raggiungere il client.
 // - Chiamante: il token di sessione del coach, non la sola anon key pubblica; l'utente deve poter
 //   leggere app_settings con la propria RLS, cioe' essere il coach (stesso controllo di weekly-feedback).
-// - Modello: solo quelli ammessi (_shared/claude/models.ts, ADR 0020 e 0041); max_tokens con un tetto;
+// - Modello: solo quelli ammessi (_shared/claude/models.ts, ADR 0020 e 0041); max_tokens con un tetto (ADR 0079);
 //   parametri comuni con weekly-feedback in _shared/claude/request.ts.
 // - Risposta: solo i blocchi di testo, stop_reason (anche "refusal"), modello effettivo, consumo di token e id, salvati dal client
 //   con la generazione per poterla ricostruire.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { resolveModel } from "../_shared/claude/models.ts";
-import { ANTHROPIC_MESSAGES_URL, anthropicHeaders, COMMON_BODY, EFFORT, responseText } from "../_shared/claude/request.ts";
+import { ANTHROPIC_MESSAGES_URL, anthropicHeaders, COMMON_BODY, EFFORT, PLAN_MAX_TOKENS, PLAN_THINKING, responseText } from "../_shared/claude/request.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
-
-/** Tetto ai token di risposta: la generazione ne chiede al massimo 23 400 (4 settimane, planMaxTokens). */
-const MAX_TOKENS_CAP = 26_000;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -105,9 +102,10 @@ Deno.serve(async (req: Request) => {
       headers: anthropicHeaders(claudeApiKey),
       body: JSON.stringify({
         model: resolveModel(model, configuredModel),
-        max_tokens: Math.min(MAX_TOKENS_CAP, maxTokens && maxTokens > 0 ? maxTokens : 4096),
+        max_tokens: Math.min(PLAN_MAX_TOKENS, maxTokens && maxTokens > 0 ? maxTokens : 4096),
         ...(system ? { system } : {}),
         messages: [{ role: "user", content: prompt }],
+        thinking: PLAN_THINKING,
         ...COMMON_BODY,
         output_config: { effort: EFFORT },
       }),

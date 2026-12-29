@@ -16,7 +16,7 @@ import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawW
 import { addDaysISO } from "../_shared/workouts/calendar.ts";
 import type { IcuSportSettings } from "../_shared/workouts/zoneModels.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
-import { ANTHROPIC_MESSAGES_URL, anthropicHeaders, COMMON_BODY, EFFORT, responseText } from "../_shared/claude/request.ts";
+import { ANTHROPIC_MESSAGES_URL, anthropicHeaders, COMMON_BODY, EFFORT, NO_THINKING, responseText } from "../_shared/claude/request.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -196,6 +196,7 @@ const llm: LlmPort = {
         body: JSON.stringify({
           model, max_tokens: maxTokens, system,
           messages: [{ role: "user", content: user }],
+          thinking: NO_THINKING,
           ...COMMON_BODY,
           output_config: { effort: EFFORT, format: { type: "json_schema", schema } },
         }),

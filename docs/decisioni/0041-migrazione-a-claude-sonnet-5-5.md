@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare il modello di Claude, i parametri delle chiamate (`thinking`, `effort`, `max_tokens`, fallback) o il modo in cui il feedback settimanale riceve un output strutturato.
 
-**Stato**: attiva. Completa [0020](0020-generazione-istruzioni-separate-tracciabilita.md) (elenco chiuso dei modelli) e [0019](0019-feedback-analisi-deterministica-approvazione.md) (output del feedback a schema fisso).
+**Stato**: attiva, tranne ragionamento e `max_tokens` della generazione, superati da [0079](0079-ragionamento-nella-generazione-del-piano.md). Completa [0020](0020-generazione-istruzioni-separate-tracciabilita.md) (elenco chiuso dei modelli) e [0019](0019-feedback-analisi-deterministica-approvazione.md) (output del feedback a schema fisso).
 
 ## Contesto
 

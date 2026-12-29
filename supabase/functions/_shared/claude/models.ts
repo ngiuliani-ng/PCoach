@@ -1,7 +1,6 @@
 // Modelli Claude ammessi da PCoach (decisione del coach D-06, ADR 0020 e 0041): solo modelli verificati
 // con entrambi i flussi. La generazione del piano chiede testo, il feedback un output strutturato
-// (output_config.format); entrambi spengono il thinking con `between_tools`, che esiste solo su
-// Claude Sonnet 5.5: prima di aggiungere un altro modello vanno adattate le due chiamate
+// (output_config.format) senza ragionamento: `between_tools` esiste solo su Claude Sonnet 5.5. Prima di aggiungere un altro modello vanno adattate le due chiamate
 // (_shared/claude/request.ts) e verificato il piano su atleti di prova.
 // Modulo puro condiviso tra app, claude-proxy e weekly-feedback.
 

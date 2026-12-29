@@ -19,7 +19,7 @@ import { addDaysISO, DEFAULT_PLAN_PREFERENCES, formatDate, todayISO } from "../.
 import { buildPlanPrompt, promptAsText, REVIEW_WEEKS, reviewFacts, workoutsBeforePeriod } from "../../services/planPrompt";
 import { callClaudeProxy, copyToClipboardFallback, extractJsonBlock } from "../../services/claude";
 import { hasFtp, zoneLimits } from "../../domain/athlete";
-import { continueFromDate, cycleAnchor, MAX_PLAN_WEEKS, parseLoadPattern, periodEnd, planMaxTokens, planWeeks, raceEvents, replanPeriod, restartChanges } from "../../domain/planWeeks";
+import { continueFromDate, cycleAnchor, MAX_PLAN_WEEKS, parseLoadPattern, periodEnd, planWeeks, raceEvents, replanPeriod, restartChanges } from "../../domain/planWeeks";
 import type { DiffDay, Proposal } from "../../domain/regeneration";
 import { alignProposal, capNotes, earlierInWeek, emptyTargets, hasLong, hasMinutes, impossibleMinutes, leftInWeek, minutesForPrompt, proposeLevel, runsBefore, storedMinutes, type LevelProposal, type MinutesTargets } from "../../domain/minutesPlan";
 import { buildMinutes, followsRaceA, lightWeeksIssue } from "../../domain/weekMinutes";
@@ -27,6 +27,7 @@ import { rulesByDay } from "../../domain/availability";
 import { intensityText, weekIntensity, workoutBands } from "../../domain/weekSummary";
 import { DAY_KEYS, dayKey, daysBetween, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { Discipline } from "@shared/workouts/structure.ts";
+import { PLAN_MAX_TOKENS } from "@shared/claude/request.ts";
 import { buildApplyPayload, changedAfterRequest, defaultKeep, diffCounts, isActiveStatus, isForcedKeep, parseProposal, regenerationCandidates, regenerationDiff, workoutsAfterPeriod } from "../../domain/regeneration";
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
@@ -344,7 +345,7 @@ async function startGeneration() {
     { weeks: w, fromDate: fromDate.value, reason: reason.value, fixed: keptWorkouts.value, ...workoutsBeforePeriod(store.workouts, fromDate.value), reviews, history: history.value, minutes: minutesOn.value ? minutesForPrompt(targets, planned.value, minutesTable.value) : null, planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models },
     preferences
   );
-  const maxTokens = planMaxTokens(w);
+  const maxTokens = PLAN_MAX_TOKENS;
   const created = await store.createGeneration({
     athleteId: athleteId.value, kind: kind.value, fromDate: fromDate.value,
     weeks: w, reason: reason.value.trim(), keptIds: keptIds.value, cycleRestart: restart.value && canRestart.value, targets: targetsToSave(), model: settings.settings.claude_model,
