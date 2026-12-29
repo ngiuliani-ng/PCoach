@@ -4,7 +4,7 @@
 import { addDaysISO, daysBetween, weekdayName } from "../workouts/calendar.ts";
 import type { Discipline, TargetMetric, WorkoutStep } from "../workouts/structure.ts";
 import { flattenSteps, timeByZone } from "../workouts/structure.ts";
-import { weekMetaOf } from "../workouts/planWeek.ts";
+import { weekMetaOf, type StoredWeekMeta } from "../workouts/planWeek.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
 import { matchWeek } from "./match.ts";
 import { isUnmappedType, normalizeActivities } from "./normalize.ts";
@@ -65,6 +65,14 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.l
 
 function inPlanFn(plans: PlanWindow[]) {
   return (date: string) => plans.some((p) => p.start_date <= date && (p.end_date === null || p.end_date >= date));
+}
+
+/** Variazione fra i minuti di resistenza decisi per due settimane (in %); null se mancano o le discipline cambiano. */
+function plannedChange(cur: StoredWeekMeta, prev: StoredWeekMeta): number | null {
+  const pick = (m: StoredWeekMeta) => ENDURANCE.filter((d) => m.minutes?.[d]);
+  const total = (m: StoredWeekMeta) => pick(m).reduce((t, d) => t + m.minutes![d].total, 0);
+  if (!pick(cur).length || pick(cur).join() !== pick(prev).join() || total(prev) <= 0) return null;
+  return round(((total(cur) - total(prev)) / total(prev)) * 100);
 }
 
 /** Tempo previsto per dominio, con la stessa regola del pannello della seduta (`timeByZone`: un
@@ -210,7 +218,12 @@ export function buildFeedbackInput(a: AnalysisInput) {
   if (raceWeek) comparison_reason = "gara in una delle due settimane: confronto non significativo";
   else if (!complete) comparison_reason = "settimana non ancora conclusa: confronto non significativo";
   else if (partlyOutsidePlan) comparison_reason = "una delle due settimane è in parte fuori dal piano: confronto non significativo";
-  else if (curMeta && prevMeta) {
+  else if (curMeta && prevMeta && plannedChange(curMeta, prevMeta) !== null) {
+    // Minuti decisi dal coach in entrambe le settimane (ADR 0077): l'attesa e' quella variazione, non quella della fase.
+    const change = plannedChange(curMeta, prevMeta)!;
+    expected = { min_pct: change - p.deviation_minor_pct, max_pct: change + p.deviation_minor_pct };
+    comparison_reason = "confronto con i minuti decisi per le due settimane";
+  } else if (curMeta && prevMeta) {
     const pr = a.athlete.progression;
     if (curMeta.is_deload && !prevMeta.is_deload) {
       expected = { min_pct: -pr.deload_decrease_pct - p.deviation_minor_pct, max_pct: -pr.deload_decrease_pct + p.deviation_minor_pct };

@@ -274,6 +274,16 @@ describe("abbinamento e metriche", () => {
     expect(r.metrics.trend.comparison_reason).toBe("settimana di scarico dopo una di carico");
   });
 
+  it("minuti decisi in entrambe le settimane: l'attesa e' quella variazione, non quella della fase (ADR 0077)", () => {
+    const week = (week_start: string, total: number, is_deload: boolean, cycling?: number) => ({ week_start, label: "", is_deload, cycle_week: is_deload ? 4 : 3,
+      minutes: { running: { total, long: null, kind: is_deload ? "scarico" : "carico" }, strength: { total: 90, long: null, kind: "carico" }, ...(cycling ? { cycling: { total: cycling, long: null, kind: "carico" } } : {}) } });
+    const trend = (weeks_meta: PlanWindow["weeks_meta"]) => buildFeedbackInput(input([wk("w1", "2026-10-13", "running", 100)], [act("p1", "2026-10-06T18:00:00", "running", 200), act("c1", "2026-10-13T18:00:00", "running", 110)], { plans: [{ ...PLAN, weeks_meta }] })).metrics.trend;
+    // Tapering a -45%: con la regola dello scarico (-33%) risulterebbe «sotto».
+    expect(trend([week("2026-10-05", 200, false), week("2026-10-12", 110, true)])).toMatchObject({ expected_change_pct: { min_pct: -55, max_pct: -35 }, within_expected: "within", comparison_reason: "confronto con i minuti decisi per le due settimane" });
+    // Discipline diverse fra le due settimane: vale la regola della fase.
+    expect(trend([week("2026-10-05", 200, false, 100), week("2026-10-12", 110, true)])).toMatchObject({ comparison_reason: "settimana di scarico dopo una di carico" });
+  });
+
   it("tendenza non confrontabile se la settimana non e' finita o e' in parte fuori dal piano", () => {
     const prev = [act("p1", "2026-10-06T18:00:00", "running", 300)];
     const ws = [wk("w1", "2026-10-13", "running", 100)];

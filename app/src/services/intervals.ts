@@ -54,7 +54,9 @@ export async function refreshFromIntervalsIcu(
 export async function fetchActivities(apiKey: string, oldest: string, newest: string): Promise<{ ok: true; activities: RawActivity[] } | { ok: false }> {
   try {
     const res = await fetch(`https://intervals.icu/api/v1/athlete/0/activities?oldest=${oldest}&newest=${newest}`, {
-      headers: { Authorization: "Basic " + btoa("API_KEY:" + apiKey) }
+      headers: { Authorization: "Basic " + btoa("API_KEY:" + apiKey) },
+      // Il dialogo di generazione aspetta queste attivita' per proporre i minuti: senza risposta usa i feedback.
+      signal: AbortSignal.timeout(12_000)
     });
     if (!res.ok) return { ok: false };
     const data = await res.json();

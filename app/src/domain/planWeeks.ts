@@ -67,6 +67,8 @@ export interface RaceEvent {
   date: string;
   name: string;
   priority: string;
+  /** Sport della gara ("running", "triathlon", "other"...): dice dove la gara sostituisce il lungo. */
+  discipline?: string;
   /** Settimane di tapering prima della settimana di gara. */
   taperWeeks: number;
   /** Calo del volume nel tapering rispetto all'ultima settimana di carico; null = lo decide Claude. */
@@ -80,14 +82,14 @@ export interface RaceEvent {
 export const DEFAULT_TAPER_WEEKS: Record<string, number> = { A: 1, B: 0, C: 0 };
 
 /** Gare valide della scheda (data ISO), con i default di tapering per priorita'. */
-export function raceEvents(events: { date?: string; name?: string; priority?: string; taper_weeks?: number; taper_volume_decrease_pct?: number }[] | null | undefined): RaceEvent[] {
+export function raceEvents(events: { date?: string; name?: string; priority?: string; discipline?: string; taper_weeks?: number; taper_volume_decrease_pct?: number }[] | null | undefined): RaceEvent[] {
   return (events ?? [])
     .filter((e) => isISODate(e.date))
     .map((e) => {
       const priority = e.priority ?? "C";
       const weeks = typeof e.taper_weeks === "number" && Number.isInteger(e.taper_weeks) && e.taper_weeks >= 0 && e.taper_weeks <= 4 ? e.taper_weeks : DEFAULT_TAPER_WEEKS[priority] ?? 0;
       const pct = typeof e.taper_volume_decrease_pct === "number" && e.taper_volume_decrease_pct > 0 && e.taper_volume_decrease_pct <= 80 ? e.taper_volume_decrease_pct : null;
-      return { date: e.date as string, name: (e.name ?? "").trim() || "gara", priority, taperWeeks: weeks, taperDecreasePct: pct };
+      return { date: e.date as string, name: (e.name ?? "").trim() || "gara", priority, ...(e.discipline ? { discipline: e.discipline } : {}), taperWeeks: weeks, taperDecreasePct: pct };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
 }

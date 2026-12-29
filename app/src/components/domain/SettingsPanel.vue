@@ -15,6 +15,7 @@ import { useSections, scrollToSection } from "../../composables/useSections";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { DEFAULT_PLAN_PREFERENCES, formatDate } from "../../constants";
 import { SUPPORTED_MODELS } from "@shared/claude/models.ts";
+import { DEFAULT_LOAD_RULES, LOAD_RULE_KEYS, validateLoadRules, type LoadRules } from "../../domain/loadRules";
 import { isValidTimeZone } from "@shared/feedback/period.ts";
 import { defaultZoneModels, ZONE_MODEL_KEYS, zoneModelsErrors } from "@shared/workouts/zoneModels.ts";
 import { isGuideKey, type GuideKey } from "../../help/guide";
@@ -44,6 +45,20 @@ const DATA_PARAMS: ParamField[] = [
   ["min_wellness_days", "Giorni di benessere da", "Giorni di benessere da (su 7), per parlarne", "su 7"],
   ["min_distribution_minutes", "Minuti in zona da", "Minuti in zona da, per la distribuzione dell'intensità", "min"]
 ];
+// Minuti e carico (ADR 0078): regole della tabella dei minuti, uguali per tutti gli atleti.
+const LOAD_FIELDS: [keyof LoadRules, string, string, string][] = [
+  ["taper_pct", "Tapering", "Tapering: calo rispetto all'ultima settimana di carico (%)", "%"],
+  ["race_pct", "Settimana di gara A", "Settimana di una gara A: calo, gara esclusa (%)", "%"],
+  ["light_pct", "Settimana ridotta", "Settimana ridotta: calo dopo una gara A e all'inizio di un rientro (%)", "%"],
+  ["comeback_growth_pct", "Crescita nel rientro", "Crescita massima a settimana nel rientro (%)", "%"],
+  ["warmup_max_running", "Riscaldamento, corsa", "Riscaldamento massimo nella qualità di corsa (min)", "min"],
+  ["warmup_max_cycling", "Riscaldamento, bici", "Riscaldamento massimo nella qualità di bici (min)", "min"]
+];
+const loadErrors = computed(() => validateLoadRules(settings.settings.load_rules));
+const loadInvalid = computed(() => Object.keys(loadErrors.value).length > 0);
+const customLoad = computed(() => LOAD_RULE_KEYS.filter((k) => settings.settings.load_rules[k] !== DEFAULT_LOAD_RULES[k]).length);
+const loadSummary = computed(() => customText(customLoad.value, "valore personalizzato", "valori personalizzati"));
+
 const CLASSIFICATION_KEYS = [...MAIN_PARAMS, ...DATA_PARAMS].map(([k]) => k);
 
 // Il feedback parte sempre il lunedi', per la settimana appena conclusa (decisione D-11): si sceglie solo l'ora.
@@ -58,6 +73,7 @@ const tzOptions = computed(() => (ZONES.includes(settings.settings.weekly_feedba
 const SECTIONS = [
   { id: "imp-claude", title: "Claude e generazione" },
   { id: "imp-feedback", title: "Feedback settimanale" },
+  { id: "imp-minuti", title: "Minuti e carico" },
   { id: "imp-classificazione", title: "Classificazione delle sedute" },
   { id: "imp-modelli", title: "Modelli di zone" },
   { id: "imp-info", title: "Informazioni" }
@@ -133,6 +149,10 @@ async function resetParams(keys: (keyof FeedbackParams)[], what: string) {
   if (customParams(keys) && !(await confirmReset(`Riportare ai valori predefiniti ${what}?`, "Ripristina i predefiniti"))) return;
   for (const k of keys) settings.settings.feedback_params[k] = DEFAULT_FEEDBACK_PARAMS[k];
 }
+async function resetLoad() {
+  if (customLoad.value && !(await confirmReset("Riportare ai valori predefiniti minuti e carico?", "Ripristina i predefiniti"))) return;
+  settings.settings.load_rules = { ...DEFAULT_LOAD_RULES };
+}
 async function resetModels() {
   if (customModels.value && !(await confirmReset("Riportare tutti i modelli di zone ai predefiniti?", "Ripristina i predefiniti"))) return;
   settings.settings.zone_models = defaultZoneModels();
@@ -141,6 +161,7 @@ async function resetModels() {
 // Una sezione con un valore da correggere si apre da sola (poi si puo' richiudere).
 watch(() => CLASSIFICATION_KEYS.some((k) => paramErrors.value[k]), (bad) => bad && sections.reveal("imp-classificazione"), { immediate: true });
 watch(() => !tzValid.value, (bad) => bad && sections.reveal("imp-feedback"), { immediate: true });
+watch(loadInvalid, (bad) => bad && sections.reveal("imp-minuti"), { immediate: true });
 const zoneModelsInvalid = computed(() => Object.keys(zoneModelsErrors(settings.settings.zone_models)).length > 0);
 watch(zoneModelsInvalid, (bad) => bad && sections.reveal("imp-modelli"), { immediate: true });
 
@@ -216,6 +237,18 @@ async function onSave() {
       <h2>Avanzate</h2>
       <p class="helper-text">Regole che cambiano i calcoli per tutti gli atleti. Di solito i valori predefiniti vanno bene.</p>
     </div>
+
+    <PageSection id="imp-minuti" title="Minuti e carico" :level="3" :open="sections.isOpen('imp-minuti')" :summary="loadSummary" :attention="loadInvalid" guide
+      @toggle="sections.toggle('imp-minuti')" @guide="openGuide('impostazioni-minuti')">
+      <div class="field-row">
+        <label v-for="[key, label, full, unit] in LOAD_FIELDS" :key="key" class="field">
+          <span class="field-label">{{ label }}</span>
+          <span class="input-suffix"><input type="number" step="1" v-model.number="settings.settings.load_rules[key]" :aria-label="full" :aria-invalid="!!loadErrors[key]" /><span aria-hidden="true">{{ unit }}</span></span>
+          <span v-if="loadErrors[key]" class="error-text helper-text">{{ loadErrors[key] }}</span>
+        </label>
+      </div>
+      <button type="button" class="link-btn" @click="resetLoad">Ripristina i valori predefiniti</button>
+    </PageSection>
 
     <PageSection id="imp-classificazione" title="Classificazione delle sedute" :level="3" :open="sections.isOpen('imp-classificazione')"
       :summary="classificationSummary" :attention="CLASSIFICATION_KEYS.some((k) => paramErrors[k])" guide

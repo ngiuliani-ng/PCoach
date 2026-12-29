@@ -12,6 +12,20 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Dialogo di generazione: tabella dei minuti. Il coach decide una settimana di carico, le sedute e il giorno del lungo; PCoach propone il livello, calcola le altre settimane e le ore compaiono nel disegno. Casella «Rientro prudente» (prompt 2.11.0) — i minuti li decideva Claude e si correggevano dopo, seduta per seduta — docs: integrazioni, design-ui, modello-dati, architettura, decisioni/0077.
+- PCoach porta le sedute di Claude ai minuti decisi senza toccare la qualità, mostra prima e dopo e dice dove non ci riesce; i minuti si cambiano anche nell'anteprima, senza generare di nuovo — anche scritti nelle indicazioni non erano rispettati — docs: integrazioni, design-ui, decisioni/0077.
+- Avvisi prima di generare: minuti impossibili con le sedute scelte, lungo di corsa oltre il 110% del più lungo dei 30 giorni prima, troppe settimane leggere attorno a una gara A — docs: integrazioni, decisioni/0077.
+- Impostazioni › «Minuti e carico»: tapering, settimana di gara A, settimana ridotta, crescita nel rientro e riscaldamento massimo, per tutti gli atleti — richiesta del coach — docs: design-ui, backend, decisioni/0078.
+
+### Modificato
+- Feedback: due settimane con i minuti decisi si confrontano con quei minuti — un tapering risultava «sotto» il previsto — docs: integrazioni, decisioni/0077.
+- Data, settimane e ciclo stanno dietro una riga, «Cambia periodo o ciclo» — di solito vanno bene quelli proposti — docs: design-ui.
+- Preferenze predefinite per il piano: tolta la frase sulla ripartenza del ciclo, che ora sta nella tabella — docs: nessuno.
+
+### Interno
+- Migrazione `0023` (colonne `plan_generations.targets` e `app_settings.load_rules`), da applicare prima dell'app; `weekly-feedback` va pubblicata, versione dell'analisi 1.6.0 — docs: backend, architettura.
+
 ## [1.26.0] — 2026-12-29
 
 Storico di allenamento calcolato, tapering per gare A, B e C, avvisi sul piano in «Da fare».

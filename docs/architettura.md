@@ -43,7 +43,7 @@ app/
       domain/    Componenti specifici del dominio PCoach (scheda atleta, sidebar, grafico carico, ...)
     composables/ Logica riutilizzabile con stato reattivo (toast, dialog di conferma, stato mobile sidebar, livelli nella query dell'URL, ...)
     constants.ts Opzioni condivise tra componenti (discipline, obiettivi, ...), prompt predefiniti e helper di presentazione (formatDate, formatSigned, icone ed etichette delle discipline)
-    domain/      Funzioni pure delle sedute (e test dei moduli condivisi del feedback): calendario e vincoli di disponibilità, settimane e ciclo di carico, storico di allenamento, avvisi sul piano, lettura della proposta di Claude e differenze di una rigenerazione, stati derivati
+    domain/      Funzioni pure delle sedute (e test dei moduli condivisi del feedback): calendario e vincoli di disponibilità, settimane e ciclo di carico, minuti di ogni settimana e riallineamento delle sedute, storico di allenamento, avvisi sul piano, lettura della proposta di Claude e differenze di una rigenerazione, stati derivati
     stores/      Pinia: athletes.ts (schede atleti, CRUD, polling), workouts.ts (sedute, piani e stato di sincronizzazione dell'atleta aperto), reviews.ts (valutazioni settimanali dell'atleta aperto), todo.ts (cosa c'è da fare per tutti gli atleti), settings.ts (impostazioni globali del coach), auth.ts (sessione del coach)
     services/    Accesso a sistemi esterni: supabase.ts, intervals.ts (lettura del carico), intervalsSync.ts (Edge Function intervals-sync), feedback.ts (azioni del coach sulla Edge Function weekly-feedback), claude.ts, planPrompt.ts
     help/        fieldHelp.ts: testi d'aiuto dei campi, con cosa va a Claude; guide.ts: la guida di ogni gruppo di dati (verificati da fieldHelp.test.ts)
@@ -86,6 +86,7 @@ supabase/
   migrations/0020_scelta_attivita.sql  attività scelte dal coach per una seduta
   migrations/0021_ciclo_ripartito.sql  scelta «Riparti da carico 1» salvata con la generazione
   migrations/0022_cronologia_scelta_attivita.sql  scelta delle attività nella cronologia della seduta
+  migrations/0023_minuti_decisi_dal_coach.sql  minuti decisi dal coach salvati con la generazione, regole di «Minuti e carico»
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```
 
@@ -120,6 +121,7 @@ App.vue
      │    │    │    └─ domain/StepEditor.vue    (editor della struttura, StepFields per ogni step)
      │    │    ├─ domain/RegenerateDialog.vue   (genera o ripianifica: parametri, proposta di Claude, anteprima delle differenze)
      │    │    ├─ domain/WeeksOutlook.vue       (nel dialogo di generazione: ore delle ultime settimane e fasi delle nuove)
+     │    │    ├─ domain/MinutesTable.vue       (nel dialogo di generazione: minuti decisi dal coach, per settimana e disciplina)
      │    │    └─ domain/SyncWeekDialog.vue     (Sincronizza settimana: anteprima, scelte, esito per riga)
      │    ├─ Profilo: ui/PageSection.vue per ogni sezione, ui/SectionNav.vue (indice), ui/GuidePanel.vue (?guida=);
      │    │    l'editor tiene ordine, riepiloghi e stato condiviso, il contenuto di ogni sezione è una componente
@@ -175,13 +177,13 @@ Il salvataggio scrive comunque l'intero blob `data`, ma l'update è condizionato
 **Generazione e rigenerazione delle sedute**
 ```
 PlanTab: con modifiche non salvate alla scheda chiede «Salva e genera» oppure «Genera con i dati salvati»
-  → RegenerateDialog: data di ripartenza, settimane (il periodo finisce di domenica), motivo, sedute da mantenere; usa la scheda salvata
+  → RegenerateDialog: data di ripartenza, settimane (il periodo finisce di domenica), minuti di ogni settimana, motivo, sedute da mantenere; usa la scheda salvata
   → storico delle ultime settimane da Intervals.icu, o dai feedback settimanali se non risponde
   → services/planPrompt.ts: istruzioni (regole fisse + preferenze del coach) e messaggio (dati calcolati)
   → plan_generations (status proposed, con il prompt inviato)
   → services/claude.ts → claude-proxy → api.anthropic.com
   → modello effettivo, stop_reason e token salvati nella generazione
-  → risposta salvata nella generazione → domain/regeneration.ts parseProposal (date nel periodo, metrica per disciplina)
+  → risposta salvata nella generazione → domain/regeneration.ts parseProposal (date nel periodo, metrica per disciplina, sedute portate ai minuti decisi)
   → anteprima: regenerationDiff (mantenute, sostituite, aggiunte, tolte)
   → conferma del coach → rpc apply_plan_generation (una transazione)
 ```

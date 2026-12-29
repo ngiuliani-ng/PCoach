@@ -180,6 +180,23 @@ export const FIELD_HELP = {
       "{{nome_atleta}} diventa il nome dell'atleta."
     ]
   },
+  "settings.load_rules": {
+    text: "Quanto calano i minuti attorno a una gara e quanto crescono in un rientro.",
+    points: [
+      "I cali sono rispetto all'ultima settimana di carico, lungo compreso.",
+      "Se una gara ha la sua percentuale di tapering, vale quella.",
+      "La settimana ridotta vale dopo una gara A e all'inizio di un rientro, senza qualità.",
+      "Crescita e scarico normali stanno nella scheda di ogni atleta, in Metodologia.",
+      "Cambiano la tabella dei minuti, non i piani già generati."
+    ]
+  },
+  "settings.warmup_max": {
+    text: "Fin dove PCoach può allungare il riscaldamento di una seduta di qualità.",
+    points: [
+      "Serve quando mancano minuti e le sedute facili non bastano: le ripetute non cambiano mai.",
+      "Un riscaldamento già più lungo, scritto da Claude, resta com'è."
+    ]
+  },
   "settings.feedback_params": {
     text: "Decidono quando una seduta è svolta o svolta in parte, e quando il volume si scosta dal previsto.",
     points: [

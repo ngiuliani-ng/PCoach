@@ -1095,6 +1095,39 @@ button.secondary.danger-text { color: var(--danger); }
 /* Parametri della generazione: larghezze proprie, cosi' il ciclo compare in fondo senza spostare gli altri. */
 .regen-params { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-4); }
 .regen-params > label.field { flex: 0 1 180px; }
+/* Periodo in una riga, aperto solo per cambiarlo (ADR 0077); la stessa forma per i minuti nell'anteprima. */
+.regen-period > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-3); cursor: pointer; list-style: none; }
+.regen-period > summary::-webkit-details-marker { display: none; }
+.regen-period[open] > summary { margin-bottom: var(--sp-3); }
+.regen-period-change { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--text-muted); text-decoration: underline; }
+.regen-period[open] .detail-caret { transform: rotate(90deg); }
+.regen-minutes h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-md); font-weight: 600; }
+.regen-minutes .minutes-note { margin: 0 0 var(--sp-1); }
+/* Tabella dei minuti: colonne della stessa larghezza, numeri a destra; la riga del coach e' tinta. */
+.minutes { margin: var(--sp-2) 0; }
+.minutes-tabs { display: none; margin-bottom: var(--sp-2); }
+.minutes-tabs button { flex: 1 1 0; min-width: 0; padding-inline: var(--sp-1); }
+.minutes-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--fs-sm); }
+.minutes-table th, .minutes-table td { padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; text-align: right; font-weight: 400; }
+.minutes-table thead th { padding-block: var(--sp-2); font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); }
+.minutes-table tr > :first-child { width: 26%; padding-left: var(--sp-3); text-align: left; }
+.minutes-table tbody > tr > * { border-top: 1px solid var(--border); }
+.minutes-table th[scope="row"] span { display: block; font-size: var(--fs-xs); color: var(--text-muted); }
+.minutes-table input, .minutes-table select { width: 100%; max-width: 88px; min-height: 36px; padding-inline: var(--sp-1); text-align: right; font-variant-numeric: tabular-nums; }
+.minutes-table input { appearance: textfield; -moz-appearance: textfield; }
+.minutes-table input::-webkit-inner-spin-button, .minutes-table input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.minutes-table input.own { border-color: var(--accent); font-weight: 600; }
+.minutes-level > * { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.minutes-level > th, .minutes-level input { font-weight: 600 !important; }
+@media (max-width: 640px) {
+  .minutes-tabs { display: flex; }
+  .minutes-table tr > :first-child { width: 40%; }
+  .minutes-table input, .minutes-table select { max-width: 110px; }
+  .minutes[data-shown="running"] [data-d]:not([data-d="running"]),
+  .minutes[data-shown="cycling"] [data-d]:not([data-d="cycling"]),
+  .minutes[data-shown="swimming"] [data-d]:not([data-d="swimming"]),
+  .minutes[data-shown="strength"] [data-d]:not([data-d="strength"]) { display: none; }
+}
 /* Ultime settimane e fasi delle nuove su una sola linea del tempo (ADR 0070): un'unita', due meta'. */
 .weeks-outlook { display: grid; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .weeks-outlook.with-past { grid-template-columns: var(--halves); }
@@ -1113,6 +1146,7 @@ button.secondary.danger-text { color: var(--danger); }
 .outlook-area strong { padding-bottom: 2px; font-weight: 600; line-height: 1.3; }
 .outlook-bar, .outlook-step { flex-shrink: 0; transition: height 0.2s ease; }
 .outlook-bar { width: min(60%, 36px); min-height: 1px; background: var(--chart-done); border-radius: 4px 4px 0 0; }
+.outlook-bar.planned { background: color-mix(in srgb, var(--chart-done) 35%, transparent); }
 .outlook-step { width: 100%; background: color-mix(in srgb, var(--chart-done) 12%, transparent); border-top: 2px solid var(--chart-done); }
 .outlook-date { padding-top: var(--sp-1); color: var(--text-muted); }
 @media (max-width: 640px) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDaysISO, blankProfile, DEFAULT_PLAN_PREFERENCES, isLegacyPlanTemplate, todayISO } from "../constants";
 import { parseLoadPattern, planWeeks } from "../domain/planWeeks";
-import { buildAthleteContextForPrompt, buildPlanPrompt, PLAN_PROMPT_VERSION, PLAN_RULES, promptAsText, reviewFacts, workoutsBeforePeriod, type PromptWorkout, type RecentReview } from "./planPrompt";
+import { buildAthleteContextForPrompt, buildPlanPrompt, PLAN_PROMPT_VERSION, PLAN_RULES, PLAN_RULES_WITH_MINUTES, promptAsText, reviewFacts, workoutsBeforePeriod, type PromptWorkout, type RecentReview } from "./planPrompt";
 import { buildFeedbackInput } from "@shared/feedback/contract.ts";
 import { DEFAULT_FEEDBACK_PARAMS, loadProgressionOf } from "@shared/feedback/params.ts";
 import { zoneCountsOf } from "@shared/workouts/zones.ts";
@@ -120,10 +120,28 @@ describe("buildPlanPrompt", () => {
     const without = buildAthleteContextForPrompt(p);
     expect(without.disciplines).toEqual([{ sport: "cycling", level: "avanzato", years_practice: 7 }]);
     expect(without.storico_allenamento).toBe("nessuno storico disponibile");
-    const history = { source: "intervals" as const, weeks: [{ weekStart: "2026-10-05", current: false, missing: false, disciplines: { cycling: { minutes: 463, km: 214.8, longest: 177, planned: 2, done: 1 } } }] };
+    const history = { source: "intervals" as const, weeks: [{ weekStart: "2026-10-05", current: false, missing: false, disciplines: { cycling: { minutes: 463, km: 214.8, longest: 177, planned: 2, done: 1 } } }], sessions: [] };
     const text = buildPlanPrompt(p, { weeks: 1, fromDate: "2026-10-12", reason: "", fixed: [], recent: [], history }, DEFAULT_PLAN_PREFERENCES).user;
     expect(text).toContain('"minuti": 463');
     expect(text).toContain('"sedute_svolte": "1 su 2"');
+  });
+
+  it("con i minuti decisi escono percentuali e sedute a settimana della scheda, entrano i vincoli (ADR 0077)", () => {
+    const weeks = planWeeks("2026-10-12", 1, parseLoadPattern("3:1"));
+    const p = { ...profile, constraints: { ...profile.constraints, sessions_per_week_target: 5 } };
+    const minutes = { settimane: [{ settimana: "2026-10-12", running: { minuti: 200, lungo_min: 80, sedute: 3 } }], giorno_del_lungo: { running: "domenica" } } as never;
+    const base = { weeks: 1, fromDate: "2026-10-12", reason: "", fixed: [], recent: [], planWeeks: weeks };
+    const decided = buildPlanPrompt(p, { ...base, minutes }, DEFAULT_PLAN_PREFERENCES);
+    expect(decided.system.startsWith(PLAN_RULES_WITH_MINUTES)).toBe(true);
+    expect(decided.user).toContain('"minuti":200,"lungo_min":80,"sedute":3');
+    for (const text of ["variazione_carico", "sessions_per_week_target"]) { expect(decided.user).not.toContain(text); expect(decided.system).not.toContain(text); }
+    expect(decided.user).toContain('"fase":"carico 1 di 3"');
+    const free = buildPlanPrompt(p, base, DEFAULT_PLAN_PREFERENCES);
+    expect(free.system.startsWith(PLAN_RULES)).toBe(true);
+    expect(free.user).toContain('"sessions_per_week_target": 5');
+    expect(free.user).not.toContain("Minuti decisi dal coach");
+    // Le regole comuni ci sono in entrambe.
+    for (const rules of [PLAN_RULES, PLAN_RULES_WITH_MINUTES]) for (const text of ["bassa > media > alta", "sedute_in_programma", '"gara"', "zone_per_disciplina", '"workouts"']) expect(rules).toContain(text);
   });
 
   it("da meta' settimana il periodo finisce di domenica; il piramidale e' spiegato (ADR 0072, 0073)", () => {

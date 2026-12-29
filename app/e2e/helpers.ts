@@ -1,5 +1,5 @@
 // Aiuti comuni dei test end-to-end.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** Apre una sezione comprimibile (Profilo, Impostazioni) se e' chiusa: il pulsante inizia con il titolo. */
 export async function openSection(page: Page, title: string) {
@@ -11,4 +11,11 @@ export async function openSection(page: Page, title: string) {
 export async function planAction(page: Page, name: RegExp | string) {
   await page.getByRole("button", { name: "Piano", exact: true }).click();
   await page.getByRole("button", { name }).click();
+}
+
+/** Apre «Cambia periodo o ciclo» nel dialogo di generazione: data, settimane e ciclo stanno dietro una riga (ADR 0077). */
+export async function openPeriod(dialog: Locator) {
+  const period = dialog.locator("details.regen-period").first();
+  await period.waitFor();
+  if ((await period.getAttribute("open")) === null) await period.locator("summary").click();
 }

@@ -11,6 +11,7 @@ import { chosenCompletion, completionColumns, completionsIn, RECENT_COMPLETION_D
 import type { FeedbackParams } from "@shared/feedback/params.ts";
 import type { ActivityChoice, RawActivity } from "@shared/feedback/types.ts";
 import { addDaysISO, todayISO } from "@shared/workouts/calendar.ts";
+import type { MinutesTargets } from "../domain/minutesPlan";
 import { fetchActivities } from "../services/intervals";
 import { manualActivity } from "../services/intervalsSync";
 import { useIntervalsSync } from "../composables/useIntervalsSync";
@@ -73,6 +74,8 @@ export interface GenerationRecord {
   kept_workout_ids: string[];
   /** Il coach ha fatto ripartire il ciclo da «carico 1» (ADR 0067). */
   cycle_restart: boolean;
+  /** Minuti decisi dal coach (ADR 0077); null: li ha decisi Claude. */
+  targets: MinutesTargets | null;
   proposal: unknown;
   status: "proposed" | "applied" | "discarded" | "failed";
   created_at: string;
@@ -442,7 +445,7 @@ export const useWorkoutsStore = defineStore("workouts", {
     // ---------- Generazioni ----------
     /** Registra la richiesta prima di chiamare Claude, con il prompt esatto che verra' inviato (ADR 0020). */
     async createGeneration(g: {
-      athleteId: string; kind: GenerationKind; fromDate: string; weeks: number; reason: string; keptIds: string[]; cycleRestart: boolean; model: string;
+      athleteId: string; kind: GenerationKind; fromDate: string; weeks: number; reason: string; keptIds: string[]; cycleRestart: boolean; targets: MinutesTargets | null; model: string;
       prompt: { system: string; user: string; version: string }; preferencesDefault: boolean; maxTokens: number;
     }): Promise<Result<string>> {
       if (!supabase) return { ok: false, message: "Supabase non configurato." };
@@ -453,7 +456,7 @@ export const useWorkoutsStore = defineStore("workouts", {
         .lt("created_at", new Date(Date.now() - ORPHAN_MINUTES * 60_000).toISOString());
       const { data, error } = await supabase.from("plan_generations").insert({
         athlete_id: g.athleteId, kind: g.kind, from_date: g.fromDate, weeks: g.weeks, reason: g.reason,
-        kept_workout_ids: g.keptIds, cycle_restart: g.cycleRestart, model: g.model, status: "proposed",
+        kept_workout_ids: g.keptIds, cycle_restart: g.cycleRestart, targets: g.targets, model: g.model, status: "proposed",
         prompt_version: g.prompt.version, system_prompt: g.prompt.system, user_prompt: g.prompt.user,
         preferences_default: g.preferencesDefault, max_tokens: g.maxTokens
       }).select("id").single();
@@ -462,7 +465,7 @@ export const useWorkoutsStore = defineStore("workouts", {
     },
 
     async saveGenerationResult(id: string, patch: {
-      raw_response?: string; proposal?: unknown; status?: GenerationRecord["status"]; error?: string;
+      raw_response?: string; proposal?: unknown; targets?: MinutesTargets | null; status?: GenerationRecord["status"]; error?: string;
       response_model?: string | null; response_id?: string | null; stop_reason?: string | null; usage?: unknown;
     }) {
       if (!supabase) return;

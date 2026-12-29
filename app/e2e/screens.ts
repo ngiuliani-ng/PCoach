@@ -1,5 +1,6 @@
 // Schermate dell'app da controllare una per una: accessibilità (a11y.spec.ts) e larghezze (widths.spec.ts).
 import { expect, type Page } from "@playwright/test";
+import { openPeriod } from "./helpers";
 import { ATHLETE_ID, type MockState } from "./mockBackend";
 
 export type Screen = { name: string; url: (s: MockState) => string; prep?: (page: Page) => Promise<void>; state?: (s: MockState) => void; noSession?: boolean };
@@ -41,9 +42,18 @@ export const SCREENS: Screen[] = [
     // Ore delle ultime settimane, fasi e scelta del ciclo (ADR 0070).
     name: "Prosegui il piano", url: () => `${A}/piano?dialogo=prosegui`,
     state: (s) => { s.tables.training_plans[0].weeks_meta = [{ week_start: "2026-11-02", label: "Carico 3", is_deload: false, cycle_week: 3 }]; },
-    prep: async (p) => { await expect(p.getByRole("button", { name: "Riparti da carico 1" })).toBeVisible(); }
+    prep: async (p) => { await openPeriod(p.getByRole("dialog")); await expect(p.getByRole("button", { name: "Riparti da carico 1" })).toBeVisible(); }
   },
-  { name: "Ripianifica", url: () => `${A}/piano?dialogo=ripianifica` },
+  {
+    // Tabella dei minuti compilata dal piano, con quattro discipline e una cella cambiata (ADR 0077).
+    name: "Ripianifica", url: () => `${A}/piano?dialogo=ripianifica`,
+    state: (s) => {
+      (s.tables.athletes[0].data as { disciplines: { sport: string; level: string }[] }).disciplines.push({ sport: "swimming", level: "intermedio" }, { sport: "strength", level: "intermedio" });
+      const [first] = s.tables.workouts;
+      s.tables.workouts.push({ ...first, id: "nuoto", planned_date: "2026-10-14", discipline: "swimming", title: "Nuoto" }, { ...first, id: "forza", planned_date: "2026-10-16", discipline: "strength", title: "Forza", structure: null, duration_min: 50, primary_target: "none" });
+    },
+    prep: async (p) => { await openPeriod(p.getByRole("dialog")); await expect(p.locator(".minutes-table input").first()).toBeAttached(); }
+  },
   { name: "Sincronizza settimana", url: () => `${A}/piano?settimana=2026-10-12&dialogo=sincronizza` },
   { name: "Guida", url: () => `${A}/profilo?guida=profilo-soglie` },
   { name: "Conferma di eliminazione", url: () => `${A}/profilo?sezione=sec-gestione`, prep: async (p) => { await p.getByRole("button", { name: "Elimina scheda" }).click(); } },

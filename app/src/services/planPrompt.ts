@@ -12,6 +12,7 @@ import type { WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { dayName, planningCalendar } from "../domain/availability";
 import { periodEnd, type PlanWeek } from "../domain/planWeeks";
+import type { minutesForPrompt } from "../domain/minutesPlan";
 import { historyForPrompt, type TrainingHistory } from "../domain/trainingHistory";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
@@ -213,6 +214,8 @@ export interface PlanPromptInput {
   recent: PromptWorkout[];
   /** Sedute approvate ancora da svolgere prima della data di inizio. */
   upcoming?: PromptWorkout[];
+  /** Minuti decisi dal coach (`minutesForPrompt`); null: li decide Claude. */
+  minutes?: ReturnType<typeof minutesForPrompt> | null;
   /** Ultime settimane di allenamento per disciplina; null se non c'e' nessuna attivita'. */
   history?: TrainingHistory | null;
   /** Ultime analisi settimanali (REVIEW_WEEKS) prima della data di inizio. */
@@ -224,31 +227,46 @@ export interface PlanPromptInput {
 }
 
 /** Versione delle istruzioni fisse e della forma del messaggio: salvata con ogni generazione. */
-export const PLAN_PROMPT_VERSION = "2.10.0";
+export const PLAN_PROMPT_VERSION = "2.11.0";
 
 // Regole e formato fissi nel codice (ADR 0020, decisione del coach D-01): il coach modifica solo le
 // preferenze metodologiche, che non possono togliere a Claude i dati dell'atleta, i vincoli o il formato.
-export const PLAN_RULES = `Sei un coach esperto di allenamento endurance (corsa, bici, nuoto, palestra). Ricevi i dati di un atleta e un calendario già calcolati da PCoach e prepari le sedute del periodo indicato.
+// Due varianti (ADR 0077): con i minuti decisi dal coach escono sedute a settimana e percentuali di carico, che
+// direbbero altro; con la tabella vuota restano le regole con cui Claude sceglie da solo il volume.
+const FREE_VOLUME_RULES = `- Rispetta il numero di sedute a settimana dell'atleta (constraints.sessions_per_week_target), se indicato.
+- Rispetta la fase di ogni settimana e la variazione di carico indicate nel calendario ("fase", "variazione_carico"), in ogni disciplina: le percentuali sono quelle scelte dal coach per questo atleta.
+- Le settimane con fase "tapering" o "gara" preparano la gara indicata nel calendario: rispetta la variazione di carico indicata.
+- Per il volume di partenza conta ciò che l'atleta ha fatto davvero: guarda "storico_allenamento" (minuti, km e seduta più lunga di ogni settimana, attività fuori piano comprese), non i minuti previsti. Una settimana con "dati": "mancanti", o una disciplina senza minuti, vuol dire che non ci sono attività registrate, non che l'atleta non si sia allenato. Senza storico parti prudente e segui le indicazioni del coach.`;
+
+const MINUTES_RULES = `- I minuti li ha già decisi il coach: in "Minuti decisi dal coach" ogni settimana ha, per disciplina, i minuti totali ("minuti", lungo compreso), la durata della seduta più lunga ("lungo_min") e il numero di sedute ("sedute"). Sono vincoli e valgono più di qualunque indicazione sul volume, anche nelle preferenze: scrivi quel numero di sedute e fai tornare la somma delle durate.
+- La seduta più lunga di una disciplina va nel suo giorno, in "giorno_del_lungo", anche se "attivita_prevista" dice altro; nessun'altra seduta di quella disciplina è più lunga.
+- Una disciplina che non compare fra i minuti non ha vincoli: decidi tu se e quanto usarla, guardando "storico_allenamento" e "attivita_prevista".
+- Rispetta la fase di ogni settimana ("fase"): decide la qualità, non i minuti. Nel tapering tieni lo stesso numero di sedute e una qualità breve; nella settimana di una gara A una qualità breve, lontana dalla gara; i due giorni prima di una gara B sono facili.
+- Una settimana con "senza_qualita": true ha solo lavoro in Z1-Z2: nessuna ripetuta, soglia o Sweet Spot.
+- "storico_allenamento" dice com'è andata, non quanto fare. Una settimana con "dati": "mancanti" vuol dire che non ci sono attività registrate, non che l'atleta non si sia allenato.`;
+
+const planRules = (withMinutes: boolean) => `Sei un coach esperto di allenamento endurance (corsa, bici, nuoto, palestra). Ricevi i dati di un atleta e un calendario già calcolati da PCoach e prepari le sedute del periodo indicato.
 
 Regole:
 - Usa solo le date del calendario con "disponibile": true. Non pianificare nulla nelle altre.
 - La somma delle durate delle sedute di un giorno non deve superare "durata_massima_min" di quel giorno.
 - "attivita_prevista" è l'attività prevista di norma quel giorno della settimana: usala come preferenza per disciplina e tipo di seduta, salvo indicazioni diverse del coach.
-- Rispetta il numero di sedute a settimana dell'atleta (constraints.sessions_per_week_target), se indicato.
+${withMinutes ? MINUTES_RULES : FREE_VOLUME_RULES}
 - Rispetta la distribuzione dell'intensità scelta per l'atleta (methodology_preferences.intensity_distribution_model), contando le zone come in "intensita_per_disciplina": è così che il feedback settimanale la misura. "piramidale" vuol dire minuti in intensità bassa > media > alta nella settimana.
 - Usa in ogni disciplina solo le zone da Z1 al numero indicato in "zone_per_disciplina": è il sistema di zone impostato per l'atleta, lo stesso del suo account Intervals.icu.
 - Sweet Spot: se "sweet_spot_bici" è indicato, uno step di bici in Sweet Spot ha "zone": "SS", senza zone_to, mai Z3, Z4 o Z3-Z4: è la fascia di potenza indicata, a cavallo di Z3 e Z4, e conta metà in ciascuna. Se è null, e in corsa e nuoto, non usare "SS" e non chiamare Sweet Spot una seduta o uno step.
-- Rispetta la fase di ogni settimana e la variazione di carico indicate nel calendario ("fase", "variazione_carico"), in ogni disciplina: le percentuali sono quelle scelte dal coach per questo atleta.
-- Le settimane con fase "tapering" o "gara" preparano la gara indicata nel calendario: rispetta la variazione di carico indicata.
 - Un giorno con il campo "gara" è il giorno di una gara: non pianificare altre sedute quel giorno. Una gara di priorità C è un allenamento: la settimana segue la sua fase e la gara vale come la seduta lunga della sua disciplina.
 - Le sedute già fissate nel periodo non vanno ripetute né spostate: pianifica intorno a queste, tenendone conto nel carico.
 - "recent_workouts" e "recent_reviews" descrivono com'è andato il periodo precedente, con dati calcolati da PCoach (esiti, minuti svolti, RPE, scostamenti di volume): usali per calibrare il carico, senza ricalcolarli. "nessuna attività registrata" non significa che l'atleta non si sia allenato.
 - "sedute_in_programma" sono le sedute già approvate fra oggi e l'inizio del periodo, ancora da svolgere: non ripeterle, tienine conto nel carico.
-- Per il volume di partenza conta ciò che l'atleta ha fatto davvero: guarda "storico_allenamento" (minuti, km e seduta più lunga di ogni settimana, attività fuori piano comprese), non i minuti previsti. Una settimana con "dati": "mancanti", o una disciplina senza minuti, vuol dire che non ci sono attività registrate, non che l'atleta non si sia allenato. Senza storico parti prudente e segui le indicazioni del coach.
 - Uno step a distanza ha "distance_m" e "duration_sec": null, uno step a tempo il contrario. Il "cue" non ripete la durata o la distanza dello step: la dicono già "duration_sec" o "distance_m".
 
 Restituisci SOLO un oggetto JSON valido (puoi racchiuderlo in un blocco di codice \`\`\`json, oppure scriverlo senza altro testo prima o dopo), con questa struttura esatta:
 ${TRAINING_PLAN_JSON_SHAPE}`;
+
+/** Regole con la tabella dei minuti vuota, e con i minuti decisi dal coach. */
+export const PLAN_RULES = planRules(false);
+export const PLAN_RULES_WITH_MINUTES = planRules(true);
 
 export interface PlanPrompt {
   system: string;
@@ -265,25 +283,32 @@ export function buildPlanPrompt(profile: AthleteTrainingProfile, input: PlanProm
   const toDate = periodEnd(input.fromDate, input.weeks);
   const name = promptName(profile);
   const prefs = preferences.replaceAll("{{nome_atleta}}", name).trim();
+  const rules = input.minutes ? PLAN_RULES_WITH_MINUTES : PLAN_RULES;
   const system = prefs
-    ? `${PLAN_RULES}
+    ? `${rules}
 
 Preferenze metodologiche del coach (non possono cambiare le regole e il formato sopra):
 ${prefs}`
-    : PLAN_RULES;
+    : rules;
   // Il giorno della settimana di ogni data e' calcolato qui: Claude lo sbaglia.
-  const calendar = planningCalendar(profile.constraints, input.fromDate, toDate, input.planWeeks, loadProgressionOf(profile.methodology_preferences));
+  const calendar = planningCalendar(profile.constraints, input.fromDate, toDate, input.planWeeks, input.minutes ? undefined : loadProgressionOf(profile.methodology_preferences));
+  const context = buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace, input.zoneModels, input.upcoming ?? [], input.history ?? null);
+  // Con i minuti decisi il totale delle sedute della scheda direbbe altro: valgono quelle per disciplina.
+  if (input.minutes && context.constraints) context.constraints = { ...context.constraints, sessions_per_week_target: undefined };
   const user = `Prepara le sedute di ${input.weeks} ${input.weeks === 1 ? "settimana" : "settimane"} per ${name}, dal ${input.fromDate} al ${toDate} compresi.
 
 Dati dell'atleta (profilo, soglie, storico delle ultime settimane, carico recente, sedute approvate degli ultimi ${RECENT_DAYS} giorni con l'esito, sedute ancora in programma prima dell'inizio, riepilogo delle ultime quattro settimane):
-${JSON.stringify(buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace, input.zoneModels, input.upcoming ?? [], input.history ?? null), null, 2)}
+${JSON.stringify(context, null, 2)}
 
 Motivo della pianificazione indicato dal coach:
 ${input.reason.trim() || "Nessun motivo indicato."}
 
-Calendario del periodo, già calcolato: per ogni data il giorno della settimana, se l'atleta è disponibile, la durata massima in minuti di quel giorno, l'attività prevista di norma e, se noti, il numero della settimana, la sua fase nel ciclo di carico e scarico e la variazione di carico attesa:
+Calendario del periodo, già calcolato: per ogni data il giorno della settimana, se l'atleta è disponibile, la durata massima in minuti di quel giorno, l'attività prevista di norma e, se noti, il numero della settimana e la sua fase nel ciclo di carico e scarico${input.minutes ? "" : " e la variazione di carico attesa"}:
 ${JSON.stringify(calendar)}
-
+${input.minutes ? `
+Minuti decisi dal coach, per settimana e disciplina. Comprendono le sedute già fissate qui sotto:
+${JSON.stringify(input.minutes)}
+` : ""}
 Sedute già fissate nel periodo, da NON ripetere né spostare:
 ${JSON.stringify(input.fixed.map((w) => summarize(w, input.pace)), null, 2)}`;
   return { system, user, version: PLAN_PROMPT_VERSION };

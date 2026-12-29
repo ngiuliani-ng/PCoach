@@ -3,7 +3,7 @@
 import type { Discipline, TargetMetric, WorkoutStructure } from "../workouts/structure.ts";
 import type { PlanWithWeeks } from "../workouts/planWeek.ts";
 
-export const ANALYSIS_VERSION = "1.5.0";
+export const ANALYSIS_VERSION = "1.6.0";
 
 export interface Period {
   start: string; // lunedi'

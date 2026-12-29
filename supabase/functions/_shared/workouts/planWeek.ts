@@ -3,6 +3,16 @@
 // corso sta in uno chiuso; dopo «Ripianifica» la stessa settimana puo' stare in piu' piani.
 import { addDaysISO } from "./calendar.ts";
 
+/** Minuti decisi per una disciplina in una settimana (ADR 0077). */
+export interface StoredMinutes {
+  total: number;
+  long: number | null;
+  /** Tipo di settimana per i minuti: "carico", "scarico", "rientro", "iniziata"... */
+  kind: string;
+  /** Settimana di carico con una gara C: i minuti senza togliere il lungo. */
+  full?: { total: number; long: number | null };
+}
+
 /** Settimana di un piano salvato (training_plans.weeks_meta). */
 export interface StoredWeekMeta {
   week_start: string;
@@ -14,6 +24,8 @@ export interface StoredWeekMeta {
   phase?: string;
   /** Data della gara che cade nella settimana (la piu' importante), anche se non cambia la fase. */
   race_date?: string;
+  /** Minuti decisi dal coach per disciplina (chiave: running, cycling...); assenti se li ha decisi Claude. */
+  minutes?: Record<string, StoredMinutes>;
 }
 
 export interface PlanWithWeeks {

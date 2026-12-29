@@ -62,6 +62,10 @@ export const GUIDES = {
     { label: "Ora del lunedì e fuso orario", help: "settings.weekly_feedback_schedule" },
     { label: "Tono del feedback", help: "settings.weekly_feedback_prompt_template" }
   ] },
+  "impostazioni-minuti": { title: "Minuti e carico", entries: [
+    { label: "Tapering, gara e settimana ridotta", help: "settings.load_rules" },
+    { label: "Riscaldamento massimo", help: "settings.warmup_max" }
+  ] },
   "impostazioni-classificazione": { title: "Classificazione delle sedute", entries: [
     { label: "Sedute e scostamenti", help: "settings.feedback_params" },
     { label: "Qualità dei dati", help: "settings.data_quality" }

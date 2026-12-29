@@ -39,6 +39,8 @@ export interface Proposal {
   weeksMeta: WeekMeta[];
   workouts: NewWorkout[];
   warnings: string[];
+  /** Minuti scritti da Claude, per le sedute che PCoach ha portato ai minuti decisi dal coach. */
+  before: Map<NewWorkout, number>;
 }
 
 type Raw = Record<string, unknown>;
@@ -60,6 +62,8 @@ export interface ParseOptions {
   zoneLimits?: Record<ZoneDiscipline, number>;
   /** Scale di passo dell'atleta: durata degli step a distanza come Intervals.icu (ADR 0030). */
   pace?: PaceContext | null;
+  /** Porta le sedute ai minuti decisi dal coach (ADR 0077), prima di ogni altro controllo. */
+  adjust?: (workouts: NewWorkout[]) => { workouts: NewWorkout[]; before: Map<NewWorkout, number>; warnings: string[] };
 }
 
 export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { error: string } {
@@ -69,7 +73,7 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
   const r = raw as Raw;
   const toDate = periodEnd(opts.fromDate, opts.weeks);
   const warnings: string[] = [];
-  const workouts: NewWorkout[] = [];
+  let workouts: NewWorkout[] = [];
   let outOfRange = 0;
   let invalid = 0;
   let realigned = 0;
@@ -106,6 +110,8 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
   if (outOfRange) warnings.push(`${outOfRange} sedute fuori dal periodo richiesto sono state scartate.`);
   if (invalid) warnings.push(`${invalid} sedute senza data o disciplina valide sono state scartate.`);
   workouts.sort((a, b) => a.planned_date.localeCompare(b.planned_date));
+  const adjusted = opts.adjust?.(workouts);
+  if (adjusted) workouts = adjusted.workouts;
 
   if (opts.constraints) {
     const fixed = opts.fixed ?? [];
@@ -148,7 +154,9 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
   if (incomplete) warnings.push(`${incomplete === 1 ? "Una seduta ha" : `${incomplete} sedute hanno`} una struttura da completare: ${incomplete === 1 ? "è segnata" : "sono segnate"} da verificare.`);
 
   // Settimane: numero di sedute e variazione di volume rispetto alla fase (D-02, solo avvisi).
-  if (opts.planWeeks && opts.progression) {
+  // Con i minuti decisi dal coach valgono i controlli del riallineamento, disciplina per disciplina.
+  if (adjusted) warnings.push(...adjusted.warnings);
+  else if (opts.planWeeks && opts.progression) {
     warnings.push(...weeklyIssues(opts.planWeeks, [...(opts.fixed ?? []), ...workouts], opts.constraints?.sessions_per_week_target, opts.progression, opts.pace));
   }
 
@@ -162,7 +170,7 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
   }
   weeksMeta.sort((a, b) => a.week_start.localeCompare(b.week_start));
   if (opts.planWeeks) weeksMeta = withPhases(weeksMeta, opts.planWeeks);
-  return { planName: str(r.plan_name).trim() || "Nuovo piano", weeksMeta, workouts, warnings };
+  return { planName: str(r.plan_name).trim() || "Nuovo piano", weeksMeta, workouts, warnings, before: adjusted?.before ?? new Map() };
 }
 
 export function isActiveStatus(status: string): boolean {

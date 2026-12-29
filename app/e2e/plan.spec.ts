@@ -2,7 +2,7 @@
 // rigenerazione con anteprima, sincronizzazione con errore parziale e nuovo tentativo.
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
-import { planAction } from "./helpers";
+import { openPeriod, planAction } from "./helpers";
 
 async function openPlan(page: Page, state: MockState) {
   await installMockBackend(page, state);
@@ -219,6 +219,8 @@ test("ripianifica da una data: anteprima delle differenze e applicazione in bozz
   await planAction(page, /Ripianifica da/);
   const dialog = page.getByRole("dialog");
   // Dal lunedì prossimo alla fine del piano (8 novembre), al massimo 4 settimane.
+  await expect(dialog.getByText("4 settimane, dal 12 ott all'8 nov")).toBeVisible();
+  await openPeriod(dialog);
   await expect(dialog.getByLabel("Ripianifica da")).toHaveValue("2026-10-12");
   await expect(dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "4" })).toHaveAttribute("aria-pressed", "true");
   await dialog.getByLabel("Ripianifica da").fill("2026-10-14");
@@ -456,6 +458,7 @@ test("Ripianifica: dopo «Prosegui» lo scarico in corso resta scarico; «Ripart
   const phases = dialog.getByRole("list", { name: "Fasi delle settimane" }).getByRole("listitem");
   await expect(phases).toHaveText([/12 ott – 18 ott: Scarico/, /19 ott – 25 ott: Carico 1 di 3/]);
   const warning = dialog.getByText(/restano con le fasi di prima/);
+  await openPeriod(dialog);
   await dialog.getByRole("button", { name: "Riparti da carico 1" }).click();
   await expect(warning).toHaveCount(0); // il periodo arriva alla fine del piano
   await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "1", exact: true }).click();
@@ -498,9 +501,98 @@ test("storico inviato a Claude: da Intervals.icu, o dai feedback se non risponde
   expect(first).toContain('"fonte": "attività di Intervals.icu"');
   expect(first).toMatch(/"settimana": "2026-09-28",\s+"running": \{\s+"minuti": 50,\s+"seduta_piu_lunga_min": 50,\s+"km": 10\s+\},\s+"cycling": \{\s+"minuti": 90,\s+"seduta_piu_lunga_min": 90,\s+"km": 45/);
   expect(first).not.toContain("current_weekly_volume");
+  state.tables.weekly_reviews[0].period_end = "2026-10-09"; // conclusa rispetto a oggi
   await page.unroute("https://intervals.icu/**");
   await page.route("https://intervals.icu/**", (route) => route.abort());
   expect(await generate()).toContain('"fonte": "attività salvate con i feedback settimanali"');
+});
+
+test("tabella dei minuti: il coach decide, PCoach calcola e ci porta le sedute; ripresa e piano salvato (ADR 0077)", async ({ page }) => {
+  const state = createState();
+  (state.tables.app_settings[0] as Record<string, unknown>).load_rules = { taper_pct: 45, race_pct: 55, light_pct: 20, comeback_growth_pct: 10, warmup_max_running: 30, warmup_max_cycling: 40 };
+  const run = (date: string, title: string, sec: number) => ({ date, discipline: "running", title, steps: [{ kind: "step", role: "steady", duration_sec: sec, zone: "Z2" }] });
+  state.claudeResponse = { plan_name: "Minuti", weeks: [], workouts: [run("2026-10-13", "Facile", 2400), run("2026-10-15", "Media", 2700), run("2026-10-18", "Lungo nuovo", 3000)] };
+  await openPlan(page, state);
+  await planAction(page, /Ripianifica da/);
+  const dialog = page.getByRole("dialog");
+  // Proposti dai minuti già in piano: tre corse da 45' e una bici da 65'.
+  const level = dialog.getByLabel("Una settimana di carico, corsa (min)", { exact: true });
+  await expect(level).toHaveValue("135");
+  await expect(dialog.getByText("Corsa e bici: i minuti già in piano.")).toBeVisible();
+  await openPeriod(dialog);
+  await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "2", exact: true }).click();
+  // Sul telefono si vede una disciplina alla volta: la corsa è la prima.
+  await level.fill("160");
+  await level.blur();
+  await dialog.getByLabel("Una settimana di carico, lungo corsa (min)").fill("70");
+  await dialog.getByLabel("Una settimana di carico, lungo corsa (min)").blur();
+  const second = dialog.getByLabel("19 ott, corsa (min)", { exact: true });
+  await expect(second).toHaveValue("170"); // 160 + 7,5%
+  await second.fill("150");
+  await second.blur();
+  await expect(second).toHaveClass(/own/);
+  await expect(dialog.getByRole("list", { name: "Fasi delle settimane" }).getByRole("listitem").first()).toHaveText(/12 ott – 18 ott: Carico 1 di 3, 3 h 45 min/); // 160' di corsa e 65' di bici
+  await dialog.getByRole("button", { name: "Genera la proposta" }).click();
+
+  // 40 + 45 + 50 minuti diventano 45 + 45 + 70; la bici manca e lo dice.
+  await expect(dialog.getByText("PCoach ha adattato 2 sedute ai tuoi minuti.")).toBeVisible();
+  await expect(dialog.locator(".diff-item", { hasText: "Lungo nuovo" })).toContainText("1 h 10 min");
+  await expect(dialog.locator(".diff-item", { hasText: "Lungo nuovo" }).locator("s")).toHaveText("50 min");
+  await expect(dialog.getByText("Settimana del 12 ott, bici: 0' invece di 65': nessuna seduta in settimana.")).toBeVisible();
+  await expect(dialog.getByText(/^Intensità del periodo: bassa 100%/)).toBeVisible();
+  const generation = state.tables.plan_generations[0] as Record<string, any>;
+  expect(generation.user_prompt).toContain('"running":{"minuti":160,"lungo_min":70,"sedute":3}');
+  expect(generation.system_prompt).toContain("I minuti li ha già decisi il coach");
+  expect(generation.targets.own.running["2026-10-19"]).toEqual({ total: 150 });
+
+  // Cambiare i minuti nell'anteprima aggiorna le sedute senza Claude, e si ritrova dopo un ricaricamento.
+  await dialog.getByText("Modifica i minuti").click();
+  await level.fill("180");
+  await level.blur();
+  await expect.poll(() => generation.targets.level.running.total).toBe(180);
+  expect(state.tables.plan_generations).toHaveLength(1);
+  await page.reload();
+  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
+  await dialog.getByText("Modifica i minuti").click();
+  await expect(level).toHaveValue("180");
+  await expect(second).toHaveValue("150");
+  await dialog.getByRole("button", { name: "Applica la nuova programmazione" }).click();
+  await expect(dialog).toBeHidden();
+  const [first, next] = (state.tables.training_plans.at(-1)! as Record<string, any>).weeks_meta;
+  expect(first.minutes.running).toEqual({ total: 180, long: 70, kind: "carico" });
+  expect(next.minutes.running.total).toBe(150);
+  const applied = state.tables.workouts.filter((w) => w.status === "draft" && w.discipline === "running") as Record<string, any>[];
+  expect(applied.reduce((t, w) => t + w.structure.steps[0].duration.seconds, 0)).toBe(180 * 60);
+});
+
+test("minuti: rientro prudente, minuti impossibili e disciplina vuota lasciata a Claude (ADR 0077)", async ({ page }) => {
+  const state = createState();
+  state.claudeResponse = { plan_name: "x", weeks: [], workouts: [] };
+  await openPlan(page, state);
+  await planAction(page, "Prosegui il piano");
+  const dialog = page.getByRole("dialog");
+  const level = dialog.getByLabel("Una settimana di carico, corsa (min)", { exact: true });
+  // Nessuno storico: non si propone nulla e i minuti restano a Claude.
+  await expect(level).toHaveValue("");
+  await expect(dialog.getByText("Corsa e bici: nessun minuto registrato nelle ultime 4 settimane.")).toBeVisible();
+  await level.fill("200");
+  await level.blur();
+  await dialog.getByLabel("Una settimana di carico, lungo corsa (min)").fill("80");
+  await dialog.getByLabel("Una settimana di carico, lungo corsa (min)").blur();
+  await dialog.getByLabel("Sedute a settimana, corsa").fill("2");
+  await dialog.getByLabel("Sedute a settimana, corsa").blur();
+  await expect(dialog.getByText(/con 2 sedute e un lungo di 80' si arriva a 160', non a 200'/)).toBeVisible();
+  await dialog.getByLabel("Sedute a settimana, corsa").fill("3");
+  await dialog.getByLabel("Sedute a settimana, corsa").blur();
+  await expect(dialog.getByText(/si arriva a 160'/)).toHaveCount(0);
+  await dialog.getByLabel(/Rientro prudente: riparte dal 75%/).check();
+  await expect(dialog.getByLabel("9 nov, corsa (min)", { exact: true })).toHaveValue("150");
+  await dialog.getByRole("button", { name: "Genera la proposta" }).click();
+  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
+  const prompt = String(state.tables.plan_generations[0].user_prompt);
+  // 60' di lungo superano il 110% delle corse da 45' in programma prima del periodo: il rientro le rispetta.
+  expect(prompt).toContain('"senza_qualita":true,"running":{"minuti":150,"lungo_min":49,"sedute":3}');
+  expect(prompt).not.toContain('"cycling":{"minuti"');
 });
 
 test("una soglia vecchia con ripetute in programma si segnala prima di generare (ADR 0076)", async ({ page }) => {
@@ -511,6 +603,7 @@ test("una soglia vecchia con ripetute in programma si segnala prima di generare 
   await openPlan(page, state);
   await planAction(page, "Prosegui il piano");
   const dialog = page.getByRole("dialog");
+  await openPeriod(dialog);
   await expect(dialog.getByLabel("Primo giorno")).toBeVisible();
   await expect(dialog.getByText(/Valuta un test/)).toHaveCount(0);
   state.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!.status = "approved";
@@ -529,6 +622,7 @@ test("«Modifica i parametri» chiede conferma prima di scartare la proposta di 
   await openPlan(page, state);
   await planAction(page, "Prosegui il piano");
   const dialog = page.getByRole("dialog");
+  await openPeriod(dialog);
   await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "1", exact: true }).click();
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();
   await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
@@ -550,6 +644,7 @@ test("settimane da generare: un selettore da 1 a 4, il massimo non si supera (AD
   await openPlan(page, createState());
   await planAction(page, "Prosegui il piano");
   const dialog = page.getByRole("dialog");
+  await openPeriod(dialog);
   const weeks = dialog.getByRole("group", { name: "Settimane da generare" });
   await expect(weeks.getByRole("button")).toHaveText(["1", "2", "3", "4"]);
   await expect(weeks.getByRole("button", { name: "4" })).toHaveAttribute("aria-pressed", "true");
@@ -576,6 +671,7 @@ test("«Indietro» dal passo manuale: conferma solo con una risposta incollata, 
     route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "false" }));
   await page.goto("./#/atleta/ATL00001/piano?dialogo=prosegui");
   const dialog = page.getByRole("dialog");
+  await openPeriod(dialog);
   await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "1", exact: true }).click();
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();
   await expect(dialog.getByLabel("Risposta di Claude")).toBeVisible();
@@ -926,6 +1022,7 @@ test("fasi prima di generare: «Riparti da carico 1» cambia il calendario per C
   await expect(phases).toHaveText([/9 nov – 15 nov: Scarico/, /Carico 1 di 3/, /Carico 2 di 3/, /Carico 3 di 3/]);
   // Minuti reali della settimana (141 di corsa e 132 di bici, extra comprese), non solo le sedute del piano.
   await expect(dialog.getByRole("list", { name: "Svolto nelle ultime settimane" }).getByRole("listitem")).toHaveText([/5 ott – 11 ott: 4 h 33 min, 3 sedute svolte su 4/]);
+  await openPeriod(dialog);
   await dialog.getByRole("button", { name: "Riparti da carico 1" }).click();
   await expect(phases).toHaveText([/9 nov – 15 nov: Carico 1 di 3/, /Carico 2 di 3/, /Carico 3 di 3/, /Scarico/]);
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();

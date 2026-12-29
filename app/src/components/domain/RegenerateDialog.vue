@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // Generazione del piano (ADR 0017, 0018) in tre modi: primo piano, prosecuzione dopo il piano
 // attivo, ripianificazione di un periodo che ne sostituisce le sedute (quelle dopo restano, ADR 0073). Tre passi:
-// 1. parametri: data di ripartenza, settimane, motivo, sedute da mantenere;
+// 1. parametri: periodo, minuti di ogni settimana (ADR 0077), indicazioni, sedute da mantenere;
 // 2. proposta di Claude, salvata subito in plan_generations (si ritrova dopo un ricaricamento);
 // 3. anteprima delle differenze e applicazione in un'unica transazione (apply_plan_generation).
 // Nulla cambia finche' il coach non applica la proposta.
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { useWorkoutsStore, type GenerationKind, type GenerationRecord } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
@@ -21,15 +21,23 @@ import { callClaudeProxy, copyToClipboardFallback, extractJsonBlock } from "../.
 import { hasFtp, zoneLimits } from "../../domain/athlete";
 import { continueFromDate, cycleAnchor, MAX_PLAN_WEEKS, parseLoadPattern, periodEnd, planMaxTokens, planWeeks, raceEvents, replanPeriod, restartChanges } from "../../domain/planWeeks";
 import type { DiffDay, Proposal } from "../../domain/regeneration";
+import { alignProposal, capNotes, earlierInWeek, emptyTargets, hasLong, hasMinutes, impossibleMinutes, leftInWeek, minutesForPrompt, proposeLevel, runsBefore, storedMinutes, type LevelProposal, type MinutesTargets } from "../../domain/minutesPlan";
+import { buildMinutes, followsRaceA, lightWeeksIssue } from "../../domain/weekMinutes";
+import { rulesByDay } from "../../domain/availability";
+import { intensityText, weekIntensity, workoutBands } from "../../domain/weekSummary";
+import { DAY_KEYS, dayKey, daysBetween, weekStartISO } from "@shared/workouts/calendar.ts";
+import type { Discipline } from "@shared/workouts/structure.ts";
 import { buildApplyPayload, changedAfterRequest, defaultKeep, diffCounts, isActiveStatus, isForcedKeep, parseProposal, regenerationCandidates, regenerationDiff, workoutsAfterPeriod } from "../../domain/regeneration";
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
-import { activitiesFromIntervals, activitiesFromReviews, historyStart, HISTORY_WEEKS, trainingHistory } from "../../domain/trainingHistory";
+import { activitiesFromIntervals, activitiesFromReviews, historyStart, HISTORY_WEEKS, trainingHistory, type TrainingHistory } from "../../domain/trainingHistory";
 import { oldThresholds } from "../../domain/profileWarnings";
 import { fetchActivities } from "../../services/intervals";
 import { formatMinutes } from "../../domain/workoutState";
 import WeeksOutlook from "./WeeksOutlook.vue";
-import { ChevronLeft, LoaderCircle, RotateCcw, Sparkles, X } from "lucide-vue-next";
+import MinutesTable from "./MinutesTable.vue";
+import type { NewWorkout } from "../../domain/workoutDraft";
+import { ChevronLeft, ChevronRight, LoaderCircle, RotateCcw, Sparkles, X } from "lucide-vue-next";
 
 const props = defineProps<{ kind: GenerationKind }>();
 const emit = defineEmits<{ (e: "close"): void; (e: "applied", fromDate: string): void }>();
@@ -66,7 +74,19 @@ const restart = ref(false);
 // Solo le scelte del coach: per le altre sedute vale `defaultKeep`, anche se entrano nel periodo dopo.
 const keep = ref<Record<string, boolean>>({});
 const generationId = ref<string | null>(null);
-const proposal = ref<Proposal | null>(null);
+/** Risposta di Claude com'e' arrivata: le sedute si ricalcolano sempre da qui, anche cambiando i minuti nell'anteprima. */
+const rawProposal = shallowRef<unknown>(null);
+const proposal = computed<Proposal | null>(() => {
+  if (!rawProposal.value) return null;
+  const parsed = parseProposal(rawProposal.value, parseOptions(fromDate.value, weeks.value));
+  if ("error" in parsed) return null;
+  if (!minutesOn.value) return parsed;
+  const earlier = earlierInWeek(fromDate.value, todayISO(), history.value, store.workouts, pace.value);
+  return { ...parsed, weeksMeta: parsed.weeksMeta.map((m) => {
+    const row = minutesTable.value.find((w) => w.weekStart === m.week_start);
+    return row && Object.keys(row.cells).length ? { ...m, minutes: storedMinutes(row, earlier) } : m;
+  }) };
+});
 const pastedText = ref("");
 const promptText = ref("");
 const applying = ref(false);
@@ -83,6 +103,8 @@ const after = computed(() => (fromDate.value ? workoutsAfterPeriod(store.workout
 const isKept = (w: (typeof candidates.value)[number]) => isForcedKeep(w) || (keep.value[w.id] ?? defaultKeep(w));
 // Dopo domenica il piano non ha altre settimane: rifarle non si puo', si propone di proseguire.
 const planOver = ref(false);
+// Primo giorno, settimane e ciclo stanno dietro una riga: di solito vanno bene quelli proposti.
+const periodOpen = ref(false);
 // Data di partenza, sedute da mantenere e proposta in sospeso si calcolano dalle sedute e dal piano
 // attivo: solo quando sono caricati senza errori (audit A-01). Aperto da un ricaricamento o da un link,
 // il dialogo arriva prima dei dati: calcolarli subito darebbe «domani» come partenza di «Prosegui» e
@@ -97,7 +119,8 @@ watch(dataReady, async (ok) => {
   initializing = false;
   // Cronologia non letta: l'errore e' in `store.loadError`, con «Riprova», che riporta qui.
   if (!complete) return;
-  await loadRecentWeeks();
+  await Promise.all([loadRecentWeeks(), loadHistory()]);
+  if (!levelEdited.value) applyLevel();
   initialized.value = true;
 }, { immediate: true });
 
@@ -138,6 +161,9 @@ async function initialize(): Promise<boolean> {
     weeks.value = pending.weeks;
     reason.value = pending.reason;
     restart.value = pending.cycle_restart;
+    // I minuti con cui era stata chiesta, senza riproporre un livello.
+    Object.assign(targets, emptyTargets(), pending.targets ?? {});
+    levelEdited.value = true;
     planOver.value = false;
     const kept = new Set(pending.kept_workout_ids);
     const changed = changedAfterRequest(candidates.value, changes).filter((w) => !kept.has(w.id) && !isForcedKeep(w));
@@ -149,7 +175,7 @@ async function initialize(): Promise<boolean> {
     generationId.value = pending.id;
     const parsed = parseProposal(pending.proposal, parseOptions(pending.from_date, pending.weeks));
     if (!("error" in parsed)) {
-      proposal.value = parsed;
+      rawProposal.value = pending.proposal;
       step.value = "preview";
     }
   }
@@ -171,7 +197,11 @@ function parseOptions(from: string, w: number) {
   return {
     fromDate: from, weeks: w, hasFtp: hasFtp(profile.value), constraints: profile.value.constraints, fixed: keptWorkouts.value,
     planWeeks: weeksOfPlan(from, w), progression: loadProgressionOf(profile.value.methodology_preferences),
-    zoneLimits: zoneLimits(profile.value), pace: pace.value
+    zoneLimits: zoneLimits(profile.value), pace: pace.value,
+    ...(minutesOn.value ? { adjust: (workouts: Parameters<typeof alignProposal<NewWorkout>>[0]["workouts"]) => alignProposal({
+      workouts, fixed: keptWorkouts.value, targets, weeks: planned.value, table: minutesTable.value, rules: settings.savedLoadRules,
+      dayMax: (date) => dayRules.value[dayKey(date)]?.maxMinutes ?? null, runs: runs.value, pace: pace.value
+    }) } : {})
   };
 }
 
@@ -180,9 +210,11 @@ function parseOptions(from: string, w: number) {
 // da «carico 1» se lo sceglie il coach.
 const pattern = computed(() => parseLoadPattern(profile.value.methodology_preferences?.load_deload_pattern));
 function weeksOfPlan(from: string, w: number, fromStart = restart.value) {
-  return planWeeks(from, w, pattern.value, fromStart ? null : cycleAnchor(store.plans, from), raceEvents(profile.value.goals?.target_events));
+  return planWeeks(from, w, pattern.value, fromStart ? null : cycleAnchor(store.plans, from), races.value);
 }
-const phases = computed(() => weeksOfPlan(fromDate.value, weeks.value).filter((w) => w.phase));
+const races = computed(() => raceEvents(profile.value.goals?.target_events));
+const planned = computed(() => (fromDate.value ? weeksOfPlan(fromDate.value, weeks.value) : []));
+const phases = computed(() => planned.value.filter((w) => w.phase));
 const canRestart = computed(() => restartChanges(weeksOfPlan(fromDate.value, weeks.value, false), weeksOfPlan(fromDate.value, weeks.value, true)));
 
 // Cosa ha fatto davvero l'atleta nelle ultime settimane, per scegliere se proseguire o ripartire.
@@ -210,15 +242,86 @@ const WEEK_CHOICES = Array.from({ length: MAX_PLAN_WEEKS }, (_, i) => i + 1);
 // Zone, passi e watt partono dalla soglia: una vecchia, con ripetute in programma, merita un test (ADR 0076).
 const oldThreshold = computed(() => oldThresholds(profile.value, store.workouts, todayISO()));
 
-/** Storico per Claude (ADR 0074): attivita' di Intervals.icu o, se non risponde, quelle dei feedback settimanali. */
-async function loadHistory(reviews: { input: unknown }[]) {
+/** Storico (ADR 0074): attivita' di Intervals.icu o, se non risponde, quelle dei feedback settimanali. */
+const history = shallowRef<TrainingHistory | null>(null);
+async function loadHistory() {
   const today = todayISO();
   const apiKey = profile.value.integrations?.intervals_icu_api_key?.trim();
   const res = apiKey ? await fetchActivities(apiKey, historyStart(today), today) : null;
-  return res?.ok
-    ? trainingHistory("intervals", activitiesFromIntervals(res.activities, today), store.workouts, today)
-    : trainingHistory("feedback", activitiesFromReviews(reviews, today), store.workouts, today);
+  if (res?.ok) { history.value = trainingHistory("intervals", activitiesFromIntervals(res.activities, today), store.workouts, today); return; }
+  const reviews = await useReviewsStore().analysesBefore(athleteId.value, today, HISTORY_WEEKS);
+  history.value = trainingHistory("feedback", activitiesFromReviews(reviews, today), store.workouts, today);
 }
+
+// ---------- Minuti a settimana (ADR 0077) ----------
+// Il coach decide una settimana di carico, PCoach calcola le altre dalle fasi e ci porta le sedute di Claude.
+const targets = reactive<MinutesTargets>(emptyTargets());
+/** Il coach ha cambiato livello, sedute o giorno del lungo: cambiando periodo non si ripropongono. */
+const levelEdited = ref(false);
+const ORDER: Discipline[] = ["running", "cycling", "swimming", "strength"];
+const disciplines = computed(() => ORDER.filter((d) => profile.value.disciplines?.some((x) => x.sport === d)));
+const dayRules = computed(() => rulesByDay(profile.value.constraints));
+const activeDays = computed(() => DAY_KEYS.map((_, i) => i).filter((i) => dayRules.value[DAY_KEYS[i]]?.available !== false));
+const runs = computed(() => (fromDate.value ? runsBefore(fromDate.value, todayISO(), history.value, store.workouts, pace.value) : []));
+const level = computed<LevelProposal>(() => proposeLevel({
+  replan: replan.value, weeks: planned.value, disciplines: disciplines.value, plans: store.plans, workouts: store.workouts, history: history.value,
+  progression: loadProgressionOf(profile.value.methodology_preferences), afterRaceA: followsRaceA(planned.value, races.value), today: todayISO(), pace: pace.value
+}));
+function applyLevel() {
+  Object.assign(targets, { ...emptyTargets(), comeback: targets.comeback }, JSON.parse(JSON.stringify(level.value.targets)));
+}
+watch([fromDate, weeks, restart, kind], () => { if (initialized.value && !levelEdited.value && step.value === "params") applyLevel(); });
+const minutesTable = computed(() => buildMinutes({
+  weeks: planned.value, level: targets.level, lastLoad: level.value.lastLoad,
+  progression: loadProgressionOf(profile.value.methodology_preferences), rules: settings.savedLoadRules, races: races.value, runs: runs.value, activeDays: activeDays.value,
+  longestDay: Object.fromEntries(disciplines.value.filter(hasLong).map((d) => [d, targets.longDay[d] === undefined ? null : dayRules.value[DAY_KEYS[targets.longDay[d]!]]?.maxMinutes ?? null])),
+  comeback: targets.comeback, left: planned.value[0]?.from > planned.value[0]?.weekStart ? leftInWeek(fromDate.value, store.workouts, pace.value) : null, own: targets.own
+}));
+// Senza uno schema di carico le settimane non hanno una fase: la tabella non si puo' calcolare.
+const minutesOn = computed(() => hasMinutes(targets) && minutesTable.value.some((w) => Object.keys(w.cells).length));
+const plannedMinutes = computed(() => (minutesOn.value ? new Map(minutesTable.value.map((w) => [w.weekStart, Object.values(w.cells).reduce((t, c) => t + c.total, 0)])) : null));
+const minutesNotes = computed(() => [
+  ...(levelEdited.value ? [] : level.value.notes),
+  ...capNotes(minutesTable.value, runs.value.some((r) => daysBetween(r.date, weekStartISO(fromDate.value)) <= 30), !!targets.level.running)
+]);
+const minutesIssues = computed(() => (minutesOn.value
+  ? impossibleMinutes(targets, planned.value, minutesTable.value, (d) => activeDays.value.filter((i) => i !== targets.longDay[d]).map((i) => dayRules.value[DAY_KEYS[i]]?.maxMinutes ?? 24 * 60))
+  : []));
+// Troppe settimane leggere attorno a una gara A: le fasi si guardano fino alla gara, anche oltre il periodo.
+const lightWeeks = computed(() => {
+  const race = races.value.find((x) => x.priority === "A" && x.date >= fromDate.value);
+  if (!race || !fromDate.value) return null;
+  const n = daysBetween(weekStartISO(fromDate.value), weekStartISO(race.date)) / 7 + 1;
+  const all = weeksOfPlan(fromDate.value, n);
+  const start = lightWeeksIssue(all, endDate.value);
+  if (!start) return null;
+  // Dallo scarico alla settimana ridotta dopo la gara.
+  const span = all.filter((w) => w.weekStart >= start);
+  return { light: span.filter((w) => w.isDeload).length + 1, total: span.length + 1, start };
+});
+// I minuti cambiati nell'anteprima si salvano con la proposta, che si puo' riprendere piu' tardi.
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+const targetsToSave = () => (hasMinutes(targets) ? (JSON.parse(JSON.stringify(targets)) as MinutesTargets) : null);
+watch(targets, () => {
+  if (step.value !== "preview" || !generationId.value || applying.value) return;
+  const id = generationId.value;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void store.saveGenerationResult(id, { targets: targetsToSave() }), 600);
+});
+onBeforeUnmount(() => clearTimeout(saveTimer));
+
+/** Intensita' del periodo e prossima gara: un'informazione, non un avviso. */
+const intensity = computed(() => {
+  if (!proposal.value) return null;
+  const shares = weekIntensity([...proposal.value.workouts, ...keptWorkouts.value], (w) => workoutBands(w, settings.savedZoneModels, zoneLimits(profile.value)), () => pace.value);
+  if (!shares) return null;
+  const race = races.value.find((x) => x.date >= fromDate.value);
+  const n = race ? Math.floor(daysBetween(todayISO(), race.date) / 7) : 0;
+  return `Intensità del periodo: ${intensityText(shares)}.${race ? ` «${race.name}» ${n < 1 ? "è fra meno di una settimana" : `fra ${n} ${n === 1 ? "settimana" : "settimane"}`}.` : ""}`;
+});
+
+const article = (date: string, prep: "dal" | "al") => (["8", "11"].includes(String(Number(date.slice(8)))) ? `${prep === "dal" ? "dall'" : "all'"}` : `${prep} `) + formatDate(date, false);
+const periodText = computed(() => (fromDate.value ? `${weeks.value} ${weeks.value === 1 ? "settimana" : "settimane"}, ${article(fromDate.value, "dal")} ${article(endDate.value, "al")}` : ""));
 
 async function generate() {
   if (starting.value || !dataReady.value) return;
@@ -235,18 +338,16 @@ async function startGeneration() {
   // Carico aggiornato prima di chiedere il piano (trigger di sincronizzazione "generazione").
   await useIntervalsSync().syncNow(athleteId.value, profile.value.integrations?.intervals_icu_api_key);
   const preferences = settings.settings.plan_generation_prompt_template;
-  const allReviews = await useReviewsStore().analysesBefore(athleteId.value, fromDate.value, HISTORY_WEEKS);
-  const history = await loadHistory(allReviews);
-  const reviews = allReviews.slice(0, REVIEW_WEEKS);
+  const reviews = await useReviewsStore().analysesBefore(athleteId.value, fromDate.value, REVIEW_WEEKS);
   const prompt = buildPlanPrompt(
     profile.value,
-    { weeks: w, fromDate: fromDate.value, reason: reason.value, fixed: keptWorkouts.value, ...workoutsBeforePeriod(store.workouts, fromDate.value), reviews, history, planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models },
+    { weeks: w, fromDate: fromDate.value, reason: reason.value, fixed: keptWorkouts.value, ...workoutsBeforePeriod(store.workouts, fromDate.value), reviews, history: history.value, minutes: minutesOn.value ? minutesForPrompt(targets, planned.value, minutesTable.value) : null, planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models },
     preferences
   );
   const maxTokens = planMaxTokens(w);
   const created = await store.createGeneration({
     athleteId: athleteId.value, kind: kind.value, fromDate: fromDate.value,
-    weeks: w, reason: reason.value.trim(), keptIds: keptIds.value, cycleRestart: restart.value && canRestart.value, model: settings.settings.claude_model,
+    weeks: w, reason: reason.value.trim(), keptIds: keptIds.value, cycleRestart: restart.value && canRestart.value, targets: targetsToSave(), model: settings.settings.claude_model,
     prompt, preferencesDefault: preferences.trim() === DEFAULT_PLAN_PREFERENCES.trim(), maxTokens
   });
   if (!created.ok) { showToast(created.message, "error"); return; }
@@ -295,7 +396,7 @@ async function handleResponse(text: string, truncated = false) {
     return;
   }
   await store.saveGenerationResult(id, { raw_response: text, proposal: raw });
-  proposal.value = parsed;
+  rawProposal.value = raw;
   step.value = "preview";
 }
 
@@ -310,6 +411,8 @@ async function apply() {
   // Mai applicare una proposta confrontata con sedute non caricate o lette con errore (audit A-01).
   if (!proposal.value || !generationId.value || applying.value || !dataReady.value) return;
   applying.value = true;
+  clearTimeout(saveTimer);
+  await store.saveGenerationResult(generationId.value, { targets: targetsToSave() });
   const payload = buildApplyPayload({
     generationId: generationId.value, athleteId: athleteId.value, fromDate: fromDate.value,
     weeks: weeks.value, proposal: proposal.value, diff: diff.value, after: after.value, plans: store.plans
@@ -336,7 +439,7 @@ async function backToParams() {
   ))) return;
   if (generationId.value) await store.discardGeneration(generationId.value);
   generationId.value = null;
-  proposal.value = null;
+  rawProposal.value = null;
   pastedText.value = "";
   resumed.value = null;
   changedSince.value = [];
@@ -376,23 +479,26 @@ function dayLabel(date: string) {
         </template>
 
         <template v-else-if="step === 'params'">
-          <div class="regen-params">
-            <label class="field"><span class="field-label">{{ replan ? "Ripianifica da" : "Primo giorno" }}</span>
-              <input type="date" :min="todayISO()" :value="fromDate" @change="onFromDateChange(($event.target as HTMLInputElement).value)" /></label>
-            <div class="field">
-              <span id="regen-weeks-label" class="field-label">Settimane da generare</span>
-              <div class="segmented regen-weeks" role="group" aria-labelledby="regen-weeks-label">
-                <button v-for="n in WEEK_CHOICES" :key="n" type="button" :aria-pressed="weeks === n" @click="weeks = n">{{ n }}</button>
+          <details class="regen-period" :open="periodOpen" @toggle="periodOpen = ($event.target as HTMLDetailsElement).open">
+            <summary><strong>{{ periodText }}</strong><span class="regen-period-change">Cambia periodo o ciclo<ChevronRight :size="16" class="detail-caret" aria-hidden="true" /></span></summary>
+            <div class="regen-params">
+              <label class="field"><span class="field-label">{{ replan ? "Ripianifica da" : "Primo giorno" }}</span>
+                <input type="date" :min="todayISO()" :value="fromDate" @change="onFromDateChange(($event.target as HTMLInputElement).value)" /></label>
+              <div class="field">
+                <span id="regen-weeks-label" class="field-label">Settimane da generare</span>
+                <div class="segmented regen-weeks" role="group" aria-labelledby="regen-weeks-label">
+                  <button v-for="n in WEEK_CHOICES" :key="n" type="button" :aria-pressed="weeks === n" @click="weeks = n">{{ n }}</button>
+                </div>
+              </div>
+              <div v-if="canRestart" class="field">
+                <span id="regen-cycle-label" class="field-label">Ciclo di carico e scarico</span>
+                <div class="segmented regen-weeks" role="group" aria-labelledby="regen-cycle-label">
+                  <button type="button" :aria-pressed="!restart" @click="restart = false">Prosegui il ciclo</button>
+                  <button type="button" :aria-pressed="restart" @click="restart = true">Riparti da carico 1</button>
+                </div>
               </div>
             </div>
-            <div v-if="canRestart" class="field">
-              <span id="regen-cycle-label" class="field-label">Ciclo di carico e scarico</span>
-              <div class="segmented regen-weeks" role="group" aria-labelledby="regen-cycle-label">
-                <button type="button" :aria-pressed="!restart" @click="restart = false">Prosegui il ciclo</button>
-                <button type="button" :aria-pressed="restart" @click="restart = true">Riparti da carico 1</button>
-              </div>
-            </div>
-          </div>
+          </details>
           <div v-if="replan && planOver" class="attention" role="note">
             <span>Dopo domenica il piano non ha altre settimane: qui puoi rifare solo i giorni che restano. Per aggiungerne, prosegui il piano.</span>
             <button type="button" class="secondary" @click="switchToContinue">Prosegui il piano</button>
@@ -407,7 +513,19 @@ function dayLabel(date: string) {
             <strong>{{ oldThreshold }}</strong>
             <p>Valuta un test: zone, passi e watt partono da lì.</p>
           </div>
-          <WeeksOutlook v-if="phases.length" :phases="phases" :pattern="pattern" :recent="recentWeeks" />
+          <WeeksOutlook v-if="phases.length" :phases="phases" :pattern="pattern" :recent="recentWeeks" :minutes="plannedMinutes" />
+          <div v-if="lightWeeks" class="drawer-note warn proposal-warnings" role="note">
+            <strong>{{ lightWeeks.light }} settimane leggere su {{ lightWeeks.total }}, {{ article(lightWeeks.start, "dal") }}</strong>
+            <p>Fra lo scarico e il tapering c'è al massimo una settimana di carico. Puoi alzare lo scarico nella tabella{{ canRestart && !restart ? " o ripartire da carico 1" : "" }}.</p>
+          </div>
+          <section v-if="disciplines.length && phases.length" class="regen-minutes">
+            <h3>Minuti a settimana</h3>
+            <p class="helper-text">Decidi la prima riga: PCoach calcola le altre. Una cella che cambi resta com'è. Se lasci vuota una disciplina, i suoi minuti li decide Claude.</p>
+            <MinutesTable :disciplines="disciplines" :weeks="planned" :table="minutesTable" :targets="targets" @edit="levelEdited = true" />
+            <p v-for="n in minutesNotes" :key="n" class="helper-text minutes-note">{{ n }}</p>
+            <div v-if="minutesIssues.length" class="drawer-note warn proposal-warnings" role="note"><p v-for="i in minutesIssues" :key="i">{{ i }}</p></div>
+            <label class="checkbox-line"><input type="checkbox" v-model="targets.comeback" />Rientro prudente: riparte dal {{ 100 - settings.savedLoadRules.light_pct }}% senza qualità e torna al livello poco per volta</label>
+          </section>
           <label class="field"><span class="field-label">{{ replan ? "Cosa è cambiato" : "Indicazioni per Claude (facoltative)" }}</span>
             <textarea v-model="reason" rows="2" :placeholder="!replan ? '' : 'Ad esempio: affaticamento dopo la gara, ridurre l\'intensità per due settimane'"></textarea></label>
           <p v-if="after.length && !candidates.length" class="helper-text">Le sedute dopo il {{ formatDate(endDate, false) }} restano come sono.</p>
@@ -453,6 +571,13 @@ function dayLabel(date: string) {
               <li v-for="w in proposal.warnings" :key="w">{{ w }}</li>
             </ul>
           </div>
+          <p v-if="proposal.before.size" class="helper-text">PCoach ha adattato {{ proposal.before.size === 1 ? "una seduta" : `${proposal.before.size} sedute` }} ai tuoi minuti. La qualità è quella scritta da Claude.</p>
+          <p v-if="intensity" class="helper-text">{{ intensity }}</p>
+          <details v-if="minutesOn" class="regen-period">
+            <summary><strong>Minuti a settimana</strong><span class="regen-period-change">Modifica i minuti<ChevronRight :size="16" class="detail-caret" aria-hidden="true" /></span></summary>
+            <p class="helper-text">Le sedute qui sotto si aggiornano subito, senza chiedere di nuovo a Claude.</p>
+            <MinutesTable :disciplines="disciplines" :weeks="planned" :table="minutesTable" :targets="targets" @edit="levelEdited = true" />
+          </details>
           <div v-if="remoteRemovals" class="drawer-note warn">
             {{ remoteRemovals === 1 ? "Una seduta sostituita o tolta è" : `${remoteRemovals} sedute sostituite o tolte sono` }} già su Intervals.icu.
             Applicando la proposta {{ remoteRemovals === 1 ? "verrà segnata" : "verranno segnate" }} «Da rimuovere»: la rimozione avviene solo quando confermi «Sincronizza settimana».
@@ -463,8 +588,8 @@ function dayLabel(date: string) {
               <div class="diff-items">
                 <div v-for="(i, n) in d.items" :key="n" class="diff-item">
                   <template v-if="i.kind === 'keep'"><span class="kind keep">Mantenuta</span><span>{{ i.old.title }}</span></template>
-                  <template v-else-if="i.kind === 'add'"><span class="kind add">Aggiunta</span><span>{{ i.neu.title }}, {{ formatMinutes(workoutTotals(i.neu, pace).seconds) }}</span><span v-if="i.neu.needs_review" class="diff-warn">{{ i.neu.needs_review }}</span></template>
-                  <template v-else-if="i.kind === 'replace'"><span class="kind add">Sostituita</span><span class="old">{{ i.old.title }}</span><span>{{ i.neu.title }}, {{ formatMinutes(workoutTotals(i.neu, pace).seconds) }}</span><span v-if="i.neu.needs_review" class="diff-warn">{{ i.neu.needs_review }}</span></template>
+                  <template v-else-if="i.kind === 'add'"><span class="kind add">Aggiunta</span><span>{{ i.neu.title }}, <template v-if="proposal.before.has(i.neu)"><s aria-hidden="true">{{ formatMinutes(proposal.before.get(i.neu)! * 60) }}</s><span class="visually-hidden">prima {{ formatMinutes(proposal.before.get(i.neu)! * 60) }}, ora </span>&nbsp;</template>{{ formatMinutes(workoutTotals(i.neu, pace).seconds) }}</span><span v-if="i.neu.needs_review" class="diff-warn">{{ i.neu.needs_review }}</span></template>
+                  <template v-else-if="i.kind === 'replace'"><span class="kind add">Sostituita</span><span class="old">{{ i.old.title }}</span><span>{{ i.neu.title }}, <template v-if="proposal.before.has(i.neu)"><s aria-hidden="true">{{ formatMinutes(proposal.before.get(i.neu)! * 60) }}</s><span class="visually-hidden">prima {{ formatMinutes(proposal.before.get(i.neu)! * 60) }}, ora </span>&nbsp;</template>{{ formatMinutes(workoutTotals(i.neu, pace).seconds) }}</span><span v-if="i.neu.needs_review" class="diff-warn">{{ i.neu.needs_review }}</span></template>
                   <template v-else><span class="kind rem">Tolta</span><span class="old">{{ i.old.title }}</span></template>
                 </div>
               </div>

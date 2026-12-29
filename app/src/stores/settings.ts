@@ -9,6 +9,7 @@ import { DEFAULT_PLAN_PREFERENCES, DEFAULT_FEEDBACK_PROMPT, isLegacyPlanTemplate
 import { DEFAULT_FEEDBACK_PARAMS, resolveFeedbackParams, validateFeedbackParams, type FeedbackParams } from "@shared/feedback/params.ts";
 import { resolveModel } from "@shared/claude/models.ts";
 import { isValidTimeZone } from "@shared/feedback/period.ts";
+import { DEFAULT_LOAD_RULES, resolveLoadRules, validateLoadRules, type LoadRules } from "../domain/loadRules";
 import { defaultZoneModels, resolveZoneModels, zoneModelsErrors, type ZoneModels } from "@shared/workouts/zoneModels.ts";
 
 export interface AppSettings {
@@ -25,9 +26,11 @@ export interface AppSettings {
   feedback_params: FeedbackParams;
   /** Modelli di zone usati per allineare Intervals.icu a PCoach (ADR 0029). */
   zone_models: ZoneModels;
+  /** «Minuti e carico»: tapering, settimane ridotte, rientro, riscaldamento massimo (ADR 0078). */
+  load_rules: LoadRules;
 }
 
-const COLUMNS = "claude_model, plan_generation_prompt_template, weekly_feedback_prompt_template, weekly_feedback_day, weekly_feedback_time, weekly_feedback_timezone, feedback_params, zone_models";
+const COLUMNS = "claude_model, plan_generation_prompt_template, weekly_feedback_prompt_template, weekly_feedback_day, weekly_feedback_time, weekly_feedback_timezone, feedback_params, zone_models, load_rules";
 
 function defaults(): AppSettings {
   return {
@@ -39,7 +42,8 @@ function defaults(): AppSettings {
     weekly_feedback_time: "08:00",
     weekly_feedback_timezone: "Europe/Rome",
     feedback_params: { ...DEFAULT_FEEDBACK_PARAMS },
-    zone_models: defaultZoneModels()
+    zone_models: defaultZoneModels(),
+    load_rules: { ...DEFAULT_LOAD_RULES }
   };
 }
 
@@ -62,9 +66,12 @@ export const useSettingsStore = defineStore("settings", {
     isDirty: (s) => JSON.stringify(s.settings) !== s.baseline,
     /** Modelli di zone salvati (non le modifiche in corso in Impostazioni): quelli che legge il server. */
     savedZoneModels: (s): ZoneModels => resolveZoneModels((JSON.parse(s.baseline) as Partial<AppSettings>).zone_models),
+    /** Regole di «Minuti e carico» salvate, non le modifiche in corso. */
+    savedLoadRules: (s): LoadRules => resolveLoadRules((JSON.parse(s.baseline) as Partial<AppSettings>).load_rules),
     /** Primo motivo per cui le impostazioni in modifica non si possono salvare, o "" se sono valide. */
     validationError: (s): string => {
       if (Object.keys(validateFeedbackParams(s.settings.feedback_params)).length) return "Correggi le soglie del feedback prima di salvare.";
+      if (Object.keys(validateLoadRules(s.settings.load_rules)).length) return "Correggi i valori di «Minuti e carico» prima di salvare.";
       if (Object.keys(zoneModelsErrors(s.settings.zone_models)).length) return "Correggi i modelli di zone prima di salvare.";
       if (!isValidTimeZone(s.settings.weekly_feedback_timezone)) return "Scegli un fuso orario dall'elenco prima di salvare.";
       return "";
@@ -95,7 +102,8 @@ export const useSettingsStore = defineStore("settings", {
         weekly_feedback_time: `${(row.weekly_feedback_time ?? fallback.weekly_feedback_time).slice(0, 2)}:00`,
         weekly_feedback_timezone: row.weekly_feedback_timezone ?? fallback.weekly_feedback_timezone,
         feedback_params: resolveFeedbackParams(row.feedback_params),
-        zone_models: resolveZoneModels(row.zone_models)
+        zone_models: resolveZoneModels(row.zone_models),
+        load_rules: resolveLoadRules(row.load_rules)
       };
       this.hasClaudeKey = key.data === true;
       this.baseline = JSON.stringify(this.settings);

@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: per capire come una gara cambia le fasi del piano (tapering, settimana di gara, ripartenza del ciclo), dove si impostano le settimane di tapering e quali regole del piano PCoach controlla dopo la risposta di Claude.
 
-**Stato**: attiva. Integra [0018](0018-generazione-a-finestre-ciclo-ancorato.md) (fasi calcolate da PCoach). I tapering predefiniti e l'effetto di una gara C sono in [0075](0075-gare-a-b-c.md).
+**Stato**: attiva. Integra [0018](0018-generazione-a-finestre-ciclo-ancorato.md) (fasi calcolate da PCoach). I tapering predefiniti e l'effetto di una gara C sono in [0075](0075-gare-a-b-c.md); con i minuti decisi dal coach i controlli del punto 3 sono sostituiti da quelli di [0077](0077-minuti-decisi-dal-coach.md).
 
 ## Contesto
 

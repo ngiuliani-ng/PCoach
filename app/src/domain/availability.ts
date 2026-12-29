@@ -32,7 +32,8 @@ interface DayRule {
   usual: string;
 }
 
-function rulesByDay(constraints: Constraints): Partial<Record<DayKeyName, DayRule>> {
+/** Vincoli di ogni giorno della settimana della scheda. */
+export function rulesByDay(constraints: Constraints): Partial<Record<DayKeyName, DayRule>> {
   const rules: Partial<Record<DayKeyName, DayRule>> = {};
   for (const d of constraints?.days_available ?? []) {
     if (!isDayKey(d.day)) continue;

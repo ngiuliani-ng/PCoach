@@ -38,6 +38,8 @@ export interface TrainingHistory {
   source: "intervals" | "feedback";
   /** Dalla meno recente. */
   weeks: HistoryWeek[];
+  /** Sedute svolte del periodo, per il tetto della corsa e il giorno del lungo. */
+  sessions: { date: string; discipline: Discipline; minutes: number }[];
 }
 
 /** Attivita' con cio' che serve allo storico, qualunque sia la fonte. */
@@ -144,7 +146,7 @@ export function trainingHistory(
     }
     weeks.push({ weekStart: start, current: start === thisWeek, missing: !mine.length, disciplines });
   }
-  return { source, weeks };
+  return { source, weeks, sessions: sessions.map((a) => ({ date: day(a), discipline: a.discipline as Discipline, minutes: a.minutes })) };
 }
 
 /** Lo storico come lo legge Claude, una voce per settimana; una frase se non c'e'. */

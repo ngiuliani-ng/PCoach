@@ -162,7 +162,6 @@ Regole del formato:
 // Preferenze metodologiche del coach per la generazione (ADR 0020): l'unica parte del prompt del piano
 // modificabile in Impostazioni. Regole fisse, dati e formato sono in services/planPrompt.ts.
 export const DEFAULT_PLAN_PREFERENCES = `- Nella settimana di scarico c'è pochissimo lavoro intenso.
-- Un nuovo ciclo riparte da un carico simile alla seconda settimana di carico del ciclo precedente, se è stata svolta; altrimenti da quanto l'atleta si è allenato davvero nelle ultime settimane.
 - La settimana di raccordo (fase "raccordo"), se presente, è leggera.
 - Tieni conto del carico recente (CTL, ATL, TSB) e delle sedute senza un'attività registrata.
 - Le ripetute di corsa e nuoto sono di solito a distanza, quelle di bici a tempo. Gli allunghi sono ripetute di circa 100 m.`;

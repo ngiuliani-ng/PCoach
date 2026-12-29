@@ -146,6 +146,26 @@ test("Impostazioni: le regole avanzate partono chiuse con il riepilogo; un ripri
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 });
 
+test("Impostazioni › Minuti e carico: valori per tutti gli atleti, errori e predefiniti (ADR 0078)", async ({ page }) => {
+  const state = createState();
+  await installMockBackend(page, state);
+  await page.goto("./#/impostazioni");
+  await openSection(page, "Minuti e carico");
+  const taper = page.getByLabel("Tapering: calo rispetto all'ultima settimana di carico (%)");
+  await expect(taper).toHaveValue("45");
+  await taper.fill("95");
+  await expect(page.getByText("Valore tra 0 e 80.")).toBeVisible();
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.getByText("Correggi i valori di «Minuti e carico» prima di salvare.")).toBeVisible();
+  await taper.fill("40");
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.getByText("Impostazioni salvate.")).toBeVisible();
+  expect((state.tables.app_settings[0] as Record<string, any>).load_rules).toMatchObject({ taper_pct: 40, race_pct: 55, light_pct: 25 });
+  await page.getByRole("button", { name: "Ripristina i valori predefiniti" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Ripristina i predefiniti" }).click();
+  await expect(taper).toHaveValue("45");
+});
+
 test("pagina «Da fare»: feedback e bozze di tutti gli atleti, con il numero in sidebar e i link al punto esatto (D-01, UX-10)", async ({ page }) => {
   await installMockBackend(page, createState());
   await page.goto("./");
@@ -784,7 +804,7 @@ test("icone Info: a destra, a filo della colonna e centrate sul titolo; il riepi
     const title = (head.querySelector(".section-name") ?? head.querySelector("h2"))!.getBoundingClientRect();
     return { dy: Math.abs(icon.top + icon.height / 2 - (title.top + title.height / 2)), right: Math.abs(head.getBoundingClientRect().right - icon.right) };
   }));
-  for (const [url, n] of [[`./#/atleta/${ATHLETE_ID}/profilo`, 9], ["./#/impostazioni", 4], [`./#/atleta/${ATHLETE_ID}/feedback`, 1]] as const) {
+  for (const [url, n] of [[`./#/atleta/${ATHLETE_ID}/profilo`, 9], ["./#/impostazioni", 5], [`./#/atleta/${ATHLETE_ID}/feedback`, 1]] as const) {
     await page.goto(url);
     await expect.poll(async () => (await offsets()).length).toBe(n);
     for (const o of await offsets()) {
