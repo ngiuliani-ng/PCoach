@@ -12,6 +12,16 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.28.0] — 2026-12-29
+
+Claude ragiona prima di scrivere il piano.
+
+### Modificato
+- Generazione delle sedute: ragionamento esteso attivo, con 22 000 token in tutto per qualsiasi numero di settimane. Modello e istruzioni non cambiano, il feedback settimanale resta com'è — le proposte rispettavano minuti e sedute ma avevano quasi solo soglia, senza ritmo gara — docs: integrazioni, backend, decisioni/0079.
+
+### Interno
+- Vanno pubblicate `claude-proxy` e l'app; un test controlla che i token concessi stiano nei 150 secondi di una Edge Function — docs: sviluppo-deploy.
+
 ## [1.27.1] — 2026-12-29
 
 Allunghi in bici riconosciuti come tali quando PCoach adatta i minuti.
