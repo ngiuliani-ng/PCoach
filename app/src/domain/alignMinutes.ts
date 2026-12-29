@@ -57,14 +57,17 @@ export const COOLDOWN_MIN = 5;
 const SWIM_WARMUP_MAX = 30;
 const warmupMax = (rules: LoadRules, d: Discipline) => (d === "running" ? rules.warmup_max_running : d === "cycling" ? rules.warmup_max_cycling : SWIM_WARMUP_MAX);
 const ROUND = 5;
-/** Distanza massima di un allungo: oltre Z2, ma non fa della corsa facile una seduta di qualita'. */
+/** Allunghi: oltre Z2, ma cosi' brevi che la seduta resta facile. Di corsa si misurano in metri, in bici in secondi. */
 export const STRIDE_MAX_M = 100;
+export const STRIDE_MAX_S = 30;
 /** Avviso se lo scarto supera sia il 10% sia i 10 minuti. */
 export const WARN_PCT = 10;
 export const WARN_MIN = 10;
 
 const isLow = (s: WorkoutStep) => { const z = peakZone(s.target); return z !== null && z <= LOW_MAX; };
-const isStride = (s: WorkoutStep, d: Discipline) => d === "running" && s.duration.type === "distance" && s.duration.meters <= STRIDE_MAX_M;
+const isStride = (s: WorkoutStep, d: Discipline) =>
+  (d === "running" && s.duration.type === "distance" && s.duration.meters <= STRIDE_MAX_M) ||
+  (d === "cycling" && s.duration.type === "time" && s.duration.seconds > 0 && s.duration.seconds <= STRIDE_MAX_S);
 const stepsOf = (b: WorkoutBlock) => (b.kind === "repeat" ? b.steps : [b]);
 
 /** Seduta facile: nessuno step oltre Z2, salvo gli allunghi. Uno step senza zona non e' «facile». */

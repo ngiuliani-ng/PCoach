@@ -54,6 +54,23 @@ describe("riallineamento ai minuti decisi (ADR 0077)", () => {
     const strides = wk("2027-01-05", [st("steady", 40, 2), { kind: "repeat", count: 4, steps: [{ kind: "step", role: "work", duration: { type: "distance", meters: 100 }, target: { zone: 5 } }, st("recovery", 1, 1)] }]);
     expect(isEasy(strides)).toBe(true);
     expect(isEasy({ ...strides, discipline: "cycling" })).toBe(false);
+    // In bici gli allunghi sono a tempo, fino a 30".
+    const sprints = (seconds: number, d: Discipline = "cycling") => wk("2027-01-05", [st("steady", 40, 2), { kind: "repeat", count: 4, steps: [{ kind: "step", role: "work", duration: { type: "time", seconds }, target: { zone: 5 } }, st("recovery", 2, 1)] }], d);
+    expect([isEasy(sprints(30)), isEasy(sprints(31)), isEasy(sprints(0)), isEasy(sprints(30, "swimming"))]).toEqual([true, false, false, false]);
+  });
+
+  it("caso reale: i minuti in piu' si tolgono dal giro facile con gli allunghi, non dal riscaldamento della qualita'", () => {
+    const ride = (date: string, steps: WorkoutBlock[]) => wk(date, steps, "cycling");
+    const ws = [
+      ride("2027-01-04", [st("warmup", 15, 1), st("steady", 45, 2), { kind: "repeat", count: 4, steps: [{ kind: "step", role: "work", duration: { type: "time", seconds: 30 }, target: { zone: 5 } }, { kind: "step", role: "recovery", duration: { type: "time", seconds: 150 }, target: { zone: 1 } }] }, st("steady", 15, 2), st("cooldown", 10, 1)]),
+      ride("2027-01-06", [st("warmup", 15, 1), st("steady", 10, 2), { kind: "repeat", count: 3, steps: [st("work", 12, 4), st("recovery", 5, 1)] }, st("steady", 10, 2), st("cooldown", 10, 1)]),
+      ride("2027-01-08", [st("warmup", 15, 1), st("steady", 5, 2), { kind: "repeat", count: 3, steps: [st("work", 12, 4), st("recovery", 5, 1)] }, st("steady", 10, 2), st("cooldown", 10, 1)]),
+      ride("2027-01-10", [st("steady", 180, 2)])
+    ];
+    expect(ws.map(min)).toEqual([97, 96, 91, 180]);
+    const r = run(ws, 440, 180);
+    expect(r.minutes).toEqual([72, 96, 91, 180]);
+    expect(r.issues).toEqual([]);
   });
 
   it("2000 settimane a caso: qualita' identica, e il lungo e' giusto o c'e' un avviso", () => {

@@ -12,6 +12,13 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.27.1] — 2026-12-29
+
+Allunghi in bici riconosciuti come tali quando PCoach adatta i minuti.
+
+### Corretto
+- Una seduta di bici con sforzi fino a 30" oltre la Z2 è facile, come una corsa con gli allunghi: i minuti si tolgono e si aggiungono lì, e in una settimana senza qualità non dà un avviso — su una proposta vera PCoach aveva accorciato il riscaldamento della soglia invece del giro facile — docs: integrazioni.
+
 ## [1.27.0] — 2026-12-29
 
 I minuti di ogni settimana li decide il coach prima di generare, e PCoach li fa rispettare.
