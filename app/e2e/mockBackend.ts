@@ -345,6 +345,12 @@ export async function installMockBackend(page: Page, state: MockState) {
       const name = path.split("/").pop()!;
       const body = req.postDataJSON() as { p: Row };
       state.rpcCalls.push({ name, body });
+      // Come la funzione SQL: nessuna seduta attiva dalla data in poi puo' restare non classificata.
+      if (name === "apply_plan_generation") {
+        const known = new Set([...(body.p.keep as Row[]), ...(body.p.supersede as Row[])].map((x) => x.id));
+        const missing = state.tables.workouts.some((w) => String(w.planned_date) >= String(body.p.from_date) && (w.status === "draft" || w.status === "approved") && !known.has(w.id));
+        if (missing) return fulfillJson(route, { message: "unclassified_workouts" }, 400);
+      }
       if (name === "apply_plan_generation") return fulfillJson(route, applyGeneration(state, body.p));
       if (name === "claude_key_configured") return fulfillJson(route, true);
       return fulfillJson(route, null);

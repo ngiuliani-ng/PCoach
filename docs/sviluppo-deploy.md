@@ -31,7 +31,7 @@ Rigenera `app/src/schema/types.generated.ts` da `app/src/schema/athlete_profile.
 npm run test
 ```
 
-Esegue Vitest (`vitest run`) sui file `src/**/*.test.ts`: 264 test in 28 file al 30 novembre 2026. Il dettaglio per file lo dà `npx vitest run --reporter=verbose`. Coprono:
+Esegue Vitest (`vitest run`) sui file `src/**/*.test.ts`: 342 test in 35 file al 29 dicembre 2026. Il dettaglio per file lo dà `npx vitest run --reporter=verbose`. Coprono:
 - domini puri delle sedute e del feedback, compresi i moduli condivisi con le Edge Function: calendario, struttura, conversione per Intervals.icu, zone e soglie, pipeline del feedback;
 - prompt della generazione e testi d'aiuto: cosa va a Claude, voci della guida ed etichette citate;
 - glossario degli stati, numeri chiave e riepiloghi della pagina Feedback, riepiloghi delle sezioni del Profilo, pagina «Da fare», controllo periodico su Intervals.icu e unione del carico;
@@ -58,11 +58,12 @@ Playwright (`playwright.config.ts`, cartella `app/e2e/`) avvia Vite sulla porta 
 
 Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata al 10 ottobre 2026 con `page.clock`.
 
-Centoquattordici flussi, ognuno su un progetto desktop e uno mobile (228 test al 30 novembre 2026), in otto file:
-- `plan.spec.ts`: modifica e approvazione di una seduta, rigenerazione con anteprima delle differenze, dialoghi di generazione riaperti da un ricaricamento o da un link (sedute in caricamento, lette, non lette, proposta in sospeso), conferma prima di scartare una proposta o una risposta incollata, settimane fuori dai limiti, «Sincronizza settimana» con un errore parziale e il nuovo tentativo;
+Centosessantasette test, ognuno su un progetto desktop e uno mobile (334 in tutto al 29 dicembre 2026), in dieci file:
+- `plan.spec.ts`: modifica e approvazione di una seduta, rigenerazione con anteprima delle differenze, dialoghi di generazione riaperti da un ricaricamento o da un link (sedute in caricamento, lette, non lette, proposta in sospeso), conferma prima di scartare una proposta o una risposta incollata, settimane fuori dai limiti, sedute dopo il periodo conservate, sedute cambiate dopo la richiesta, fase della settimana dopo «Prosegui», «Sincronizza settimana» con un errore parziale e il nuovo tentativo;
 - `feedback.spec.ts`: revisione e approvazione di un feedback settimanale dalla tab Feedback;
 - `navigation.spec.ts`: barra laterale su telefono chiusa (Tab e albero accessibile di Chromium) e aperta (focus intrappolato, Esc), bozza di un nuovo atleta con «Resta», «indietro», uscita confermata o salvata, nome mancante in una scheda nuova, messaggi e focus del login, modifiche non salvate al cambio di atleta e all'uscita dalle Impostazioni, salvataggi falliti, vista e seduta nell'URL, errore di rete al salvataggio di una seduta;
 - `coherence.spec.ts`: doppio clic su «Genera la proposta», schema di carico non riconosciuto, generazione con modifiche non salvate, approvazione di un feedback senza alcun invio, fuso non valido, valutazione in preparazione, sistema di zone nell'editor;
+- `profile.spec.ts`: gare passate in sola lettura, rilevazioni delle soglie, campi tolti dalla scheda che un salvataggio conserva;
 - `zones.spec.ts`: zone e soglie diverse da Intervals.icu, modelli di zone in Impostazioni, sedute da verificare dalla tab Anomalie, modello di zone non valido al salvataggio, azione bloccata dalle modifiche non salvate come errore che resta;
 - `feedback-ui.spec.ts`: verifica UI/UX del feedback, cioè testo salvato in automatico e dopo un ricaricamento, salvataggio non riuscito e uscita dalla scheda, «Rigenera» con le correzioni, campo che cresce, nessuna casella d'invio, settimane chiuse, nessun comando per preparare il feedback a mano;
 - `a11y.spec.ts`: controllo automatico di accessibilità (vedi sotto) su 16 schermate nei due temi, più un controllo che axe sia attivo;

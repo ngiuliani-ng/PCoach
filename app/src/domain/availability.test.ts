@@ -22,11 +22,11 @@ const run = (date: string, minutes: number, day?: string) => ({
 });
 
 describe("calendario del periodo", () => {
-  it("risolve giorno, disponibilita', durata massima e attivita' abituale di ogni data", () => {
+  it("risolve giorno, disponibilita', durata massima e attivita' prevista di ogni data", () => {
     const cal = planningCalendar(constraints, "2026-10-11", "2026-10-17");
     expect(cal).toHaveLength(7);
-    expect(cal[0]).toEqual({ data: "2026-10-11", giorno: "domenica", disponibile: false, durata_massima_min: null, attivita_abituale: "" });
-    expect(cal[1]).toMatchObject({ data: "2026-10-12", giorno: "lunedì", disponibile: true, durata_massima_min: 70, attivita_abituale: "Corsa Qualità" });
+    expect(cal[0]).toEqual({ data: "2026-10-11", giorno: "domenica", disponibile: false, durata_massima_min: null, attivita_prevista: "" });
+    expect(cal[1]).toMatchObject({ data: "2026-10-12", giorno: "lunedì", disponibile: true, durata_massima_min: 70, attivita_prevista: "Corsa Qualità" });
   });
 
   it("senza vincoli ogni giorno e' disponibile", () => {
@@ -57,7 +57,7 @@ describe("controllo della disponibilita'", () => {
 describe("proposta di Claude contro i vincoli", () => {
   it("caso reale: date sfalsate di +1 con il giorno giusto, tutto riportato al giorno indicato", () => {
     const raw = { workouts: [run("2026-10-13", 60, "lunedi"), run("2026-10-18", 90, "sabato")] };
-    const p = parseProposal(raw, { fromDate: "2026-10-11", weeks: 1, hasFtp: true, constraints });
+    const p = parseProposal(raw, { fromDate: "2026-10-11", weeks: 2, hasFtp: true, constraints });
     if ("error" in p) throw new Error(p.error);
     expect(p.workouts.map((w) => w.planned_date)).toEqual(["2026-10-12", "2026-10-17"]);
     expect(p.workouts.every((w) => w.needs_review === null)).toBe(true);

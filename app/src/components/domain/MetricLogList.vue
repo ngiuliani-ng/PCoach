@@ -50,12 +50,12 @@ function setField(index: number, key: string, value: unknown) {
   (props.rows[index] as Record<string, unknown>)[key] = value;
 }
 
-// Campi spesso vuoti (LTHR, VO2max, tipo di test, nota) dietro «Altri dati», aperto se uno ha un valore (ADR 0060).
+// Campi spesso vuoti (LTHR, origine, nota) dietro «Altri dati», aperto se uno ha un valore (ADR 0060).
 const mainFields = () => props.fieldDefs.filter((f) => !f.optional);
 const optionalFields = () => props.fieldDefs.filter((f) => f.optional);
 const hasOptional = (row: LogEntry) => !!row.note || optionalFields().some((f) => row[f.key] != null && row[f.key] !== "");
 
-/** "4:21 /km, LTHR 172, VO2max 55, time trial in campo". */
+/** "4:21 /km, LTHR 172, time trial in campo". */
 function summary(row: LogEntry): string {
   const parts = props.fieldDefs
     .filter((f) => row[f.key] != null && row[f.key] !== "")

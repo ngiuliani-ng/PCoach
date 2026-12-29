@@ -1,11 +1,14 @@
 // Settimane del piano e ciclo di carico e scarico (funzioni pure).
 // Le settimane del piano sono settimane di calendario (da lunedi'). La fase di ognuna (carico 2 di 3,
 // scarico...) la calcola PCoach dallo schema dell'atleta (ad esempio 3:1) e la passa a Claude nel
-// calendario: Claude non deve ricavarla da solo. Il ciclo e' ancorato al piano attivo (`cycle_week`
-// salvato in weeks_meta), cosi' una generazione successiva o una ripianificazione a meta' ciclo
+// calendario: Claude non deve ricavarla da solo. Il ciclo e' ancorato ai piani salvati (`cycle_week`
+// in weeks_meta), cosi' una generazione successiva o una ripianificazione a meta' ciclo
 // prosegue dalla settimana giusta invece di ripartire da "carico 1".
 import { addDaysISO, dayIndex, daysBetween, isISODate, weekStartISO } from "@shared/workouts/calendar.ts";
+import { knownWeeks, type PlanWithWeeks, type StoredWeekMeta } from "@shared/workouts/planWeek.ts";
 import type { LoadProgression } from "@shared/feedback/params.ts";
+
+export type { PlanWithWeeks, StoredWeekMeta };
 
 /** Settimane massime per generazione: un ciclo 3:1 intero. Claude scrive circa 25-30 s per
  * settimana di sedute e una chiamata a claude-proxy non puo' superare 150 s. */
@@ -39,22 +42,18 @@ export interface CycleAnchor {
   cycleWeek: number;
 }
 
-/** Settimana di un piano salvato (training_plans.weeks_meta). */
-export interface StoredWeekMeta {
-  week_start: string;
-  label: string;
-  is_deload: boolean;
-  /** Settimana del ciclo di carico e scarico, da 1; assente senza uno schema riconoscibile. */
-  cycle_week?: number;
+/**
+ * Ultimo giorno di un periodo di `weeks` settimane: sempre una domenica, quella della settimana di calendario
+ * numero `weeks` contando quella di partenza (ADR 0073). E' l'unico posto in cui si calcola.
+ */
+export function periodEnd(fromDate: string, weeks: number): string {
+  return addDaysISO(weekStartISO(fromDate), weeks * 7 - 1);
 }
 
-/** Ancora del ciclo dal piano attivo: l'ultima settimana con il ciclo noto fino a quella di `fromDate`. */
-export function cycleAnchor(meta: StoredWeekMeta[] | null | undefined, fromDate: string): CycleAnchor | null {
+/** Ancora del ciclo dai piani dell'atleta: l'ultima settimana con il ciclo noto fino a quella di `fromDate`. */
+export function cycleAnchor(plans: PlanWithWeeks[], fromDate: string): CycleAnchor | null {
   const limit = weekStartISO(fromDate);
-  const known = (meta ?? [])
-    .filter((m) => typeof m.cycle_week === "number" && m.cycle_week >= 1 && m.week_start <= limit)
-    .sort((a, b) => a.week_start.localeCompare(b.week_start));
-  const last = known.at(-1);
+  const last = knownWeeks(plans).filter((m) => typeof m.cycle_week === "number" && m.cycle_week >= 1 && m.week_start <= limit).at(-1);
   return last ? { weekStart: last.week_start, cycleWeek: last.cycle_week! } : null;
 }
 
@@ -111,7 +110,7 @@ export interface PlanWeek {
 /**
  * Settimane di calendario del periodo. Se il periodo inizia da lunedi' a giovedi', quella settimana
  * e' la 1; se inizia da venerdi' a domenica, quei giorni sono un raccordo (settimana 0) e la 1 parte
- * dal lunedi' successivo. Il ciclo prosegue dall'ancora del piano attivo se c'e', altrimenti parte
+ * dal lunedi' successivo. Il ciclo prosegue dall'ancora dei piani salvati se c'e', altrimenti parte
  * dalla settimana 1 (e il raccordo resta fuori dal ciclo).
  *
  * Gare (D-03): la settimana che contiene una gara e' «gara», le `taperWeeks` precedenti sono «tapering».
@@ -119,7 +118,7 @@ export interface PlanWeek {
  * «carico 1». Una gara A gia' passata fra l'ancora e l'inizio del periodo fa ripartire il ciclo.
  */
 export function planWeeks(fromDate: string, weeks: number, pattern: LoadPattern | null, anchor: CycleAnchor | null = null, races: RaceEvent[] = []): PlanWeek[] {
-  const toDate = addDaysISO(fromDate, weeks * 7 - 1);
+  const toDate = periodEnd(fromDate, weeks);
   const firstMonday = weekStartISO(fromDate);
   const offset = dayIndex(fromDate) <= 3 ? 1 : 0;
   let base = anchor ?? { weekStart: offset ? firstMonday : addDaysISO(firstMonday, 7), cycleWeek: 1 };
@@ -171,12 +170,28 @@ export function phaseLevel(w: PlanWeek, pattern: LoadPattern | null): number {
   return pattern.load === 1 ? 1 : 0.6 + (0.4 * (w.cycleWeek - 1)) / (pattern.load - 1);
 }
 
+/** Ultima data coperta: fine del piano attivo o ultima seduta attiva; "" se non c'e' nulla. */
+function lastCovered(planEnd: string | null | undefined, activeDates: string[]): string {
+  return [planEnd ?? "", ...activeDates].reduce((a, b) => (b > a ? b : a), "");
+}
+
+/**
+ * Periodo proposto da «Ripianifica»: dal lunedi' prossimo alla fine del piano, al massimo MAX_PLAN_WEEKS.
+ * `planOver`: dopo domenica il piano non ha altre settimane; resta da rifare solo questa, da domani.
+ */
+export function replanPeriod(planEnd: string | null | undefined, activeDates: string[], today: string): { fromDate: string; weeks: number; planOver: boolean } {
+  const monday = addDaysISO(weekStartISO(today), 7);
+  const last = lastCovered(planEnd, activeDates);
+  if (last < monday) return { fromDate: addDaysISO(today, 1), weeks: 1, planOver: true };
+  return { fromDate: monday, weeks: Math.min(MAX_PLAN_WEEKS, Math.floor(daysBetween(monday, last) / 7) + 1), planOver: false };
+}
+
 /**
  * Primo giorno per proseguire il piano: il giorno dopo l'ultima data coperta (fine del piano attivo
  * o ultima seduta attiva), ma mai prima di domani.
  */
 export function continueFromDate(planEnd: string | null | undefined, activeDates: string[], today: string): string {
-  const last = [planEnd ?? "", ...activeDates].reduce((a, b) => (b > a ? b : a), "");
+  const last = lastCovered(planEnd, activeDates);
   const tomorrow = addDaysISO(today, 1);
   const next = last ? addDaysISO(last, 1) : tomorrow;
   return next > tomorrow ? next : tomorrow;

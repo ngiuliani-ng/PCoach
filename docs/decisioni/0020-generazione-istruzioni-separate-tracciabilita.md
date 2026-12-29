@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: per capire perché il coach modifica solo le «preferenze» del piano e non il prompt intero, perché ogni generazione salva ciò che è stato inviato a Claude, perché il modello si sceglie da un elenco chiuso e perché l'app non rilegge la chiave di Claude.
 
-**Stato**: attiva.
+**Stato**: attiva. Il contenuto del contesto è aggiornato da [0025](0025-sistema-di-zone-e-dati-personali-a-claude.md) e [0072](0072-dati-puliti-a-claude.md).
 
 ## Contesto
 

@@ -4,6 +4,7 @@
 import { addDaysISO, daysBetween, weekdayName } from "../workouts/calendar.ts";
 import type { Discipline, TargetMetric, WorkoutStep } from "../workouts/structure.ts";
 import { flattenSteps, timeByZone } from "../workouts/structure.ts";
+import { weekMetaOf } from "../workouts/planWeek.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
 import { matchWeek } from "./match.ts";
 import { isUnmappedType, normalizeActivities } from "./normalize.ts";
@@ -64,14 +65,6 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.l
 
 function inPlanFn(plans: PlanWindow[]) {
   return (date: string) => plans.some((p) => p.start_date <= date && (p.end_date === null || p.end_date >= date));
-}
-
-function weekMeta(plans: PlanWindow[], weekStart: string) {
-  for (const p of plans) {
-    const m = p.weeks_meta.find((x) => x.week_start === weekStart);
-    if (m) return m;
-  }
-  return null;
 }
 
 /** Tempo previsto per dominio, con la stessa regola del pannello della seduta (`timeByZone`: un
@@ -206,8 +199,8 @@ export function buildFeedbackInput(a: AnalysisInput) {
 
   // ---------- Tendenza: confronto con la settimana precedente ----------
   const prevObserved = previous.filter((x) => x.status === "ok" && x.discipline !== "other");
-  const curMeta = weekMeta(a.plans, a.period.start);
-  const prevMeta = weekMeta(a.plans, prevStart);
+  const curMeta = weekMetaOf(a.plans, a.period.start);
+  const prevMeta = weekMetaOf(a.plans, prevStart);
   const raceWeek = a.athlete.event_dates.some((d) => d >= prevStart && d <= a.period.end);
   const complete = a.today > a.period.end;
   const twoWeeks = Array.from({ length: 14 }, (_, i) => addDaysISO(prevStart, i));

@@ -102,20 +102,23 @@ export type MetricFieldDef = {
   brief: (value: string) => string;
 };
 
+/** Da dove viene il valore di una soglia: un test, una gara o una stima. */
+const THRESHOLD_ORIGIN: MetricFieldDef = {
+  key: "test_type", label: "Origine della soglia", type: "select", optional: true, brief: (v) => v.charAt(0).toLowerCase() + v.slice(1), options: [
+    ["campo_time_trial", "Time trial in campo"], ["laboratorio", "Laboratorio"], ["stima_gara", "Stima da gara"],
+    ["stima_orologio", "Stima dell'orologio"], ["stima_coach", "Stima del coach"], ["nessun_test", "Nessun test (stima)"]
+  ]
+};
+
 export const RUN_THRESHOLD_FIELDS: MetricFieldDef[] = [
   { key: "threshold_pace_per_km", label: "Passo soglia (min/km)", type: "text", brief: (v) => `${v} /km` },
   { key: "lthr_bpm", label: "LTHR (bpm)", type: "number", optional: true, brief: (v) => `LTHR ${v}` },
-  { key: "vo2max_estimated", label: "VO2max stimato", type: "number", optional: true, brief: (v) => `VO2max ${v}` },
-  {
-    key: "test_type", label: "Tipo test", type: "select", optional: true, brief: (v) => v.charAt(0).toLowerCase() + v.slice(1), options: [
-      ["campo_time_trial", "Time trial in campo"], ["laboratorio", "Laboratorio"],
-      ["stima_gara", "Stima da gara"], ["nessun_test", "Nessun test (stima)"]
-    ]
-  }
+  THRESHOLD_ORIGIN
 ];
 
 export const BIKE_THRESHOLD_FIELDS: MetricFieldDef[] = [
-  { key: "ftp_watts", label: "FTP (watt)", type: "number", brief: (v) => `FTP ${v} W` }
+  { key: "ftp_watts", label: "FTP (watt)", type: "number", brief: (v) => `FTP ${v} W` },
+  THRESHOLD_ORIGIN
 ];
 
 export const SWIM_THRESHOLD_FIELDS: MetricFieldDef[] = [
@@ -235,7 +238,7 @@ export function blankProfile(): AthleteTrainingProfile {
   return {
     schema_version: "1.6.0",
     meta: { athlete_id: "", coach_id: "", created_at: todayISO(), updated_at: todayISO(), data_source: "manual" },
-    identity: { nome: "", cognome: "", email: "", birth_year: undefined, biological_sex: "unspecified", height_cm: undefined, weight_kg: undefined },
+    identity: { nome: "", cognome: "", email: "", birth_year: undefined, biological_sex: "unspecified", weight_kg: undefined },
     disciplines: [],
     physiological_thresholds: {
       running: { zone_system: "7-zone", thresholds_log: [] },

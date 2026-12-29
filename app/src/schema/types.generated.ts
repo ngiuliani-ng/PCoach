@@ -46,6 +46,9 @@ export interface AthleteTrainingProfile {
      * Contesto per Claude nella generazione. Opzionale.
      */
     biological_sex?: "male" | "female" | "unspecified";
+    /**
+     * Non più nella scheda né inviata a Claude: resta nelle schede che la hanno.
+     */
     height_cm?: number;
     /**
      * Utile per calcolo W/kg in bici e per monitorare variazioni di peso ai fini della performance.
@@ -93,8 +96,15 @@ export interface AthleteTrainingProfile {
       thresholds_log?: (LoggedEntryMeta & {
         threshold_pace_per_km?: string;
         lthr_bpm?: number;
+        /**
+         * Non più nella scheda né inviato a Claude: resta nelle rilevazioni che lo hanno.
+         */
         vo2max_estimated?: number;
-        test_type?: "campo_time_trial" | "laboratorio" | "stima_gara" | "nessun_test";
+        /**
+         * Origine della soglia: un test, una gara o una stima.
+         */
+        test_type?:
+          "campo_time_trial" | "laboratorio" | "stima_gara" | "stima_orologio" | "stima_coach" | "nessun_test";
         [k: string]: unknown;
       })[];
       [k: string]: unknown;
@@ -106,6 +116,11 @@ export interface AthleteTrainingProfile {
        */
       thresholds_log?: (LoggedEntryMeta & {
         ftp_watts?: number;
+        /**
+         * Origine della soglia: un test, una gara o una stima.
+         */
+        test_type?:
+          "campo_time_trial" | "laboratorio" | "stima_gara" | "stima_orologio" | "stima_coach" | "nessun_test";
         [k: string]: unknown;
       })[];
       [k: string]: unknown;
@@ -224,7 +239,7 @@ export interface AthleteTrainingProfile {
   };
   constraints: {
     /**
-     * Un elemento per ogni giorno. 'active'/'max_duration_minutes' sono il vincolo reale di disponibilità, verificato da PCoach; 'fixed_activity' è l'abitudine attuale, usata da Claude come preferenza e non verificata.
+     * Un elemento per ogni giorno. 'active'/'max_duration_minutes' sono il vincolo reale di disponibilità, verificato da PCoach; 'fixed_activity' è l'attività prevista quel giorno, usata da Claude come preferenza e non verificata.
      */
     days_available: {
       day?: "lunedi" | "martedi" | "mercoledi" | "giovedi" | "venerdi" | "sabato" | "domenica";
@@ -234,7 +249,7 @@ export interface AthleteTrainingProfile {
       active?: boolean;
       max_duration_minutes?: number;
       /**
-       * Abitudine attuale: cosa l'atleta fa di solito quel giorno. Claude la usa come preferenza per disciplina e tipo di seduta; non è un vincolo verificato da PCoach.
+       * Attività prevista di norma quel giorno. Claude la usa come preferenza per disciplina e tipo di seduta; non è un vincolo verificato da PCoach.
        */
       fixed_activity?: string;
       [k: string]: unknown;

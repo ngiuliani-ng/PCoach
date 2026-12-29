@@ -2,11 +2,11 @@
 // 1. parseProposal: legge la risposta di Claude, riallinea la data al giorno della settimana
 //    indicato, scarta cio' che e' fuori dall'intervallo richiesto, ricava la metrica e segna
 //    "da verificare" le sedute che non rispettano la disponibilita' dell'atleta.
-// 2. regenerationDiff: confronta le sedute esistenti dalla data di ripartenza con la proposta
+// 2. regenerationDiff: confronta le sedute esistenti del periodo con la proposta
 //    (mantenute, sostituite, aggiunte, tolte), cioe' cio' che il coach vede prima di applicare.
 // 3. buildApplyPayload: l'input della funzione SQL apply_plan_generation, che applica tutto
-//    in un'unica transazione.
-import { addDaysISO, dayKey, isISODate, weekStartISO } from "@shared/workouts/calendar.ts";
+//    in un'unica transazione. Le sedute dopo il periodo restano come sono (ADR 0073).
+import { dayKey, isISODate, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { Discipline, WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { defaultTargetMetric, isDiscipline, validateWorkout } from "@shared/workouts/structure.ts";
@@ -15,7 +15,8 @@ import { weeklyIssues } from "./planChecks";
 import { zoneIssue, type ZoneDiscipline } from "./athlete";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { alignToDay, availabilityIssues, isDayKey } from "./availability";
-import { withPhases, type PlanWeek, type StoredWeekMeta } from "./planWeeks";
+import { knownWeeks } from "@shared/workouts/planWeek.ts";
+import { periodEnd, withPhases, type PlanWeek, type PlanWithWeeks, type StoredWeekMeta } from "./planWeeks";
 import type { NewWorkout } from "./workoutDraft";
 import { disciplineFallbackTitle, readStructure } from "./workoutDraft";
 
@@ -66,7 +67,7 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
     return { error: "La risposta di Claude non contiene l'elenco «workouts»." };
   }
   const r = raw as Raw;
-  const toDate = addDaysISO(opts.fromDate, opts.weeks * 7 - 1);
+  const toDate = periodEnd(opts.fromDate, opts.weeks);
   const warnings: string[] = [];
   const workouts: NewWorkout[] = [];
   let outOfRange = 0;
@@ -168,11 +169,44 @@ export function isActiveStatus(status: string): boolean {
   return status === "draft" || status === "approved";
 }
 
-/** Sedute coinvolte da una rigenerazione: attive, dalla data di ripartenza in poi. */
-export function regenerationCandidates<T extends ExistingForRegen>(all: T[], fromDate: string): T[] {
-  return all
-    .filter((w) => isActiveStatus(w.status) && w.planned_date >= fromDate)
-    .sort((a, b) => a.planned_date.localeCompare(b.planned_date) || a.slot - b.slot);
+const activeSorted = <T extends ExistingForRegen>(all: T[]) => all
+  .filter((w) => isActiveStatus(w.status))
+  .sort((a, b) => a.planned_date.localeCompare(b.planned_date) || a.slot - b.slot);
+
+/** Sedute coinvolte da una rigenerazione: attive, dalla data di ripartenza alla fine del periodo. */
+export function regenerationCandidates<T extends ExistingForRegen>(all: T[], fromDate: string, weeks: number): T[] {
+  const end = periodEnd(fromDate, weeks);
+  return activeSorted(all).filter((w) => w.planned_date >= fromDate && w.planned_date <= end);
+}
+
+/** Sedute attive dopo il periodo: una rigenerazione non le tocca. */
+export function workoutsAfterPeriod<T extends ExistingForRegen>(all: T[], fromDate: string, weeks: number): T[] {
+  const end = periodEnd(fromDate, weeks);
+  return activeSorted(all).filter((w) => w.planned_date > end);
+}
+
+/** Evento della cronologia di una seduta, letto per riprendere una proposta. */
+export interface WorkoutChange {
+  workout_id: string;
+  type: string;
+  before: { planned_date?: string } | null;
+  after: { planned_date?: string } | null;
+}
+/** Eventi che riguardano `changedAfterRequest`. */
+export const CHANGE_TYPES = ["created", "restored", "locked", "moved", "edited"];
+
+/**
+ * Sedute che il coach ha bloccato, aggiunto (o ripristinato) o spostato dopo la richiesta a Claude: la proposta
+ * non le conosce e, riprendendola, le sostituirebbe (ADR 0073). `changes` sono gli eventi successivi alla richiesta.
+ */
+export function changedAfterRequest<T extends ExistingForRegen>(candidates: T[], changes: WorkoutChange[]): T[] {
+  return candidates.filter((w) => changes.some((c) => {
+    if (c.workout_id !== w.id) return false;
+    if (c.type === "locked") return w.locked;
+    // Una modifica del contenuto insieme al giorno e' registrata come «edited».
+    if (c.type === "edited") return c.before?.planned_date !== c.after?.planned_date;
+    return c.type === "created" || c.type === "restored" || c.type === "moved";
+  }));
 }
 
 /** Una seduta svolta resta sempre; una bloccata dal coach resta salvo scelta diversa. */
@@ -242,6 +276,10 @@ export function buildApplyPayload(args: {
   weeks: number;
   proposal: Proposal;
   diff: DiffDay[];
+  /** Sedute dopo il periodo (`workoutsAfterPeriod`): restano, con le loro settimane e la fine del piano. */
+  after: ExistingForRegen[];
+  /** Piani dell'atleta, da cui vengono le settimane dopo il periodo. */
+  plans: PlanWithWeeks[];
 }): ApplyPayload {
   const keep: ApplyPayload["keep"] = [];
   const supersede: ApplyPayload["supersede"] = [];
@@ -273,12 +311,17 @@ export function buildApplyPayload(args: {
       insert.push({ ...rest, slot, replaces: item.kind === "replace" ? item.old.id : null });
     }
   }
-  const endDate = addDaysISO(args.fromDate, args.weeks * 7 - 1);
+  // La funzione SQL rifiuta sedute attive non classificate: quelle dopo il periodo vanno fra le mantenute.
+  args.after.forEach((w) => keep.push({ id: w.id, revision: w.revision }));
+  const lastDay = periodEnd(args.fromDate, args.weeks);
+  const planEnd = args.plans.find((p) => p.status === "active")?.end_date ?? "";
+  const endDate = args.after.length ? [lastDay, planEnd, args.after.at(-1)!.planned_date].sort().at(-1)! : lastDay;
+  const weeksAfter = knownWeeks(args.plans).filter((m) => m.week_start > lastDay && m.week_start <= endDate);
   return {
     generation_id: args.generationId,
     athlete_id: args.athleteId,
     from_date: args.fromDate,
-    plan: { name: args.proposal.planName, start_date: args.fromDate, end_date: endDate, weeks_meta: args.proposal.weeksMeta },
+    plan: { name: args.proposal.planName, start_date: args.fromDate, end_date: endDate, weeks_meta: [...args.proposal.weeksMeta, ...weeksAfter] },
     keep,
     supersede,
     insert

@@ -13,12 +13,22 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 ## [Unreleased]
 
 ### Modificato
+- «Ripianifica» propone dal lunedì prossimo alla fine del piano, al massimo 4 settimane, e «Prosegui il piano» se dopo domenica non ce ne sono altre; un periodo finisce sempre di domenica — partiva da domani per due settimane e poteva finire a metà settimana — docs: integrazioni, design-ui, architettura, decisioni/0073.
+- A Claude vanno solo dati veri e utili (prompt 2.9.0): il calo degli allenamenti solo se in corso, un valore di carico a settimana, le sedute degli ultimi 28 giorni separate da quelle in programma, «piramidale» spiegato; niente altezza, VO2max, periodizzazione e percentuali vuote — 15 piani su 20 erano stati chiesti con un calo mai avvenuto — docs: integrazioni, modello-dati, decisioni/0072.
+- Scheda: «Origine della soglia» anche per la bici, con «Stima dell'orologio» e «Stima del coach»; «Attività prevista» al posto di «Attività abituale» — un valore stimato non vale quanto un test — docs: design-ui, modello-dati, decisioni/0072.
 - Le cinque tab della scheda sono sempre tutte visibili: sul telefono si stringono e, se serve, vanno su due righe — la barra scorreva di lato e nascondeva «Anomalie» — docs: design-ui, decisioni/0071.
 
 ### Corretto
+- «Ripianifica» non toglie più le sedute dopo il periodo: restano con le loro settimane e la fine del piano — due settimane ripianificate cancellavano anche tutte le successive — docs: integrazioni, backend, decisioni/0073.
+- La fase di una settimana presente in più piani viene dall'ultimo creato, nella generazione e nel feedback — dopo «Prosegui», ripianificare trasformava uno scarico in «carico 1», e il feedback leggeva il piano più vecchio — docs: integrazioni, modello-dati, decisioni/0073.
+- Riprendendo una proposta, le sedute bloccate, aggiunte o spostate dopo la richiesta restano e sono elencate — venivano sostituite — docs: integrazioni, design-ui, decisioni/0073.
 - Nessuno scorrimento orizzontale a nessuna larghezza da 280px: a 768px (tablet) sporgevano il riepilogo della settimana e l'intestazione dei feedback, sotto i 340px scorreva il tempo per zona della seduta — docs: design-ui, decisioni/0071.
 
+### Rimosso
+- Altezza e VO2max stimato dalla scheda — non servono a un piano; i valori salvati restano nei dati — docs: modello-dati, decisioni/0072.
+
 ### Interno
+- `weekly-feedback` legge anche `created_at` dei piani e va pubblicata prima dell'app; versione dell'analisi del feedback 1.5.0 — docs: nessuno.
 - Un test e2e controlla ogni schermata a dieci larghezze (`widths.spec.ts`); l'elenco delle schermate è condiviso con il controllo di accessibilità — docs: sviluppo-deploy.
 
 ## [1.24.0] — 2026-12-29

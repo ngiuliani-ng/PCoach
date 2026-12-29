@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ExistingForRegen } from "./regeneration";
-import { buildApplyPayload, diffCounts, parseProposal, regenerationCandidates, regenerationDiff } from "./regeneration";
+import { buildApplyPayload, changedAfterRequest, diffCounts, parseProposal, regenerationCandidates, regenerationDiff, workoutsAfterPeriod } from "./regeneration";
+import type { PlanWithWeeks } from "./planWeeks";
 
 describe("proposta di Claude", () => {
   const raw = {
@@ -65,11 +66,11 @@ describe("rigenerazione da una data", () => {
   if ("error" in proposal) throw new Error(proposal.error);
 
   it("non tocca nulla prima della data e ignora le sedute non attive", () => {
-    expect(regenerationCandidates(existing, "2026-10-12").map((w) => w.id)).toEqual(["svolta", "bloccata", "da-sostituire", "da-togliere"]);
+    expect(regenerationCandidates(existing, "2026-10-12", 1).map((w) => w.id)).toEqual(["svolta", "bloccata", "da-sostituire", "da-togliere"]);
   });
 
   it("mantiene svolte e scelte del coach, sostituisce, aggiunge e toglie il resto", () => {
-    const cands = regenerationCandidates(existing, "2026-10-12");
+    const cands = regenerationCandidates(existing, "2026-10-12", 1);
     const diff = regenerationDiff(cands, new Set(["bloccata"]), proposal.workouts);
     expect(diffCounts(diff)).toEqual({ keep: 2, replace: 1, add: 2, remove: 1 });
     const day14 = diff.find((d) => d.date === "2026-10-14")!;
@@ -77,20 +78,53 @@ describe("rigenerazione da una data", () => {
   });
 
   it("la svolta resta anche se il coach non la seleziona", () => {
-    const cands = regenerationCandidates(existing, "2026-10-12");
+    const cands = regenerationCandidates(existing, "2026-10-12", 1);
     const diff = regenerationDiff(cands, new Set(), proposal.workouts);
     expect(diff.flatMap((d) => d.items).filter((i) => i.kind === "keep").map((i) => (i as { old: { id: string } }).old.id)).toEqual(["svolta"]);
   });
 
   it("costruisce il payload transazionale senza slot duplicati", () => {
-    const cands = regenerationCandidates(existing, "2026-10-12");
+    const cands = regenerationCandidates(existing, "2026-10-12", 1);
     const diff = regenerationDiff(cands, new Set(["bloccata"]), proposal.workouts);
-    const payload = buildApplyPayload({ generationId: "g1", athleteId: "A1", fromDate: "2026-10-12", weeks: 1, proposal, diff });
+    const payload = buildApplyPayload({ generationId: "g1", athleteId: "A1", fromDate: "2026-10-12", weeks: 1, proposal, diff, after: [], plans: [] });
     expect(payload.keep.map((k) => k.id).sort()).toEqual(["bloccata", "svolta"]);
     expect(payload.supersede.map((k) => k.id).sort()).toEqual(["da-sostituire", "da-togliere"]);
     const day12 = payload.insert.find((i) => i.planned_date === "2026-10-12")!;
     expect(day12.slot).toBe(1); // lo slot 0 e' della seduta svolta mantenuta
     expect(payload.insert.find((i) => i.planned_date === "2026-10-14")).toMatchObject({ slot: 0, replaces: "da-sostituire" });
     expect(payload.plan).toMatchObject({ start_date: "2026-10-12", end_date: "2026-10-18" });
+  });
+
+  it("le sedute dopo il periodo restano, con le loro settimane e la fine del piano (ADR 0073)", () => {
+    const all = [...existing, ex("dopo", "2026-10-20", { revision: 3 }), ex("dopo-annullata", "2026-10-21", { status: "cancelled" })];
+    const week = (week_start: string, label: string, cycle_week: number) => ({ week_start, label, is_deload: false, cycle_week });
+    const plans: PlanWithWeeks[] = [{ status: "active", start_date: "2026-10-05", end_date: "2026-11-01", created_at: "2026-10-01T10:00:00Z",
+      weeks_meta: [week("2026-10-05", "Prima", 1), week("2026-10-12", "Rifatta", 2), week("2026-10-19", "Dopo", 3), week("2026-10-26", "Ultima", 4)] }];
+    const cands = regenerationCandidates(all, "2026-10-12", 1);
+    const after = workoutsAfterPeriod(all, "2026-10-12", 1);
+    expect(cands.map((w) => w.id)).not.toContain("dopo");
+    expect(after.map((w) => w.id)).toEqual(["dopo"]);
+    const diff = regenerationDiff(cands, new Set(), proposal.workouts);
+    const withWeek = { ...proposal, weeksMeta: [week("2026-10-12", "Nuova", 1)] };
+    const payload = buildApplyPayload({ generationId: "g1", athleteId: "A1", fromDate: "2026-10-12", weeks: 1, proposal: withWeek, diff, after, plans });
+    expect(payload.keep).toContainEqual({ id: "dopo", revision: 3 });
+    expect(payload.supersede.map((k) => k.id)).not.toContain("dopo");
+    expect(payload.plan.end_date).toBe("2026-11-01");
+    expect(payload.plan.weeks_meta.map((m) => m.label)).toEqual(["Nuova", "Dopo", "Ultima"]);
+    // Ogni seduta attiva dalla data in poi e' classificata, come chiede la funzione SQL.
+    const active = all.filter((w) => w.status === "approved" && w.planned_date >= "2026-10-12").map((w) => w.id).sort();
+    expect([...payload.keep, ...payload.supersede].map((k) => k.id).sort()).toEqual(active);
+    // Senza sedute dopo il periodo il piano finisce con il periodo.
+    expect(buildApplyPayload({ generationId: "g1", athleteId: "A1", fromDate: "2026-10-12", weeks: 1, proposal: withWeek, diff, after: [], plans }).plan).toMatchObject({ end_date: "2026-10-18", weeks_meta: [{ label: "Nuova" }] });
+  });
+
+  it("riprendendo una proposta riconosce le sedute bloccate, aggiunte o spostate dopo la richiesta (ADR 0073)", () => {
+    const list = ["bloccata", "sbloccata", "aggiunta", "ripristinata", "spostata", "spostata-e-corretta", "corretta", "ferma"].map((id) => ex(id, "2026-10-14", { locked: id === "bloccata" }));
+    const change = (workout_id: string, type: string, from = "2026-10-14", to = "2026-10-14") => ({ workout_id, type, before: { planned_date: from }, after: { planned_date: to } });
+    const changes = [
+      change("bloccata", "locked"), change("sbloccata", "locked"), change("aggiunta", "created"), change("ripristinata", "restored"),
+      change("spostata", "moved", "2026-10-13"), change("spostata-e-corretta", "edited", "2026-10-13"), change("corretta", "edited")
+    ];
+    expect(changedAfterRequest(list, changes).map((w) => w.id)).toEqual(["bloccata", "aggiunta", "ripristinata", "spostata", "spostata-e-corretta"]);
   });
 });

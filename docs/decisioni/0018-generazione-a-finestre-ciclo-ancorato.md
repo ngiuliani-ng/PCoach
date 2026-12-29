@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: per capire perché una generazione non supera 4 settimane, perché «Prosegui il piano» e «Ripianifica» sono azioni diverse, perché la fase di ogni settimana (carico, scarico) la calcola PCoach e non Claude, e come prosegue il ciclo tra una generazione e l'altra.
 
-**Stato**: attiva. Il coach può far ripartire il ciclo invece di proseguirlo ([0067](0067-fasi-visibili-e-ciclo-che-riparte.md)).
+**Stato**: attiva. Il coach può far ripartire il ciclo invece di proseguirlo ([0067](0067-fasi-visibili-e-ciclo-che-riparte.md)). Fine del periodo e ancora del ciclo sono in [0073](0073-ripianifica-solo-il-periodo.md).
 
 ## Contesto
 

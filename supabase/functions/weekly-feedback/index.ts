@@ -142,7 +142,7 @@ class SupabaseStore implements FeedbackStore {
   }
 
   async plans(athleteId: string, from: string, to: string): Promise<PlanWindow[]> {
-    const { data } = await this.db.from("training_plans").select("id, start_date, end_date, status, weeks_meta")
+    const { data } = await this.db.from("training_plans").select("id, start_date, end_date, status, created_at, weeks_meta")
       .eq("athlete_id", athleteId).neq("status", "archived").lte("start_date", to).or(`end_date.is.null,end_date.gte.${from}`)
       .order("start_date");
     return (data ?? []) as PlanWindow[];

@@ -38,7 +38,7 @@ export const GUIDES = {
     { label: "Eventi target e tapering", help: "goals.target_events" }
   ] },
   "profilo-vincoli": { title: "Vincoli e disponibilità", entries: [
-    { label: "Giorni, durata massima e attività abituale", help: "constraints.days_available" },
+    { label: "Giorni, durata massima e attività prevista", help: "constraints.days_available" },
     { label: "Sessioni a settimana", help: "constraints.sessions_per_week_target" }
   ] },
   "profilo-metodologia": { title: "Metodologia", entries: [

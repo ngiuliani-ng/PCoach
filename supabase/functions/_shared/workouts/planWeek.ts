@@ -1,0 +1,43 @@
+// Quale piano descrive una settimana (ADR 0073). Modulo puro condiviso tra app ed Edge Function: ancora del
+// ciclo e feedback usano la stessa regola. Dopo «Prosegui» il piano attivo e' quello futuro e la settimana in
+// corso sta in uno chiuso; dopo «Ripianifica» la stessa settimana puo' stare in piu' piani.
+import { addDaysISO } from "./calendar.ts";
+
+/** Settimana di un piano salvato (training_plans.weeks_meta). */
+export interface StoredWeekMeta {
+  week_start: string;
+  label: string;
+  is_deload: boolean;
+  /** Settimana del ciclo di carico e scarico, da 1; assente senza uno schema riconoscibile. */
+  cycle_week?: number;
+}
+
+export interface PlanWithWeeks {
+  status: string;
+  start_date: string;
+  end_date: string | null;
+  created_at: string;
+  weeks_meta: StoredWeekMeta[] | null;
+}
+
+/**
+ * La settimana (lunedi' `weekStart`) secondo i piani dell'atleta: fra quelli non archiviati che la contengono
+ * vale l'ultimo creato. Non l'ultimo iniziato: un piano futuro chiuso da una ripianificazione finisce, nel
+ * database, nel suo primo giorno, e continuerebbe a contenere una settimana che non gli appartiene piu'.
+ */
+export function weekMetaOf(plans: PlanWithWeeks[], weekStart: string): StoredWeekMeta | null {
+  const weekEnd = addDaysISO(weekStart, 6);
+  let best: { created: string; meta: StoredWeekMeta } | null = null;
+  for (const p of plans) {
+    if (p.status === "archived" || p.start_date > weekEnd || (p.end_date !== null && p.end_date < weekStart)) continue;
+    const meta = p.weeks_meta?.find((m) => m.week_start === weekStart);
+    if (meta && (!best || p.created_at >= best.created)) best = { created: p.created_at, meta };
+  }
+  return best?.meta ?? null;
+}
+
+/** Tutte le settimane note dei piani, in ordine di data, ognuna una volta sola con la regola di `weekMetaOf`. */
+export function knownWeeks(plans: PlanWithWeeks[]): StoredWeekMeta[] {
+  const starts = new Set(plans.flatMap((p) => (p.weeks_meta ?? []).map((m) => m.week_start)));
+  return [...starts].sort().map((s) => weekMetaOf(plans, s)).filter((m) => m !== null);
+}

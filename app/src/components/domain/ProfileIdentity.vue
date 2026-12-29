@@ -32,7 +32,6 @@ const nameError = computed(() => athletes.nameRequiredAttempts > 0 && !profile.v
     </label>
   </div>
   <div class="field-row">
-    <label class="field"><span class="field-label">Altezza (cm)</span><input type="number" v-model.number="profile.identity.height_cm" /></label>
     <label class="field"><span class="field-label">Peso (kg)</span><input type="number" v-model.number="profile.identity.weight_kg" /></label>
   </div>
 </template>

@@ -6,7 +6,7 @@ import { defineStore } from "pinia";
 import { supabase } from "../services/supabase";
 import type { SyncRow, SyncableWorkout } from "@shared/workouts/sync.ts";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
-import type { ApplyPayload, WeekMeta } from "../domain/regeneration";
+import { CHANGE_TYPES, type ApplyPayload, type WeekMeta, type WorkoutChange } from "../domain/regeneration";
 import { chosenCompletion, completionColumns, completionsIn, RECENT_COMPLETION_DAYS, recentCompletions, snapshotRefreshes, type ActivitySnapshot, type CompletionOutcome } from "@shared/feedback/completion.ts";
 import type { FeedbackParams } from "@shared/feedback/params.ts";
 import type { ActivityChoice, RawActivity } from "@shared/feedback/types.ts";
@@ -459,6 +459,21 @@ export const useWorkoutsStore = defineStore("workouts", {
       const { data } = await supabase.from("plan_generations").select("*").eq("athlete_id", athleteId)
         .eq("status", "proposed").not("proposal", "is", null).order("created_at", { ascending: false }).limit(1);
       return ((data ?? [])[0] as GenerationRecord) ?? null;
+    },
+
+    /**
+     * Modifiche alle sedute dell'atleta da un istante in poi, per riprendere una proposta. null se la lettura non
+     * riesce: l'errore va in `loadError`, perche' senza queste modifiche la proposta cancellerebbe il lavoro del coach.
+     */
+    async changesSince(athleteId: string, since: string): Promise<WorkoutChange[] | null> {
+      if (!supabase) return [];
+      const { data, error } = await supabase.from("workout_events").select("workout_id, type, before, after")
+        .eq("athlete_id", athleteId).in("type", CHANGE_TYPES).gte("at", since);
+      if (error) {
+        this.loadError = "Non riesco a leggere le modifiche alle sedute: controlla la connessione e riprova.";
+        return null;
+      }
+      return (data ?? []) as WorkoutChange[];
     },
 
     async applyGeneration(payload: ApplyPayload): Promise<Result<string>> {

@@ -210,10 +210,17 @@ test("ripianifica da una data: anteprima delle differenze e applicazione in bozz
       { date: "2026-10-15", discipline: "cycling", title: "Bici aerobica", steps: [{ kind: "step", role: "steady", duration_sec: 3600, zone: "Z2" }] }
     ]
   };
+  // Una seduta dopo il periodo: resta com'è, con la sua settimana e la fine del piano (ADR 0073).
+  const later = { ...state.tables.workouts[0], id: "dopo-il-periodo", planned_date: "2026-10-21", title: "Medio della settimana dopo" };
+  state.tables.workouts.push(later);
+  (state.tables.training_plans[0].weeks_meta as unknown[]).push({ week_start: "2026-10-19", label: "Settimana dopo", is_deload: false });
   await openPlan(page, state);
 
   await planAction(page, /Ripianifica da/);
   const dialog = page.getByRole("dialog");
+  // Dal lunedì prossimo alla fine del piano (8 novembre), al massimo 4 settimane.
+  await expect(dialog.getByLabel("Ripianifica da")).toHaveValue("2026-10-12");
+  await expect(dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "4" })).toHaveAttribute("aria-pressed", "true");
   await dialog.getByLabel("Ripianifica da").fill("2026-10-14");
   await dialog.getByLabel("Ripianifica da").dispatchEvent("change");
   // La seduta già su Intervals.icu dice solo questo; la nota sulla rimozione è una sola, sopra l'elenco (ADR 0058).
@@ -221,18 +228,27 @@ test("ripianifica da una data: anteprima delle differenze e applicazione in bozz
   await expect(dialog.getByText(/la rimozione ti verrà proposta/)).toHaveCount(1);
   await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "1", exact: true }).click();
   await dialog.getByLabel("Cosa è cambiato").fill("Affaticamento: ridurre l'intensità");
+  await expect(dialog.getByRole("heading", { name: /Sedute dal 14 ott al 18 ott/ })).toBeVisible();
+  await expect(dialog.locator(".keep-list label", { hasText: "Medio della settimana dopo" })).toHaveCount(0);
   // La seduta del 18 la mantengo.
   await dialog.getByRole("checkbox", { name: /Lungo/ }).check();
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();
 
   await expect(dialog.getByText("1 mantenute, 1 sostituite, 1 aggiunte, 0 tolte")).toBeVisible();
   await expect(dialog.getByText(/sostituita o tolta è già su Intervals.icu/)).toBeVisible();
+  await expect(dialog.getByText("La seduta dopo il 18 ott resta com'è.")).toBeVisible();
   await dialog.getByRole("button", { name: "Applica la nuova programmazione" }).click();
 
   await expect(page.getByText(/Nuova programmazione applicata: 2 sedute/)).toBeVisible();
   const call = state.rpcCalls.find((c) => c.name === "apply_plan_generation")!;
   const p = (call.body as { p: { keep: { id: string }[]; supersede: unknown[]; insert: { primary_target: string; title: string }[] } }).p;
-  expect(p.keep).toHaveLength(1);
+  expect(p.keep).toHaveLength(2);
+  expect(p.keep.map((k) => k.id)).toContain("dopo-il-periodo");
+  expect(later.status).toBe("approved");
+  const plan = state.tables.training_plans.at(-1)!;
+  expect(plan.end_date).toBe("2026-11-08");
+  expect((plan.weeks_meta as { week_start: string }[]).map((m) => m.week_start)).toEqual(["2026-10-12", "2026-10-19"]);
+  expect(state.tables.plan_generations[0].user_prompt).not.toContain("Medio della settimana dopo");
   expect(p.supersede).toHaveLength(1);
   expect(p.insert.find((i) => i.title === "Bici aerobica")?.primary_target).toBe("power"); // FTP presente
   await expect(page.getByRole("button", { name: /Apri Corsa facile/ })).toBeVisible();
@@ -387,6 +403,79 @@ test("proposta in sospeso ripresa dopo un ricaricamento: confronto e applicazion
   // La seduta bloccata e scelta nella proposta resta: nell'anteprima è «Mantenuta».
   await expect(dialog.locator(".diff-item", { hasText: "Tempo" })).toContainText("Mantenuta");
   await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeEnabled();
+});
+
+test("proposta ripresa: le sedute bloccate, aggiunte o spostate dopo la richiesta restano e sono segnalate (ADR 0073)", async ({ page }) => {
+  const state = createState();
+  const byTitle = (title: string) => state.tables.workouts.find((w) => w.title === title)!;
+  Object.assign(byTitle("Tempo"), { locked: true });
+  byTitle("Lungo").planned_date = "2026-10-17";
+  state.tables.workouts.push({ ...state.tables.workouts[0], id: "aggiunta", planned_date: "2026-10-16", title: "Aggiunta dal coach" });
+  const event = (w: Record<string, unknown>, type: string, at = "2026-10-10T09:00:00Z") => ({ id: `e-${type}-${w.id}`, workout_id: w.id, athlete_id: ATHLETE_ID, at, type, before: { planned_date: "2026-10-18" }, after: { planned_date: w.planned_date } });
+  state.tables.workout_events.push(
+    event(byTitle("Tempo"), "locked"), event(byTitle("Lungo"), "moved"), event(byTitle("Aggiunta dal coach"), "created"),
+    // Prima della richiesta: non conta, la seduta si sostituisce.
+    event(byTitle("Corsa rigenerativa"), "created", "2026-10-09T09:00:00Z")
+  );
+  state.tables.plan_generations.push({
+    id: "gen-pending", athlete_id: ATHLETE_ID, kind: "regenerate", from_date: "2026-10-12", weeks: 1, reason: "", status: "proposed", kept_workout_ids: [], created_at: "2026-10-10T08:00:00Z",
+    proposal: { plan_name: "Ripresa", weeks: [], workouts: [{ date: "2026-10-12", discipline: "running", title: "Corsa nuova", steps: [{ kind: "step", role: "steady", duration_sec: 2400, zone: "Z2" }] }] }
+  });
+  await installMockBackend(page, state);
+  // Cronologia non letta: la proposta non si riprende alla cieca.
+  let fail = true;
+  await page.route("http://e2e.supabase.test/rest/v1/workout_events?**", (route) => fail
+    ? route.fulfill({ status: 500, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ message: "errore" }) })
+    : route.fallback());
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano?dialogo=ripianifica`);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toContainText("Non riesco a leggere le modifiche alle sedute");
+  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toHaveCount(0);
+  fail = false;
+  await dialog.getByRole("button", { name: "Riprova" }).click();
+
+  const note = dialog.getByRole("note").filter({ hasText: "dopo la richiesta" });
+  await expect(note).toContainText("3 sedute bloccate, aggiunte o spostate dopo la richiesta");
+  await expect(note.getByRole("listitem")).toHaveText(["Tempo, giovedì 15 ott", "Aggiunta dal coach, venerdì 16 ott", "Lungo, sabato 17 ott"]);
+  for (const title of ["Tempo", "Aggiunta dal coach", "Lungo"]) await expect(dialog.locator(".diff-item", { hasText: title })).toContainText("Mantenuta");
+  await expect(dialog.locator(".diff-item", { hasText: "Corsa nuova" })).toContainText("Sostituita");
+  await dialog.getByRole("button", { name: "Applica la nuova programmazione" }).click();
+  await expect(dialog).toBeHidden();
+  expect(["Tempo", "Lungo", "Aggiunta dal coach"].map((t) => byTitle(t).status)).toEqual(["approved", "approved", "approved"]);
+});
+
+test("Ripianifica: dopo «Prosegui» lo scarico in corso resta scarico; «Riparti da carico 1» avvisa sulle settimane dopo (ADR 0073)", async ({ page }) => {
+  const state = createState();
+  const [old] = state.tables.training_plans;
+  Object.assign(old, { status: "ended", end_date: "2026-10-18", weeks_meta: [{ week_start: "2026-10-05", label: "", is_deload: false, cycle_week: 3 }, { week_start: "2026-10-12", label: "", is_deload: true, cycle_week: 4 }] });
+  state.tables.training_plans.push({ ...old, id: "plan-2", name: "Prosecuzione", status: "active", start_date: "2026-10-19", end_date: "2026-10-25", created_at: "2026-10-08T10:00:00Z", weeks_meta: [{ week_start: "2026-10-19", label: "", is_deload: false, cycle_week: 1 }] });
+  state.tables.workouts.push({ ...state.tables.workouts[0], id: "futura", plan_id: "plan-2", planned_date: "2026-10-20", title: "Futura" });
+  await openPlan(page, state);
+  await planAction(page, /Ripianifica da/);
+  const dialog = page.getByRole("dialog");
+  const phases = dialog.getByRole("list", { name: "Fasi delle settimane" }).getByRole("listitem");
+  await expect(phases).toHaveText([/12 ott – 18 ott: Scarico/, /19 ott – 25 ott: Carico 1 di 3/]);
+  const warning = dialog.getByText(/restano con le fasi di prima/);
+  await dialog.getByRole("button", { name: "Riparti da carico 1" }).click();
+  await expect(warning).toHaveCount(0); // il periodo arriva alla fine del piano
+  await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "1", exact: true }).click();
+  await expect(warning).toContainText("Le settimane dopo il 18 ott");
+});
+
+test("Ripianifica: se dopo domenica il piano è finito, il dialogo propone «Prosegui» (ADR 0073)", async ({ page }) => {
+  const state = createState();
+  state.tables.training_plans[0].end_date = "2026-10-11";
+  state.tables.workouts = [{ ...state.tables.workouts[0], planned_date: "2026-10-11" }];
+  state.tables.workout_sync = [];
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano?dialogo=ripianifica`);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Ripianifica da")).toHaveValue("2026-10-11");
+  await expect(dialog.getByText(/Dopo domenica il piano non ha altre settimane/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Prosegui il piano" }).click();
+  await expect(dialog.getByRole("heading", { name: "Prosegui il piano" })).toBeVisible();
+  await expect(dialog.getByLabel("Primo giorno")).toHaveValue("2026-10-12");
+  await expect(dialog.getByText(/Dopo domenica il piano/)).toHaveCount(0);
 });
 
 // ---------- Audit A-07 e A-27: proposta che si perde, settimane fuori dai limiti ----------
@@ -803,7 +892,7 @@ test("fasi prima di generare: «Riparti da carico 1» cambia il calendario per C
   await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
   const generation = state.tables.plan_generations[0];
   expect(generation.cycle_restart).toBe(true);
-  expect(generation.user_prompt).toContain('"data":"2026-11-09","giorno":"lunedì","disponibile":true,"durata_massima_min":null,"attivita_abituale":"","settimana":1,"fase":"carico 1 di 3"');
+  expect(generation.user_prompt).toContain('"data":"2026-11-09","giorno":"lunedì","disponibile":true,"durata_massima_min":null,"attivita_prevista":"","settimana":1,"fase":"carico 1 di 3"');
 
   await page.reload();
   await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();

@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare il calcolo delle fasi di carico e scarico, il dialogo di generazione o i dati recenti inviati a Claude.
 
-**Stato**: attiva. Completa il punto 3 di [0018](0018-generazione-a-finestre-ciclo-ancorato.md). L'aspetto di fasi e minuti svolti è in [0070](0070-ultime-settimane-e-fasi-in-un-disegno.md).
+**Stato**: attiva. Completa il punto 3 di [0018](0018-generazione-a-finestre-ciclo-ancorato.md). L'aspetto di fasi e minuti svolti è in [0070](0070-ultime-settimane-e-fasi-in-un-disegno.md); l'ancora del ciclo è in [0073](0073-ripianifica-solo-il-periodo.md).
 
 ## Contesto
 

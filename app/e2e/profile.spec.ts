@@ -61,7 +61,7 @@ test("rilevazioni: la più recente in cima e «Attuale», le precedenti in sola 
   const save = page.getByRole("button", { name: "Salva", exact: true });
   await expect(titles).toHaveText(["Rilevazione del 5 ott 2026Attuale", "Rilevazione del 20 set 2026", "Rilevazione del 24 giu 2026"]);
   await expect(save).toHaveCount(0);
-  await expect(units.nth(1)).toContainText("4:21 /km, LTHR 172, VO2max 55, time trial in campo");
+  await expect(units.nth(1)).toContainText("4:21 /km, LTHR 172, time trial in campo");
   await expect(units.nth(2)).toContainText("Test in pista");
   await expect(units.nth(1).locator("input, select")).toHaveCount(0);
   await expect(section.getByRole("button", { name: /^Rimuovi/ })).toHaveCount(1);
@@ -92,4 +92,29 @@ test("rilevazioni: la più recente in cima e «Attuale», le precedenti in sola 
   await expect(units.nth(1).locator("input, select")).toHaveCount(0);
   const saved = (state.tables.athletes[0].data as Record<string, any>).physiological_thresholds.running.thresholds_log as { date: string }[];
   expect(saved.map((e) => e.date)).toEqual(["2026-06-24", "2026-09-20", "2026-10-05", "2026-10-10"]);
+});
+
+test("altezza e VO2max non sono più nella scheda, ma un salvataggio non li cancella; origine della soglia anche per la bici (ADR 0072)", async ({ page }) => {
+  const state = createState();
+  const data = () => state.tables.athletes[0].data as Record<string, any>;
+  data().physiological_thresholds.running.thresholds_log = [{ date: "2026-09-20", source: "manual", threshold_pace_per_km: "4:21", vo2max_estimated: 55 }];
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
+  await openSection(page, "Identità");
+  await openSection(page, "Soglie e zone");
+  await expect(page.getByLabel("Peso (kg)")).toBeVisible();
+  await expect(page.getByLabel(/Altezza/)).toHaveCount(0);
+  await expect(page.getByLabel(/VO2max stimato/)).toHaveCount(0);
+  const section = page.locator("#sec-soglie");
+  await section.locator("details.metric-more summary").click();
+  await section.getByLabel("Origine della soglia").selectOption({ label: "Stima dell'orologio" });
+  await section.getByRole("button", { name: "Bici", exact: true }).click();
+  await section.locator("details.metric-more summary").click();
+  await section.getByLabel("Origine della soglia").selectOption({ label: "Stima del coach" });
+  await page.getByLabel("Peso (kg)").fill("57");
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.getByText("Scheda salvata.")).toBeVisible();
+  expect(data().identity).toMatchObject({ height_cm: 168, weight_kg: 57 });
+  expect(data().physiological_thresholds.running.thresholds_log[0]).toMatchObject({ vo2max_estimated: 55, test_type: "stima_orologio" });
+  expect(data().physiological_thresholds.cycling.thresholds_log[0]).toMatchObject({ ftp_watts: 230, test_type: "stima_coach" });
 });

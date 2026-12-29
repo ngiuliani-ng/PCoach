@@ -47,7 +47,7 @@ export interface CalendarDay {
   giorno: string;
   disponibile: boolean;
   durata_massima_min: number | null;
-  attivita_abituale: string;
+  attivita_prevista: string;
   /** Settimana del piano e fase del ciclo di carico e scarico, se note. */
   settimana?: number;
   fase?: string;
@@ -70,7 +70,7 @@ export function planningCalendar(constraints: Constraints, fromDate: string, toD
       giorno: dayName(date),
       disponibile: rule ? rule.available : true,
       durata_massima_min: rule?.maxMinutes ?? null,
-      attivita_abituale: rule?.usual ?? "",
+      attivita_prevista: rule?.usual ?? "",
       ...(week ? { settimana: week.number, fase: week.phase } : {}),
       ...(week && progression && loadChangeText(week, progression) ? { variazione_carico: loadChangeText(week, progression) } : {}),
       ...(week?.race && week.phase === "gara" && week.race.date === date ? { gara: `${week.race.name} (priorità ${week.race.priority})` } : {})

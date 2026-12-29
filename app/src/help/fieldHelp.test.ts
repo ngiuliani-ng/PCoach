@@ -53,7 +53,8 @@ describe("aiuti contestuali", () => {
     expect(text).not.toContain("giulia@example.test");
     expect(text).not.toContain("CHIAVE-SEGRETA");
     expect(text).not.toContain("Ferri");
-    expect(entries.filter(([, h]) => h.claude === false).map(([k]) => k)).toEqual(["identity.email", "integrations.intervals_icu_api_key"]);
+    expect(entries.filter(([, h]) => h.claude === false).map(([k]) => k)).toEqual(["identity.email", "integrations.intervals_icu_api_key", "goals.periodization_model"]);
+    expect(at(ctx, "goals.periodization_model")).toBeUndefined();
   });
 });
 

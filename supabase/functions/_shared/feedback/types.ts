@@ -1,8 +1,9 @@
 // Tipi dell'analisi del feedback settimanale (ADR 0019): dati in ingresso, attivita'
 // normalizzate, abbinamenti e contratto passato al modello e salvato con la valutazione.
 import type { Discipline, TargetMetric, WorkoutStructure } from "../workouts/structure.ts";
+import type { PlanWithWeeks } from "../workouts/planWeek.ts";
 
-export const ANALYSIS_VERSION = "1.4.0";
+export const ANALYSIS_VERSION = "1.5.0";
 
 export interface Period {
   start: string; // lunedi'
@@ -46,12 +47,8 @@ export interface CoachChange {
 }
 
 /** Finestra di un piano (training_plans): i giorni coperti sono "nel piano". */
-export interface PlanWindow {
+export interface PlanWindow extends PlanWithWeeks {
   id: string;
-  start_date: string;
-  end_date: string | null;
-  status: string;
-  weeks_meta: { week_start: string; label: string; is_deload: boolean; cycle_week?: number }[];
 }
 
 /** Attivita' come restituita da GET /athlete/0/activities (solo i campi usati). */

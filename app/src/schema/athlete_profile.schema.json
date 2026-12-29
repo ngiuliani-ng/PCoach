@@ -43,7 +43,7 @@
           "enum": ["male", "female", "unspecified"],
           "description": "Contesto per Claude nella generazione. Opzionale."
         },
-        "height_cm": { "type": "number" },
+        "height_cm": { "type": "number", "description": "Non più nella scheda né inviata a Claude: resta nelle schede che la hanno." },
         "weight_kg": { "type": "number", "description": "Utile per calcolo W/kg in bici e per monitorare variazioni di peso ai fini della performance." }
       }
     },
@@ -98,8 +98,8 @@
                 "properties": {
                   "threshold_pace_per_km": { "type": "string", "examples": ["4:05"] },
                   "lthr_bpm": { "type": "integer" },
-                  "vo2max_estimated": { "type": "number" },
-                  "test_type": { "type": "string", "enum": ["campo_time_trial", "laboratorio", "stima_gara", "nessun_test"] }
+                  "vo2max_estimated": { "type": "number", "description": "Non più nella scheda né inviato a Claude: resta nelle rilevazioni che lo hanno." },
+                  "test_type": { "type": "string", "enum": ["campo_time_trial", "laboratorio", "stima_gara", "stima_orologio", "stima_coach", "nessun_test"], "description": "Origine della soglia: un test, una gara o una stima." }
                 }
               }
             }
@@ -115,7 +115,8 @@
               "items": {
                 "allOf": [{ "$ref": "#/$defs/loggedEntryMeta" }],
                 "properties": {
-                  "ftp_watts": { "type": "integer" }
+                  "ftp_watts": { "type": "integer" },
+                  "test_type": { "type": "string", "enum": ["campo_time_trial", "laboratorio", "stima_gara", "stima_orologio", "stima_coach", "nessun_test"], "description": "Origine della soglia: un test, una gara o una stima." }
                 }
               }
             }
@@ -223,14 +224,14 @@
       "properties": {
         "days_available": {
           "type": "array",
-          "description": "Un elemento per ogni giorno. 'active'/'max_duration_minutes' sono il vincolo reale di disponibilità, verificato da PCoach; 'fixed_activity' è l'abitudine attuale, usata da Claude come preferenza e non verificata.",
+          "description": "Un elemento per ogni giorno. 'active'/'max_duration_minutes' sono il vincolo reale di disponibilità, verificato da PCoach; 'fixed_activity' è l'attività prevista quel giorno, usata da Claude come preferenza e non verificata.",
           "items": {
             "type": "object",
             "properties": {
               "day": { "type": "string", "enum": ["lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato", "domenica"] },
               "active": { "type": "boolean", "description": "Se il giorno è realisticamente utilizzabile per allenarsi." },
               "max_duration_minutes": { "type": "integer" },
-              "fixed_activity": { "type": "string", "description": "Abitudine attuale: cosa l'atleta fa di solito quel giorno. Claude la usa come preferenza per disciplina e tipo di seduta; non è un vincolo verificato da PCoach." }
+              "fixed_activity": { "type": "string", "description": "Attività prevista di norma quel giorno. Claude la usa come preferenza per disciplina e tipo di seduta; non è un vincolo verificato da PCoach." }
             }
           }
         },

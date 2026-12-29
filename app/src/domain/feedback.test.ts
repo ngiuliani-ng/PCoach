@@ -41,7 +41,7 @@ function act(id: string, local: string, discipline: Discipline | string, minutes
   };
 }
 
-const PLAN: PlanWindow = { id: "plan1", start_date: "2026-09-01", end_date: null, status: "active", weeks_meta: [] };
+const PLAN: PlanWindow = { id: "plan1", start_date: "2026-09-01", end_date: null, status: "active", created_at: "2026-08-30T10:00:00Z", weeks_meta: [] };
 
 function input(workouts: PlannedWorkout[], activities: RawActivity[], extra: Partial<AnalysisInput> = {}): AnalysisInput {
   return {
@@ -263,6 +263,15 @@ describe("abbinamento e metriche", () => {
     const r = buildFeedbackInput(input(ws, [...prev, ...cur], { plans }));
     expect(r.metrics.trend).toMatchObject({ comparable: true, expected_change_pct: { min_pct: -43, max_pct: -23 }, within_expected: "within" });
     expect(r.metrics.trend.endurance_minutes).toEqual({ current: 200, previous: 300, change_pct: -33 });
+  });
+
+  it("una settimana in due piani segue l'ultimo creato, non il piano piu' vecchio (ADR 0073)", () => {
+    const load = { week_start: "2026-10-05", label: "", is_deload: false, cycle_week: 3 };
+    const old: PlanWindow = { ...PLAN, end_date: "2026-10-13", status: "ended", weeks_meta: [load, { week_start: "2026-10-12", label: "Carico", is_deload: false, cycle_week: 1 }] };
+    const replanned: PlanWindow = { ...PLAN, id: "plan2", start_date: "2026-10-14", created_at: "2026-10-13T10:00:00Z", weeks_meta: [{ week_start: "2026-10-12", label: "Scarico", is_deload: true, cycle_week: 4 }] };
+    const r = buildFeedbackInput(input([wk("w1", "2026-10-13", "running", 100)], [act("p1", "2026-10-06T18:00:00", "running", 300), act("c1", "2026-10-13T18:00:00", "running", 200)], { plans: [old, replanned] }));
+    expect(r.plan.week_meta).toMatchObject({ label: "Scarico", is_deload: true });
+    expect(r.metrics.trend.comparison_reason).toBe("settimana di scarico dopo una di carico");
   });
 
   it("tendenza non confrontabile se la settimana non e' finita o e' in parte fuori dal piano", () => {

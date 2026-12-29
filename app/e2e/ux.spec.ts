@@ -33,7 +33,7 @@ test("a 280 px Piano e Feedback non scorrono in orizzontale (testo ingrandito su
 test("a 280 px le settimane del dialogo di generazione stanno nel riquadro, etichette comprese (ADR 0070)", async ({ page }) => {
   await page.setViewportSize({ width: 280, height: 640 });
   const state = createState();
-  // Quattro settimane svolte e un raccordo prima di quattro settimane: il caso con piu' colonne.
+  // Quattro settimane svolte, un raccordo e tre settimane: il caso con piu' colonne.
   state.tables.training_plans[0].end_date = "2026-11-06";
   const review = state.tables.weekly_reviews[0];
   for (const [i, start, end] of [[1, "2026-09-28", "2026-10-04"], [2, "2026-09-21", "2026-09-27"], [3, "2026-09-14", "2026-09-20"]] as const)
@@ -42,7 +42,7 @@ test("a 280 px le settimane del dialogo di generazione stanno nel riquadro, etic
   await page.goto(`./#/atleta/${ATHLETE_ID}/piano?dialogo=prosegui`);
   const outlook = page.locator(".weeks-outlook");
   await expect(outlook.locator(".outlook-past li")).toHaveCount(4);
-  await expect(outlook.locator(".outlook-next li")).toHaveCount(5);
+  await expect(outlook.locator(".outlook-next li")).toHaveCount(4);
   expect(await page.locator(".dialog-body").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   const outside = await outlook.locator("li strong").evaluateAll((els) => els.filter((e) => {
     const col = e.closest("li")!.getBoundingClientRect(); const r = document.createRange(); r.selectNodeContents(e);
@@ -286,7 +286,7 @@ test("rilevazioni delle soglie: nessun valore tagliato nei selettori, a 1440 e s
   await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
   await openSection(page, "Soglie e zone");
   await expect(page.locator("#sec-soglie select").first()).toBeVisible();
-  // Il tipo di test è fra gli «Altri dati», aperti perché hanno un valore (ADR 0060).
+  // L'origine della soglia è fra gli «Altri dati», aperti perché hanno un valore (ADR 0060).
   await expect(page.locator("#sec-soglie details.metric-more").first()).toHaveAttribute("open", "");
   expect(await clippedSelects(page, "#sec-soglie")).toEqual([]);
 });
@@ -302,12 +302,12 @@ test("profilo compatto: disponibilità in tabella, sport scelto aggiungendo la d
   const table = page.locator(".avail-table");
   await expect(table.getByRole("row")).toHaveCount(8);
   await page.getByLabel("Lunedì: durata massima (min)").fill("60");
-  await expect(page.getByLabel("Martedì: attività abituale")).toBeVisible();
+  await expect(page.getByLabel("Martedì: attività prevista")).toBeVisible();
   await expect(page.getByLabel("Durata massima (min)", { exact: true })).toHaveCount(0);
   if (info.project.name === "mobile") {
     // Sul telefono ogni giorno è un blocco, con l'etichetta sopra il campo.
-    const label = await page.locator('.avail-table td[data-label="Attività abituale"]').first().evaluate((el) => getComputedStyle(el, "::before").content);
-    expect(label).toContain("Attività abituale");
+    const label = await page.locator('.avail-table td[data-label="Attività prevista"]').first().evaluate((el) => getComputedStyle(el, "::before").content);
+    expect(label).toContain("Attività prevista");
   }
 
   await openSection(page, "Discipline");

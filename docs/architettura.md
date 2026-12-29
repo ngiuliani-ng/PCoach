@@ -61,7 +61,7 @@ supabase/
   functions/intervals-sync/   Edge Function: anteprima e invio delle sedute al calendario Intervals.icu, lettura e allineamento delle zone
   functions/weekly-feedback/  Edge Function del feedback settimanale: schedulata e azioni del coach
   functions/_shared/version.ts  Versione delle Edge Function, la stessa dell'app (ADR 0036)
-  functions/_shared/workouts/ Moduli puri condivisi con l'app (alias @shared): calendario, struttura della seduta, conversione per Intervals.icu, classificazione della sincronizzazione
+  functions/_shared/workouts/ Moduli puri condivisi con l'app (alias @shared): calendario, settimana di un piano, struttura della seduta, conversione per Intervals.icu, classificazione della sincronizzazione
   functions/_shared/feedback/ Moduli puri del feedback: parametri, periodo, normalizzazione, abbinamento, contratto, output di Claude, pipeline a stati
   functions/_shared/claude/   Modelli Claude ammessi e parametri comuni delle chiamate (app, claude-proxy, weekly-feedback)
   migrations/0001_enable_rls.sql  is_coach() + policy RLS su athletes/app_settings
@@ -175,7 +175,7 @@ Il salvataggio scrive comunque l'intero blob `data`, ma l'update è condizionato
 **Generazione e rigenerazione delle sedute**
 ```
 PlanTab: con modifiche non salvate alla scheda chiede «Salva e genera» oppure «Genera con i dati salvati»
-  → RegenerateDialog: data di ripartenza, settimane, motivo, sedute da mantenere; usa la scheda salvata
+  → RegenerateDialog: data di ripartenza, settimane (il periodo finisce di domenica), motivo, sedute da mantenere; usa la scheda salvata
   → services/planPrompt.ts: istruzioni (regole fisse + preferenze del coach) e messaggio (dati calcolati)
   → plan_generations (status proposed, con il prompt inviato)
   → services/claude.ts → claude-proxy → api.anthropic.com
@@ -189,7 +189,7 @@ La funzione SQL:
 - segna come «sostituite» le sedute non mantenute, che restano nello storico;
 - inserisce le nuove sedute come bozze.
 
-Rifiuta l'applicazione se nel frattempo una seduta è cambiata, se una seduta dalla data di ripartenza non è classificata, se la proposta è già stata applicata o se la data di ripartenza è ormai passata. Nulla prima della data di ripartenza viene toccato e le sedute svolte restano sempre.
+Rifiuta l'applicazione se nel frattempo una seduta è cambiata, se una seduta dalla data di ripartenza non è classificata, se la proposta è già stata applicata o se la data di ripartenza è ormai passata. Nulla prima della data di ripartenza o dopo la fine del periodo viene toccato, e le sedute svolte restano sempre.
 
 Se non è configurata una chiave Claude, il prompt viene copiato negli appunti e la risposta si incolla nel dialogo. Dettagli in [backend.md](backend.md#funzioni-sql-delle-sedute) e [integrazioni.md](integrazioni.md#claude-generazione-delle-sedute).
 

@@ -1161,6 +1161,7 @@ button.secondary.danger-text { color: var(--danger); }
 .keep-list input { width: auto; min-height: 0; margin-top: 3px; }
 .keep-list .why { display: block; color: var(--text-muted); }
 .proposal-warnings { flex-direction: column; align-items: flex-start; }
+.proposal-warnings p { margin: 0; }
 .proposal-warnings ul { margin: 0; padding-left: var(--sp-4); }
 .diff-day { display: grid; grid-template-columns: 104px minmax(0, 1fr); border-top: 1px solid var(--border); }
 .diff-day:first-child { border-top: 0; }
@@ -1298,8 +1299,8 @@ button.secondary.danger-text { color: var(--danger); }
   .avail-table, .avail-table tbody { display: block; }
   .avail-table tr { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-1) var(--sp-3); align-items: center; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
   .avail-table th, .avail-table td { display: block; border: 0; padding: 0; width: auto !important; }
-  .avail-table td[data-label="Durata massima (min)"], .avail-table td[data-label="Attività abituale"] { grid-column: 1 / -1; }
-  .avail-table td[data-label="Durata massima (min)"]::before, .avail-table td[data-label="Attività abituale"]::before {
+  .avail-table td[data-label="Durata massima (min)"], .avail-table td[data-label="Attività prevista"] { grid-column: 1 / -1; }
+  .avail-table td[data-label="Durata massima (min)"]::before, .avail-table td[data-label="Attività prevista"]::before {
     content: attr(data-label); display: block; margin-bottom: 2px; font-size: var(--fs-xs); color: var(--text-muted);
   }
   .avail-table td[data-label="Durata massima (min)"] input { max-width: none; }

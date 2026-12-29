@@ -56,7 +56,7 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - **`apply_plan_generation(p jsonb)`**: applica una proposta in un'unica transazione. Contenuto di `p`:
   - `generation_id`, `athlete_id`, `from_date`;
   - `plan` (`name`, `start_date`, `end_date`, `weeks_meta`);
-  - `keep` e `supersede`, ciascuno come elenco di `{id, revision}`;
+  - `keep` (comprese le sedute dopo il periodo) e `supersede`, ciascuno come elenco di `{id, revision}`;
   - `insert` (sedute nuove, con `replaces`).
 
   Rifiuta con un'eccezione, e quindi non applica nulla, se:

@@ -22,7 +22,7 @@ export interface FieldHelp {
 
 export const FIELD_HELP = {
   identity: {
-    text: "Claude riceve solo nome, età, sesso, altezza e peso.",
+    text: "Claude riceve solo nome, età, sesso e peso.",
     points: [
       "Cognome, anno di nascita ed email restano in PCoach."
     ],
@@ -41,7 +41,7 @@ export const FIELD_HELP = {
       "Il carico si aggiorna da solo ogni 30 minuti, e quando apri la scheda o generi un piano.",
       "Le sedute approvate partono solo quando premi «Sincronizza settimana» nel Piano.",
       "Senza una chiave valida si fermano carico, invio e feedback settimanale.",
-      "La chiave non va a Claude, che riceve solo il carico degli ultimi 30 giorni (CTL, ATL, TSB)."
+      "La chiave non va a Claude, che riceve solo CTL, ATL e TSB: un valore a settimana, ultimi 30 giorni."
     ],
     claude: false
   },
@@ -83,6 +83,7 @@ export const FIELD_HELP = {
   "training_status.lifestyle_factors": {
     text: "Condizioni che chiedono più prudenza con i carichi.",
     points: [
+      "Il calo degli allenamenti va a Claude solo con la casella accesa.",
       "Claude le riceve insieme alla nota e le usa per dosare il carico."
     ],
     claude: "training_status.lifestyle_factors"
@@ -91,9 +92,9 @@ export const FIELD_HELP = {
     text: "Dipende dall'obiettivo principale: non si imposta a mano.",
     points: [
       "«Preparazione gara» porta a un picco e poi allo scarico; gli altri obiettivi a un miglioramento continuo.",
-      "Claude la usa per impostare il piano."
+      "Claude non la riceve: gli bastano l'obiettivo, le gare e le fasi delle settimane."
     ],
-    claude: "goals.periodization_model"
+    claude: false
   },
   "goals.target_events": {
     text: "Prima di una gara il piano prevede settimane di tapering e sospende il ciclo di carico.",
@@ -110,7 +111,7 @@ export const FIELD_HELP = {
     text: "Disponibilità e durata massima sono vincoli: PCoach li controlla su ogni seduta.",
     points: [
       "Una seduta che non li rispetta arriva «Da verificare».",
-      "L'attività abituale è solo una preferenza per Claude: PCoach non la controlla."
+      "L'attività prevista è solo una preferenza per Claude: PCoach non la controlla."
     ],
     claude: "constraints.days_available"
   },
@@ -125,6 +126,7 @@ export const FIELD_HELP = {
     text: "Come si divide il tempo fra intensità bassa, media e alta.",
     points: [
       "Claude la segue nella generazione; l'anteprima non la controlla.",
+      "Piramidale: nella settimana più minuti in intensità bassa che media, e più in media che alta.",
       "Il feedback mostra quella prevista e quella svolta."
     ],
     claude: "methodology_preferences.intensity_distribution_model"

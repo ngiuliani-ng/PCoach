@@ -71,7 +71,7 @@ class MemoryStore implements FeedbackStore {
   async approvedWorkouts() { return this.workouts; }
   async draftCount() { return 0; }
   async coachChanges() { return []; }
-  async plans() { return [{ id: "p1", start_date: "2026-10-01", end_date: null, status: "active", weeks_meta: [] }]; }
+  async plans() { return [{ id: "p1", start_date: "2026-10-01", end_date: null, status: "active", created_at: "2026-09-30T10:00:00Z", weeks_meta: [] }]; }
   async markCompleted(c: { workout_id: string }) { this.completed.push(c.workout_id); }
 }
 

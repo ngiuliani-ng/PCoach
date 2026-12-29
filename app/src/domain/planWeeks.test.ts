@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { continueFromDate, cycleAnchor, DEFAULT_TAPER_WEEKS, parseLoadPattern, phaseLevel, planWeeks, raceEvents, restartChanges, withPhases } from "./planWeeks";
+import { continueFromDate, cycleAnchor, DEFAULT_TAPER_WEEKS, parseLoadPattern, periodEnd, phaseLevel, planWeeks, raceEvents, replanPeriod, restartChanges, withPhases, type PlanWithWeeks, type StoredWeekMeta } from "./planWeeks";
+import { weekMetaOf } from "@shared/workouts/planWeek.ts";
 import { planningCalendar } from "./availability";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 
 const pattern = parseLoadPattern("3:1");
+const plan = (weeks_meta: StoredWeekMeta[], over: Partial<PlanWithWeeks> = {}): PlanWithWeeks => ({ status: "active", start_date: "2026-09-01", end_date: null, created_at: "2026-08-31T10:00:00Z", weeks_meta, ...over });
 
 describe("settimane del piano", () => {
   it("interpreta lo schema di carico e scarico scritto dal coach", () => {
@@ -21,18 +23,31 @@ describe("settimane del piano", () => {
   it("da domenica: il primo giorno e' un raccordo fuori dal ciclo", () => {
     const weeks = planWeeks("2026-10-11", 4, pattern);
     expect(weeks.map((w) => [w.number, w.phase, w.cycleWeek])).toEqual([
-      [0, "raccordo", null], [1, "carico 1 di 3", 1], [2, "carico 2 di 3", 2], [3, "carico 3 di 3", 3], [4, "scarico", 4]
+      [0, "raccordo", null], [1, "carico 1 di 3", 1], [2, "carico 2 di 3", 2], [3, "carico 3 di 3", 3]
     ]);
-    expect(weeks.at(-1)).toMatchObject({ from: "2026-11-02", to: "2026-11-07" });
+    expect(weeks.at(-1)).toMatchObject({ from: "2026-10-26", to: "2026-11-01" });
   });
 
   it("da mercoledi': la settimana in corso e' la 1", () => {
     const weeks = planWeeks("2026-10-14", 2, null);
     expect(weeks.map((w) => [w.number, w.from, w.to, w.phase])).toEqual([
       [1, "2026-10-14", "2026-10-18", ""],
-      [2, "2026-10-19", "2026-10-25", ""],
-      [3, "2026-10-26", "2026-10-27", ""]
+      [2, "2026-10-19", "2026-10-25", ""]
     ]);
+  });
+
+  it("il periodo finisce sempre di domenica, contando la settimana di partenza (ADR 0073)", () => {
+    expect(["2026-10-12", "2026-10-14", "2026-10-18"].map((d) => periodEnd(d, 2))).toEqual(["2026-10-25", "2026-10-25", "2026-10-25"]);
+    expect(periodEnd("2026-10-18", 1)).toBe("2026-10-18");
+  });
+
+  it("«Ripianifica» propone dal lunedi' prossimo alla fine del piano, al massimo 4 settimane (ADR 0073)", () => {
+    expect(replanPeriod("2026-10-25", [], "2026-10-07")).toEqual({ fromDate: "2026-10-12", weeks: 2, planOver: false });
+    expect(replanPeriod("2026-12-31", [], "2026-10-07")).toEqual({ fromDate: "2026-10-12", weeks: 4, planOver: false });
+    // Una seduta oltre la fine del piano conta; di domenica il lunedi' prossimo e' domani.
+    expect(replanPeriod("2026-10-11", ["2026-10-14"], "2026-10-11")).toEqual({ fromDate: "2026-10-12", weeks: 1, planOver: false });
+    expect(replanPeriod("2026-10-11", ["2026-10-09"], "2026-10-07")).toEqual({ fromDate: "2026-10-08", weeks: 1, planOver: true });
+    expect(replanPeriod(null, [], "2026-10-07").planOver).toBe(true);
   });
 });
 
@@ -46,25 +61,42 @@ describe("ciclo ancorato al piano attivo", () => {
   });
 
   it("la finestra successiva prosegue il ciclo", () => {
-    const next = planWeeks("2026-11-09", 4, pattern, cycleAnchor(stored, "2026-11-09"));
+    const next = planWeeks("2026-11-09", 4, pattern, cycleAnchor([plan(stored)], "2026-11-09"));
     expect(next.map((w) => w.phase)).toEqual(["carico 1 di 3", "carico 2 di 3", "carico 3 di 3", "scarico"]);
   });
 
   it("una ripianificazione a meta' ciclo riparte dalla settimana in corso, non da carico 1", () => {
-    const anchor = cycleAnchor(stored, "2026-10-28");
+    const anchor = cycleAnchor([plan(stored)], "2026-10-28");
     expect(anchor).toEqual({ weekStart: "2026-10-26", cycleWeek: 3 });
-    expect(planWeeks("2026-10-28", 2, pattern, anchor).map((w) => w.phase)).toEqual(["carico 3 di 3", "scarico", "carico 1 di 3"]);
+    expect(planWeeks("2026-10-28", 2, pattern, anchor).map((w) => w.phase)).toEqual(["carico 3 di 3", "scarico"]);
+  });
+
+  it("dopo «Prosegui» la settimana in corso sta nel piano chiuso: lo scarico resta scarico (ADR 0073)", () => {
+    const future = plan(withPhases([], planWeeks("2026-11-09", 4, pattern)), { start_date: "2026-11-09", end_date: "2026-12-06", created_at: "2026-11-01T10:00:00Z" });
+    const plans = [future, plan(stored, { status: "ended", end_date: "2026-11-08" })];
+    expect(planWeeks("2026-11-04", 2, pattern, cycleAnchor(plans, "2026-11-04")).map((w) => w.phase)).toEqual(["scarico", "carico 1 di 3"]);
+  });
+
+  it("fra i piani non archiviati che contengono la settimana vale l'ultimo creato (ADR 0073)", () => {
+    const week = (label: string): StoredWeekMeta[] => [{ week_start: "2026-11-09", label, is_deload: false, cycle_week: 1 }];
+    // Piano futuro chiuso da una ripianificazione: la funzione SQL lo fa finire nel suo primo giorno.
+    const wrongEnd = plan(week("futuro chiuso"), { status: "ended", start_date: "2026-11-09", end_date: "2026-11-09", created_at: "2026-11-01T10:00:00Z" });
+    const last = plan(week("ultimo creato"), { start_date: "2026-11-04", end_date: "2026-12-06", created_at: "2026-11-03T10:00:00Z" });
+    const archived = plan(week("archiviato"), { status: "archived", created_at: "2026-11-05T10:00:00Z" });
+    const closedBefore = plan(week("chiuso prima"), { status: "ended", end_date: "2026-11-08", created_at: "2026-11-06T10:00:00Z" });
+    for (const plans of [[wrongEnd, last, archived, closedBefore], [closedBefore, archived, last, wrongEnd]]) expect(weekMetaOf(plans, "2026-11-09")?.label).toBe("ultimo creato");
+    expect(weekMetaOf([archived, closedBefore], "2026-11-09")).toBeNull();
   });
 
   it("con un ancora il raccordo di fine settimana segue la fase di quella settimana", () => {
-    const weeks = planWeeks("2026-11-08", 1, pattern, cycleAnchor(stored, "2026-11-08"));
+    const weeks = planWeeks("2026-11-08", 2, pattern, cycleAnchor([plan(stored)], "2026-11-08"));
     expect(weeks.map((w) => [w.number, w.phase])).toEqual([[0, "scarico"], [1, "carico 1 di 3"]]);
   });
 });
 
 describe("il coach fa ripartire il ciclo (ADR 0067)", () => {
   // Piano finito su «carico 3»: proseguendo, la settimana dopo e' di scarico.
-  const anchor = cycleAnchor([{ week_start: "2026-12-21", label: "Carico 3", is_deload: false, cycle_week: 3 }], "2026-12-28");
+  const anchor = cycleAnchor([plan([{ week_start: "2026-12-21", label: "Carico 3", is_deload: false, cycle_week: 3 }])], "2026-12-28");
   const continued = planWeeks("2026-12-28", 4, pattern, anchor);
   const restarted = planWeeks("2026-12-28", 4, pattern, null);
 
@@ -144,7 +176,7 @@ describe("gare e tapering (D-03)", () => {
   });
 
   it("una gara A passata dopo l'ancora fa ripartire il ciclo", () => {
-    const anchor = cycleAnchor([{ week_start: "2026-09-28", label: "", is_deload: false, cycle_week: 2 }], "2026-10-19");
+    const anchor = cycleAnchor([plan([{ week_start: "2026-09-28", label: "", is_deload: false, cycle_week: 2 }])], "2026-10-19");
     const weeks = planWeeks("2026-10-19", 2, pattern, anchor, raceEvents([{ name: "Gara", date: "2026-10-11", priority: "A" }]));
     expect(weeks.map((w) => w.phase)).toEqual(["carico 2 di 3", "carico 3 di 3"]);
   });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Generazione del piano (ADR 0017, 0018) in tre modi: primo piano, prosecuzione dopo il piano
-// attivo, ripianificazione da una data che sostituisce le sedute. Tre passi:
+// attivo, ripianificazione di un periodo che ne sostituisce le sedute (quelle dopo restano, ADR 0073). Tre passi:
 // 1. parametri: data di ripartenza, settimane, motivo, sedute da mantenere;
 // 2. proposta di Claude, salvata subito in plan_generations (si ritrova dopo un ricaricamento);
 // 3. anteprima delle differenze e applicazione in un'unica transazione (apply_plan_generation).
@@ -16,12 +16,12 @@ import { useIntervalsSync } from "../../composables/useIntervalsSync";
 import { showToast } from "../../composables/useToast";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { addDaysISO, DEFAULT_PLAN_PREFERENCES, formatDate, todayISO } from "../../constants";
-import { buildPlanPrompt, promptAsText, REVIEW_WEEKS, reviewFacts } from "../../services/planPrompt";
+import { buildPlanPrompt, promptAsText, REVIEW_WEEKS, reviewFacts, workoutsBeforePeriod } from "../../services/planPrompt";
 import { callClaudeProxy, copyToClipboardFallback, extractJsonBlock } from "../../services/claude";
 import { hasFtp, zoneLimits } from "../../domain/athlete";
-import { continueFromDate, cycleAnchor, MAX_PLAN_WEEKS, parseLoadPattern, planMaxTokens, planWeeks, raceEvents, restartChanges } from "../../domain/planWeeks";
+import { continueFromDate, cycleAnchor, MAX_PLAN_WEEKS, parseLoadPattern, periodEnd, planMaxTokens, planWeeks, raceEvents, replanPeriod, restartChanges } from "../../domain/planWeeks";
 import type { DiffDay, Proposal } from "../../domain/regeneration";
-import { buildApplyPayload, defaultKeep, diffCounts, isForcedKeep, parseProposal, regenerationCandidates, regenerationDiff } from "../../domain/regeneration";
+import { buildApplyPayload, changedAfterRequest, defaultKeep, diffCounts, isActiveStatus, isForcedKeep, parseProposal, regenerationCandidates, regenerationDiff, workoutsAfterPeriod } from "../../domain/regeneration";
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 import { formatMinutes } from "../../domain/workoutState";
@@ -56,10 +56,11 @@ type Step = "params" | "generating" | "paste" | "preview";
 const step = ref<Step>("params");
 // Valorizzata all'inizializzazione, quando sedute e piani dell'atleta sono caricati (audit A-01).
 const fromDate = ref("");
-const weeks = ref(props.kind === "regenerate" ? 2 : MAX_PLAN_WEEKS);
+const weeks = ref(MAX_PLAN_WEEKS);
 const reason = ref("");
 // Il ciclo di carico e scarico riparte da «carico 1» invece di proseguire quello del piano attivo (ADR 0067).
 const restart = ref(false);
+// Solo le scelte del coach: per le altre sedute vale `defaultKeep`, anche se entrano nel periodo dopo.
 const keep = ref<Record<string, boolean>>({});
 const generationId = ref<string | null>(null);
 const proposal = ref<Proposal | null>(null);
@@ -70,13 +71,15 @@ const applying = ref(false);
 // il pulsante resta disattivato, un secondo clic non crea un'altra generazione.
 const starting = ref(false);
 const resumed = ref<GenerationRecord | null>(null);
+// Sedute bloccate, aggiunte o spostate dopo la richiesta della proposta ripresa: si mantengono e si segnalano.
+const changedSince = ref<string[]>([]);
 
-const candidates = computed(() => regenerationCandidates(store.workouts, fromDate.value));
-function resetKeep() {
-  const k: Record<string, boolean> = {};
-  candidates.value.forEach((w) => { k[w.id] = defaultKeep(w); });
-  keep.value = k;
-}
+const endDate = computed(() => periodEnd(fromDate.value, weeks.value));
+const candidates = computed(() => (fromDate.value ? regenerationCandidates(store.workouts, fromDate.value, weeks.value) : []));
+const after = computed(() => (fromDate.value ? workoutsAfterPeriod(store.workouts, fromDate.value, weeks.value) : []));
+const isKept = (w: (typeof candidates.value)[number]) => isForcedKeep(w) || (keep.value[w.id] ?? defaultKeep(w));
+// Dopo domenica il piano non ha altre settimane: rifarle non si puo', si propone di proseguire.
+const planOver = ref(false);
 // Data di partenza, sedute da mantenere e proposta in sospeso si calcolano dalle sedute e dal piano
 // attivo: solo quando sono caricati senza errori (audit A-01). Aperto da un ricaricamento o da un link,
 // il dialogo arriva prima dei dati: calcolarli subito darebbe «domani» come partenza di «Prosegui» e
@@ -87,34 +90,58 @@ let initializing = false;
 watch(dataReady, async (ok) => {
   if (!ok || initialized.value || initializing) return;
   initializing = true;
-  await initialize();
+  const complete = await initialize();
+  initializing = false;
+  // Cronologia non letta: l'errore e' in `store.loadError`, con «Riprova», che riporta qui.
+  if (!complete) return;
   await loadRecentWeeks();
   initialized.value = true;
 }, { immediate: true });
 
-async function initialize() {
-  fromDate.value = props.kind === "continue"
-    ? continueFromDate(store.activePlan?.end_date, store.workouts.filter((w) => w.status === "draft" || w.status === "approved").map((w) => w.planned_date), todayISO())
-    : addDaysISO(todayISO(), 1);
-  resetKeep();
+/** Periodo proposto per il modo scelto. */
+function setDefaultPeriod() {
+  const dates = store.workouts.filter((w) => isActiveStatus(w.status)).map((w) => w.planned_date);
+  const planEnd = store.activePlan?.end_date;
+  const period = kind.value === "regenerate"
+    ? replanPeriod(planEnd, dates, todayISO())
+    : { fromDate: kind.value === "continue" ? continueFromDate(planEnd, dates, todayISO()) : addDaysISO(todayISO(), 1), weeks: MAX_PLAN_WEEKS, planOver: false };
+  fromDate.value = period.fromDate;
+  weeks.value = period.weeks;
+  planOver.value = period.planOver;
+  keep.value = {};
+}
+function switchToContinue() {
+  kind.value = "continue";
+  setDefaultPeriod();
+}
+
+/** false se la proposta in sospeso non si puo' riprendere in sicurezza (cronologia non letta). */
+async function initialize(): Promise<boolean> {
+  setDefaultPeriod();
   const pending = await store.pendingGeneration(athleteId.value);
   // Una proposta che parte da una data ormai passata non si riprende: applicarla sostituirebbe
   // sedute dei giorni trascorsi senza attivita' registrata.
   if (pending && pending.from_date < todayISO()) {
     await store.discardGeneration(pending.id);
     showToast(`La proposta del ${formatDate(pending.created_at.slice(0, 10))} partiva dal ${formatDate(pending.from_date, false)}, una data già passata: è stata scartata.`);
-    return;
+    return true;
   }
   if (pending && pending.proposal) {
+    const changes = await store.changesSince(athleteId.value, pending.created_at);
+    if (!changes) return false;
     resumed.value = pending;
     kind.value = pending.kind;
     fromDate.value = pending.from_date;
     weeks.value = pending.weeks;
     reason.value = pending.reason;
     restart.value = pending.cycle_restart;
+    planOver.value = false;
     const kept = new Set(pending.kept_workout_ids);
+    const changed = changedAfterRequest(candidates.value, changes).filter((w) => !kept.has(w.id) && !isForcedKeep(w));
+    changed.forEach((w) => kept.add(w.id));
+    changedSince.value = changed.map((w) => `${w.title}, ${dayLabel(w.planned_date)} ${formatDate(w.planned_date, false)}`);
     const k: Record<string, boolean> = {};
-    candidates.value.forEach((w) => { k[w.id] = kept.has(w.id) || isForcedKeep(w); });
+    candidates.value.forEach((w) => { k[w.id] = kept.has(w.id); });
     keep.value = k;
     generationId.value = pending.id;
     const parsed = parseProposal(pending.proposal, parseOptions(pending.from_date, pending.weeks));
@@ -123,18 +150,15 @@ async function initialize() {
       step.value = "preview";
     }
   }
+  return true;
 }
 
 function onFromDateChange(value: string) {
   fromDate.value = value < todayISO() ? todayISO() : value;
-  resetKeep();
+  keep.value = {};
 }
-const keptIds = computed(() => candidates.value.filter((w) => keep.value[w.id] || isForcedKeep(w)).map((w) => w.id));
+const keptIds = computed(() => candidates.value.filter(isKept).map((w) => w.id));
 const keptWorkouts = computed(() => candidates.value.filter((w) => keptIds.value.includes(w.id)));
-const recentWorkouts = computed(() =>
-  // Solo le approvate: una bozza mai approvata l'atleta non l'ha mai vista.
-  store.workouts.filter((w) => w.status === "approved" && w.planned_date < fromDate.value && w.planned_date >= addDaysISO(fromDate.value, -14))
-);
 
 // Scale di passo dell'atleta: durata degli step a distanza come Intervals.icu (ADR 0030).
 const pace = computed(() => athletes.paceContexts[athleteId.value] ?? null);
@@ -149,11 +173,11 @@ function parseOptions(from: string, w: number) {
 }
 
 // Numero e fase del ciclo di carico e scarico di ogni settimana, calcolati qui e non da Claude:
-// il ciclo prosegue da quello del piano attivo (ripianificazione o finestra successiva), oppure riparte
+// il ciclo prosegue da quello dei piani salvati (ripianificazione o finestra successiva), oppure riparte
 // da «carico 1» se lo sceglie il coach.
 const pattern = computed(() => parseLoadPattern(profile.value.methodology_preferences?.load_deload_pattern));
 function weeksOfPlan(from: string, w: number, fromStart = restart.value) {
-  return planWeeks(from, w, pattern.value, fromStart ? null : cycleAnchor(store.activePlan?.weeks_meta, from), raceEvents(profile.value.goals?.target_events));
+  return planWeeks(from, w, pattern.value, fromStart ? null : cycleAnchor(store.plans, from), raceEvents(profile.value.goals?.target_events));
 }
 const phases = computed(() => weeksOfPlan(fromDate.value, weeks.value).filter((w) => w.phase));
 const canRestart = computed(() => restartChanges(weeksOfPlan(fromDate.value, weeks.value, false), weeksOfPlan(fromDate.value, weeks.value, true)));
@@ -198,7 +222,7 @@ async function startGeneration() {
   const reviews = await useReviewsStore().analysesBefore(athleteId.value, fromDate.value, REVIEW_WEEKS);
   const prompt = buildPlanPrompt(
     profile.value,
-    { weeks: w, fromDate: fromDate.value, reason: reason.value, fixed: keptWorkouts.value, recent: recentWorkouts.value, reviews, planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models },
+    { weeks: w, fromDate: fromDate.value, reason: reason.value, fixed: keptWorkouts.value, ...workoutsBeforePeriod(store.workouts, fromDate.value), reviews, planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models },
     preferences
   );
   const maxTokens = planMaxTokens(w);
@@ -270,7 +294,7 @@ async function apply() {
   applying.value = true;
   const payload = buildApplyPayload({
     generationId: generationId.value, athleteId: athleteId.value, fromDate: fromDate.value,
-    weeks: weeks.value, proposal: proposal.value, diff: diff.value
+    weeks: weeks.value, proposal: proposal.value, diff: diff.value, after: after.value, plans: store.plans
   });
   const result = await store.applyGeneration(payload);
   applying.value = false;
@@ -297,6 +321,7 @@ async function backToParams() {
   proposal.value = null;
   pastedText.value = "";
   resumed.value = null;
+  changedSince.value = [];
   step.value = "params";
 }
 
@@ -350,20 +375,28 @@ function dayLabel(date: string) {
               </div>
             </div>
           </div>
+          <div v-if="replan && planOver" class="attention" role="note">
+            <span>Dopo domenica il piano non ha altre settimane: qui puoi rifare solo i giorni che restano. Per aggiungerne, prosegui il piano.</span>
+            <button type="button" class="secondary" @click="switchToContinue">Prosegui il piano</button>
+          </div>
           <div v-if="patternMissing" class="drawer-note warn" role="note">
             Lo schema di carico e scarico dell'atleta non è riconosciuto: le settimane non avranno una fase e Claude deciderà da solo carichi e scarichi. Sceglilo nel Profilo, sezione Metodologia.
+          </div>
+          <div v-if="restart && canRestart && after.length" class="drawer-note warn" role="note">
+            Le settimane dopo il {{ formatDate(endDate, false) }} restano con le fasi di prima: il ciclo riparte solo nel periodo che generi.
           </div>
           <WeeksOutlook v-if="phases.length" :phases="phases" :pattern="pattern" :recent="recentWeeks" />
           <label class="field"><span class="field-label">{{ replan ? "Cosa è cambiato" : "Indicazioni per Claude (facoltative)" }}</span>
             <textarea v-model="reason" rows="2" :placeholder="!replan ? '' : 'Ad esempio: affaticamento dopo la gara, ridurre l\'intensità per due settimane'"></textarea></label>
+          <p v-if="after.length && !candidates.length" class="helper-text">Le sedute dopo il {{ formatDate(endDate, false) }} restano come sono.</p>
           <div v-if="candidates.length" class="op-group">
-            <h3>Sedute dal {{ formatDate(fromDate, false) }} in poi <span class="count">{{ candidates.length }}</span></h3>
+            <h3>Sedute dal {{ formatDate(fromDate, false) }} al {{ formatDate(endDate, false) }} <span class="count">{{ candidates.length }}</span></h3>
             <!-- Ogni frase su una riga propria, a tutta larghezza (ADR 0062). -->
-            <p class="helper-text keep-help">Le sedute che mantieni vengono passate a Claude come vincoli fissi. Quelle prima del {{ formatDate(fromDate, false) }} non vengono toccate.</p>
+            <p class="helper-text keep-help">Le sedute che mantieni vengono passate a Claude come vincoli fissi. Quelle prima del {{ formatDate(fromDate, false) }}<template v-if="after.length"> e dopo il {{ formatDate(endDate, false) }}</template> non vengono toccate.</p>
             <p v-if="anyRemote" class="helper-text keep-help">Se sostituisci una seduta già su Intervals.icu, la rimozione ti verrà proposta in «Sincronizza settimana».</p>
             <div class="op-list keep-list">
               <label v-for="w in candidates" :key="w.id">
-                <input type="checkbox" :checked="keep[w.id] || isForcedKeep(w)" :disabled="isForcedKeep(w)" @change="keep[w.id] = ($event.target as HTMLInputElement).checked" />
+                <input type="checkbox" :checked="isKept(w)" :disabled="isForcedKeep(w)" @change="keep[w.id] = ($event.target as HTMLInputElement).checked" />
                 <span><strong>{{ dayLabel(w.planned_date) }} {{ formatDate(w.planned_date, false) }}</strong>, {{ w.title }}
                   <span class="why">{{ candidateReason(w) }}</span></span>
               </label>
@@ -372,7 +405,7 @@ function dayLabel(date: string) {
         </template>
 
         <template v-else-if="step === 'generating'">
-          <p class="progress-line"><LoaderCircle :size="18" class="spin" aria-hidden="true" />Claude sta preparando {{ weeks }} settimane dal {{ formatDate(fromDate, false) }}…</p>
+          <p class="progress-line"><LoaderCircle :size="18" class="spin" aria-hidden="true" />Claude sta preparando {{ weeks }} {{ weeks === 1 ? "settimana" : "settimane" }}, dal {{ formatDate(fromDate, false) }} al {{ formatDate(endDate, false) }}…</p>
           <p class="helper-text">Può richiedere fino a due minuti. La proposta viene salvata appena arriva: se chiudi la pagina la ritrovi riaprendo questo dialogo. Nulla cambia finché non la applichi.</p>
         </template>
 
@@ -384,6 +417,13 @@ function dayLabel(date: string) {
 
         <template v-else-if="proposal">
           <p v-if="resumed" class="helper-text">Proposta del {{ formatDate(resumed.created_at.slice(0, 10)) }}, non ancora applicata.</p>
+          <div v-if="changedSince.length" class="drawer-note warn proposal-warnings" role="note">
+            <strong>{{ changedSince.length === 1 ? "Una seduta bloccata, aggiunta o spostata" : `${changedSince.length} sedute bloccate, aggiunte o spostate` }} dopo la richiesta</strong>
+            <p>{{ changedSince.length === 1 ? "Resta nel piano" : "Restano nel piano" }}, ma Claude non ne ha tenuto conto: controlla quei giorni.</p>
+            <ul>
+              <li v-for="w in changedSince" :key="w">{{ w }}</li>
+            </ul>
+          </div>
           <p class="summary-line">{{ counts.keep }} mantenute, {{ counts.replace }} sostituite, {{ counts.add }} aggiunte, {{ counts.remove }} tolte</p>
           <div v-if="proposal.warnings.length" class="drawer-note warn proposal-warnings" role="note">
             <strong>{{ proposal.warnings.length === 1 ? "Un punto da controllare" : `${proposal.warnings.length} punti da controllare` }}</strong>
@@ -409,7 +449,8 @@ function dayLabel(date: string) {
             </div>
           </div>
           <p class="helper-text">
-            Le sedute nuove arrivano come bozze da approvare. Quelle sostituite restano nello storico<template v-if="oldPlan">, nel piano «{{ oldPlan.name }}», che verrà chiuso al {{ formatDate(addDaysISO(fromDate, -1), false) }}</template>.
+            Le sedute nuove arrivano come bozze da approvare. Quelle sostituite restano nello storico<template v-if="oldPlan">, nel piano «{{ oldPlan.name }}»<template v-if="oldPlan.start_date < fromDate">, che verrà chiuso al {{ formatDate(addDaysISO(fromDate, -1), false) }}</template></template>.
+            <template v-if="after.length">{{ after.length === 1 ? "La seduta" : `Le ${after.length} sedute` }} dopo il {{ formatDate(endDate, false) }} {{ after.length === 1 ? "resta com'è" : "restano come sono" }}.</template>
           </p>
         </template>
       </div>

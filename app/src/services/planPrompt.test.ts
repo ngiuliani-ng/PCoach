@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { blankProfile, DEFAULT_PLAN_PREFERENCES, isLegacyPlanTemplate, todayISO } from "../constants";
+import { addDaysISO, blankProfile, DEFAULT_PLAN_PREFERENCES, isLegacyPlanTemplate, todayISO } from "../constants";
 import { parseLoadPattern, planWeeks } from "../domain/planWeeks";
-import { buildAthleteContextForPrompt, buildPlanPrompt, PLAN_PROMPT_VERSION, PLAN_RULES, promptAsText, reviewFacts, type PromptWorkout, type RecentReview } from "./planPrompt";
+import { buildAthleteContextForPrompt, buildPlanPrompt, PLAN_PROMPT_VERSION, PLAN_RULES, promptAsText, reviewFacts, workoutsBeforePeriod, type PromptWorkout, type RecentReview } from "./planPrompt";
 import { buildFeedbackInput } from "@shared/feedback/contract.ts";
 import { DEFAULT_FEEDBACK_PARAMS, loadProgressionOf } from "@shared/feedback/params.ts";
 import { zoneCountsOf } from "@shared/workouts/zones.ts";
@@ -65,7 +65,59 @@ describe("buildPlanPrompt", () => {
     expect(text).not.toContain("1990");
     expect(ctx.identity.eta).toBe(Number(todayISO().slice(0, 4)) - 1990);
     expect(ctx.constraints.days_available).toHaveLength(7);
-    expect(ctx.training_status.load_metrics_last_30_days).toHaveLength(1);
+    expect(ctx.training_status.carico_settimanale).toHaveLength(1);
+  });
+
+  it("solo dati veri e utili: niente calo a casella spenta, VO2max, altezza, periodizzazione, percentuali vuote (ADR 0072)", () => {
+    const p = {
+      ...profile,
+      identity: { ...profile.identity, height_cm: 168, weight_kg: 58 },
+      physiological_thresholds: { ...profile.physiological_thresholds, running: { zone_system: "7-zone" as const, thresholds_log: [{ date: "2026-09-01", source: "manual" as const, threshold_pace_per_km: "4:46", vo2max_estimated: 55, test_type: "stima_orologio" as const }] } },
+      goals: { ...profile.goals, target_events: [{ name: "Gara", date: "2026-11-01", priority: "A" as const, taper_volume_decrease_pct: "" as unknown as number }] },
+      methodology_preferences: { ...profile.methodology_preferences, load_increase_min_pct: "" as unknown as number, load_increase_max_pct: undefined }
+    };
+    const ctx = buildAthleteContextForPrompt(p);
+    expect(ctx.training_status).not.toHaveProperty("detraining_period");
+    expect(ctx.latest_thresholds.running).toEqual({ date: "2026-09-01", source: "manual", threshold_pace_per_km: "4:46", test_type: "stima_orologio" });
+    const text = JSON.stringify(ctx);
+    for (const key of ["height_cm", "vo2max_estimated", "periodization_model", "taper_volume_decrease_pct", "load_increase_min_pct", "load_increase_max_pct"]) expect(text).not.toContain(`"${key}"`);
+    expect(ctx.methodology_preferences.deload_decrease_pct).toBe(33);
+    expect(ctx.identity.weight_kg).toBe(58);
+    const active = { ...p, training_status: { ...p.training_status, detraining_period: { active: true, duration_weeks: 3, cause: "viaggio" as const, severity: "stop_totale" as const } } };
+    expect(buildAthleteContextForPrompt(active).training_status.detraining_period).toMatchObject({ duration_weeks: 3, cause: "viaggio" });
+  });
+
+  it("carico: un valore a settimana, o una frase se lo storico non basta (ADR 0072)", () => {
+    const withLoad = (ctl: number[]) => ({ ...profile, training_status: { ...profile.training_status, load_metrics_log: ctl.map((c, i) => ({ date: addDaysISO(todayISO(), i - ctl.length + 1), source: "intervals_icu_sync" as const, ctl: c, atl: 50, tsb: c - 50 })) } });
+    const load = (ctl: number[]) => buildAthleteContextForPrompt(withLoad(ctl)).training_status.carico_settimanale;
+    const weekly = load(Array.from({ length: 60 }, (_, i) => 10 + i)) as { settimana: string; ctl: number }[];
+    expect(new Set(weekly.map((w) => w.settimana)).size).toBe(weekly.length);
+    expect(weekly.length).toBeGreaterThanOrEqual(5);
+    expect(weekly.length).toBeLessThanOrEqual(6);
+    expect(weekly.at(-1)).toMatchObject({ ctl: 69 }); // l'ultimo valore della settimana
+    expect(load([3, 4])).toBe("storico di carico insufficiente");
+    expect(load([])).toBe("storico di carico insufficiente");
+  });
+
+  it("sedute prima del periodo: ultimi 28 giorni da oggi, a parte quelle ancora in programma (ADR 0072)", () => {
+    const w = (planned_date: string, over = {}) => ({ planned_date, status: "approved", completed_at: null as string | null, ...over });
+    const list = [
+      w("2026-09-11"), w("2026-09-12"), w("2026-10-08", { completed_at: "2026-10-08T08:00:00Z" }), w("2026-10-09", { status: "draft" }),
+      w("2026-10-10", { completed_at: "2026-10-10T08:00:00Z" }), w("2026-10-10"), w("2026-10-15"), w("2026-10-19")
+    ];
+    const { recent, upcoming } = workoutsBeforePeriod(list, "2026-10-19", "2026-10-10");
+    expect(recent.map((x) => x.planned_date)).toEqual(["2026-09-12", "2026-10-08", "2026-10-10"]);
+    expect(upcoming.map((x) => x.planned_date)).toEqual(["2026-10-10", "2026-10-15"]);
+    const p = buildPlanPrompt(profile, { weeks: 1, fromDate: "2026-10-19", reason: "", fixed: [], recent: [], upcoming: [fixed] }, DEFAULT_PLAN_PREFERENCES);
+    expect(p.user).toContain('"sedute_in_programma": [');
+    expect(PLAN_RULES).toContain("sedute_in_programma");
+  });
+
+  it("da meta' settimana il periodo finisce di domenica; il piramidale e' spiegato (ADR 0072, 0073)", () => {
+    const p = buildPlanPrompt(profile, { weeks: 2, fromDate: "2026-10-14", reason: "", fixed: [], recent: [] }, DEFAULT_PLAN_PREFERENCES);
+    expect(p.user).toContain("dal 2026-10-14 al 2026-10-25 compresi");
+    expect(p.user).not.toContain('"data":"2026-10-26"');
+    expect(PLAN_RULES).toContain("bassa > media > alta");
   });
 
   it("zone per disciplina dal sistema dell'atleta, con la regola nelle istruzioni (D-UX-3)", () => {
@@ -126,7 +178,7 @@ describe("buildPlanPrompt", () => {
   it("riporta nel calendario numero e fase di ogni settimana", () => {
     const weeks = planWeeks("2026-10-12", 4, parseLoadPattern("3:1"));
     const p = buildPlanPrompt(profile, { weeks: 4, fromDate: "2026-10-12", reason: "", fixed: [], recent: [], planWeeks: weeks }, DEFAULT_PLAN_PREFERENCES);
-    expect(p.user).toContain(`{"data":"2026-11-02","giorno":"lunedì","disponibile":true,"durata_massima_min":null,"attivita_abituale":"","settimana":4,"fase":"scarico","variazione_carico":"volume −33% rispetto all'ultima settimana di carico"}`);
+    expect(p.user).toContain(`{"data":"2026-11-02","giorno":"lunedì","disponibile":true,"durata_massima_min":null,"attivita_prevista":"","settimana":4,"fase":"scarico","variazione_carico":"volume −33% rispetto all'ultima settimana di carico"}`);
     expect(p.user).toContain('"fase":"carico 2 di 3","variazione_carico":"carico +5-10% rispetto alla settimana precedente"');
     expect(p.system).toContain("Rispetta la fase di ogni settimana");
   });
