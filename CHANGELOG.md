@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.26.0] — 2026-12-29
+
+Storico di allenamento calcolato, tapering per gare A, B e C, avvisi sul piano in «Da fare».
+
 ### Aggiunto
 - A Claude va lo storico delle ultime 8 settimane, per disciplina con minuti, km, seduta più lunga e sedute svolte (prompt 2.10.0) — volume e picco scritti a mano erano lontani dallo svolto — docs: integrazioni, modello-dati, architettura, decisioni/0074.
 - «Da fare»: «Piano da fare» quando il piano finisce entro 7 giorni, è finito o manca, e «Gare cambiate» quando una gara non corrisponde più alle settimane del piano — ci si doveva ricordare; i link aprono il dialogo e non generano nulla — docs: design-ui, modello-dati, decisioni/0076.
