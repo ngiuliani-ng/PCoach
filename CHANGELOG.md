@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.25.0] — 2026-12-29
+
+Dati puliti a Claude, «Ripianifica» che tocca solo il periodo scelto e nessuno scorrimento orizzontale.
+
 ### Modificato
 - «Ripianifica» propone dal lunedì prossimo alla fine del piano, al massimo 4 settimane, e «Prosegui il piano» se dopo domenica non ce ne sono altre; un periodo finisce sempre di domenica — partiva da domani per due settimane e poteva finire a metà settimana — docs: integrazioni, design-ui, architettura, decisioni/0073.
 - A Claude vanno solo dati veri e utili (prompt 2.9.0): il calo degli allenamenti solo se in corso, un valore di carico a settimana, le sedute degli ultimi 28 giorni separate da quelle in programma, «piramidale» spiegato; niente altezza, VO2max, periodizzazione e percentuali vuote — 15 piani su 20 erano stati chiesti con un calo mai avvenuto — docs: integrazioni, modello-dati, decisioni/0072.
