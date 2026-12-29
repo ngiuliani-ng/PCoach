@@ -63,7 +63,7 @@ const SOURCES = Object.values(
   import.meta.glob(["../components/**/*.vue", "../composables/*.ts", "../domain/*.ts", "../stores/*.ts", "../constants.ts"], { query: "?raw", import: "default", eager: true })
 ) as string[];
 // Citazioni che sono esempi o valori calcolati, non etichette dell'interfaccia.
-const EXAMPLES = new Set(["uscita in bici col gruppo", "carico 1", "carico 1 di 3", "scarico"]);
+const EXAMPLES = new Set(["uscita in bici col gruppo", "carico 1", "carico 1 di 3", "scarico", "mancante"]);
 
 describe("guida dei gruppi di dati (D-04)", () => {
   it("testi brevi: una frase per dire cos'e', poi al massimo cinque punti (ADR 0064)", () => {

@@ -64,7 +64,7 @@
           "years_practice": { "type": "number" },
           "current_weekly_volume": {
             "type": "object",
-            "description": "Volume settimanale attuale reale (non storico), usato per capire da dove si riparte.",
+            "description": "Non più nella scheda né inviato a Claude, che riceve lo storico delle attività: resta nelle schede che lo hanno.",
             "properties": {
               "value": { "type": "number" },
               "unit": { "type": "string", "enum": ["km", "ore", "sessioni"] }
@@ -72,7 +72,7 @@
           },
           "peak_weekly_volume_last_12_months": {
             "type": "object",
-            "description": "Volume settimanale massimo raggiunto negli ultimi 12 mesi: serve come riferimento per il ramp-up.",
+            "description": "Non più nella scheda né inviato a Claude: resta nelle schede che lo hanno.",
             "properties": {
               "value": { "type": "number" },
               "unit": { "type": "string", "enum": ["km", "ore", "sessioni"] }
@@ -142,11 +142,11 @@
 
     "training_status": {
       "type": "object",
-      "description": "Fotografia dello stato di allenamento attuale: fondamentale per decidere se serve un ramp-up.",
+      "description": "Carico registrato e fattori di vita.",
       "properties": {
         "detraining_period": {
           "type": "object",
-          "description": "Stato attuale: nessun calo, oppure reduce da un calo (con dettagli).",
+          "description": "Non più nella scheda né inviato a Claude, che lo vede dallo storico delle attività: resta nelle schede che lo hanno.",
           "properties": {
             "active": { "type": "boolean", "description": "false = nessun calo di volumi/allenamenti; true = reduce da un calo (compilare gli altri campi)." },
             "duration_weeks": { "type": "number" },
@@ -210,7 +210,7 @@
               "distance_or_duration": { "type": "string" },
               "priority": { "type": "string", "enum": ["A", "B", "C"] },
               "target_result": { "type": "string" },
-              "taper_weeks": { "type": "integer", "minimum": 0, "maximum": 4, "description": "Settimane di tapering prima della settimana di gara. Se assente vale il predefinito per priorità: A 2, B 1, C 0." },
+              "taper_weeks": { "type": "integer", "minimum": 0, "maximum": 4, "description": "Settimane di tapering prima della settimana di gara. Se assente vale il predefinito per priorità: A 1, B 0, C 0." },
               "taper_volume_decrease_pct": { "type": "number", "minimum": 0, "maximum": 80, "description": "Calo del volume nelle settimane di tapering rispetto all'ultima settimana di carico, in %. Se assente, la riduzione la decide Claude." }
             }
           }

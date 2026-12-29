@@ -32,7 +32,9 @@ describe("riepiloghi delle sezioni del Profilo (D-02)", () => {
     expect(constraintsSummary(p)).toBe("lun, mar; al massimo 90 min; 4 sedute a settimana");
     p.methodology_preferences = { ...p.methodology_preferences, intensity_distribution_model: "piramidale", load_deload_pattern: "3:1" };
     expect(methodologySummary(p)).toBe("Piramidale; 3 di carico e 1 di scarico");
-    expect(statusSummary(p)).toBe("Nessun calo né fattore di vita");
+    expect(statusSummary(p)).toBe("Nessuno");
+    p.training_status.lifestyle_factors = ["viaggia_spesso", "sonno_spesso_disturbato"];
+    expect(statusSummary(p)).toBe("Viaggia spesso, sonno spesso disturbato");
     p.notes_free_text = "  Allenamenti\nnel pomeriggio  ";
     expect(notesSummary(p)).toBe("Allenamenti nel pomeriggio");
   });

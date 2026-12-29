@@ -64,6 +64,42 @@ describe("pagina «Da fare» (D-01)", () => {
   });
 });
 
+describe("piani e gare in «Da fare» (ADR 0076)", () => {
+  const plan = (end_date: string | null, weeks_meta: unknown[] = []) => [{ athlete_id: "A", end_date, weeks_meta: weeks_meta as never }];
+  const only = (over: Partial<TodoInput>) => buildTodo(base({ athletes: [base().athletes[0]], ...over }))[0]?.items ?? [];
+
+  it("piano finito, che finisce entro 7 giorni o che manca: il link apre il dialogo giusto", () => {
+    expect(only({ plans: plan("2026-10-18") })).toEqual([]);
+    expect(only({ plans: plan(null) })).toEqual([]);
+    expect(only({ plans: null })).toEqual([]); // non ancora letti
+    const [soon] = only({ plans: plan("2026-10-17") });
+    expect(soon).toMatchObject({ key: "plan", tone: "info", detail: "Il piano finisce sabato 17 ott." });
+    expect(soon.links[0]).toEqual({ text: "Prosegui il piano", to: { name: "athlete", params: { id: "A", tab: "piano" }, query: { dialogo: "prosegui" } } });
+    expect(only({ plans: plan("2026-10-04") })[0]).toMatchObject({ tone: "warn", detail: "Il piano è finito domenica 4 ott." });
+    expect(only({ plans: [] })[0]).toMatchObject({ tone: "warn", detail: "Non c'è un piano.", links: [{ to: { query: { dialogo: "genera" } } }] });
+  });
+
+  it("gare cambiate: compare solo se le settimane future di tapering e gara non sono quelle del piano", () => {
+    const week = (week_start: string, phase?: string, race_date?: string) => ({ week_start, label: "", is_deload: false, ...(phase === undefined ? {} : { phase }), ...(race_date ? { race_date } : {}) });
+    const weeks = [week("2026-10-05", "gara", "2026-10-11"), week("2026-10-12", "carico 1 di 3"), week("2026-10-19", "tapering"), week("2026-10-26", "gara", "2026-11-01"), week("2026-11-02", "carico 1 di 3")];
+    const withRaces = (races: { name: string; date: string; priority: string }[], meta = weeks) => {
+      const a = base().athletes[0];
+      return only({ athletes: [{ ...a, profile: { ...a.profile, goals: { target_events: races } } as never }], plans: plan("2026-11-08", meta) });
+    };
+    const mezza = { name: "Mezza", date: "2026-11-01", priority: "A" };
+    expect(withRaces([mezza])).toEqual([]);
+    const moved = withRaces([{ ...mezza, date: "2026-11-08" }]);
+    expect(moved).toHaveLength(1);
+    expect(moved[0]).toMatchObject({ key: "races", tone: "warn", title: "Gare cambiate", links: [{ text: "Ripianifica" }] });
+    expect(moved[0].detail).toBe("«Mezza», 8 nov: la settimana del 19 ott non è più tapering, la settimana del 26 ott diventa tapering, la settimana del 2 nov diventa di gara.");
+    expect(withRaces([])[0].detail).toBe("La settimana del 19 ott non è più tapering, la settimana del 26 ott non è più di gara.");
+    expect(withRaces([{ ...mezza, date: "2026-10-31" }])[0].detail).toBe("«Mezza», 31 ott: nella settimana del 26 ott la gara cambia giorno.");
+    expect(withRaces([mezza, { name: "Cross", date: "2026-10-18", priority: "C" }])[0].detail).toBe("«Cross», 18 ott: nella settimana del 12 ott c'è una gara.");
+    // Piani generati prima della 1.26.0: senza fase non si confronta nulla.
+    expect(withRaces([], weeks.map(({ week_start }) => week(week_start)))).toEqual([]);
+  });
+});
+
 describe("ordine degli atleti in «Da fare» (ADR 0057)", () => {
   const athlete = (id: string, name: string) => ({ id, name, profile: { identity: { email: "" }, disciplines: [] } as never });
   const draft = (id: string, athlete_id: string) => ({ id, athlete_id, planned_date: "2026-10-12", title: "Bozza", status: "draft", needs_review: null });

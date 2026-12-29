@@ -62,7 +62,7 @@ export function restartChanges(continued: PlanWeek[], restarted: PlanWeek[]): bo
   return continued.some((w, i) => w.phase !== restarted[i]?.phase);
 }
 
-/** Gara dell'atleta con il suo tapering (decisione del coach D-03, ADR 0022). */
+/** Gara dell'atleta con il suo tapering (decisioni del coach D-03 e ADR 0075). */
 export interface RaceEvent {
   date: string;
   name: string;
@@ -73,8 +73,11 @@ export interface RaceEvent {
   taperDecreasePct: number | null;
 }
 
-/** Settimane di tapering predefinite per priorita', se la gara non le indica. */
-export const DEFAULT_TAPER_WEEKS: Record<string, number> = { A: 2, B: 1, C: 0 };
+/**
+ * Settimane di tapering predefinite per priorita', se la gara non le indica (ADR 0075). Con quella di gara, una
+ * settimana fa 7-13 giorni di calo: due arrivavano a 20.
+ */
+export const DEFAULT_TAPER_WEEKS: Record<string, number> = { A: 1, B: 0, C: 0 };
 
 /** Gare valide della scheda (data ISO), con i default di tapering per priorita'. */
 export function raceEvents(events: { date?: string; name?: string; priority?: string; taper_weeks?: number; taper_volume_decrease_pct?: number }[] | null | undefined): RaceEvent[] {
@@ -87,6 +90,33 @@ export function raceEvents(events: { date?: string; name?: string; priority?: st
       return { date: e.date as string, name: (e.name ?? "").trim() || "gara", priority, taperWeeks: weeks, taperDecreasePct: pct };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const RANK: Record<string, number> = { A: 0, B: 1, C: 2 };
+
+/** Gare di una settimana di calendario, dalla piu' importante. */
+export function racesInWeek(races: RaceEvent[], weekStart: string): RaceEvent[] {
+  return races.filter((r) => weekStartISO(r.date) === weekStart).sort((a, b) => (RANK[a.priority] ?? 2) - (RANK[b.priority] ?? 2));
+}
+
+/** Una gara C e' un allenamento: non cambia la fase e non ferma il ciclo, a meno che il coach le abbia dato un tapering. */
+const changesPhase = (r: RaceEvent) => r.priority !== "C" || r.taperWeeks > 0;
+
+/** Fase di una settimana data dalle gare: di gara o di tapering; null se la decide il ciclo. */
+export function racePhase(races: RaceEvent[], weekStart: string): { phase: "gara" | "tapering"; race: RaceEvent; weeksToRace?: number } | null {
+  const own = racesInWeek(races, weekStart).find(changesPhase);
+  if (own) return { phase: "gara", race: own };
+  for (const race of races.filter(changesPhase)) {
+    const k = daysBetween(weekStart, weekStartISO(race.date)) / 7;
+    if (k >= 1 && k <= race.taperWeeks) return { phase: "tapering", race, weeksToRace: k };
+  }
+  return null;
+}
+
+/** Cio' che di una settimana dipende dalle gare, come si salva in weeks_meta. */
+export function raceMeta(races: RaceEvent[], weekStart: string): { phase: "gara" | "tapering" | ""; race_date?: string } {
+  const date = racesInWeek(races, weekStart)[0]?.date;
+  return { phase: racePhase(races, weekStart)?.phase ?? "", ...(date ? { race_date: date } : {}) };
 }
 
 export interface PlanWeek {
@@ -105,6 +135,8 @@ export interface PlanWeek {
   race?: RaceEvent;
   /** Settimane mancanti alla settimana di gara, per il tapering (1 = quella prima della gara). */
   weeksToRace?: number;
+  /** Tutte le gare della settimana, dalla piu' importante, comprese le C che non ne cambiano la fase. */
+  races?: RaceEvent[];
 }
 
 /**
@@ -113,9 +145,9 @@ export interface PlanWeek {
  * dal lunedi' successivo. Il ciclo prosegue dall'ancora dei piani salvati se c'e', altrimenti parte
  * dalla settimana 1 (e il raccordo resta fuori dal ciclo).
  *
- * Gare (D-03): la settimana che contiene una gara e' «gara», le `taperWeeks` precedenti sono «tapering».
- * In quelle settimane il ciclo e' sospeso (non avanza); dopo una gara di priorita' A riparte da
- * «carico 1». Una gara A gia' passata fra l'ancora e l'inizio del periodo fa ripartire il ciclo.
+ * Gare (D-03, ADR 0075): la settimana che contiene una gara e' «gara», le `taperWeeks` precedenti sono
+ * «tapering». In quelle settimane il ciclo e' sospeso (non avanza); dopo una gara di priorita' A riparte da
+ * «carico 1». Una gara C non cambia la fase. Una gara A gia' passata fra l'ancora e l'inizio del periodo fa ripartire il ciclo.
  */
 export function planWeeks(fromDate: string, weeks: number, pattern: LoadPattern | null, anchor: CycleAnchor | null = null, races: RaceEvent[] = []): PlanWeek[] {
   const toDate = periodEnd(fromDate, weeks);
@@ -129,16 +161,13 @@ export function planWeeks(fromDate: string, weeks: number, pattern: LoadPattern 
   for (let start = firstMonday; start <= toDate; start = addDaysISO(start, 7)) {
     const number = daysBetween(firstMonday, start) / 7 + offset;
     const end = addDaysISO(start, 6);
-    const range = { number, weekStart: start, from: start < fromDate ? fromDate : start, to: end > toDate ? toDate : end };
-    const raceWeek = races.find((r) => weekStartISO(r.date) === start);
-    const taper = !raceWeek
-      ? races.map((r) => ({ r, k: daysBetween(start, weekStartISO(r.date)) / 7 })).find(({ r, k }) => k >= 1 && k <= r.taperWeeks)
-      : undefined;
-    if (raceWeek || taper) {
-      const race = raceWeek ?? taper!.r;
-      result.push({ ...range, phase: raceWeek ? "gara" : "tapering", isDeload: true, cycleWeek: null, race, ...(taper ? { weeksToRace: taper.k } : {}) });
+    const inWeek = racesInWeek(races, start);
+    const range = { number, weekStart: start, from: start < fromDate ? fromDate : start, to: end > toDate ? toDate : end, ...(inWeek.length ? { races: inWeek } : {}) };
+    const special = racePhase(races, start);
+    if (special) {
+      result.push({ ...range, ...special, isDeload: true, cycleWeek: null });
       paused++;
-      if (raceWeek?.priority === "A") {
+      if (special.phase === "gara" && special.race.priority === "A") {
         base = { weekStart: addDaysISO(start, 7), cycleWeek: 1 };
         paused = 0;
       }
@@ -224,9 +253,10 @@ export function withPhases(fromClaude: StoredWeekMeta[], all: PlanWeek[]): Store
   return all.map((w) => {
     const claude = fromClaude.find((m) => m.week_start === w.weekStart);
     const label = claude?.label || (w.phase ? w.phase[0].toUpperCase() + w.phase.slice(1) : "");
-    if (w.race) return { week_start: w.weekStart, label, is_deload: true };
+    const base = { week_start: w.weekStart, label, phase: w.phase, ...(w.races?.length ? { race_date: w.races[0].date } : {}) };
+    if (w.race) return { ...base, is_deload: true };
     return w.cycleWeek === null
-      ? { week_start: w.weekStart, label, is_deload: claude?.is_deload ?? false }
-      : { week_start: w.weekStart, label, is_deload: w.isDeload, cycle_week: w.cycleWeek };
+      ? { ...base, is_deload: claude?.is_deload ?? false }
+      : { ...base, is_deload: w.isDeload, cycle_week: w.cycleWeek };
   });
 }

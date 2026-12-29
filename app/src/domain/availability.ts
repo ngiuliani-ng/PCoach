@@ -65,6 +65,7 @@ export function planningCalendar(constraints: Constraints, fromDate: string, toD
     const date = addDaysISO(fromDate, i);
     const rule = rules[DAY_KEYS[dayIndex(date)]];
     const week = weekOf(weeks, date);
+    const race = week?.races?.find((r) => r.date === date);
     return {
       data: date,
       giorno: dayName(date),
@@ -73,7 +74,7 @@ export function planningCalendar(constraints: Constraints, fromDate: string, toD
       attivita_prevista: rule?.usual ?? "",
       ...(week ? { settimana: week.number, fase: week.phase } : {}),
       ...(week && progression && loadChangeText(week, progression) ? { variazione_carico: loadChangeText(week, progression) } : {}),
-      ...(week?.race && week.phase === "gara" && week.race.date === date ? { gara: `${week.race.name} (priorità ${week.race.priority})` } : {})
+      ...(race ? { gara: `${race.name} (priorità ${race.priority})` } : {})
     };
   });
 }

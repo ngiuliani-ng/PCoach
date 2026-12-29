@@ -1,11 +1,11 @@
-// Dati della pagina «Da fare» per tutti gli atleti (D-01): sedute attive non svolte, invii non
+// Dati della pagina «Da fare» per tutti gli atleti (D-01): sedute attive non svolte, piani attivi, invii non
 // riusciti e feedback delle ultime settimane. Si rilegge a ogni cambio di pagina, cosi' quello che il
 // coach sistema in una scheda sparisce dalla home e dal contatore nella barra laterale.
 import { defineStore } from "pinia";
 import { supabase } from "../services/supabase";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { todayISO, fullName } from "../constants";
-import { buildTodo, TODO_FEEDBACK_WEEKS, type AthleteTodo, type TodoCheck, type TodoReview, type TodoWorkout } from "../domain/todo";
+import { buildTodo, TODO_FEEDBACK_WEEKS, type AthleteTodo, type TodoCheck, type TodoPlan, type TodoReview, type TodoWorkout } from "../domain/todo";
 import { useAthletesStore } from "./athletes";
 
 export const useTodoStore = defineStore("todo", {
@@ -14,6 +14,8 @@ export const useTodoStore = defineStore("todo", {
     syncErrors: new Set<string>(),
     reviews: [] as TodoReview[],
     checks: [] as TodoCheck[],
+    /** null finche' non sono letti. */
+    plans: null as TodoPlan[] | null,
     loaded: false,
     error: ""
   }),
@@ -26,6 +28,7 @@ export const useTodoStore = defineStore("todo", {
         syncErrors: state.syncErrors,
         reviews: state.reviews,
         checks: state.checks,
+        plans: state.plans,
         today: todayISO()
       });
     }
@@ -34,13 +37,14 @@ export const useTodoStore = defineStore("todo", {
     async refresh() {
       if (!supabase) return;
       const since = addDaysISO(weekStartISO(todayISO()), -7 * (TODO_FEEDBACK_WEEKS + 1));
-      const [w, s, r, c] = await Promise.all([
+      const [w, s, r, c, p] = await Promise.all([
         supabase.from("workouts").select("id, athlete_id, planned_date, title, status, needs_review").in("status", ["draft", "approved"]).is("completed_at", null),
         supabase.from("workout_sync").select("workout_id").eq("state", "error"),
         supabase.from("weekly_reviews").select("id, athlete_id, period_start, revision, status, error").gte("period_start", since),
-        supabase.from("athlete_checks").select("athlete_id, checked_at, key_status, zone_problems, threshold_problems")
+        supabase.from("athlete_checks").select("athlete_id, checked_at, key_status, zone_problems, threshold_problems"),
+        supabase.from("training_plans").select("athlete_id, end_date, weeks_meta").eq("status", "active")
       ]);
-      if (w.error || s.error || r.error || c.error) {
+      if (w.error || s.error || r.error || c.error || p.error) {
         this.error = "Non riesco a leggere cosa c'è da fare: controlla la connessione e riprova.";
         return;
       }
@@ -49,6 +53,7 @@ export const useTodoStore = defineStore("todo", {
       this.syncErrors = new Set((s.data ?? []).map((x) => (x as { workout_id: string }).workout_id));
       this.reviews = (r.data ?? []) as TodoReview[];
       this.checks = (c.data ?? []) as TodoCheck[];
+      this.plans = (p.data ?? []) as TodoPlan[];
       this.loaded = true;
     }
   }

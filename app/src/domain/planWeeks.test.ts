@@ -149,26 +149,46 @@ describe("gare e tapering (D-03)", () => {
 
   it("tapering predefinito per priorita', o quello indicato per la gara", () => {
     const races = raceEvents([maratona, { name: "Mezza", date: "2026-10-25", priority: "B" }, { name: "10 km", date: "2026-10-18", priority: "C" }, { name: "Senza data", priority: "A" }, { ...maratona, taper_weeks: 3, taper_volume_decrease_pct: 40 }]);
-    expect(races.map((r) => [r.name, r.taperWeeks, r.taperDecreasePct])).toEqual([["10 km", 0, null], ["Mezza", 1, null], ["Maratona", 2, null], ["Maratona", 3, 40]]);
-    expect(DEFAULT_TAPER_WEEKS).toEqual({ A: 2, B: 1, C: 0 });
+    expect(races.map((r) => [r.name, r.taperWeeks, r.taperDecreasePct])).toEqual([["10 km", 0, null], ["Mezza", 0, null], ["Maratona", 1, null], ["Maratona", 3, 40]]);
+    expect(DEFAULT_TAPER_WEEKS).toEqual({ A: 1, B: 0, C: 0 });
   });
 
   it("gara A: tapering, settimana di gara con il ciclo sospeso, poi il ciclo riparte da carico 1", () => {
     const weeks = planWeeks("2026-10-12", 4, pattern, null, raceEvents([maratona]));
     expect(weeks.map((w) => [w.phase, w.cycleWeek, w.isDeload, w.weeksToRace ?? null])).toEqual([
-      ["tapering", null, true, 2], ["tapering", null, true, 1], ["gara", null, true, null], ["carico 1 di 3", 1, false, null]
+      ["carico 1 di 3", 1, false, null], ["tapering", null, true, 1], ["gara", null, true, null], ["carico 1 di 3", 1, false, null]
     ]);
     const meta = withPhases([], weeks);
-    expect(meta[2]).toEqual({ week_start: "2026-10-26", label: "Gara", is_deload: true });
+    expect(meta[2]).toEqual({ week_start: "2026-10-26", label: "Gara", phase: "gara", race_date: "2026-11-01", is_deload: true });
+    expect(meta[1]).toEqual({ week_start: "2026-10-19", label: "Tapering", phase: "tapering", is_deload: true });
   });
 
-  it("gara B: il ciclo resta sospeso durante tapering e gara e poi prosegue", () => {
+  it("gara C: la settimana tiene la sua fase e il ciclo non si ferma, salvo un tapering scritto dal coach (ADR 0075)", () => {
+    const c = { name: "10 km", date: "2026-10-25", priority: "C" };
+    const weeks = planWeeks("2026-10-12", 4, pattern, null, raceEvents([c]));
+    expect(weeks.map((w) => w.phase)).toEqual(["carico 1 di 3", "carico 2 di 3", "carico 3 di 3", "scarico"]);
+    expect(withPhases([], weeks)[1]).toEqual({ week_start: "2026-10-19", label: "Carico 2 di 3", phase: "carico 2 di 3", race_date: "2026-10-25", is_deload: false, cycle_week: 2 });
+    const cal = planningCalendar(null, "2026-10-19", "2026-10-25", weeks, loadProgressionOf(null));
+    expect(cal.at(-1)).toMatchObject({ fase: "carico 2 di 3", gara: "10 km (priorità C)" });
+    expect(cal[0].gara).toBeUndefined();
+    expect(planWeeks("2026-10-12", 4, pattern, null, raceEvents([{ ...c, taper_weeks: 1 }])).map((w) => w.phase)).toEqual(["tapering", "gara", "carico 1 di 3", "carico 2 di 3"]);
+  });
+
+  it("una C nel tapering di una A non lo interrompe; nella stessa settimana conta la gara piu' importante (ADR 0075)", () => {
+    const races = raceEvents([maratona, { name: "Test", date: "2026-10-25", priority: "C" }, { name: "Staffetta", date: "2026-10-28", priority: "B" }]);
+    const weeks = planWeeks("2026-10-12", 4, pattern, null, races);
+    expect(weeks.map((w) => [w.phase, w.race?.name ?? null])).toEqual([["carico 1 di 3", null], ["tapering", "Maratona"], ["gara", "Maratona"], ["carico 1 di 3", null]]);
+    const cal = planningCalendar(null, "2026-10-12", "2026-11-08", weeks, loadProgressionOf(null));
+    expect(cal.filter((d) => d.gara).map((d) => d.gara)).toEqual(["Test (priorità C)", "Staffetta (priorità B)", "Maratona (priorità A)"]);
+  });
+
+  it("gara B: il ciclo resta sospeso nella settimana di gara e poi prosegue", () => {
     const weeks = planWeeks("2026-10-12", 4, pattern, null, raceEvents([{ name: "Mezza", date: "2026-10-25", priority: "B" }]));
-    expect(weeks.map((w) => w.phase)).toEqual(["tapering", "gara", "carico 1 di 3", "carico 2 di 3"]);
+    expect(weeks.map((w) => w.phase)).toEqual(["carico 1 di 3", "gara", "carico 2 di 3", "carico 3 di 3"]);
   });
 
   it("il calendario indica il giorno della gara e la riduzione del tapering", () => {
-    const weeks = planWeeks("2026-10-12", 3, pattern, null, raceEvents([{ ...maratona, taper_volume_decrease_pct: 40 }]));
+    const weeks = planWeeks("2026-10-12", 3, pattern, null, raceEvents([{ ...maratona, taper_weeks: 2, taper_volume_decrease_pct: 40 }]));
     const cal = planningCalendar(null, "2026-10-12", "2026-11-01", weeks, loadProgressionOf(null));
     expect(cal.find((d) => d.data === "2026-11-01")).toMatchObject({ fase: "gara", gara: "Maratona (priorità A)" });
     expect(cal.find((d) => d.data === "2026-10-31")?.gara).toBeUndefined();

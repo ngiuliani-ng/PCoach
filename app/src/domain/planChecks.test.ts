@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
-import { parseLoadPattern, planWeeks } from "./planWeeks";
+import { parseLoadPattern, planWeeks, raceEvents } from "./planWeeks";
 import { weeklyIssues } from "./planChecks";
 import { parseProposal } from "./regeneration";
 
@@ -27,6 +27,13 @@ describe("controlli sulle settimane della proposta (D-02)", () => {
       "Settimana del 26/10 (carico 3 di 3): volume +41% rispetto alla precedente, atteso +5-10%.",
       "Settimana del 2/11 (scarico): volume -67% rispetto alla precedente, atteso -33%."
     ]);
+  });
+
+  it("una gara C vale come una seduta, e il volume di quella settimana non si confronta (ADR 0075)", () => {
+    const withRace = planWeeks("2026-10-12", 4, parseLoadPattern("3:1"), null, raceEvents([{ name: "10 km", date: "2026-10-25", priority: "C" }]));
+    const ws = [...week("2026-10-12", 4, 60), ...week("2026-10-19", 3, 50), ...week("2026-10-26", 4, 70), ...week("2026-11-02", 4, 47)];
+    expect(weeklyIssues(withRace, ws, 4, progression)).toEqual([]);
+    expect(weeklyIssues(withRace, ws, 5, progression)).toContain("Settimana del 19/10: 3 sedute più la gara, l'atleta ne prevede 5.");
   });
 
   it("una seduta con struttura incompleta arriva da verificare", () => {

@@ -478,6 +478,46 @@ test("Ripianifica: se dopo domenica il piano è finito, il dialogo propone «Pro
   await expect(dialog.getByText(/Dopo domenica il piano/)).toHaveCount(0);
 });
 
+test("storico inviato a Claude: da Intervals.icu, o dai feedback se non risponde (ADR 0074)", async ({ page }) => {
+  const state = createState();
+  state.activities = [
+    { id: "a1", type: "Ride", source: "GARMIN_CONNECT", start_date_local: "2026-09-30T18:00:00", start_date: "2026-09-30T16:00:00Z", moving_time: 5400, distance: 45000 },
+    { id: "a2", type: "Run", source: "MANUAL", start_date_local: "2026-09-29T12:00:00", start_date: "2026-09-29T10:00:00Z", moving_time: 3000, distance: 10000 }
+  ];
+  state.claudeResponse = { plan_name: "x", weeks: [], workouts: [{ date: "2026-11-10", discipline: "running", title: "Corsa", steps: [{ kind: "step", role: "steady", duration_sec: 2400, zone: "Z2" }] }] };
+  await openPlan(page, state);
+  const dialog = page.getByRole("dialog");
+  const generate = async () => {
+    await planAction(page, "Prosegui il piano");
+    await dialog.getByRole("button", { name: "Genera la proposta" }).click();
+    await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Scarta la proposta" }).click();
+    return String(state.tables.plan_generations.at(-1)!.user_prompt);
+  };
+  const first = await generate();
+  expect(first).toContain('"fonte": "attività di Intervals.icu"');
+  expect(first).toMatch(/"settimana": "2026-09-28",\s+"running": \{\s+"minuti": 50,\s+"seduta_piu_lunga_min": 50,\s+"km": 10\s+\},\s+"cycling": \{\s+"minuti": 90,\s+"seduta_piu_lunga_min": 90,\s+"km": 45/);
+  expect(first).not.toContain("current_weekly_volume");
+  await page.unroute("https://intervals.icu/**");
+  await page.route("https://intervals.icu/**", (route) => route.abort());
+  expect(await generate()).toContain('"fonte": "attività salvate con i feedback settimanali"');
+});
+
+test("una soglia vecchia con ripetute in programma si segnala prima di generare (ADR 0076)", async ({ page }) => {
+  const state = createState();
+  // Le ripetute in programma sono di bici, ma in bozza: conta solo cio' che l'atleta ha.
+  const bike = (state.tables.athletes[0].data as Record<string, any>).physiological_thresholds.cycling.thresholds_log[0];
+  bike.date = "2026-04-10";
+  await openPlan(page, state);
+  await planAction(page, "Prosegui il piano");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Primo giorno")).toBeVisible();
+  await expect(dialog.getByText(/Valuta un test/)).toHaveCount(0);
+  state.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!.status = "approved";
+  await page.reload();
+  await expect(dialog.getByRole("note").filter({ hasText: "Valuta un test" })).toContainText("Soglia di bici di 6 mesi fa");
+});
+
 // ---------- Audit A-07 e A-27: proposta che si perde, settimane fuori dai limiti ----------
 
 test("«Modifica i parametri» chiede conferma prima di scartare la proposta di Claude (A-07, D-01)", async ({ page }) => {

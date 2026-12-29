@@ -44,12 +44,8 @@ export function thresholdsSummary(p: AthleteTrainingProfile): string {
 }
 
 export function statusSummary(p: AthleteTrainingProfile): string {
-  const s = p.training_status;
-  const parts: string[] = [];
-  if (s?.detraining_period?.active) parts.push(`Calo degli allenamenti${s.detraining_period.duration_weeks ? ` da ${s.detraining_period.duration_weeks} settimane` : ""}`);
-  const factors = (s?.lifestyle_factors ?? []).map((f) => labelOf(LIFESTYLE_FACTOR_OPTIONS, f)).filter(Boolean);
-  if (factors.length) parts.push(factors.join(", ").toLowerCase());
-  return parts.length ? parts.join("; ").replace(/^./, (c) => c.toUpperCase()) : "Nessun calo né fattore di vita";
+  const factors = (p.training_status?.lifestyle_factors ?? []).map((f) => labelOf(LIFESTYLE_FACTOR_OPTIONS, f)).filter(Boolean);
+  return factors.length ? factors.join(", ").toLowerCase().replace(/^./, (c) => c.toUpperCase()) : "Nessuno";
 }
 
 export function goalsSummary(p: AthleteTrainingProfile, today = todayISO()): string {

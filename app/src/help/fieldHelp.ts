@@ -45,17 +45,12 @@ export const FIELD_HELP = {
     ],
     claude: false
   },
-  "disciplines[].current_weekly_volume": {
-    text: "Quanto si allena adesso, non in passato.",
+  disciplines: {
+    text: "Gli sport che l'atleta pratica: Claude riceve livello e anni di pratica.",
     points: [
-      "Per Claude è il punto da cui riparte il piano."
-    ],
-    claude: "disciplines"
-  },
-  "disciplines[].peak_weekly_volume_last_12_months": {
-    text: "La settimana con più volume dell'ultimo anno.",
-    points: [
-      "Per Claude è il riferimento per far crescere il carico."
+      "Il volume non si scrive: a Claude vanno minuti, km e seduta più lunga delle ultime 8 settimane.",
+      "PCoach li legge da Intervals.icu quando generi un piano; se non risponde, dai feedback settimanali.",
+      "Una settimana senza attività registrate è «mancante», non zero."
     ],
     claude: "disciplines"
   },
@@ -83,7 +78,7 @@ export const FIELD_HELP = {
   "training_status.lifestyle_factors": {
     text: "Condizioni che chiedono più prudenza con i carichi.",
     points: [
-      "Il calo degli allenamenti va a Claude solo con la casella accesa.",
+      "Una pausa o un calo si vedono già dallo storico: il motivo, se serve, scrivilo nelle indicazioni.",
       "Claude le riceve insieme alla nota e le usa per dosare il carico."
     ],
     claude: "training_status.lifestyle_factors"
@@ -99,8 +94,8 @@ export const FIELD_HELP = {
   "goals.target_events": {
     text: "Prima di una gara il piano prevede settimane di tapering e sospende il ciclo di carico.",
     points: [
-      "Se lasci vuote le settimane di tapering: 2 per una gara A, 1 per una B, nessuna per una C.",
-      "Dopo una gara A il ciclo riparte da «carico 1».",
+      "Se lasci vuote le settimane di tapering: 1 per una gara A, nessuna per una B o una C.",
+      "Dopo una gara A il ciclo riparte da «carico 1»; una C è un allenamento e non lo ferma.",
       "Se non indichi il calo del volume, lo decide Claude.",
       "Un evento senza una data valida non conta per il piano.",
       "Le gare passate restano in sola lettura."
@@ -110,7 +105,7 @@ export const FIELD_HELP = {
   "constraints.days_available": {
     text: "Disponibilità e durata massima sono vincoli: PCoach li controlla su ogni seduta.",
     points: [
-      "Una seduta che non li rispetta arriva «Da verificare».",
+      "Una seduta che non li rispetta arriva «Da verificare», anche se cambi i giorni con un piano in corso.",
       "L'attività prevista è solo una preferenza per Claude: PCoach non la controlla."
     ],
     claude: "constraints.days_available"

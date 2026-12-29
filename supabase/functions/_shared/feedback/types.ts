@@ -61,6 +61,8 @@ export interface RawActivity {
   _note?: string;
   name?: string;
   moving_time?: number | null;
+  /** Durata con le pause, in secondi. */
+  elapsed_time?: number | null;
   distance?: number | null;
   total_elevation_gain?: number | null;
   icu_training_load?: number | null;

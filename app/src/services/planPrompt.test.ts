@@ -83,8 +83,9 @@ describe("buildPlanPrompt", () => {
     for (const key of ["height_cm", "vo2max_estimated", "periodization_model", "taper_volume_decrease_pct", "load_increase_min_pct", "load_increase_max_pct"]) expect(text).not.toContain(`"${key}"`);
     expect(ctx.methodology_preferences.deload_decrease_pct).toBe(33);
     expect(ctx.identity.weight_kg).toBe(58);
+    // Il calo salvato nelle schede non si invia piu': lo dice lo storico (ADR 0074).
     const active = { ...p, training_status: { ...p.training_status, detraining_period: { active: true, duration_weeks: 3, cause: "viaggio" as const, severity: "stop_totale" as const } } };
-    expect(buildAthleteContextForPrompt(active).training_status.detraining_period).toMatchObject({ duration_weeks: 3, cause: "viaggio" });
+    expect(JSON.stringify(buildAthleteContextForPrompt(active))).not.toContain("detraining");
   });
 
   it("carico: un valore a settimana, o una frase se lo storico non basta (ADR 0072)", () => {
@@ -95,6 +96,7 @@ describe("buildPlanPrompt", () => {
     expect(weekly.length).toBeGreaterThanOrEqual(5);
     expect(weekly.length).toBeLessThanOrEqual(6);
     expect(weekly.at(-1)).toMatchObject({ ctl: 69 }); // l'ultimo valore della settimana
+    expect(load([42.50614])).toMatchObject([{ ctl: 42.5, atl: 50, tsb: -7.5 }]);
     expect(load([3, 4])).toBe("storico di carico insufficiente");
     expect(load([])).toBe("storico di carico insufficiente");
   });
@@ -111,6 +113,17 @@ describe("buildPlanPrompt", () => {
     const p = buildPlanPrompt(profile, { weeks: 1, fromDate: "2026-10-19", reason: "", fixed: [], recent: [], upcoming: [fixed] }, DEFAULT_PLAN_PREFERENCES);
     expect(p.user).toContain('"sedute_in_programma": [');
     expect(PLAN_RULES).toContain("sedute_in_programma");
+  });
+
+  it("storico al posto di volume e picco scritti a mano (ADR 0074)", () => {
+    const p = { ...profile, disciplines: [{ sport: "cycling" as const, level: "avanzato" as const, years_practice: 7, current_weekly_volume: { value: 4, unit: "ore" as const }, peak_weekly_volume_last_12_months: { value: 11, unit: "ore" as const } }] };
+    const without = buildAthleteContextForPrompt(p);
+    expect(without.disciplines).toEqual([{ sport: "cycling", level: "avanzato", years_practice: 7 }]);
+    expect(without.storico_allenamento).toBe("nessuno storico disponibile");
+    const history = { source: "intervals" as const, weeks: [{ weekStart: "2026-10-05", current: false, missing: false, disciplines: { cycling: { minutes: 463, km: 214.8, longest: 177, planned: 2, done: 1 } } }] };
+    const text = buildPlanPrompt(p, { weeks: 1, fromDate: "2026-10-12", reason: "", fixed: [], recent: [], history }, DEFAULT_PLAN_PREFERENCES).user;
+    expect(text).toContain('"minuti": 463');
+    expect(text).toContain('"sedute_svolte": "1 su 2"');
   });
 
   it("da meta' settimana il periodo finisce di domenica; il piramidale e' spiegato (ADR 0072, 0073)", () => {
@@ -165,7 +178,7 @@ describe("buildPlanPrompt", () => {
     expect(r!.volume_per_disciplina.cycling).toMatchObject({ previsti_min: 205, svolti_min: 177, extra_min: 286, totale_svolto_min: 463 });
     expect(reviewFacts(review)).toEqual({ start: "2026-12-21", end: "2026-12-27", done: 1, assigned: 5, minutes: 463 });
     expect(reviewFacts({ ...review, input: {} as RecentReview["input"] })).toBeNull();
-    expect(PLAN_RULES).toContain('"totale_svolto_min"');
+    expect(PLAN_RULES).toContain('"storico_allenamento"');
   });
 
   it("un segnaposto scritto nei dati dell'atleta resta testo", () => {

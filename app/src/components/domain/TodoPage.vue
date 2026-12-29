@@ -32,7 +32,7 @@ const ICONS = { err: CircleAlert, warn: TriangleAlert, info: Clock };
         <CircleCheck :size="20" aria-hidden="true" />
         <div>
           <h2>Niente da fare</h2>
-          <p class="helper-text">Qui compaiono feedback da approvare, sedute in bozza o da verificare, invii non riusciti e dati mancanti di tutti gli atleti.</p>
+          <p class="helper-text">Qui compaiono piani da fare, gare cambiate, feedback da approvare, sedute in bozza o da verificare, invii non riusciti e dati mancanti di tutti gli atleti.</p>
         </div>
       </section>
       <template v-else>

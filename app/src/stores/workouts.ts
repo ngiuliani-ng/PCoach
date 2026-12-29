@@ -282,6 +282,22 @@ export const useWorkoutsStore = defineStore("workouts", {
       return { ok: true, value: updated.size };
     },
 
+    /** Segna da verificare singole sedute, ognuna con il suo motivo (giorni o durate dell'atleta cambiati, ADR 0076). */
+    async markUnfit(items: { id: string; reason: string }[]): Promise<Result<number>> {
+      if (!supabase) return { ok: false, message: "Supabase non configurato." };
+      let marked = 0;
+      for (const reason of new Set(items.map((i) => i.reason))) {
+        const { data, error } = await supabase.from("workouts").update({ needs_review: reason })
+          .in("id", items.filter((i) => i.reason === reason).map((i) => i.id))
+          .in("status", ["draft", "approved"]).is("completed_at", null).select(WORKOUT_COLUMNS);
+        if (error) return { ok: false, message: "Le sedute non sono state segnate da verificare: riprova dal Piano." };
+        const updated = new Map((data ?? []).map((r) => { const w = normalize(r as Record<string, unknown>); return [w.id, w]; }));
+        this.workouts = this.workouts.map((w) => updated.get(w.id) ?? w);
+        marked += updated.size;
+      }
+      return { ok: true, value: marked };
+    },
+
     async approve(ids: string[]): Promise<Result<number>> {
       let done = 0;
       for (const id of ids) {

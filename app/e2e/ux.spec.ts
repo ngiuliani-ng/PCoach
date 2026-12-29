@@ -169,6 +169,29 @@ test("pagina «Da fare»: feedback e bozze di tutti gli atleti, con il numero in
   await expect(page.locator(".todo-athlete")).not.toContainText("Feedback della settimana del 5 ott da approvare");
 });
 
+test("«Da fare»: piano che finisce e gare cambiate aprono il dialogo giusto, senza generare (ADR 0076)", async ({ page }) => {
+  const state = createState();
+  const plan = state.tables.training_plans[0] as Record<string, unknown>;
+  plan.end_date = "2026-10-25";
+  plan.weeks_meta = [{ week_start: "2026-10-12", label: "", is_deload: false, phase: "carico 1 di 3" }, { week_start: "2026-10-19", label: "", is_deload: false, phase: "carico 2 di 3" }];
+  (state.tables.athletes[0].data as Record<string, any>).goals.target_events = [{ name: "10 km del parco", date: "2026-10-25", discipline: "running", priority: "A" }];
+  await installMockBackend(page, state);
+  await page.goto("./#/");
+  const races = page.locator(".anomaly", { hasText: "Gare cambiate" });
+  await expect(races).toContainText("«10 km del parco», 25 ott: la settimana del 12 ott diventa tapering, la settimana del 19 ott diventa di gara.");
+  await expect(page.locator(".anomaly", { hasText: "Piano da fare" })).toHaveCount(0);
+  await races.getByRole("link", { name: "Ripianifica" }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Ripianifica da una data" })).toBeVisible();
+  expect(state.tables.plan_generations).toHaveLength(0);
+
+  plan.end_date = "2026-10-11";
+  await page.goto("./#/");
+  const ending = page.locator(".anomaly", { hasText: "Piano da fare" });
+  await expect(ending).toContainText("Il piano finisce domenica 11 ott.");
+  await ending.getByRole("link", { name: "Prosegui il piano" }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Prosegui il piano" })).toBeVisible();
+});
+
 test("la versione non è nella barra laterale: sta in Impostazioni › Informazioni, con build e server, senza novità", async ({ page }) => {
   await installMockBackend(page, createState());
   await page.goto("./");

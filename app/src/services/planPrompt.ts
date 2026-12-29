@@ -12,6 +12,7 @@ import type { WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { dayName, planningCalendar } from "../domain/availability";
 import { periodEnd, type PlanWeek } from "../domain/planWeeks";
+import { historyForPrompt, type TrainingHistory } from "../domain/trainingHistory";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
 
@@ -153,7 +154,8 @@ function weeklyLoad(log: { date: string; ctl?: number; atl?: number; tsb?: numbe
   const recent = (log ?? []).filter((e) => e.date >= cutoff && typeof e.ctl === "number").sort((a, b) => a.date.localeCompare(b.date));
   if ((recent.at(-1)?.ctl ?? 0) < MIN_CTL) return "storico di carico insufficiente";
   const byWeek = new Map(recent.map((e) => [weekStartISO(e.date), e]));
-  return [...byWeek].map(([settimana, e]) => ({ settimana, ctl: e.ctl, atl: e.atl ?? null, tsb: e.tsb ?? null }));
+  const round = (n: number | undefined) => (typeof n === "number" ? Math.round(n * 10) / 10 : null);
+  return [...byWeek].map(([settimana, e]) => ({ settimana, ctl: round(e.ctl), atl: round(e.atl), tsb: round(e.tsb) }));
 }
 
 /** Copia senza le percentuali lasciate vuote: un campo vuoto non e' una scelta del coach. */
@@ -161,17 +163,18 @@ function withoutEmptyPct<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => !k.endsWith("_pct") || typeof v === "number")) as T;
 }
 
-export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, recent: PromptWorkout[] = [], reviews: RecentReview[] = [], pace?: PaceContext | null, models?: ZoneModels | null, upcoming: PromptWorkout[] = []) {
+export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, recent: PromptWorkout[] = [], reviews: RecentReview[] = [], pace?: PaceContext | null, models?: ZoneModels | null, upcoming: PromptWorkout[] = [], history: TrainingHistory | null = null) {
   const latestThreshold = <T extends { date: string }>(log: T[] | undefined): T | undefined =>
     log && log.length ? [...log].sort((a, b) => a.date.localeCompare(b.date)).at(-1) : undefined;
   const { vo2max_estimated: _vo2max, ...running } = latestThreshold(profile.physiological_thresholds?.running?.thresholds_log) ?? {};
   // La periodizzazione deriva dall'obiettivo: a Claude bastano obiettivo, gare e fasi del calendario.
   const { periodization_model: _model, ...goals } = profile.goals ?? {};
-  const detraining = profile.training_status?.detraining_period;
 
   return {
     identity: promptIdentity(profile),
-    disciplines: profile.disciplines,
+    // Volume, picco e calo non si scrivono piu' a mano: li dice lo storico (ADR 0074).
+    disciplines: (profile.disciplines ?? []).map(({ sport, level, years_practice }) => ({ sport, level, years_practice })),
+    storico_allenamento: historyForPrompt(history),
     // Sistema di zone dell'atleta (D-UX-3): le sedute restano entro queste zone.
     zone_per_disciplina: zoneLimits(profile),
     // Intensita' di ogni zona, come la misura il feedback (ADR 0050).
@@ -184,8 +187,6 @@ export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, re
       swimming: latestThreshold(profile.physiological_thresholds?.swimming?.thresholds_log)
     },
     training_status: {
-      // Causa e severita' restano salvate a casella spenta: senza un calo in corso non si invia nulla.
-      ...(detraining?.active ? { detraining_period: detraining } : {}),
       lifestyle_factors: profile.training_status?.lifestyle_factors,
       lifestyle_factors_note: profile.training_status?.lifestyle_factors_note,
       carico_settimanale: weeklyLoad(profile.training_status?.load_metrics_log)
@@ -212,6 +213,8 @@ export interface PlanPromptInput {
   recent: PromptWorkout[];
   /** Sedute approvate ancora da svolgere prima della data di inizio. */
   upcoming?: PromptWorkout[];
+  /** Ultime settimane di allenamento per disciplina; null se non c'e' nessuna attivita'. */
+  history?: TrainingHistory | null;
   /** Ultime analisi settimanali (REVIEW_WEEKS) prima della data di inizio. */
   reviews?: RecentReview[];
   /** Scale di passo dell'atleta, per i minuti delle sedute con step a distanza (ADR 0030). */
@@ -221,7 +224,7 @@ export interface PlanPromptInput {
 }
 
 /** Versione delle istruzioni fisse e della forma del messaggio: salvata con ogni generazione. */
-export const PLAN_PROMPT_VERSION = "2.9.0";
+export const PLAN_PROMPT_VERSION = "2.10.0";
 
 // Regole e formato fissi nel codice (ADR 0020, decisione del coach D-01): il coach modifica solo le
 // preferenze metodologiche, che non possono togliere a Claude i dati dell'atleta, i vincoli o il formato.
@@ -236,11 +239,12 @@ Regole:
 - Usa in ogni disciplina solo le zone da Z1 al numero indicato in "zone_per_disciplina": è il sistema di zone impostato per l'atleta, lo stesso del suo account Intervals.icu.
 - Sweet Spot: se "sweet_spot_bici" è indicato, uno step di bici in Sweet Spot ha "zone": "SS", senza zone_to, mai Z3, Z4 o Z3-Z4: è la fascia di potenza indicata, a cavallo di Z3 e Z4, e conta metà in ciascuna. Se è null, e in corsa e nuoto, non usare "SS" e non chiamare Sweet Spot una seduta o uno step.
 - Rispetta la fase di ogni settimana e la variazione di carico indicate nel calendario ("fase", "variazione_carico"), in ogni disciplina: le percentuali sono quelle scelte dal coach per questo atleta.
-- Le settimane con fase "tapering" o "gara" preparano la gara indicata nel calendario (campo "gara" nel giorno della gara): rispetta la variazione di carico indicata e non pianificare altre sedute nel giorno della gara.
+- Le settimane con fase "tapering" o "gara" preparano la gara indicata nel calendario: rispetta la variazione di carico indicata.
+- Un giorno con il campo "gara" è il giorno di una gara: non pianificare altre sedute quel giorno. Una gara di priorità C è un allenamento: la settimana segue la sua fase e la gara vale come la seduta lunga della sua disciplina.
 - Le sedute già fissate nel periodo non vanno ripetute né spostate: pianifica intorno a queste, tenendone conto nel carico.
 - "recent_workouts" e "recent_reviews" descrivono com'è andato il periodo precedente, con dati calcolati da PCoach (esiti, minuti svolti, RPE, scostamenti di volume): usali per calibrare il carico, senza ricalcolarli. "nessuna attività registrata" non significa che l'atleta non si sia allenato.
 - "sedute_in_programma" sono le sedute già approvate fra oggi e l'inizio del periodo, ancora da svolgere: non ripeterle, tienine conto nel carico.
-- Per il volume di partenza conta ciò che l'atleta ha fatto davvero: in "recent_reviews" guarda "totale_svolto_min" (sedute del piano e attività extra) delle ultime settimane, non "previsti_min".
+- Per il volume di partenza conta ciò che l'atleta ha fatto davvero: guarda "storico_allenamento" (minuti, km e seduta più lunga di ogni settimana, attività fuori piano comprese), non i minuti previsti. Una settimana con "dati": "mancanti", o una disciplina senza minuti, vuol dire che non ci sono attività registrate, non che l'atleta non si sia allenato. Senza storico parti prudente e segui le indicazioni del coach.
 - Uno step a distanza ha "distance_m" e "duration_sec": null, uno step a tempo il contrario. Il "cue" non ripete la durata o la distanza dello step: la dicono già "duration_sec" o "distance_m".
 
 Restituisci SOLO un oggetto JSON valido (puoi racchiuderlo in un blocco di codice \`\`\`json, oppure scriverlo senza altro testo prima o dopo), con questa struttura esatta:
@@ -271,8 +275,8 @@ ${prefs}`
   const calendar = planningCalendar(profile.constraints, input.fromDate, toDate, input.planWeeks, loadProgressionOf(profile.methodology_preferences));
   const user = `Prepara le sedute di ${input.weeks} ${input.weeks === 1 ? "settimana" : "settimane"} per ${name}, dal ${input.fromDate} al ${toDate} compresi.
 
-Dati dell'atleta (profilo, soglie, carico recente, sedute approvate degli ultimi ${RECENT_DAYS} giorni con l'esito, sedute ancora in programma prima dell'inizio, riepilogo delle ultime quattro settimane):
-${JSON.stringify(buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace, input.zoneModels, input.upcoming ?? []), null, 2)}
+Dati dell'atleta (profilo, soglie, storico delle ultime settimane, carico recente, sedute approvate degli ultimi ${RECENT_DAYS} giorni con l'esito, sedute ancora in programma prima dell'inizio, riepilogo delle ultime quattro settimane):
+${JSON.stringify(buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace, input.zoneModels, input.upcoming ?? [], input.history ?? null), null, 2)}
 
 Motivo della pianificazione indicato dal coach:
 ${input.reason.trim() || "Nessun motivo indicato."}

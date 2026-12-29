@@ -94,6 +94,28 @@ test("rilevazioni: la più recente in cima e «Attuale», le precedenti in sola 
   expect(saved.map((e) => e.date)).toEqual(["2026-06-24", "2026-09-20", "2026-10-05", "2026-10-10"]);
 });
 
+test("volume, picco e calo non si scrivono più, ma un salvataggio non li cancella; un giorno tolto segna le sedute (ADR 0074, 0076)", async ({ page }) => {
+  const state = createState();
+  const data = () => state.tables.athletes[0].data as Record<string, any>;
+  data().training_status.detraining_period = { active: true, duration_weeks: 8, cause: "motivazionale", severity: "forte_riduzione" };
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
+  await openSection(page, "Discipline");
+  await openSection(page, "Fattori di vita");
+  await expect(page.getByLabel("Livello").first()).toBeVisible();
+  await expect(page.getByLabel(/Volume settimanale|Picco settimanale|calo degli allenamenti/)).toHaveCount(0);
+
+  // Il 15 ottobre è giovedì: «Tempo» è già approvata e inviata.
+  await openSection(page, "Vincoli e disponibilità");
+  await page.getByLabel("Giovedì: disponibile").uncheck();
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.getByText("Una seduta non sta più nei giorni o nelle durate dell'atleta: è da verificare.")).toBeVisible();
+  const flagged = state.tables.workouts.filter((w) => w.needs_review);
+  expect(flagged.map((w) => [w.title, w.needs_review])).toEqual([["Tempo", "Il giovedì non è un giorno disponibile per l'atleta."]]);
+  expect(data().training_status.detraining_period).toMatchObject({ active: true, duration_weeks: 8 });
+  expect(data().disciplines[0]).toMatchObject({ current_weekly_volume: { value: 30, unit: "km" }, peak_weekly_volume_last_12_months: { value: 50, unit: "km" } });
+});
+
 test("altezza e VO2max non sono più nella scheda, ma un salvataggio non li cancella; origine della soglia anche per la bici (ADR 0072)", async ({ page }) => {
   const state = createState();
   const data = () => state.tables.athletes[0].data as Record<string, any>;

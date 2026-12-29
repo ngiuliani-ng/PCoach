@@ -23,15 +23,14 @@ export const GUIDES = {
     { label: "Chiave API di Intervals.icu", help: "integrations.intervals_icu_api_key" }
   ] },
   "profilo-discipline": { title: "Discipline", entries: [
-    { label: "Volume settimanale attuale", help: "disciplines[].current_weekly_volume" },
-    { label: "Picco settimanale negli ultimi 12 mesi", help: "disciplines[].peak_weekly_volume_last_12_months" }
+    { label: "Livello, anni di pratica e volume", help: "disciplines" }
   ] },
   "profilo-soglie": { title: "Soglie e zone", entries: [
     { label: "Sistema di zone", help: "physiological_thresholds.running.zone_system" },
     { label: "Rilevazioni", help: "physiological_thresholds" }
   ] },
-  "profilo-stato": { title: "Stato di allenamento", entries: [
-    { label: "Calo degli allenamenti e fattori di vita", help: "training_status.lifestyle_factors" }
+  "profilo-stato": { title: "Fattori di vita", entries: [
+    { label: "Fattori di vita e nota", help: "training_status.lifestyle_factors" }
   ] },
   "profilo-obiettivi": { title: "Obiettivi", entries: [
     { label: "Periodizzazione", help: "goals.periodization_model" },

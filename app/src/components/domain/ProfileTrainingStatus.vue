@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Profilo › Stato di allenamento: calo degli allenamenti in corso e fattori di vita.
+// Profilo › Fattori di vita: cio' che chiede piu' prudenza con i carichi. Il calo degli allenamenti lo dice lo storico (ADR 0074).
 import { computed } from "vue";
 import { useAthletesStore } from "../../stores/athletes";
 import { LIFESTYLE_FACTOR_OPTIONS } from "../../constants";
@@ -17,34 +17,6 @@ function toggleLifestyleFactor(value: string) {
 </script>
 
 <template>
-  <label class="checkbox-line">
-    <input type="checkbox" v-model="profile.training_status!.detraining_period!.active" />
-    In questo momento ha un calo degli allenamenti
-  </label>
-  <div class="field-row" v-if="profile.training_status!.detraining_period!.active">
-    <label class="field"><span class="field-label">Durata (settimane)</span><input type="number" v-model.number="profile.training_status!.detraining_period!.duration_weeks" /></label>
-    <label class="field">
-      <span class="field-label">Causa</span>
-      <select v-model="profile.training_status!.detraining_period!.cause">
-        <option value="lavoro">Lavoro</option>
-        <option value="infortunio">Infortunio</option>
-        <option value="malattia">Malattia</option>
-        <option value="viaggio">Viaggio</option>
-        <option value="motivazionale">Motivazionale</option>
-        <option value="altro">Altro</option>
-      </select>
-    </label>
-    <label class="field">
-      <span class="field-label">Severità</span>
-      <select v-model="profile.training_status!.detraining_period!.severity">
-        <option value="stop_totale">Stop totale</option>
-        <option value="forte_riduzione">Forte riduzione</option>
-        <option value="lieve_riduzione">Lieve riduzione</option>
-      </select>
-    </label>
-  </div>
-
-  <h3 class="subsection-title">Fattori di vita</h3>
   <div class="checkbox-grid">
     <label v-for="[v, l] in LIFESTYLE_FACTOR_OPTIONS" :key="v" class="checkbox-line">
       <input

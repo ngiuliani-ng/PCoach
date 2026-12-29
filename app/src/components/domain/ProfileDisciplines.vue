@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// Profilo › Discipline: sport praticati, livello e volumi settimanali.
+// Profilo › Discipline: sport praticati, livello e anni. Il volume lo dice lo storico (ADR 0074).
 import { computed } from "vue";
 import { useAthletesStore } from "../../stores/athletes";
-import { TRAINING_SPORT_OPTIONS, LEVEL_OPTIONS, VOLUME_UNITS, disciplineIcon, disciplineLabel } from "../../constants";
+import { TRAINING_SPORT_OPTIONS, LEVEL_OPTIONS, disciplineIcon, disciplineLabel } from "../../constants";
 import IconButton from "../ui/IconButton.vue";
 import DisclosureMenu from "../ui/DisclosureMenu.vue";
 import { Trash2 } from "lucide-vue-next";
@@ -15,9 +15,7 @@ const profile = computed(() => athletes.currentProfile!);
 const available = computed(() => TRAINING_SPORT_OPTIONS.filter(([v]) => !profile.value.disciplines.some((d) => d.sport === v)));
 function addDiscipline(sport: string) {
   profile.value.disciplines.push({
-    sport: sport as never, level: "principiante", years_practice: undefined,
-    current_weekly_volume: { value: undefined, unit: "km" },
-    peak_weekly_volume_last_12_months: { value: undefined, unit: "km" }
+    sport: sport as never, level: "principiante", years_practice: undefined
   });
 }
 function removeDiscipline(i: number) {
@@ -44,30 +42,6 @@ function removeDiscipline(i: number) {
         </select>
       </label>
       <label class="field"><span class="field-label">Anni di pratica</span><input type="number" v-model.number="d.years_practice" /></label>
-    </div>
-    <div class="field-row">
-      <label class="field">
-        <span class="field-label">Volume settimanale attuale</span>
-        <input type="number" v-model.number="d.current_weekly_volume!.value" />
-      </label>
-      <label class="field">
-        <span class="field-label">Unità</span>
-        <select v-model="d.current_weekly_volume!.unit">
-          <option v-for="u in VOLUME_UNITS" :key="u" :value="u">{{ u }}</option>
-        </select>
-      </label>
-    </div>
-    <div class="field-row">
-      <label class="field">
-        <span class="field-label">Picco settimanale negli ultimi 12 mesi</span>
-        <input type="number" v-model.number="d.peak_weekly_volume_last_12_months!.value" />
-      </label>
-      <label class="field">
-        <span class="field-label">Unità</span>
-        <select v-model="d.peak_weekly_volume_last_12_months!.unit">
-          <option v-for="u in VOLUME_UNITS" :key="u" :value="u">{{ u }}</option>
-        </select>
-      </label>
     </div>
   </div>
   <DisclosureMenu v-if="available.length" label="Aggiungi disciplina" align="start">

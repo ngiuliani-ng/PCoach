@@ -10,6 +10,10 @@ export interface StoredWeekMeta {
   is_deload: boolean;
   /** Settimana del ciclo di carico e scarico, da 1; assente senza uno schema riconoscibile. */
   cycle_week?: number;
+  /** Fase con cui la settimana e' stata generata ("carico 2 di 3", "tapering", "gara"...); assente prima della 1.26.0. */
+  phase?: string;
+  /** Data della gara che cade nella settimana (la piu' importante), anche se non cambia la fase. */
+  race_date?: string;
 }
 
 export interface PlanWithWeeks {

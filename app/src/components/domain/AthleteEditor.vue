@@ -124,7 +124,7 @@ function onTabKeydown(event: KeyboardEvent) {
 const PROFILE_SECTIONS = [
   { id: "sec-identita", title: "Identità" }, { id: "sec-intervals", title: "Intervals.icu" },
   { id: "sec-discipline", title: "Discipline" }, { id: "sec-soglie", title: "Soglie e zone" },
-  { id: "sec-stato", title: "Stato di allenamento" }, { id: "sec-obiettivi", title: "Obiettivi" },
+  { id: "sec-stato", title: "Fattori di vita" }, { id: "sec-obiettivi", title: "Obiettivi" },
   { id: "sec-vincoli", title: "Vincoli e disponibilità" }, { id: "sec-metodologia", title: "Metodologia" },
   { id: "sec-note", title: "Note libere" }, { id: "sec-gestione", title: "Gestione scheda" }
 ];
@@ -456,7 +456,7 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
         <ProfileThresholds v-model:sport="thresholdSport" />
       </PageSection>
 
-      <PageSection id="sec-stato" title="Stato di allenamento" :open="isOpen('sec-stato')" :summary="statusSummary(profile)"
+      <PageSection id="sec-stato" title="Fattori di vita" :open="isOpen('sec-stato')" :summary="statusSummary(profile)"
         guide @toggle="toggle('sec-stato')" @guide="openGuide('profilo-stato')">
         <ProfileTrainingStatus />
       </PageSection>

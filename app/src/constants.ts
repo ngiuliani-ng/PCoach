@@ -49,8 +49,6 @@ export const LEVEL_OPTIONS: [string, string][] = [
   ["avanzato", "Avanzato"], ["esperto_agonista", "Esperto/agonista"]
 ];
 
-export const VOLUME_UNITS = ["km", "ore", "sessioni"];
-
 export const OBJECTIVE_OPTIONS: [string, string][] = [
   ["forma_fisica_generale", "Forma fisica generale"],
   ["miglioramento_ftp", "Miglioramento FTP"],
@@ -246,7 +244,6 @@ export function blankProfile(): AthleteTrainingProfile {
       swimming: { thresholds_log: [] }
     },
     training_status: {
-      detraining_period: { active: false, duration_weeks: undefined, cause: "lavoro", severity: "lieve_riduzione" },
       load_metrics_log: [],
       lifestyle_factors: [],
       lifestyle_factors_note: ""

@@ -12,6 +12,20 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- A Claude va lo storico delle ultime 8 settimane, per disciplina con minuti, km, seduta più lunga e sedute svolte (prompt 2.10.0) — volume e picco scritti a mano erano lontani dallo svolto — docs: integrazioni, modello-dati, architettura, decisioni/0074.
+- «Da fare»: «Piano da fare» quando il piano finisce entro 7 giorni, è finito o manca, e «Gare cambiate» quando una gara non corrisponde più alle settimane del piano — ci si doveva ricordare; i link aprono il dialogo e non generano nulla — docs: design-ui, modello-dati, decisioni/0076.
+- Cambiando giorni o durate massime nella scheda, le sedute da svolgere che non ci stanno più diventano «Da verificare» — restavano in piano senza segnali — docs: integrazioni, decisioni/0076.
+- Dialogo di generazione: avviso per una soglia di oltre 120 giorni con ripetute recenti o in programma — zone, passi e watt partono da lì — docs: design-ui, decisioni/0076.
+
+### Modificato
+- Tapering predefinito: 1 settimana per una gara A (era 2), nessuna per una B (era 1); una gara C non ferma più il ciclo — fino a 20 giorni di calo per una A, e una settimana di carico persa per una gara fatta come allenamento — docs: integrazioni, modello-dati, decisioni/0075.
+- La sezione «Stato di allenamento» del Profilo si chiama «Fattori di vita» — non contiene altro — docs: design-ui.
+- CTL e ATL inviati a Claude con un decimale — partivano con cinque o sei — docs: integrazioni.
+
+### Rimosso
+- Volume attuale, picco degli ultimi 12 mesi e calo degli allenamenti dalla scheda e dal messaggio a Claude — li sostituisce lo storico; i valori salvati restano nei dati — docs: modello-dati, decisioni/0074.
+
 ## [1.25.0] — 2026-12-29
 
 Dati puliti a Claude, «Ripianifica» che tocca solo il periodo scelto e nessuno scorrimento orizzontale.

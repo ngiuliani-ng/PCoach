@@ -67,7 +67,7 @@ export interface AthleteTrainingProfile {
     level: "principiante" | "intermedio" | "avanzato" | "esperto_agonista";
     years_practice?: number;
     /**
-     * Volume settimanale attuale reale (non storico), usato per capire da dove si riparte.
+     * Non più nella scheda né inviato a Claude, che riceve lo storico delle attività: resta nelle schede che lo hanno.
      */
     current_weekly_volume?: {
       value?: number;
@@ -75,7 +75,7 @@ export interface AthleteTrainingProfile {
       [k: string]: unknown;
     };
     /**
-     * Volume settimanale massimo raggiunto negli ultimi 12 mesi: serve come riferimento per il ramp-up.
+     * Non più nella scheda né inviato a Claude: resta nelle schede che lo hanno.
      */
     peak_weekly_volume_last_12_months?: {
       value?: number;
@@ -138,11 +138,11 @@ export interface AthleteTrainingProfile {
     [k: string]: unknown;
   };
   /**
-   * Fotografia dello stato di allenamento attuale: fondamentale per decidere se serve un ramp-up.
+   * Carico registrato e fattori di vita.
    */
   training_status: {
     /**
-     * Stato attuale: nessun calo, oppure reduce da un calo (con dettagli).
+     * Non più nella scheda né inviato a Claude, che lo vede dallo storico delle attività: resta nelle schede che lo hanno.
      */
     detraining_period?: {
       /**
@@ -226,7 +226,7 @@ export interface AthleteTrainingProfile {
       priority?: "A" | "B" | "C";
       target_result?: string;
       /**
-       * Settimane di tapering prima della settimana di gara. Se assente vale il predefinito per priorità: A 2, B 1, C 0.
+       * Settimane di tapering prima della settimana di gara. Se assente vale il predefinito per priorità: A 1, B 0, C 0.
        */
       taper_weeks?: number;
       /**

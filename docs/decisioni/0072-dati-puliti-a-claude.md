@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare il contesto dell'atleta inviato a Claude (`buildAthleteContextForPrompt`) o di togliere un campo dalla scheda.
 
-**Stato**: attiva. Aggiorna [0020](0020-generazione-istruzioni-separate-tracciabilita.md) e [0025](0025-sistema-di-zone-e-dati-personali-a-claude.md) per il contenuto del contesto (prompt 2.9.0).
+**Stato**: attiva. Aggiorna [0020](0020-generazione-istruzioni-separate-tracciabilita.md) e [0025](0025-sistema-di-zone-e-dati-personali-a-claude.md) per il contenuto del contesto (prompt 2.9.0). Il punto 1 è superato da [0074](0074-storico-al-posto-di-volume-e-picco.md): il calo non si invia più, lo dice lo storico.
 
 ## Contesto
 

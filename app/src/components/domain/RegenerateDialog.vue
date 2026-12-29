@@ -24,6 +24,9 @@ import type { DiffDay, Proposal } from "../../domain/regeneration";
 import { buildApplyPayload, changedAfterRequest, defaultKeep, diffCounts, isActiveStatus, isForcedKeep, parseProposal, regenerationCandidates, regenerationDiff, workoutsAfterPeriod } from "../../domain/regeneration";
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
+import { activitiesFromIntervals, activitiesFromReviews, historyStart, HISTORY_WEEKS, trainingHistory } from "../../domain/trainingHistory";
+import { oldThresholds } from "../../domain/profileWarnings";
+import { fetchActivities } from "../../services/intervals";
 import { formatMinutes } from "../../domain/workoutState";
 import WeeksOutlook from "./WeeksOutlook.vue";
 import { ChevronLeft, LoaderCircle, RotateCcw, Sparkles, X } from "lucide-vue-next";
@@ -204,6 +207,19 @@ const anyRemote = computed(() => candidates.value.some((w) => !w.completed_at &&
 // Settimane da generare: un selettore da 1 a MAX_PLAN_WEEKS, un valore fuori dai limiti non si puo' scegliere (ADR 0058).
 const WEEK_CHOICES = Array.from({ length: MAX_PLAN_WEEKS }, (_, i) => i + 1);
 
+// Zone, passi e watt partono dalla soglia: una vecchia, con ripetute in programma, merita un test (ADR 0076).
+const oldThreshold = computed(() => oldThresholds(profile.value, store.workouts, todayISO()));
+
+/** Storico per Claude (ADR 0074): attivita' di Intervals.icu o, se non risponde, quelle dei feedback settimanali. */
+async function loadHistory(reviews: { input: unknown }[]) {
+  const today = todayISO();
+  const apiKey = profile.value.integrations?.intervals_icu_api_key?.trim();
+  const res = apiKey ? await fetchActivities(apiKey, historyStart(today), today) : null;
+  return res?.ok
+    ? trainingHistory("intervals", activitiesFromIntervals(res.activities, today), store.workouts, today)
+    : trainingHistory("feedback", activitiesFromReviews(reviews, today), store.workouts, today);
+}
+
 async function generate() {
   if (starting.value || !dataReady.value) return;
   starting.value = true;
@@ -219,10 +235,12 @@ async function startGeneration() {
   // Carico aggiornato prima di chiedere il piano (trigger di sincronizzazione "generazione").
   await useIntervalsSync().syncNow(athleteId.value, profile.value.integrations?.intervals_icu_api_key);
   const preferences = settings.settings.plan_generation_prompt_template;
-  const reviews = await useReviewsStore().analysesBefore(athleteId.value, fromDate.value, REVIEW_WEEKS);
+  const allReviews = await useReviewsStore().analysesBefore(athleteId.value, fromDate.value, HISTORY_WEEKS);
+  const history = await loadHistory(allReviews);
+  const reviews = allReviews.slice(0, REVIEW_WEEKS);
   const prompt = buildPlanPrompt(
     profile.value,
-    { weeks: w, fromDate: fromDate.value, reason: reason.value, fixed: keptWorkouts.value, ...workoutsBeforePeriod(store.workouts, fromDate.value), reviews, planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models },
+    { weeks: w, fromDate: fromDate.value, reason: reason.value, fixed: keptWorkouts.value, ...workoutsBeforePeriod(store.workouts, fromDate.value), reviews, history, planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models },
     preferences
   );
   const maxTokens = planMaxTokens(w);
@@ -384,6 +402,10 @@ function dayLabel(date: string) {
           </div>
           <div v-if="restart && canRestart && after.length" class="drawer-note warn" role="note">
             Le settimane dopo il {{ formatDate(endDate, false) }} restano con le fasi di prima: il ciclo riparte solo nel periodo che generi.
+          </div>
+          <div v-if="oldThreshold" class="drawer-note warn proposal-warnings" role="note">
+            <strong>{{ oldThreshold }}</strong>
+            <p>Valuta un test: zone, passi e watt partono da lì.</p>
           </div>
           <WeeksOutlook v-if="phases.length" :phases="phases" :pattern="pattern" :recent="recentWeeks" />
           <label class="field"><span class="field-label">{{ replan ? "Cosa è cambiato" : "Indicazioni per Claude (facoltative)" }}</span>
