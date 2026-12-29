@@ -232,6 +232,8 @@ function describe(step: WorkoutStep): string[] {
 /* Tempo per zona: un elenco a barre, nome e valori scritti sulla riga. */
 .wv-zones { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); }
 .wv-zones li { display: grid; grid-template-columns: 76px minmax(80px, 1fr) 76px 40px; gap: var(--sp-3); align-items: center; }
+/* Telefono piccolo o testo ingrandito: colonne piu' strette, il pannello non scorre in orizzontale. */
+@media (max-width: 359px) { .wv-zones li { grid-template-columns: 68px minmax(24px, 1fr) 64px 36px; gap: var(--sp-2); } }
 .wv-zone-name { font-weight: 600; }
 .wv-zone-track { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .wv-zone-track span { display: block; height: 100%; border-radius: 4px; }

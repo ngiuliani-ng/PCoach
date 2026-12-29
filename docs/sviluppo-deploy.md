@@ -66,9 +66,10 @@ Centoquattordici flussi, ognuno su un progetto desktop e uno mobile (228 test al
 - `zones.spec.ts`: zone e soglie diverse da Intervals.icu, modelli di zone in Impostazioni, sedute da verificare dalla tab Anomalie, modello di zone non valido al salvataggio, azione bloccata dalle modifiche non salvate come errore che resta;
 - `feedback-ui.spec.ts`: verifica UI/UX del feedback, cioè testo salvato in automatico e dopo un ricaricamento, salvataggio non riuscito e uscita dalla scheda, «Rigenera» con le correzioni, campo che cresce, nessuna casella d'invio, settimane chiuse, nessun comando per preparare il feedback a mano;
 - `a11y.spec.ts`: controllo automatico di accessibilità (vedi sotto) su 16 schermate nei due temi, più un controllo che axe sia attivo;
+- `widths.spec.ts`: nessuno scorrimento orizzontale, della pagina o di una sua parte, a dieci larghezze da 280 a 1440px, sulle stesse schermate dell'accessibilità ([decisioni/0071](decisioni/0071-nessuno-scorrimento-orizzontale.md));
 - `ux.spec.ts`: audit UI/UX completo, cioè tab a 320 px, seduta di oggi aperta dalla Panoramica, stati delle righe e selettore dello storico, sezioni e guida, ripristini, pagina «Da fare» e contatore, controllo su Intervals.icu nella home, versione in Informazioni, toast informativo fermo con puntatore o focus e chiudibile da tastiera, focus da tastiera mai sotto l'intestazione fissa, segnaposto e controlli nativi nel tema chiaro e scuro, titoli senza salti di livello e titolo della pagina in dieci schermate, nessuna tabella dei valori sotto il grafico, titolo, tab, nuvola e inizio del contenuto fermi al cambio di tab e tab riportate sotto l'intestazione.
 
-`e2e/helpers.ts` ha `openSection`, che apre una sezione comprimibile se è chiusa.
+`e2e/helpers.ts` ha `openSection`, che apre una sezione comprimibile se è chiusa. `e2e/screens.ts` elenca le schermate controllate da `a11y.spec.ts` e `widths.spec.ts`: una schermata nuova si aggiunge lì.
 
 Gli esiti finiscono in `test-results/`, non tracciata.
 

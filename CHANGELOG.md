@@ -12,6 +12,15 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Modificato
+- Le cinque tab della scheda sono sempre tutte visibili: sul telefono si stringono e, se serve, vanno su due righe — la barra scorreva di lato e nascondeva «Anomalie» — docs: design-ui, decisioni/0071.
+
+### Corretto
+- Nessuno scorrimento orizzontale a nessuna larghezza da 280px: a 768px (tablet) sporgevano il riepilogo della settimana e l'intestazione dei feedback, sotto i 340px scorreva il tempo per zona della seduta — docs: design-ui, decisioni/0071.
+
+### Interno
+- Un test e2e controlla ogni schermata a dieci larghezze (`widths.spec.ts`); l'elenco delle schermate è condiviso con il controllo di accessibilità — docs: sviluppo-deploy.
+
 ## [1.24.0] — 2026-12-29
 
 Ultime settimane e fasi del ciclo in un solo disegno, prima di generare il piano.

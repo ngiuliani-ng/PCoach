@@ -96,34 +96,7 @@ const tab = computed<Tab>({
     else void router.replace({ name: "athlete", params: { id: routeId.value, tab: value } });
   }
 });
-// Su uno schermo stretto la barra delle tab scorre: la tab attiva si porta in vista, solo in orizzontale.
 const tabsBar = ref<HTMLElement | null>(null);
-// Tab nascoste a sinistra o a destra: la barra sfuma da quel lato, cosi' si capisce che scorre (ADR 0053).
-const tabsMore = ref({ start: false, end: false });
-function updateTabsMore() {
-  const bar = tabsBar.value;
-  if (!bar) return;
-  const max = bar.scrollWidth - bar.clientWidth;
-  tabsMore.value = { start: max > 1 && bar.scrollLeft > 1, end: max > 1 && bar.scrollLeft < max - 1 };
-}
-watch(tab, (t) => void nextTick(() => {
-  const el = document.getElementById(`tab-${t}`);
-  const bar = el?.parentElement;
-  if (el && bar && bar.scrollWidth > bar.clientWidth) {
-    const left = el.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft;
-    const right = left + el.offsetWidth;
-    if (left < bar.scrollLeft) bar.scrollLeft = left;
-    else if (right > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = right - bar.clientWidth;
-  }
-  updateTabsMore();
-}), { immediate: true });
-watch(tabsBar, (bar, _old, onCleanup) => {
-  if (!bar) return;
-  updateTabsMore();
-  const observer = new ResizeObserver(updateTabsMore);
-  observer.observe(bar);
-  onCleanup(() => observer.disconnect());
-});
 /**
  * Cambio di tab chiesto dal coach (clic o frecce): la nuova vista si apre dall'inizio. Se la pagina era
  * scorsa oltre le tab, la barra torna sotto l'intestazione sticky invece di restare a meta' della nuova
@@ -370,11 +343,9 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
     <div
       ref="tabsBar"
       class="tabs"
-      :class="{ 'more-start': tabsMore.start, 'more-end': tabsMore.end }"
       role="tablist"
       aria-label="Sezioni della scheda"
       @keydown="onTabKeydown"
-      @scroll.passive="updateTabsMore"
     >
       <button
         v-for="[key, label] in TABS"
