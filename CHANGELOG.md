@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.27.0] — 2026-12-29
+
+I minuti di ogni settimana li decide il coach prima di generare, e PCoach li fa rispettare.
+
 ### Aggiunto
 - Dialogo di generazione: tabella dei minuti. Il coach decide una settimana di carico, le sedute e il giorno del lungo; PCoach propone il livello, calcola le altre settimane e le ore compaiono nel disegno. Casella «Rientro prudente» (prompt 2.11.0) — i minuti li decideva Claude e si correggevano dopo, seduta per seduta — docs: integrazioni, design-ui, modello-dati, architettura, decisioni/0077.
 - PCoach porta le sedute di Claude ai minuti decisi senza toccare la qualità, mostra prima e dopo e dice dove non ci riesce; i minuti si cambiano anche nell'anteprima, senza generare di nuovo — anche scritti nelle indicazioni non erano rispettati — docs: integrazioni, design-ui, decisioni/0077.
