@@ -1210,7 +1210,7 @@ test("le sedute passate dicono l'esito con i minuti e l'RPE; lo storico conta le
   await expect(page.locator(".history-week h2", { hasText: "12 ott – 18 ott" })).not.toContainText("Svolte");
 });
 
-test("riepilogo della settimana: piano, cifre in colonne fisse, svolte e intensità prevista (ADR 0056, 0062)", async ({ page }) => {
+test("riepilogo della settimana: piano, cifre in colonne fisse, svolte e intensità prevista (ADR 0056, 0062, 0088)", async ({ page }) => {
   const state = createState();
   const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
   state.tables.workouts.push(
@@ -1224,17 +1224,17 @@ test("riepilogo della settimana: piano, cifre in colonne fisse, svolte e intensi
   // Settimana futura: «Svolte» senza dato. Corsa 3 × 45 min, bici 1 h 05; la bici ha 20 min in Z5 (alta).
   const fig = summary.locator(".week-figures > div");
   await expect(fig).toHaveCount(4);
-  await expect(fig.nth(0)).toHaveText(/^Sedute\s*4\s*3 da sincronizzare$/);
+  await expect(fig.nth(0)).toHaveText(/^Sedute\s*4\s*3 da sincronizzare, 1 in bozza$/);
   await expect(fig.nth(1)).toHaveText(/^Tempo\s*3 h 20 min$/);
   await expect(fig.nth(2)).toHaveText(/^Svolte\s*—$/);
   await expect(fig.nth(3)).toHaveText(/^Intensità prevista\s*bassa 90%, alta 10%$/);
   const boxes = async () => Promise.all([0, 1, 2, 3].map(async (i) => (await fig.nth(i).boundingBox())!.x));
   const before = await boxes();
 
-  // Settimana di oggi: una svolta, una non registrata e una di oggi non ancora svolta, che conta già;
+  // Settimana di oggi: una svolta, una non registrata e una di oggi ancora da svolgere, detta a parte;
   // le colonne restano dove sono.
   await page.locator(".week-nav").getByRole("button", { name: "Oggi" }).click();
-  await expect(fig.nth(2)).toHaveText(/^Svolte\s*1 di 3$/);
+  await expect(fig.nth(2)).toHaveText(/^Svolte\s*1 di 2\s*1 senza attività, oggi: 1 in programma$/);
   await expect(fig.nth(1)).toHaveText(/^Tempo\s*2 h 15 min$/);
   expect(await boxes()).toEqual(before);
 

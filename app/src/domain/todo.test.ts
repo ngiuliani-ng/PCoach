@@ -90,7 +90,7 @@ describe("piani e gare in «Da fare» (ADR 0076)", () => {
     expect(withRaces([mezza])).toEqual([]);
     const moved = withRaces([{ ...mezza, date: "2026-11-08" }]);
     expect(moved).toHaveLength(1);
-    expect(moved[0]).toMatchObject({ key: "races", tone: "warn", title: "Gare cambiate", links: [{ text: "Ripianifica" }] });
+    expect(moved[0]).toMatchObject({ key: "races", tone: "warn", title: "Gare cambiate", links: [{ text: "Ripianifica", to: { query: { dialogo: "ripianifica", da: "2026-10-19" } } }] });
     expect(moved[0].detail).toBe("«Mezza», 8 nov: la settimana del 19 ott non è più tapering, la settimana del 26 ott diventa tapering, la settimana del 2 nov diventa di gara.");
     expect(withRaces([])[0].detail).toBe("La settimana del 19 ott non è più tapering, la settimana del 26 ott non è più di gara.");
     expect(withRaces([{ ...mezza, date: "2026-10-31" }])[0].detail).toBe("«Mezza», 31 ott: nella settimana del 26 ott la gara cambia giorno.");

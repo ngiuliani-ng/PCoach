@@ -29,7 +29,7 @@ const past = computed(() => {
     const time = formatMinutes(r.minutes * 60);
     return {
       key: r.start, date: formatDate(r.start, false), time, sessions: `${r.done} su ${r.assigned}`, height: Math.round((r.minutes / max.value) * BAR_PX),
-      text: `${range(r.start, r.end)}: ${time}, ${r.done} ${r.done === 1 ? "seduta svolta" : "sedute svolte"} su ${r.assigned}`
+      text: `${range(r.start, r.end)}: ${time}, ${r.done} ${r.done === 1 ? "seduta svolta" : "sedute svolte"} su ${r.assigned}${r.partial ? `, ${r.partial} in parte` : ""}`
     };
   });
 });
@@ -62,7 +62,7 @@ const columns = computed(() => {
           <span class="outlook-sessions" aria-hidden="true">{{ w.sessions }}</span>
         </li>
       </ol>
-      <p>Ore totali, anche fuori dal piano. Sotto la data, le sedute svolte su quelle assegnate.</p>
+      <p>Ore totali, anche fuori dal piano. Sotto la data, le sedute svolte su quelle assegnate{{ recent.some((r) => r.partial) ? ", senza quelle in parte" : "" }}.</p>
     </section>
     <section class="outlook-next">
       <h3 id="outlook-next">Fasi delle settimane</h3>

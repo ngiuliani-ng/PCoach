@@ -14,7 +14,7 @@ import { useSettingsStore } from "../../stores/settings";
 import { useReviewsStore } from "../../stores/reviews";
 import { disciplineLabel, fullName, formatDate, formatSigned, todayISO } from "../../constants";
 import { parseLoadPattern, raceEvents } from "../../domain/planWeeks";
-import { formatMinutes, miniBarScaleSeconds } from "../../domain/workoutState";
+import { formatMinutes, miniBarScaleSeconds, tallyDetail } from "../../domain/workoutState";
 import { isActiveStatus } from "../../domain/regeneration";
 import { latestLoad } from "../../domain/loadChart";
 import { weekProgress } from "../../domain/weekSummary";
@@ -49,6 +49,7 @@ import ProfileGoals from "./ProfileGoals.vue";
 import ProfileConstraints from "./ProfileConstraints.vue";
 import ProfileMethodology from "./ProfileMethodology.vue";
 import SaveStatus from "../ui/SaveStatus.vue";
+import LoadError from "../ui/LoadError.vue";
 import { Download, Trash2 } from "lucide-vue-next";
 
 const athletes = useAthletesStore();
@@ -315,7 +316,10 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
 </script>
 
 <template>
-  <div v-if="!ready" class="placeholder"><p>Caricamento…</p></div>
+  <div v-if="!ready" class="placeholder">
+    <LoadError v-if="athletes.loadError" :text="athletes.loadError" @retry="athletes.init()" />
+    <p v-else>Caricamento…</p>
+  </div>
   <div class="form-wrap" v-else>
     <header class="page-header">
       <h1>{{ fullName(profile.identity) || "Nuovo atleta" }}</h1>
@@ -373,6 +377,7 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
         <div v-if="weekWorkouts.length">
           <dt>Svolte questa settimana</dt>
           <dd>{{ weekNow.due ? `${weekNow.done} di ${weekNow.due}` : "—" }}</dd>
+          <dd v-if="tallyDetail(weekNow)" class="figure-detail">{{ tallyDetail(weekNow) }}</dd>
         </div>
         <div v-if="weekWorkouts.length">
           <dt>Tempo svolto</dt>

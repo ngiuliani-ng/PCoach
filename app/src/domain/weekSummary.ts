@@ -4,7 +4,7 @@
 import { domainOf, intensityBands, modelKeyForMetric, type ZoneBands } from "@shared/workouts/intensity.ts";
 import { timeByZone, workoutTotals, type Discipline, type WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
-import { execState, isDue } from "./workoutState";
+import { executionTally, isDue, type ExecutionTally } from "./workoutState";
 import type { ZoneModels } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
 
@@ -45,27 +45,21 @@ export function weekIntensity(
 }
 
 /**
- * Avanzamento della settimana per la Panoramica (ADR 0057, 0062): sedute svolte su quelle che a oggi dovevano
- * gia' esserci, come «Svolte» nel Piano (`executionTally`): contano anche quelle di oggi non ancora svolte, le
- * future no. Il tempo svolto e' quello dell'attivita' abbinata (una seduta segnata a mano conta il previsto), sul
+ * Avanzamento della settimana per la Panoramica (ADR 0057, 0088): le sedute contate come «Svolte» nel Piano
+ * (`executionTally`), senza le future e quelle di oggi ancora da svolgere. Il tempo svolto e' quello dell'attivita' abbinata (una seduta segnata a mano conta il previsto), sul
  * previsto delle stesse sedute.
  */
-export function weekProgress<W extends Content & { status: string; planned_date: string; completed_at: string | null; activity_minutes?: number | null }>(
+export function weekProgress<W extends Content & { status: string; planned_date: string; completed_at: string | null; completion_outcome?: string | null; activity_minutes?: number | null }>(
   workouts: W[],
   today: string,
   paceOf?: (w: W) => PaceContext | null | undefined
-): { done: number; due: number; doneSeconds: number; dueSeconds: number } {
-  const out = { done: 0, due: 0, doneSeconds: 0, dueSeconds: 0 };
+): ExecutionTally & { doneSeconds: number; dueSeconds: number } {
+  const out = { ...executionTally(workouts, today), doneSeconds: 0, dueSeconds: 0 };
   for (const w of workouts) {
-    const e = execState(w, today);
-    if (!isDue(e)) continue;
+    if (!isDue(w, today)) continue;
     const planned = workoutTotals(w, paceOf?.(w)).seconds;
-    out.due++;
     out.dueSeconds += planned;
-    if (e === "done") {
-      out.done++;
-      out.doneSeconds += w.activity_minutes != null ? w.activity_minutes * 60 : planned;
-    }
+    if (w.completed_at) out.doneSeconds += w.activity_minutes != null ? w.activity_minutes * 60 : planned;
   }
   return out;
 }

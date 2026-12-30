@@ -431,7 +431,7 @@ test("intestazione della scheda: sotto il nome le discipline, su telefono nessun
   }
 });
 
-test("Panoramica: in cima la forma, le sedute e il tempo svolti nella settimana (ADR 0057, 0062)", async ({ page }) => {
+test("Panoramica: in cima la forma, le sedute e il tempo svolti nella settimana (ADR 0057, 0088)", async ({ page }) => {
   const state = createState();
   const data = state.tables.athletes[0].data as Record<string, any>;
   data.training_status.load_metrics_log = [
@@ -450,7 +450,7 @@ test("Panoramica: in cima la forma, le sedute e il tempo svolti nella settimana 
   await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
   const figures = page.locator(".overview-figures");
   await expect(figures.locator("> div").nth(0)).toHaveText(/Forma \(TSB\)\s*−4\s*dati al 8 ott/);
-  await expect(figures.locator("> div").nth(1)).toHaveText(/Svolte questa settimana\s*1 di 2$/);
+  await expect(figures.locator("> div").nth(1)).toHaveText(/Svolte questa settimana\s*1 di 2\s*1 senza attività$/);
   await expect(figures.locator("> div").nth(2)).toHaveText(/Tempo svolto\s*46 min\s*su 1 h 30 min$/);
   await expect(figures.locator("> div")).toHaveCount(4);
   if (test.info().project.name === "mobile") {

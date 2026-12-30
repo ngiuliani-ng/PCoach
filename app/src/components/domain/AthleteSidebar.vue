@@ -9,7 +9,8 @@ import { useAthletesStore } from "../../stores/athletes";
 import { useAuthStore } from "../../stores/auth";
 import { useTodoStore } from "../../stores/todo";
 import { CONNECTION_STATUS_LABELS, useConnectionStatus } from "../../composables/useConnectionStatus";
-import { disciplineLabel, fullName, formatSigned, todayISO } from "../../constants";
+import { disciplineLabel, formatDate, fullName, formatSigned, todayISO } from "../../constants";
+import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { latestLoad } from "../../domain/loadChart";
 import { confirmLeaveProfile, confirmLeaveSettings } from "../../router";
 import IconButton from "../ui/IconButton.vue";
@@ -45,7 +46,9 @@ const items = computed(() => {
     const p = athletes.athletes[a.id];
     const disciplines = (p?.disciplines || []).map((d) => disciplineLabel(d.sport)).join(", ");
     const last = latestLoad(p?.training_status?.load_metrics_log as { date?: string; tsb?: number | null }[] | undefined, today);
-    return { ...a, disciplines, tsb: last ? formatSigned(last.tsb) : null };
+    // Un valore fermo da piu' di un giorno dice di quando e', come nella Panoramica (ADR 0088).
+    const old = last && last.date < addDaysISO(today, -1) ? `, ${formatDate(last.date, false)}` : "";
+    return { ...a, disciplines, tsb: last ? `${formatSigned(last.tsb)}${old}` : null };
   });
 });
 
@@ -90,7 +93,7 @@ async function onSignOut() {
         </span>
       </li>
       <li v-if="items.length === 0 && !isDraftOpen" class="empty-list">
-        Nessun atleta. Crea la prima scheda con «Nuovo atleta».
+        {{ athletes.loadError ? "Elenco non letto." : athletes.loaded ? "Nessun atleta. Crea la prima scheda con «Nuovo atleta»." : "Caricamento…" }}
       </li>
       <li
         v-for="a in items"

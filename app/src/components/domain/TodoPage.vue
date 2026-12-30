@@ -4,6 +4,7 @@
 import { onMounted } from "vue";
 import { useAthletesStore } from "../../stores/athletes";
 import { useTodoStore } from "../../stores/todo";
+import LoadError from "../ui/LoadError.vue";
 import { CircleAlert, CircleCheck, Clock, TriangleAlert } from "lucide-vue-next";
 
 const athletes = useAthletesStore();
@@ -17,7 +18,10 @@ const ICONS = { err: CircleAlert, warn: TriangleAlert, info: Clock };
 
 <template>
   <div class="form-wrap todo-page">
-    <p v-if="!athletes.loaded" class="placeholder">Caricamento…</p>
+    <div v-if="!athletes.loaded" class="placeholder">
+      <LoadError v-if="athletes.loadError" :text="athletes.loadError" @retry="athletes.init()" />
+      <p v-else>Caricamento…</p>
+    </div>
     <div v-else-if="!athletes.sortedList.length" class="placeholder">
       <h1>Nessun atleta</h1>
       <p>Crea la prima scheda con «Nuovo atleta» nell'elenco: nome, discipline e obiettivi bastano per generare un piano.</p>
@@ -26,9 +30,9 @@ const ICONS = { err: CircleAlert, warn: TriangleAlert, info: Clock };
       <header class="page-header">
         <h1>Da fare</h1>
       </header>
-      <p v-if="todo.error" class="drawer-note error" role="alert">{{ todo.error }}</p>
-      <p v-else-if="!todo.loaded" class="helper-text">Controllo gli atleti…</p>
-      <section v-else-if="!todo.list.length" class="block todo-empty">
+      <LoadError v-if="todo.error" :text="todo.error" @retry="todo.refresh()" />
+      <p v-if="!todo.loaded" class="helper-text" :hidden="!!todo.error">Controllo gli atleti…</p>
+      <section v-else-if="!todo.list.length" class="block todo-empty" :hidden="!!todo.error">
         <CircleCheck :size="20" aria-hidden="true" />
         <div>
           <h2>Niente da fare</h2>

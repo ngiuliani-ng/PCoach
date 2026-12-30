@@ -48,6 +48,12 @@ describe("settimane del piano", () => {
     expect(replanPeriod("2026-10-11", ["2026-10-14"], "2026-10-11")).toEqual({ fromDate: "2026-10-12", weeks: 1, planOver: false });
     expect(replanPeriod("2026-10-11", ["2026-10-09"], "2026-10-07")).toEqual({ fromDate: "2026-10-08", weeks: 1, planOver: true });
     expect(replanPeriod(null, [], "2026-10-07").planOver).toBe(true);
+    // Primo giorno indicato da un link (ADR 0088): la settimana in corso, o la prima con una gara cambiata.
+    expect(replanPeriod("2026-11-08", [], "2026-10-12", "2026-10-12")).toEqual({ fromDate: "2026-10-12", weeks: 4, planOver: false });
+    expect(replanPeriod("2026-11-22", [], "2026-10-12", "2026-11-09")).toEqual({ fromDate: "2026-11-09", weeks: 2, planOver: false });
+    // Passato o oltre la fine del piano: vale il periodo di sempre.
+    expect(replanPeriod("2026-10-25", [], "2026-10-07", "2026-10-01").fromDate).toBe("2026-10-12");
+    expect(replanPeriod("2026-10-25", [], "2026-10-07", "2026-11-02").fromDate).toBe("2026-10-12");
   });
 });
 

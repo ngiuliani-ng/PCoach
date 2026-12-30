@@ -12,6 +12,27 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+Le correzioni dell'analisi UI/UX del 30 dicembre: l'app dice com'è davvero e non perde il lavoro del coach.
+
+### Modificato
+- «Svolte» conta allo stesso modo ovunque: svolte per intero, con a parte «2 in parte, 1 senza attività» e «oggi: 1 in programma» — la stessa settimana era 9 di 10 nel Piano e 7 su 10 nel Feedback — docs: design-ui, decisioni/0088.
+- «Ripianifica» parte da oggi se aperto da «La settimana che inizia», e dalla prima settimana che cambia se aperto da «Gare cambiate», con il motivo in cima — la settimana da cambiare restava fuori — docs: design-ui, decisioni/0088.
+
+### Corretto
+- «Rigenera» su un feedback approvato chiede conferma — sostituiva il messaggio del coach, che poi non si vedeva più — docs: design-ui, decisioni/0088.
+- Il feedback avvisa se una seduta senza attività ora risulta svolta — un'attività arrivata dopo la valutazione lasciava scritto «Nessuna attività registrata» — docs: design-ui, decisioni/0088.
+- Dopo «Approva» e «Rigenera» la pagina resta dov'è, la rotella è sul pulsante premuto e mentre Claude riscrive il campo non si modifica — il messaggio usciva dallo schermo e il testo scritto intanto si perdeva — docs: design-ui, decisioni/0088.
+- «Ripianifica», «Prosegui» e «Genera» chiedono conferma prima di chiudersi se ci sono minuti, nota o sedute scelte; cambiando la data le spunte restano — bastava un clic fuori per perdere tutto — docs: design-ui, decisioni/0088.
+- Piano: con sedute in bozza non dice più «allineata con Intervals.icu» — l'atleta poteva restare senza sedute — docs: design-ui, decisioni/0088.
+- Durante l'attesa di Claude il testo dice di tenere aperta la pagina, e il browser chiede conferma prima di chiuderla — prometteva di ritrovare la proposta, ma ricaricando si perdeva — docs: limiti-roadmap, decisioni/0088.
+- Una lettura non riuscita lo dice e offre «Riprova» — sembrava che non ci fossero feedback o atleti — docs: design-ui, decisioni/0088.
+- Cambiando atleta mentre Claude rigenera un feedback, la frase della settimana ridotta non finisce più nel messaggio dell'altro atleta — poteva essere salvata nella bozza sbagliata — docs: nessuno.
+- «Da fare» si aggiorna tornando sulla finestra — lasciata aperta mostrava l'elenco vecchio — docs: decisioni/0088.
+- Errori di Claude in italiano, con che cosa fare; nella barra laterale un TSB fermo ha la data — si leggeva «Overloaded», e un valore vecchio sembrava di oggi — docs: design-ui, decisioni/0088.
+
+### Interno
+- Solo app: nessuna migrazione; le Edge Function si ripubblicano per allineare la versione — docs: nessuno.
+
 ## [1.34.1] — 2026-12-30
 
 ### Corretto

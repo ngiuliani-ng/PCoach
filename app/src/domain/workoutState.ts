@@ -67,24 +67,40 @@ export function execBadgeText(
   return `${label} ${pair}`;
 }
 
-/** Seduta che a oggi conta nel totale di «Svolte»: svolta, oppure attiva con la data passata o di oggi. */
-export function isDue(e: ExecState | null): boolean {
-  return e === "done" || e === "unrecorded" || e === "today";
+/** Seduta che a oggi conta nel totale di «Svolte»: svolta, oppure approvata con la data passata. Quella di oggi non ancora
+ * svolta si dice a parte; una bozza passata l'atleta non l'ha mai avuta, e non conta, come nel feedback (ADR 0088). */
+export function isDue(w: { status: string; planned_date: string; completed_at: string | null }, today: string): boolean {
+  const e = execState(w, today);
+  return e === "done" || (e === "unrecorded" && w.status !== "draft");
 }
 
+/** Conteggio di «Svolte» (ADR 0088): `due` = svolte + in parte + senza attivita'; `today`: quelle di oggi ancora da svolgere. */
+export interface ExecutionTally { done: number; partial: number; missing: number; due: number; today: number }
+type Tallied = { status: string; planned_date: string; completed_at: string | null; completion_outcome?: string | null };
+
 /**
- * Sedute svolte fra quelle previste fino a oggi (attive, svolte o con la data passata o di oggi): "Svolte 3 di 4"
- * (ADR 0056). Le sedute di oggi contano anche se non ancora svolte; le future no.
+ * Sedute svolte per intero fra quelle previste fino a ieri, piu' quelle di oggi gia' svolte: la stessa regola del
+ * feedback, in ogni schermata (ADR 0088). «In parte» e «senza attivita'» sono contate a parte; le future no.
  */
-export function executionTally(workouts: { status: string; planned_date: string; completed_at: string | null }[], today: string): { done: number; due: number } {
-  let done = 0;
-  let due = 0;
+export function executionTally(workouts: Tallied[], today: string): ExecutionTally {
+  const t: ExecutionTally = { done: 0, partial: 0, missing: 0, due: 0, today: 0 };
   for (const w of workouts) {
     const e = execState(w, today);
-    if (e === "done") done++;
-    if (isDue(e)) due++;
+    if (e === "today") t.today++;
+    if (!isDue(w, today)) continue;
+    t.due++;
+    if (e === "unrecorded") t.missing++;
+    else if (isPartlyDone(w)) t.partial++;
+    else t.done++;
   }
-  return { done, due };
+  return t;
+}
+
+/** Cio' che «7 di 10» non dice: «2 in parte, 1 senza attività, oggi: 1 in programma»; "" se non c'e' altro. */
+export function tallyDetail(t: ExecutionTally): string {
+  return [
+    t.partial ? `${t.partial} in parte` : "", t.missing ? `${t.missing} senza attività` : "", t.today ? `oggi: ${t.today} in programma` : ""
+  ].filter(Boolean).join(", ");
 }
 
 /** Seduta riconosciuta da Intervals.icu a cui manca la fatica percepita: il coach puo' aggiungerla (ADR 0086). */

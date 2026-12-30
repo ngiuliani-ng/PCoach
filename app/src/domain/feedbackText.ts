@@ -34,7 +34,7 @@ export function coachKpis(input: Input | null | undefined): Kpi[] {
   const a = adherenceOf(m);
   const s = m.sessions;
   const done = s.completed + s.moved;
-  const missing = [s.not_recorded && `${s.not_recorded} senza attività`, s.partial && `${s.partial} in parte`, s.unknown && `${s.unknown} non valutabili`, s.pending && `${s.pending} in programma`].filter(Boolean);
+  const missing = [s.partial && `${s.partial} in parte`, s.not_recorded && `${s.not_recorded} senza attività`, s.unknown && `${s.unknown} non valutabili`, s.pending && `${s.pending} in programma`].filter(Boolean);
   const kpis: Kpi[] = [
     { label: "Aderenza", value: a.pct !== null ? `${a.pct}%` : "n.c.", detail: a.pct !== null ? `su ${m.completion_rate.denominator} valutabili` : a.reason === "no_past" ? "nessuna seduta passata" : "troppe non valutabili" },
     { label: "Sedute svolte", value: `${done} su ${s.assigned}`, detail: [...missing, s.extra ? `${s.extra} extra` : ""].filter(Boolean).join(", ") || "tutte svolte" }

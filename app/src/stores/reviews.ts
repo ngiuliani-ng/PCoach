@@ -40,6 +40,7 @@ export type ActionResult = { ok: boolean; message: string };
 export type TextState = "pending" | "saving" | "failed";
 /** Attesa dopo l'ultima battuta prima di salvare il testo (ADR 0038). */
 export const TEXT_SAVE_DELAY_MS = 1000;
+const NOT_READ = "Non riesco a leggere i feedback: controlla la connessione e riprova.";
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Bozze per cui l'errore di salvataggio e' gia' stato mostrato: non si ripete a ogni nuovo tentativo. */
 const notified = new Set<string>();
@@ -49,6 +50,8 @@ export const useReviewsStore = defineStore("reviews", {
     athleteId: null as string | null,
     reviews: [] as ReviewRecord[],
     loading: false,
+    /** Lettura non riuscita: non vuol dire «nessun feedback» (ADR 0088). */
+    loadError: "",
     /** Id della valutazione su cui e' in corso un'azione. */
     busy: null as string | null,
     /** Testo mostrato nel campo di ogni bozza: quello del coach se l'ha corretto, altrimenti quello di Claude. */
@@ -66,12 +69,15 @@ export const useReviewsStore = defineStore("reviews", {
     async load(athleteId: string | null) {
       this.athleteId = athleteId;
       this.reviews = [];
+      this.loadError = "";
       if (!athleteId || !supabase) return;
       this.loading = true;
-      const { data } = await supabase.from("weekly_reviews").select(COLUMNS).eq("athlete_id", athleteId)
+      const { data, error } = await supabase.from("weekly_reviews").select(COLUMNS).eq("athlete_id", athleteId)
         .order("period_start", { ascending: false }).order("revision", { ascending: false }).limit(60);
-      if (this.athleteId === athleteId) this.setRows((data ?? []) as ReviewRecord[]);
+      if (this.athleteId !== athleteId) return; // nel frattempo e' stato aperto un altro atleta
       this.loading = false;
+      this.loadError = error ? NOT_READ : "";
+      if (!error) this.setRows((data ?? []) as ReviewRecord[]);
     },
     /** Rilegge le valutazioni senza svuotare l'elenco (aggiornamento in background). */
     /** Righe lette dal database; il testo di una bozza non ancora salvato resta quello del campo. */
@@ -133,6 +139,12 @@ export const useReviewsStore = defineStore("reviews", {
       }
       delete this.unsavedText[id];
       notified.delete(id);
+      // Nessuna riga: la bozza e' stata approvata o riscritta. Se non l'ha approvata il coach, il testo non e' salvato: lo si dice.
+      if (!saved && !this.busy) {
+        await this.refresh();
+        const now = this.reviews.find((r) => r.id === id);
+        if (now && now.status !== "approved" && !quiet) showToast("Questo feedback è stato riscritto nel frattempo: l'ultima modifica al testo non è salvata.", "error");
+      }
       return true;
     },
     /** Uscita senza salvare: si torna al testo salvato sul server. */
@@ -158,18 +170,23 @@ export const useReviewsStore = defineStore("reviews", {
       delete this.unsavedText[id];
       delete this.texts[id];
     },
-    async refresh() {
-      if (!this.athleteId || !supabase) return;
+    async refresh(): Promise<boolean> {
+      if (!this.athleteId || !supabase) return true;
       const id = this.athleteId;
       const { data, error } = await supabase.from("weekly_reviews").select(COLUMNS).eq("athlete_id", id)
         .order("period_start", { ascending: false }).order("revision", { ascending: false }).limit(60);
-      if (!error && this.athleteId === id) this.setRows((data ?? []) as ReviewRecord[]);
+      if (!error && this.athleteId === id) {
+        this.loadError = "";
+        this.setRows((data ?? []) as ReviewRecord[]);
+      }
+      return !error;
     },
     async run(key: string, action: () => ReturnType<typeof api.regenerateReview>,success: (status: string) => string): Promise<ActionResult> {
       this.busy = key;
       try {
         const res = await action();
-        await this.load(this.athleteId);
+        // Senza svuotare l'elenco: la pagina resta dov'e' e l'esito si vede dove si e' premuto (ADR 0088).
+        if (!(await this.refresh())) this.loadError = NOT_READ;
         return res.ok ? { ok: true, message: success(res.data.status) } : { ok: false, message: res.error };
       } finally {
         this.busy = null;

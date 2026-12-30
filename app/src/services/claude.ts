@@ -2,6 +2,7 @@
 // browser). Restituisce anche modello, stop_reason e consumo di token, salvati con la generazione.
 import { supabase, supabaseUrl, supabaseAnonKey } from "./supabase";
 import { PLAN_EFFORT } from "@shared/claude/request.ts";
+import { claudeErrorText } from "../domain/claudeErrors";
 
 export interface ClaudeUsage {
   input_tokens?: number;
@@ -41,7 +42,7 @@ export async function callClaudeProxy(
       return { ok: false, error: "Claude ha impiegato più del tempo massimo consentito (150 s): riprova o riduci le settimane." };
     }
     if (!res.ok || !data || data.error) {
-      return { ok: false, error: (data && data.error) || `Errore proxy (${res.status})` };
+      return { ok: false, error: data?.error ? claudeErrorText(String(data.error)) : `Il server non ha risposto come previsto (errore ${res.status}). Riprova fra qualche minuto.` };
     }
     // Rifiuto dei filtri di sicurezza di Claude: risposta 200 senza un piano da leggere.
     if (data.stop_reason === "refusal") {
@@ -57,7 +58,7 @@ export async function callClaudeProxy(
       id: data.id ?? null
     };
   } catch {
-    return { ok: false, error: "Impossibile contattare la Edge Function claude-proxy." };
+    return { ok: false, error: "Non riesco a raggiungere il server: controlla la connessione e riprova." };
   }
 }
 

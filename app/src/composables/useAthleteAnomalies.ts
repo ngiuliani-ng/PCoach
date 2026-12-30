@@ -3,6 +3,7 @@
 // Intervals.icu) e porta l'azione per sistemarla. L'elenco non ha gruppi: prima cio'
 // che e' gia' fallito, poi cio' che va sistemato. Zone e soglie si confrontano con Intervals.icu all'apertura della
 // scheda, sul profilo salvato (ADR 0029, 0030).
+import { claudeErrorText } from "../domain/claudeErrors";
 import { computed, ref, watch } from "vue";
 import { useAthletesStore } from "../stores/athletes";
 import { useSettingsStore } from "../stores/settings";
@@ -267,7 +268,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
         out.push({
           key: `review-${r.id}`, group: "feedback", tone: "err",
           title: `Feedback della settimana ${week} non preparato`,
-          detail: r.error || "Valutazione non riuscita.",
+          detail: r.error ? claudeErrorText(r.error) : "Valutazione non riuscita.",
           actions: [{ label: "Apri il feedback", kind: "go", run: () => nav.openFeedback(r.id) }]
         });
       }

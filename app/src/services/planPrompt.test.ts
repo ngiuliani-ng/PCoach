@@ -224,7 +224,7 @@ describe("buildPlanPrompt", () => {
     } as unknown as RecentReview;
     const [r] = buildAthleteContextForPrompt(profile, [], [review]).recent_reviews;
     expect(r!.volume_per_disciplina.cycling).toMatchObject({ previsti_min: 205, svolti_min: 177, extra_min: 286, totale_svolto_min: 463 });
-    expect(reviewFacts(review)).toEqual({ start: "2026-12-21", end: "2026-12-27", done: 1, assigned: 5, minutes: 463 });
+    expect(reviewFacts(review)).toEqual({ start: "2026-12-21", end: "2026-12-27", done: 1, partial: 0, assigned: 5, minutes: 463 });
     expect(reviewFacts({ ...review, input: {} as RecentReview["input"] })).toBeNull();
     expect(PLAN_RULES).toContain('"storico_allenamento"');
   });

@@ -68,13 +68,13 @@ type DisciplineVolume = { planned_min: number; matched_min: number; extra_min?: 
 /** Settimane di riepilogo inviate a Claude e mostrate al coach prima di generare (ADR 0067). */
 export const REVIEW_WEEKS = 4;
 
-/** Sedute svolte e minuti realmente svolti in una settimana, attivita' fuori piano comprese; null se il contratto e' incompleto. */
-export function reviewFacts(r: RecentReview): { start: string; end: string; done: number; assigned: number; minutes: number } | null {
+/** Sedute svolte per intero e in parte (ADR 0088) e minuti realmente svolti in una settimana, attivita' fuori piano comprese; null se il contratto e' incompleto. */
+export function reviewFacts(r: RecentReview): { start: string; end: string; done: number; partial: number; assigned: number; minutes: number } | null {
   const m = r.input?.metrics;
   if (!m?.sessions) return null;
   const volumes = Object.values((m.by_discipline ?? {}) as Record<string, DisciplineVolume>);
   return {
-    start: r.period_start, end: r.period_end, done: m.sessions.completed + m.sessions.partial, assigned: m.sessions.assigned,
+    start: r.period_start, end: r.period_end, done: m.sessions.completed + m.sessions.moved, partial: m.sessions.partial, assigned: m.sessions.assigned,
     minutes: volumes.reduce((t, v) => t + (v.observed_min ?? v.matched_min), 0)
   };
 }

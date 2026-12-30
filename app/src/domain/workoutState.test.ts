@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { execBadgeText, executionTally, MINI_BAR_MIN_SECONDS, miniBarScaleSeconds, STATE_LABELS, versionLabel } from "./workoutState";
+import { execBadgeText, executionTally, tallyDetail, MINI_BAR_MIN_SECONDS, miniBarScaleSeconds, STATE_LABELS, versionLabel } from "./workoutState";
 
 describe("glossario degli stati (D-03)", () => {
   it("un nome per concetto, senza parole con la stessa radice su assi diversi", () => {
@@ -53,9 +53,14 @@ describe("esito delle sedute nelle righe (ADR 0056)", () => {
     expect(execBadgeText(w({ status: "cancelled" }), today, 2700)).toBeNull();
   });
 
-  it("svolte fra le sedute previste fino a oggi: oggi conta anche se non svolta, futuro e annullate no", () => {
-    const list = [done(), done({ planned_date: today }), w(), w({ planned_date: today }), w({ planned_date: "2026-10-12" }), w({ status: "cancelled" })];
-    expect(executionTally(list, today)).toEqual({ done: 2, due: 4 });
-    expect(executionTally([], today)).toEqual({ done: 0, due: 0 });
+  it("svolte, in parte e senza attività contate a parte; oggi non è una mancanza, futuro e annullate non contano (ADR 0088)", () => {
+    const list = [done(), done({ planned_date: today }), done({ completion_outcome: "partial" }), done({ completion_outcome: "short" }), w(), w({ planned_date: today }), w({ planned_date: "2026-10-12" }), w({ status: "cancelled" })];
+    const t = executionTally(list, today);
+    expect(t).toEqual({ done: 2, partial: 2, missing: 1, due: 5, today: 1 });
+    expect(tallyDetail(t)).toBe("2 in parte, 1 senza attività, oggi: 1 in programma");
+    expect(tallyDetail(executionTally([done()], today))).toBe("");
+    // Una bozza passata non è mai arrivata all'atleta: non è una seduta mancata.
+    expect(executionTally([done(), w({ status: "draft" })], today)).toMatchObject({ done: 1, missing: 0, due: 1 });
+    expect(executionTally([], today)).toEqual({ done: 0, partial: 0, missing: 0, due: 0, today: 0 });
   });
 });

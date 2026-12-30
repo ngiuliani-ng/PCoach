@@ -201,10 +201,14 @@ function lastCovered(planEnd: string | null | undefined, activeDates: string[]):
 /**
  * Periodo proposto da «Ripianifica»: dal lunedi' prossimo alla fine del piano, al massimo MAX_PLAN_WEEKS.
  * `planOver`: dopo domenica il piano non ha altre settimane; resta da rifare solo questa, da domani.
+ * `from`: primo giorno indicato da chi apre il dialogo (la settimana che inizia, una gara cambiata: ADR 0088).
  */
-export function replanPeriod(planEnd: string | null | undefined, activeDates: string[], today: string): { fromDate: string; weeks: number; planOver: boolean } {
+export function replanPeriod(planEnd: string | null | undefined, activeDates: string[], today: string, from?: string | null): { fromDate: string; weeks: number; planOver: boolean } {
   const monday = addDaysISO(weekStartISO(today), 7);
   const last = lastCovered(planEnd, activeDates);
+  if (from && from >= today && from <= last) {
+    return { fromDate: from, weeks: Math.min(MAX_PLAN_WEEKS, Math.floor(daysBetween(weekStartISO(from), last) / 7) + 1), planOver: last < monday };
+  }
   if (last < monday) return { fromDate: addDaysISO(today, 1), weeks: 1, planOver: true };
   return { fromDate: monday, weeks: Math.min(MAX_PLAN_WEEKS, Math.floor(daysBetween(monday, last) / 7) + 1), planOver: false };
 }

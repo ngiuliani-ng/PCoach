@@ -16,10 +16,10 @@ async function call(body: Record<string, unknown>): Promise<Response<Outcome>> {
       body: JSON.stringify(body)
     });
     const data = await res.json().catch(() => null);
-    if (!res.ok || !data || data.error) return { ok: false, error: (data && data.error) || `Errore del feedback (${res.status}).` };
+    if (!res.ok || !data || data.error) return { ok: false, error: (data && data.error) || `Il server non ha risposto come previsto (errore ${res.status}). Riprova fra qualche minuto.` };
     return { ok: true, data: data as Outcome };
   } catch {
-    return { ok: false, error: "Impossibile contattare il servizio del feedback." };
+    return { ok: false, error: "Non riesco a raggiungere il server: controlla la connessione e riprova." };
   }
 }
 

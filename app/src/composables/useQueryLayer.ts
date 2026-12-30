@@ -3,7 +3,8 @@
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-export function useQueryLayer(key: string) {
+/** `extras`: parametri che valgono solo per l'apertura da un link; aprendo o chiudendo il livello da qui si tolgono. */
+export function useQueryLayer(key: string, extras: string[] = []) {
   const route = useRoute();
   const router = useRouter();
   const value = computed(() => {
@@ -13,7 +14,9 @@ export function useQueryLayer(key: string) {
 
   /** Apre il livello con una nuova voce della cronologia (o la sostituisce se il livello e' gia' aperto). */
   function open(v: string) {
-    const location = { query: { ...route.query, [key]: v } };
+    const query = { ...route.query, [key]: v };
+    for (const x of extras) delete query[x];
+    const location = { query };
     void (value.value ? router.replace(location) : router.push(location));
   }
 
@@ -24,7 +27,7 @@ export function useQueryLayer(key: string) {
    */
   function close() {
     const query = { ...route.query };
-    delete query[key];
+    for (const x of [key, ...extras]) delete query[x];
     const target = router.resolve({ path: route.path, query }).fullPath;
     const back = (window.history.state as { back?: string | null } | null)?.back;
     if (back === target) router.back();

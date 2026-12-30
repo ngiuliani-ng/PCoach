@@ -47,6 +47,10 @@ La lettura del carico (wellness e attività) non ha retry/backoff: l'errore comp
 
 Ogni scheda atleta è un unico blob `jsonb` (`athletes.data`). Il salvataggio scrive l'intero blob, non singoli campi. **Mitigazione**: controllo di concorrenza ottimistico su `updated_at` (vedi [backend.md](backend.md) e [decisioni/0005-concorrenza-ottimistica-sync-mirata.md](decisioni/0005-concorrenza-ottimistica-sync-mirata.md)) — un salvataggio concorrente che trova `updated_at` cambiato viene rifiutato con avviso, invece di sovrascrivere silenziosamente. Resta un rischio se due modifiche avvengono a schermi diversi senza ricaricare: l'ultima a salvare "vince" solo se nessun'altra scrittura è intervenuta nel frattempo. Le sedute non sono in questo blob: hanno tabelle e revisioni proprie (vedi [modello-dati.md](modello-dati.md#sedute-e-piani)).
 
+## Proposta di Claude in arrivo
+
+Una proposta la salva l'app quando arriva la risposta, non il server: ricaricando o chiudendo la pagina durante l'attesa si perde, e il browser chiede conferma prima ([decisioni/0088](decisioni/0088-stati-veri-e-niente-lavoro-perso.md)). Una volta arrivata resta salvata e si ritrova riaprendo il dialogo.
+
 ## Feedback settimanale
 
 Limiti noti dell'analisi ([decisioni/0019](decisioni/0019-feedback-analisi-deterministica-approvazione.md)), con le fasi successive della roadmap dell'audit ([06](audit/2026-10-feedback/06-target-architecture-and-roadmap.md)):

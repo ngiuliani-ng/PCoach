@@ -41,7 +41,11 @@ const mostlyMissed = computed(() => {
 });
 const NAMES: Record<string, string> = { scarico: "di scarico", tapering: "di tapering", gara: "di gara", raccordo: "leggera" };
 const nameOf = (phase: string) => NAMES[phase] ?? "leggera";
-const replan = () => void router.push({ name: "athlete", params: { id: props.review.athlete_id, tab: "piano" }, query: { dialogo: "ripianifica" } });
+/** Dalla settimana che inizia, non dal lunedi' prossimo (ADR 0088). */
+const replan = () => {
+  const from = start.value > todayISO() ? start.value : todayISO();
+  void router.push({ name: "athlete", params: { id: props.review.athlete_id, tab: "piano" }, query: { dialogo: "ripianifica", da: from } });
+};
 </script>
 
 <template>

@@ -8,7 +8,8 @@ import type { StoredWeekMeta } from "@shared/workouts/planWeek.ts";
 import { missingThresholds } from "@shared/workouts/thresholds.ts";
 import { formatDate } from "../constants";
 import { raceEvents } from "./planWeeks";
-import { raceChanges } from "./raceChanges";
+import { claudeErrorText } from "./claudeErrors";
+import { raceChanges, raceChangesFrom } from "./raceChanges";
 import { unsentOf, type Linked, type Rows, type SendableWorkout } from "./sendPlan";
 
 export interface TodoWorkout {
@@ -122,7 +123,7 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
       const to = athleteRoute(a.id, "feedback", { feedback: r.id });
       if (r.status === "draft") items.push({ key: `review-${r.id}`, tone: "info", title: `Feedback della ${label} da approvare`, links: [{ text: "Apri il feedback", to }] });
       else if (r.status === "analysis_failed" || r.status === "generation_failed") {
-        items.push({ key: `review-${r.id}`, tone: "err", title: `Feedback della ${label} non preparato`, detail: r.error ?? undefined, links: [{ text: "Apri il feedback", to }] });
+        items.push({ key: `review-${r.id}`, tone: "err", title: `Feedback della ${label} non preparato`, detail: r.error ? claudeErrorText(r.error) : undefined, links: [{ text: "Apri il feedback", to }] });
       }
     }
 
@@ -158,8 +159,9 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
         items.push({ key: "plan", tone: over ? "warn" : "info", title: "Piano da fare", detail: `Il piano ${over ? "è finito" : "finisce"} ${weekdayName(end)} ${formatDate(end, false)}.`,
           links: [{ text: "Prosegui il piano", to: athleteRoute(a.id, "piano", { dialogo: "prosegui" }) }] });
       }
-      const changes = raceChanges(plan?.weeks_meta ?? [], raceEvents(a.profile?.goals?.target_events), today);
-      if (changes) items.push({ key: "races", tone: "warn", title: "Gare cambiate", detail: changes, links: [{ text: "Ripianifica", to: athleteRoute(a.id, "piano", { dialogo: "ripianifica" }) }] });
+      const races = raceEvents(a.profile?.goals?.target_events);
+      const changes = raceChanges(plan?.weeks_meta ?? [], races, today);
+      if (changes) items.push({ key: "races", tone: "warn", title: "Gare cambiate", detail: changes, links: [{ text: "Ripianifica", to: athleteRoute(a.id, "piano", { dialogo: "ripianifica", da: raceChangesFrom(plan?.weeks_meta ?? [], races, today)! }) }] });
     }
 
     // Sedute.

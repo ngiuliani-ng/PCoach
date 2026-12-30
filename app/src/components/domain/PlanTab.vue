@@ -4,7 +4,7 @@
 // "Ripianifica" e "Sincronizza settimana".
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
-import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
+import { addDaysISO, isISODate, weekStartISO } from "@shared/workouts/calendar.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
 import { validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
 import { useWorkoutsStore, type GenerationKind, type WorkoutRecord } from "../../stores/workouts";
@@ -14,7 +14,7 @@ import { choiceDialog } from "../../composables/useConfirmDialog";
 import { DAY_LABELS, formatDate, todayISO } from "../../constants";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { useZoneChange } from "../../composables/useZoneChange";
-import { execState, executionTally, formatMinutes, isPartlyDone, miniBarScaleSeconds, STATE_LABELS } from "../../domain/workoutState";
+import { execState, executionTally, formatMinutes, isPartlyDone, miniBarScaleSeconds, STATE_LABELS, tallyDetail } from "../../domain/workoutState";
 import { isActiveStatus } from "../../domain/regeneration";
 import { zoneLimits } from "../../domain/athlete";
 import { intensityText, weekIntensity, workoutBands } from "../../domain/weekSummary";
@@ -24,6 +24,7 @@ import WorkoutDrawer from "./WorkoutDrawer.vue";
 import RegenerateDialog from "./RegenerateDialog.vue";
 import SyncWeekDialog from "./SyncWeekDialog.vue";
 import DisclosureMenu from "../ui/DisclosureMenu.vue";
+import LoadError from "../ui/LoadError.vue";
 import { CalendarPlus, CalendarSync, CheckCheck, ChevronLeft, ChevronRight, CloudUpload, Info, Sparkles } from "lucide-vue-next";
 
 const emit = defineEmits<{ (e: "go-profile", section: string): void }>();
@@ -40,7 +41,9 @@ const linkedWeek = typeof route.query.settimana === "string" && /^\d{4}-\d{2}-\d
 const weekStart = ref(weekStartISO(linkedWeek ?? today));
 // Pannello della seduta e dialoghi nell'URL (?seduta=…, ?dialogo=…): «indietro» li chiude.
 const workoutLayer = useQueryLayer("seduta");
-const dialogLayer = useQueryLayer("dialogo");
+// `da`: primo giorno di «Ripianifica» quando un link lo indica (ADR 0088).
+const dialogLayer = useQueryLayer("dialogo", ["da"]);
+const replanFrom = computed(() => (typeof route.query.da === "string" && isISODate(route.query.da) ? route.query.da : null));
 const guideLayer = useQueryLayer("guida");
 const openId = computed(() => (workoutLayer.value.value && store.byId(workoutLayer.value.value) ? workoutLayer.value.value : null));
 const DIALOG_KINDS: Record<string, GenerationKind> = { genera: "initial", prosegui: "continue", ripianifica: "regenerate" };
@@ -89,6 +92,13 @@ const toSyncCount = computed(() =>
     return (w.status === "approved" && !w.completed_at && (s === "none" || s === "outdated" || s === "error")) || s === "pending_delete";
   }).length
 );
+/** Sotto «Sedute»: che cosa manca perche' l'atleta le abbia. Una bozza non e' su Intervals.icu (ADR 0088). */
+const sendDetail = computed(() => {
+  if (!activeInWeek.value.length && !toSyncCount.value) return "";
+  const drafts = activeInWeek.value.filter((w) => w.status === "draft").length;
+  const missing = [toSyncCount.value ? `${toSyncCount.value} da sincronizzare` : "", drafts ? `${drafts} in bozza` : ""].filter(Boolean).join(", ");
+  return missing || (hasKey.value ? "allineata con Intervals.icu" : "");
+});
 // Riferimento della barra mini (ADR 0055): la seduta piu' lunga della lista mostrata.
 const pace = computed(() => (athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));
 const weekScale = computed(() => miniBarScaleSeconds(activeInWeek.value, pace.value));
@@ -147,7 +157,7 @@ const FILTER_GROUPS: { label: string; filters: Filter[] }[] = [
   ] },
   { label: "Esecuzione", filters: [
     { key: "planned", label: "In programma", test: (w) => execState(w, today) === "planned" || execState(w, today) === "today" },
-    { key: "done", label: "Svolte", test: (w) => execState(w, today) === "done" },
+    { key: "done", label: "Svolte", test: (w) => execState(w, today) === "done" && !isPartlyDone(w) },
     { key: "partial", label: "Svolte in parte", test: (w) => isPartlyDone(w) },
     { key: "unrecorded", label: "Non registrate", test: (w) => execState(w, today) === "unrecorded" }
   ] },
@@ -216,7 +226,7 @@ function rangeText(ws: string) {
       </div>
     </div>
 
-    <p v-if="store.loadError" class="drawer-note error">{{ store.loadError }}</p>
+    <LoadError v-if="store.loadError" :text="store.loadError" :busy="store.loading" @retry="store.reload()" />
     <p v-else-if="store.loading && !hasAnything" class="helper-text">Carico le sedute…</p>
 
     <template v-else-if="mode === 'week'">
@@ -233,8 +243,7 @@ function rangeText(ws: string) {
           <div>
             <dt>Sedute</dt>
             <dd>{{ activeInWeek.length }}</dd>
-            <dd v-if="toSyncCount" class="figure-detail">{{ toSyncCount }} da sincronizzare</dd>
-            <dd v-else-if="hasKey && activeInWeek.length" class="figure-detail">allineata con Intervals.icu</dd>
+            <dd v-if="sendDetail" class="figure-detail">{{ sendDetail }}</dd>
           </div>
           <div>
             <dt>Tempo</dt>
@@ -243,6 +252,7 @@ function rangeText(ws: string) {
           <div>
             <dt>Svolte</dt>
             <dd>{{ weekTally.due ? `${weekTally.done} di ${weekTally.due}` : "—" }}</dd>
+            <dd v-if="tallyDetail(weekTally)" class="figure-detail">{{ tallyDetail(weekTally) }}</dd>
           </div>
           <div class="week-intensity">
             <dt>Intensità prevista</dt>
@@ -307,7 +317,7 @@ function rangeText(ws: string) {
       </div>
       <div v-if="!historyGroups.length" class="unit plan-empty"><p>Nessuna seduta corrisponde al filtro.</p></div>
       <div v-for="g in historyGroups" :key="g.ws" class="history-week">
-        <h2>{{ rangeText(g.ws) }}<span v-if="g.tally.due" class="history-tally">Svolte {{ g.tally.done }} di {{ g.tally.due }}</span></h2>
+        <h2>{{ rangeText(g.ws) }}<span v-if="g.tally.due" class="history-tally">Svolte {{ g.tally.done }} di {{ g.tally.due }}{{ tallyDetail(g.tally) ? `, ${tallyDetail(g.tally)}` : "" }}</span></h2>
         <div class="week-unit">
           <WorkoutRow v-for="w in g.items" :key="w.id" :workout="w" :sync="store.syncRows[w.id]" :scale-seconds="g.scale" show-date @open="workoutLayer.open($event)" @approve="approve" />
         </div>
@@ -315,7 +325,7 @@ function rangeText(ws: string) {
     </template>
 
     <WorkoutDrawer v-if="openId" :key="openId" :workout-id="openId" @close="workoutLayer.close()" @open="workoutLayer.open($event)" />
-    <RegenerateDialog v-if="dialog === 'regen'" :key="genKind" :kind="genKind" @close="dialogLayer.close()" @applied="onApplied" />
+    <RegenerateDialog v-if="dialog === 'regen'" :key="genKind" :kind="genKind" :from="replanFrom" @close="dialogLayer.close()" @applied="onApplied" />
     <SyncWeekDialog v-if="dialog === 'sync'" :week-start="weekStart" @close="dialogLayer.close()" />
   </div>
 </template>

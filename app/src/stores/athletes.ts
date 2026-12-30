@@ -36,6 +36,8 @@ export const useAthletesStore = defineStore("athletes", {
     dbAvailable: false,
     /** Elenco letto almeno una volta (o Supabase non configurato): serve a distinguere "scheda inesistente" da "non ancora caricata". */
     loaded: false,
+    /** Prima lettura dell'elenco non riuscita: non vuol dire «nessun atleta» (ADR 0088). */
+    loadError: "",
     /**
      * Salvataggi rifiutati per il nome mancante sulla scheda aperta (audit A-06): l'editor apre Identita' e
      * porta il focus sul campo a ogni nuovo tentativo; torna a 0 aprendo un'altra scheda.
@@ -76,7 +78,11 @@ export const useAthletesStore = defineStore("athletes", {
     async loadAthletesFromSupabase() {
       if (!supabase) return;
       const { data, error } = await supabase.from("athletes").select("id, data, updated_at");
-      if (error) return;
+      if (error) {
+        if (!this.loaded) this.loadError = "Non riesco a leggere gli atleti: controlla la connessione e riprova.";
+        return;
+      }
+      this.loadError = "";
       const map: Record<string, AthleteTrainingProfile> = {};
       const versions: Record<string, string> = {};
       (data || []).forEach((row: { id: string; data: AthleteTrainingProfile; updated_at: string }) => {

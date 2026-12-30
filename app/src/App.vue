@@ -76,6 +76,29 @@ watch(() => route.path, () => {
   closeMobileSidebar();
   if (auth.isAuthenticated) void todo.refresh();
 });
+// «Da fare» lasciata aperta (la PWA dalla domenica al lunedi') si rilegge tornando sulla finestra, al massimo una
+// volta ogni 30 secondi (ADR 0088).
+let lastTodo = 0;
+let readingTodo = false;
+async function refreshTodo() {
+  if (readingTodo || document.visibilityState !== "visible" || !auth.isAuthenticated || Date.now() - lastTodo < 30_000) return;
+  readingTodo = true;
+  try {
+    await todo.refresh();
+    // Al risveglio la rete puo' non essere pronta: una lettura fallita si ritenta al prossimo ritorno.
+    if (!todo.error) lastTodo = Date.now();
+  } finally {
+    readingTodo = false;
+  }
+}
+onMounted(() => {
+  window.addEventListener("focus", refreshTodo);
+  document.addEventListener("visibilitychange", refreshTodo);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("focus", refreshTodo);
+  document.removeEventListener("visibilitychange", refreshTodo);
+});
 </script>
 
 <template>

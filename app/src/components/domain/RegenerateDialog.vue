@@ -22,6 +22,7 @@ import { buildPlanPrompt, buildQualityPrompt, promptAsText, REVIEW_WEEKS, review
 import { callClaudeProxy, copyToClipboardFallback, extractJsonBlock } from "../../services/claude";
 import { hasFtp, zoneLimits } from "../../domain/athlete";
 import { continueFromDate, cycleAnchor, MAX_PLAN_WEEKS, parseLoadPattern, periodEnd, planWeeks, raceEvents, replanPeriod, restartChanges } from "../../domain/planWeeks";
+import { raceChanges } from "../../domain/raceChanges";
 import type { DiffDay, Proposal } from "../../domain/regeneration";
 import { alignProposal, capNotes, earlierInWeek, emptyTargets, hasLong, hasMinutes, impossibleMinutes, leftInWeek, minutesForPrompt, proposeLevel, runsBefore, storedMinutes, type LevelProposal, type MinutesTargets } from "../../domain/minutesPlan";
 import { buildMinutes, followsRaceA, lightWeeksIssue } from "../../domain/weekMinutes";
@@ -51,7 +52,7 @@ import { currentThresholds } from "@shared/workouts/thresholds.ts";
 import type { NewWorkout } from "../../domain/workoutDraft";
 import { ChevronLeft, ChevronRight, CloudUpload, LoaderCircle, RotateCcw, Sparkles, X } from "lucide-vue-next";
 
-const props = defineProps<{ kind: GenerationKind }>();
+const props = defineProps<{ kind: GenerationKind; /** Primo giorno di «Ripianifica» indicato da un link (ADR 0088). */ from?: string | null }>();
 const emit = defineEmits<{ (e: "close"): void; (e: "applied", fromDate: string): void }>();
 
 const store = useWorkoutsStore();
@@ -64,8 +65,36 @@ const { state: sendState, running: sending, canRetry, run: sendPlan, retry } = u
 const busy = () => starting.value || step.value === "generating" || applying.value || sending.value;
 /** Dopo «Applica e invia» il piano e' gia' applicato: chiudendo si va alla sua prima settimana. */
 const close = () => (step.value === "sending" ? emit("applied", fromDate.value) : emit("close"));
-onBeforeRouteUpdate((to) => to.query.dialogo !== undefined || !busy());
-onBeforeRouteLeave(() => !busy());
+// Minuti, nota e sedute scelte sono lavoro del coach: comunque si chiuda (clic fuori, Esc, X, «Annulla»,
+// «indietro»), si perdono solo con una conferma (ADR 0088). Tutte le chiusure passano dalla rotta.
+// Si confrontano con quelle dell'apertura: una spunta messa e tolta, o una proposta ripresa e scartata, non contano.
+const choices = computed(() => JSON.stringify([
+  levelEdited.value ? [targets.level, targets.sessions, targets.longDay] : null, targets.own, targets.comeback, reason.value.trim(),
+  candidates.value.filter((w) => !isForcedKeep(w) && isKept(w) !== defaultKeep(w)).map((w) => w.id)
+]));
+const initialChoices = ref<string | null>(null);
+/** Dopo «Applica» il lavoro e' nel piano: chiudendo non si perde nulla. */
+let applied = false;
+const edited = computed(() => {
+  if (step.value === "paste") return pastedText.value.trim() !== "";
+  // Solo i minuti: l'anteprima non e' una proposta salvata, i minuti sono ancora solo qui.
+  if (step.value !== "params" && !(step.value === "preview" && scoped.value === "minutes")) return false;
+  return initialChoices.value !== null && choices.value !== initialChoices.value;
+});
+async function canLeave(): Promise<boolean> {
+  if (busy()) return false;
+  return applied || !edited.value || confirmDialog("Chiudendo perdi ciò che hai scritto e scelto qui.", { confirmLabel: "Chiudi e perdi le scelte", cancelLabel: "Continua" });
+}
+onBeforeRouteUpdate((to) => to.query.dialogo !== undefined || canLeave());
+onBeforeRouteLeave(canLeave);
+// Ricaricando prima della risposta la proposta e' persa: la salva questa pagina, non il server.
+function onBeforeUnload(event: BeforeUnloadEvent) {
+  if (!starting.value && step.value !== "generating" && !edited.value) return;
+  event.preventDefault();
+  event.returnValue = "";
+}
+window.addEventListener("beforeunload", onBeforeUnload);
+onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload));
 
 const athleteId = computed(() => athletes.currentId!);
 // La scheda salvata, non quella in modifica (decisione D-UX-4): Claude riceve cio' che resta tracciato.
@@ -146,6 +175,7 @@ watch(dataReady, async (ok) => {
   await Promise.all([loadRecentWeeks(), loadHistory()]);
   if (!levelEdited.value) applyLevel();
   initialized.value = true;
+  initialChoices.value = choices.value;
 }, { immediate: true });
 
 /** Periodo proposto per il modo scelto. */
@@ -153,7 +183,7 @@ function setDefaultPeriod() {
   const dates = store.workouts.filter((w) => isActiveStatus(w.status)).map((w) => w.planned_date);
   const planEnd = store.activePlan?.end_date;
   const period = kind.value === "regenerate"
-    ? replanPeriod(planEnd, dates, todayISO())
+    ? replanPeriod(planEnd, dates, todayISO(), props.from)
     : { fromDate: kind.value === "continue" ? continueFromDate(planEnd, dates, todayISO()) : addDaysISO(todayISO(), 1), weeks: MAX_PLAN_WEEKS, planOver: false };
   fromDate.value = period.fromDate;
   weeks.value = period.weeks;
@@ -218,8 +248,8 @@ async function initialize(): Promise<boolean> {
 }
 
 function onFromDateChange(value: string) {
+  // Le sedute scelte restano scelte: chi esce dal periodo non conta, chi ci rientra e' ancora spuntata (ADR 0088).
   fromDate.value = value < todayISO() ? todayISO() : value;
-  keep.value = {};
 }
 const keptIds = computed(() => candidates.value.filter(isKept).map((w) => w.id));
 const keptWorkouts = computed(() => candidates.value.filter((w) => keptIds.value.includes(w.id)));
@@ -248,6 +278,8 @@ function weeksOfPlan(from: string, w: number, fromStart = restart.value) {
   return planWeeks(from, w, pattern.value, fromStart ? null : cycleAnchor(store.plans, from), races.value);
 }
 const races = computed(() => raceEvents(profile.value.goals?.target_events));
+/** Perche' «Da fare» chiede di ripianificare: il dialogo lo ripete (ADR 0088). */
+const raceNote = computed(() => (replan.value ? raceChanges(store.activePlan?.weeks_meta ?? [], races.value, todayISO()) : null));
 const planned = computed(() => (fromDate.value ? weeksOfPlan(fromDate.value, weeks.value) : []));
 const phases = computed(() => planned.value.filter((w) => w.phase));
 const canRestart = computed(() => restartChanges(weeksOfPlan(fromDate.value, weeks.value, false), weeksOfPlan(fromDate.value, weeks.value, true)));
@@ -500,7 +532,7 @@ async function handleResponse(text: string, truncated = false) {
     await store.saveGenerationResult(id, { raw_response: text, status: "failed", error: "JSON non valido" });
     showToast(truncated
       ? "Risposta di Claude troncata per limite di token: riduci le settimane o riprova."
-      : "La risposta di Claude non è un JSON valido: riprova.", "error");
+      : "La risposta di Claude non si legge: genera di nuovo la proposta.", "error");
     step.value = "params";
     return;
   }
@@ -559,6 +591,7 @@ async function apply(andSend: boolean) {
     if (result.message.includes("ricalcola")) step.value = "params";
     return;
   }
+  applied = true;
   if (andSend) return send(store.workouts.filter((w) => w.generation_id === generationId.value).map((w) => w.id));
   const added = payload.insert.length;
   showToast(`Nuova programmazione applicata: ${added} ${added === 1 ? "seduta" : "sedute"} in bozza.`);
@@ -578,6 +611,7 @@ async function applyUpdates(andSend: boolean) {
   const result = await store.applyUpdates(buildUpdatePayload(athleteId.value, scoped.value, minutes ? null : generationId.value, chosen.value, metas));
   applying.value = false;
   if (!result.ok) { showToast(result.message, "error"); return; }
+  applied = true;
   if (andSend) return send(changedIds);
   const n = result.value;
   showToast(!n ? "Minuti delle settimane aggiornati: nessuna seduta è cambiata." : `${n === 1 ? "Una seduta aggiornata" : `${n} sedute aggiornate`}. Quelle già su Intervals.icu si inviano di nuovo con «Sincronizza settimana».`);
@@ -664,6 +698,10 @@ function dayLabel(date: string) {
               </div>
             </div>
           </details>
+          <div v-if="raceNote" class="drawer-note proposal-warnings" role="note">
+            <strong>Gare cambiate</strong>
+            <p>{{ raceNote }}</p>
+          </div>
           <div v-if="replan && planOver" class="attention" role="note">
             <span>Dopo domenica il piano non ha altre settimane: qui puoi rifare solo i giorni che restano. Per aggiungerne, prosegui il piano.</span>
             <button type="button" class="secondary" @click="switchToContinue">Prosegui il piano</button>
@@ -725,7 +763,7 @@ function dayLabel(date: string) {
 
         <template v-else-if="step === 'generating'">
           <p class="progress-line"><LoaderCircle :size="18" class="spin" aria-hidden="true" />{{ scoped === "quality" ? `Claude sta riscrivendo ${requested.length === 1 ? "una seduta" : `${requested.length} sedute`} di qualità` : `Claude sta preparando ${weeks} ${weeks === 1 ? "settimana" : "settimane"}` }}, dal {{ formatDate(fromDate, false) }} al {{ formatDate(endDate, false) }}…</p>
-          <p class="helper-text">Può richiedere fino a due minuti. La proposta viene salvata appena arriva: se chiudi la pagina la ritrovi riaprendo questo dialogo. Nulla cambia finché non la applichi.</p>
+          <p class="helper-text">Può richiedere fino a due minuti. Tieni aperta questa pagina finché la proposta non arriva: poi resta salvata. Nulla cambia finché non la applichi.</p>
         </template>
 
         <template v-else-if="step === 'paste'">

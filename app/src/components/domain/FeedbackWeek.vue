@@ -16,9 +16,11 @@ import { reducedNote, withNote, withoutNote } from "../../domain/reduceWeek";
 import { weekMetaOf } from "@shared/workouts/planWeek.ts";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { copyToClipboardFallback } from "../../services/claude";
+import { claudeErrorText } from "../../domain/claudeErrors";
 import FeedbackWeekData from "./FeedbackWeekData.vue";
 import NextWeek from "./NextWeek.vue";
 import AddRpe from "./AddRpe.vue";
+import LoadError from "../ui/LoadError.vue";
 import { lacksRpe } from "../../domain/workoutState";
 import { useAthletesStore } from "../../stores/athletes";
 import { ChevronRight, CircleCheck, CircleDashed, Copy, LoaderCircle, PencilLine, RefreshCw, TriangleAlert } from "lucide-vue-next";
@@ -146,6 +148,14 @@ onBeforeUnmount(() => observer?.disconnect());
 watch(text, () => void nextTick(autosize));
 
 const busy = computed(() => reviews.busy === r.value.id);
+/** Con un'azione in corso, o se l'ultima rilettura e' fallita, la bozza a schermo puo' essere gia' sostituita. */
+const blocked = computed(() => reviews.busy !== null || !!reviews.loadError);
+/** Azione in corso: la rotella sta sul pulsante premuto (ADR 0088). */
+const action = ref<"approve" | "regenerate" | null>(null);
+async function during<T>(name: "approve" | "regenerate", run: () => Promise<T>): Promise<T> {
+  action.value = name;
+  try { return await run(); } finally { action.value = null; }
+}
 
 // ---------- Settimana ridotta (ADR 0083) ----------
 const workouts = useWorkoutsStore();
@@ -179,6 +189,19 @@ const noRpe = (s: SessionResult) => verdictOf(s, r.value.input!)?.kind === "no_r
 const canAddRpe = (s: SessionResult) => hasIcuKey.value && noRpe(s) && lacksRpe(workouts.byId(s.workout_id));
 const rpeSince = (s: SessionResult) => (noRpe(s) ? workouts.byId(s.workout_id)?.activity_rpe ?? null : null);
 const lateRpe = computed(() => (r.value.input?.sessions ?? []).filter((s) => rpeSince(s) !== null).length);
+// Sedute senza attivita' al momento della valutazione che ora ne hanno una: arrivata dopo, o registrata dal coach.
+// Una seduta segnata a mano senza attivita' su Intervals.icu non conta: rigenerare non la cambierebbe (ADR 0088).
+const doneSince = (s: SessionResult) => {
+  if (s.outcome !== "not_recorded" || !(isDraft.value || props.latest)) return false;
+  const w = workouts.byId(s.workout_id);
+  if (!w?.completed_at || !w.completed_activity_id) return false;
+  // Il server legge solo le attivita' della settimana: un lungo di domenica fatto lunedi' resterebbe senza attivita'.
+  // `completed_at` di un'attivita' riconosciuta e' il suo inizio, in UTC: conta il giorno locale.
+  const at = new Date(w.completed_at);
+  const day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+  return w.completion_source !== "intervals" || (day >= r.value.period_start && day <= r.value.period_end);
+};
+const lateDone = computed(() => (r.value.input?.sessions ?? []).filter(doneSince).length);
 /** Al prossimo RPE che manca, oppure a «Rigenera» quando sono tutti a posto. */
 function afterRpe() {
   const next = document.querySelector<HTMLElement>(`#feedback-${r.value.id} .sessions-table .link-btn`);
@@ -186,7 +209,7 @@ function afterRpe() {
 }
 
 async function onApprove() {
-  showResultToast(await reviews.approve(r.value.id, text.value));
+  showResultToast(await during("approve", () => reviews.approve(r.value.id, text.value)));
 }
 async function onRegenerate() {
   const x = r.value;
@@ -196,9 +219,14 @@ async function onRegenerate() {
     const ok = await confirmDialog("Rigenerando, Claude riscrive il testo e perdi le tue correzioni.", { confirmLabel: "Rigenera e perdi le correzioni", cancelLabel: "Annulla" });
     if (!ok) return;
   }
+  // Il messaggio approvato e' quello definitivo per l'atleta: rigenerarlo lo sostituisce (ADR 0019, 0088).
+  if (x.status === "approved" && !(await confirmDialog(
+    "Claude scrive un messaggio nuovo al posto di quello approvato, che qui non si vede più. Se ti serve, copialo prima.",
+    { confirmLabel: "Sostituisci il messaggio", cancelLabel: "Tieni il messaggio" }
+  ))) return;
   const kept = reduced.value?.kept_quality;
-  const res = await reviews.regenerate(x.id);
-  const next = reviews.current.find((y) => y.period_start === x.period_start);
+  const res = await during("regenerate", () => reviews.regenerate(x.id));
+  const next = reviews.current.find((y) => y.athlete_id === x.athlete_id && y.period_start === x.period_start); // nel frattempo puo' essere aperto un altro atleta
   if (res.ok && kept !== undefined && next) addNote(next.id, kept);
   showResultToast(res);
 }
@@ -227,7 +255,7 @@ async function onRetry() {
 
     <!-- Errori e loro azione: visibili anche con la riga chiusa (audit FB-07). -->
     <div v-if="isFailed" class="feedback-alert">
-      <p class="error-text">{{ review.error || "Valutazione non riuscita." }}</p>
+      <p class="error-text">{{ review.error ? claudeErrorText(review.error) : "Valutazione non riuscita." }}</p>
       <button type="button" class="secondary" :disabled="reviews.busy !== null" @click="onRetry">
         <LoaderCircle v-if="busy" :size="16" class="spin" aria-hidden="true" />Riprova
       </button>
@@ -264,8 +292,9 @@ async function onRetry() {
                   <td data-label="Giorno" class="review-session-date">{{ dayText(row.s.weekday, row.s.date) }}</td>
                   <td data-label="Seduta">{{ row.s.title || disciplineLabel(row.s.discipline) }}</td>
                   <td data-label="Svolto" class="num" :class="{ 'review-muted': row.s.done_minutes == null }">{{ doneText(row.s.done_minutes, row.s.planned_minutes) }}</td>
-                  <td data-label="Com'è andata" :class="{ 'review-caution': resultOf(row.s).caution }">
-                    <template v-if="rpeSince(row.s) !== null">RPE {{ rpeSince(row.s) }}, da valutare</template>
+                  <td data-label="Com'è andata" :class="{ 'review-caution': resultOf(row.s).caution && !doneSince(row.s) }">
+                    <template v-if="doneSince(row.s)">Svolta, da valutare</template>
+                    <template v-else-if="rpeSince(row.s) !== null">RPE {{ rpeSince(row.s) }}, da valutare</template>
                     <template v-else>{{ resultOf(row.s).text }}</template>
                     <template v-if="canAddRpe(row.s)">. <AddRpe :workout-id="row.s.workout_id" :title="row.s.title || disciplineLabel(row.s.discipline)" :after="afterRpe" /></template>
                   </td>
@@ -284,22 +313,26 @@ async function onRetry() {
         <NextWeek v-if="showNext && review.input" :review="review" @reduced="addNote(review.id, $event)" />
 
         <div v-if="isDraft || review.status === 'approved'" class="fw-message">
+          <!-- Accanto ai pulsanti che blocca, non in cima alla pagina. -->
+          <LoadError v-if="latest && reviews.loadError" :text="reviews.loadError" @retry="reviews.refresh()" />
           <p v-if="lateRpe" class="attention fw-rpe" role="note">{{ lateRpe === 1 ? "Ora c'è l'RPE di una seduta che non lo aveva" : `Ora c'è l'RPE di ${lateRpe} sedute che non lo avevano` }}: premi «Rigenera» per avere il giudizio.</p>
+          <p v-if="lateDone" class="attention fw-rpe" role="note">{{ lateDone === 1 ? "Ora risulta svolta una seduta che mancava" : `Ora risultano svolte ${lateDone} sedute che mancavano` }}: premi «Rigenera» per aggiornare il feedback.</p>
           <template v-if="isDraft">
             <section class="review-card review-card-athlete">
               <label class="field review-text">
                 <span class="review-card-title">Messaggio per l'atleta</span>
-                <textarea ref="textarea" v-model="text" rows="4" @blur="reviews.flushText(review.id)"></textarea>
+                <textarea ref="textarea" v-model="text" rows="4" :readonly="busy || !!reviews.loadError" @blur="reviews.flushText(review.id)"></textarea>
               </label>
             </section>
             <div class="review-actions">
-              <button type="button" class="primary" :disabled="reviews.busy !== null || !text.trim()" @click="onApprove">
-                <LoaderCircle v-if="busy" :size="16" class="spin" aria-hidden="true" />Approva
+              <button type="button" class="primary" :disabled="blocked || !text.trim()" @click="onApprove">
+                <LoaderCircle v-if="busy && action === 'approve'" :size="16" class="spin" aria-hidden="true" />Approva
               </button>
-              <button ref="regenerateEl" type="button" class="secondary" :disabled="reviews.busy !== null" @click="onRegenerate">
-                <RefreshCw :size="16" aria-hidden="true" />Rigenera
+              <button ref="regenerateEl" type="button" class="secondary" :disabled="blocked" @click="onRegenerate">
+                <RefreshCw :size="16" :class="{ spin: busy && action === 'regenerate' }" aria-hidden="true" />Rigenera
               </button>
             </div>
+            <p v-if="busy && action === 'regenerate'" class="helper-text" role="status">Claude riscrive il messaggio: fino alla fine non si può modificare.</p>
           </template>
 
           <template v-else>
@@ -308,7 +341,7 @@ async function onRetry() {
               <p class="feedback-note">{{ review.output_text }}</p>
             </section>
             <div class="review-actions">
-              <button ref="regenerateEl" type="button" class="secondary" :disabled="reviews.busy !== null" @click="onRegenerate"><RefreshCw :size="16" aria-hidden="true" />Rigenera</button>
+              <button ref="regenerateEl" type="button" class="secondary" :disabled="blocked" @click="onRegenerate"><RefreshCw :size="16" :class="{ spin: busy && action === 'regenerate' }" aria-hidden="true" />Rigenera</button>
             </div>
             <div v-if="noteAlone" class="attention fw-note" role="note">
               <span>Il messaggio era già approvato: manda anche questa frase. «{{ noteAlone }}»</span>
