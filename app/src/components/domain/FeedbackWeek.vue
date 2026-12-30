@@ -18,6 +18,9 @@ import { useWorkoutsStore } from "../../stores/workouts";
 import { copyToClipboardFallback } from "../../services/claude";
 import FeedbackWeekData from "./FeedbackWeekData.vue";
 import NextWeek from "./NextWeek.vue";
+import AddRpe from "./AddRpe.vue";
+import { lacksRpe } from "../../domain/workoutState";
+import { useAthletesStore } from "../../stores/athletes";
 import { ChevronRight, CircleCheck, CircleDashed, Copy, LoaderCircle, PencilLine, RefreshCw, TriangleAlert } from "lucide-vue-next";
 
 const props = defineProps<{
@@ -167,6 +170,21 @@ async function copyNote() {
   else showToast("Copia non riuscita: seleziona il testo e copialo a mano.", "error");
 }
 
+// ---------- RPE che manca (ADR 0086) ----------
+// Il giudizio e' quello del momento della valutazione: con l'RPE arrivato dopo, si aggiorna rigenerando.
+const athletes = useAthletesStore();
+const hasIcuKey = computed(() => !!athletes.athletes[r.value.athlete_id]?.integrations?.intervals_icu_api_key?.trim());
+const regenerateEl = ref<HTMLButtonElement | null>(null);
+const noRpe = (s: SessionResult) => verdictOf(s, r.value.input!)?.kind === "no_rpe";
+const canAddRpe = (s: SessionResult) => hasIcuKey.value && noRpe(s) && lacksRpe(workouts.byId(s.workout_id));
+const rpeSince = (s: SessionResult) => (noRpe(s) ? workouts.byId(s.workout_id)?.activity_rpe ?? null : null);
+const lateRpe = computed(() => (r.value.input?.sessions ?? []).filter((s) => rpeSince(s) !== null).length);
+/** Al prossimo RPE che manca, oppure a «Rigenera» quando sono tutti a posto. */
+function afterRpe() {
+  const next = document.querySelector<HTMLElement>(`#feedback-${r.value.id} .sessions-table .link-btn`);
+  (next ?? regenerateEl.value)?.focus({ preventScroll: true });
+}
+
 async function onApprove() {
   showResultToast(await reviews.approve(r.value.id, text.value));
 }
@@ -246,7 +264,11 @@ async function onRetry() {
                   <td data-label="Giorno" class="review-session-date">{{ dayText(row.s.weekday, row.s.date) }}</td>
                   <td data-label="Seduta">{{ row.s.title || disciplineLabel(row.s.discipline) }}</td>
                   <td data-label="Svolto" class="num" :class="{ 'review-muted': row.s.done_minutes == null }">{{ doneText(row.s.done_minutes, row.s.planned_minutes) }}</td>
-                  <td data-label="Com'è andata" :class="{ 'review-caution': resultOf(row.s).caution }">{{ resultOf(row.s).text }}</td>
+                  <td data-label="Com'è andata" :class="{ 'review-caution': resultOf(row.s).caution }">
+                    <template v-if="rpeSince(row.s) !== null">RPE {{ rpeSince(row.s) }}, da valutare</template>
+                    <template v-else>{{ resultOf(row.s).text }}</template>
+                    <template v-if="canAddRpe(row.s)">. <AddRpe :workout-id="row.s.workout_id" :title="row.s.title || disciplineLabel(row.s.discipline)" :after="afterRpe" /></template>
+                  </td>
                 </tr>
                 <tr v-else class="extra-row">
                   <td data-label="Giorno" class="review-session-date">{{ dayText(row.a.weekday, row.a.date) }}</td>
@@ -262,6 +284,7 @@ async function onRetry() {
         <NextWeek v-if="showNext && review.input" :review="review" @reduced="addNote(review.id, $event)" />
 
         <div v-if="isDraft || review.status === 'approved'" class="fw-message">
+          <p v-if="lateRpe" class="attention fw-rpe" role="note">{{ lateRpe === 1 ? "Ora c'è l'RPE di una seduta che non lo aveva" : `Ora c'è l'RPE di ${lateRpe} sedute che non lo avevano` }}: premi «Rigenera» per avere il giudizio.</p>
           <template v-if="isDraft">
             <section class="review-card review-card-athlete">
               <label class="field review-text">
@@ -273,7 +296,7 @@ async function onRetry() {
               <button type="button" class="primary" :disabled="reviews.busy !== null || !text.trim()" @click="onApprove">
                 <LoaderCircle v-if="busy" :size="16" class="spin" aria-hidden="true" />Approva
               </button>
-              <button type="button" class="secondary" :disabled="reviews.busy !== null" @click="onRegenerate">
+              <button ref="regenerateEl" type="button" class="secondary" :disabled="reviews.busy !== null" @click="onRegenerate">
                 <RefreshCw :size="16" aria-hidden="true" />Rigenera
               </button>
             </div>
@@ -285,7 +308,7 @@ async function onRetry() {
               <p class="feedback-note">{{ review.output_text }}</p>
             </section>
             <div class="review-actions">
-              <button type="button" class="secondary" :disabled="reviews.busy !== null" @click="onRegenerate"><RefreshCw :size="16" aria-hidden="true" />Rigenera</button>
+              <button ref="regenerateEl" type="button" class="secondary" :disabled="reviews.busy !== null" @click="onRegenerate"><RefreshCw :size="16" aria-hidden="true" />Rigenera</button>
             </div>
             <div v-if="noteAlone" class="attention fw-note" role="note">
               <span>Il messaggio era già approvato: manda anche questa frase. «{{ noteAlone }}»</span>

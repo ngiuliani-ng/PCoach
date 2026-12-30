@@ -65,3 +65,8 @@ export function applyZones(athleteId: string, discipline: ZoneDiscipline, key: Z
 export function manualActivity(athleteId: string, workoutId: string, op: "create" | "delete") {
   return call<{ ok: boolean; activity_id?: string; error?: string; code?: string }>({ action: "manual_activity", athlete_id: athleteId, workout_id: workoutId, op });
 }
+
+/** Aggiunge l'RPE all'attivita' di una seduta riconosciuta (ADR 0086). `kept`: l'attivita' ne aveva gia' uno, che resta. */
+export function addActivityRpe(athleteId: string, workoutId: string, rpe: number) {
+  return call<{ ok: boolean; rpe?: number; kept?: boolean }>({ action: "activity_rpe", athlete_id: athleteId, workout_id: workoutId, rpe });
+}

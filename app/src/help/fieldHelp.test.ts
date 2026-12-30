@@ -74,7 +74,7 @@ describe("guida dei gruppi di dati (D-04)", () => {
   it("ogni voce della guida ha un testo, e ogni testo e' in una guida o in un'icona Info dei dialoghi del piano", () => {
     const used = new Set<string>(Object.values(GUIDES).flatMap((g) => g.entries.map((e) => e.help)));
     // InfoToggle: pannello della seduta e «Segna come svolta» (ADR 0058).
-    for (const k of ["workout.primary_target", "workout.rpe", "plan.scope", "plan.minutes", "plan.preview"]) used.add(k);
+    for (const k of ["workout.primary_target", "workout.rpe", "workout.rpe_add", "plan.scope", "plan.minutes", "plan.preview"]) used.add(k);
     expect(entries.map(([k]) => k).filter((k) => !used.has(k))).toEqual([]);
   });
 

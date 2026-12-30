@@ -3,19 +3,23 @@
 // 10, scelta con un cursore. L'RPE e' obbligatorio: all'apertura non c'e' un valore e la conferma resta
 // disabilitata finche' il coach non ne sceglie uno. Si apre sopra il pannello della seduta con la classe
 // del dialog di conferma, cosi' il pannello cede Esc e Tab (useModalFocus); all'apertura il focus va sul
-// cursore, alla chiusura torna a chi lo aveva aperto.
+// cursore, alla chiusura torna a chi lo aveva aperto. Lo stesso dialogo chiede l'RPE che manca a un'attivita'
+// (AddRpe, ADR 0086), con la sua spiegazione (`info`).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { RPE_LABELS } from "../../constants";
 import InfoToggle from "../ui/InfoToggle.vue";
+import type { FieldHelpKey } from "../../help/fieldHelp";
 
-const props = withDefaults(defineProps<{ title: string; initial?: number | null; heading?: string; confirmLabel?: string }>(), {
+const props = withDefaults(defineProps<{ title: string; initial?: number | null; heading?: string; confirmLabel?: string; info?: FieldHelpKey }>(), {
   initial: null,
   heading: "",
-  confirmLabel: "Segna come svolta"
+  confirmLabel: "Segna come svolta",
+  info: "workout.rpe"
 });
 const emit = defineEmits<{ (e: "confirm", rpe: number): void; (e: "cancel"): void }>();
 
 const rpe = ref<number | null>(props.initial);
+const infoId = computed(() => `info-${props.info.replace(/[^a-z0-9]/gi, "-")}`);
 const boxEl = ref<HTMLElement | null>(null);
 const rangeEl = ref<HTMLInputElement | null>(null);
 let returnFocus: HTMLElement | null = null;
@@ -78,7 +82,7 @@ function onKeydown(event: KeyboardEvent) {
     <div ref="boxEl" class="confirm-box done-box" role="dialog" aria-modal="true" aria-labelledby="done-title" @keydown="onKeydown">
       <h2 id="done-title" class="done-title">{{ props.heading || `Segnare «${props.title}» come svolta?` }}</h2>
       <!-- La spiegazione sta dietro l'icona Info (ADR 0058): il dialogo chiede solo il valore. -->
-      <div class="label-with-info done-label"><label for="done-rpe">Fatica percepita dall'atleta (RPE)</label><InfoToggle field="workout.rpe" label="Fatica percepita" /></div>
+      <div class="label-with-info done-label"><label for="done-rpe">Fatica percepita dall'atleta (RPE)</label><InfoToggle :field="props.info" label="Fatica percepita" /></div>
       <p class="rpe-value" :class="{ unset: rpe == null }" aria-hidden="true">
         <template v-if="rpe != null"><strong>{{ rpe }}</strong> {{ RPE_LABELS[rpe] }}</template>
         <template v-else>Scegli un valore</template>
@@ -94,7 +98,7 @@ function onKeydown(event: KeyboardEvent) {
         step="1"
         :value="rpe ?? 5"
         :aria-valuetext="valueText"
-        aria-describedby="info-workout-rpe"
+        :aria-describedby="infoId"
         :style="{ '--fill': fill + '%' }"
         @input="onInput"
         @keydown="onRangeKeydown"
@@ -126,6 +130,8 @@ function onKeydown(event: KeyboardEvent) {
   width: 100%;
   height: 32px;
   margin: 0;
+  padding: 0;
+  border: 0;
   background: transparent;
   cursor: pointer;
   appearance: none;
@@ -167,7 +173,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .rpe-ticks li { width: 14px; text-align: center; }
 .rpe-ticks li.on { color: var(--text); font-weight: 600; }
-.done-box .rpe-ends { display: flex; justify-content: space-between; margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--text-muted); }
+.done-box .rpe-ends { display: flex; justify-content: space-between; margin: var(--sp-1) 0 var(--sp-5); font-size: var(--fs-sm); color: var(--text-muted); }
 .done-box .helper-text { margin: var(--sp-3) 0 var(--sp-5); }
 @media (pointer: coarse) { .rpe-range { height: 44px; } }
 </style>

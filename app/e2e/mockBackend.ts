@@ -26,6 +26,10 @@ export interface MockState {
   /** Attivita' delle sedute segnate a mano (ADR 0054): chiamate ricevute ed eventuale errore di Intervals.icu. */
   manualActivityCalls: { workout_id: string; op: string }[];
   manualActivityError: string | null;
+  /** RPE aggiunti alle attivita' (ADR 0086); `athleteRpe`: quello che l'atleta ha messo nel frattempo. */
+  rpeCalls: { workout_id: string; rpe: number }[];
+  rpeError: string | null;
+  athleteRpe: number | null;
   rpcCalls: { name: string; body: unknown }[];
   /** Impostazioni degli sport su Intervals.icu (zone_read / zones_apply). */
   icuSportSettings: Row[];
@@ -160,6 +164,9 @@ export function createState(): MockState {
     applyCalls: [],
     manualActivityCalls: [],
     manualActivityError: null,
+    rpeCalls: [],
+    rpeError: null,
+    athleteRpe: null,
     // Zone allineate alla scheda (7 zone): nessun avviso, salvo i test che le cambiano.
     icuSportSettings: [
       { id: 11, types: ["Ride", "VirtualRide"], ftp: 230, lthr: 165, max_hr: 190, threshold_pace: null, power_zones: [55, 75, 90, 105, 120, 150, 999], hr_zones: [133, 146, 153, 163, 168, 175, 190], pace_zones: null, sweet_spot_min: 84, sweet_spot_max: 97 },
@@ -427,6 +434,13 @@ export async function installMockBackend(page: Page, state: MockState) {
         const field = String(body.key).endsWith("power") ? "power_zones" : String(body.key).endsWith("hr") ? "hr_zones" : "pace_zones";
         if (sport) sport[field] = Array.from({ length: Number(body.zones) }, (_, i) => (i + 1) * 10);
         return fulfillJson(route, { ok: true, settings: sport });
+      }
+      if (body.action === "activity_rpe") {
+        state.rpeCalls.push({ workout_id: String(body.workout_id), rpe: Number(body.rpe) });
+        if (state.rpeError) return fulfillJson(route, { ok: false, error: state.rpeError });
+        const rpe = state.athleteRpe ?? Number(body.rpe);
+        state.tables.workouts.find((x) => x.id === body.workout_id)!.activity_rpe = rpe;
+        return fulfillJson(route, { ok: true, rpe, kept: state.athleteRpe !== null });
       }
       if (body.action === "manual_activity") {
         // Come manualActivity del server: l'id dell'attivita' creata finisce in completed_activity_id.

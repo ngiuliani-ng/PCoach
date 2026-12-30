@@ -13,7 +13,7 @@ import type { ActivityChoice, RawActivity } from "@shared/feedback/types.ts";
 import { addDaysISO, todayISO } from "@shared/workouts/calendar.ts";
 import type { SavedTargets, UpdatePayload } from "../domain/replanScope";
 import { fetchActivities } from "../services/intervals";
-import { manualActivity } from "../services/intervalsSync";
+import { addActivityRpe, manualActivity } from "../services/intervalsSync";
 import { useIntervalsSync } from "../composables/useIntervalsSync";
 import { useAthletesStore } from "./athletes";
 
@@ -351,6 +351,17 @@ export const useWorkoutsStore = defineStore("workouts", {
         if (!r.ok) return r;
       }
       return { ok: true, value: await this.registerManualActivity(id) };
+    },
+
+    /** RPE chiesto all'atleta per una seduta riconosciuta: va sull'attivita' in Intervals.icu, poi sulla seduta (ADR 0086). */
+    async addRpe(id: string, rpe: number): Promise<Result<{ rpe: number; kept: boolean }>> {
+      const w = this.byId(id);
+      if (!w) return { ok: false, message: "Seduta non trovata." };
+      const res = await addActivityRpe(w.athlete_id, id, rpe);
+      if (!res.ok) return { ok: false, message: res.error };
+      await this.reloadOne(id);
+      void this.refreshLoad(w.athlete_id);
+      return { ok: true, value: { rpe: res.data.rpe ?? rpe, kept: !!res.data.kept } };
     },
 
     /** Crea su Intervals.icu l'attivita' della seduta segnata a mano e aggiorna il carico (ADR 0054). */

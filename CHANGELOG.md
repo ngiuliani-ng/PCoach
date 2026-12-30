@@ -12,6 +12,17 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.33.0] — 2026-12-30
+
+### Aggiunto
+- «Aggiungi RPE» per una seduta abbinata a un'attività senza fatica percepita, nel pannello della seduta e nel feedback accanto a «RPE mancante»: il valore va sull'attività in Intervals.icu, e quello già messo dall'atleta resta — dal 27 novembre mancava in 37 sedute su 109, e una facile senza RPE non si giudica — docs: integrazioni, backend, design-ui, limiti-roadmap, decisioni/0086.
+
+### Corretto
+- «Segna come non svolta» toglie davvero da Intervals.icu l'attività creata da PCoach — l'indirizzo usato non esisteva e il suo «non trovata» sembrava una rimozione già fatta — docs: integrazioni, decisioni/0086.
+
+### Interno
+- Va pubblicata anche `intervals-sync`; nessuna migrazione — docs: decisioni/0086.
+
 ## [1.32.0] — 2026-12-30
 
 ### Aggiunto

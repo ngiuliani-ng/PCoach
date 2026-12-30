@@ -24,6 +24,18 @@ export const QUALITY_RESPONSE = {
   }]
 };
 
+/** La corsa facile del feedback, riconosciuta da Intervals.icu ma senza RPE (ADR 0086). */
+export function withoutRpe(s: MockState): string {
+  const id = "00000000-0000-4000-8000-000000000086";
+  const base = s.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
+  s.tables.workouts.push({ ...base, id, planned_date: "2026-10-06", title: "Corsa facile", completed_at: "2026-10-06T18:00:00Z", completion_source: "intervals",
+    completed_activity_id: "a1", completion_outcome: "completed", completion_ratio: 1.02, activity_minutes: 46, activity_meters: 8100, activity_load: 40, activity_rpe: null });
+  const input = s.tables.weekly_reviews[0].input as { sessions: Record<string, unknown>[]; activities: Record<string, unknown>[] };
+  Object.assign(input.sessions[0], { workout_id: id });
+  Object.assign(input.activities[0], { workout_id: id, rpe: null });
+  return id;
+}
+
 export const SCREENS: Screen[] = [
   { name: "Da fare", url: () => "./#/" },
   { name: "Impostazioni, tutto aperto", url: () => "./#/impostazioni", prep: openAllSections },
@@ -48,6 +60,15 @@ export const SCREENS: Screen[] = [
     // Prima e dopo di «Riduci», con la qualita' tenuta (ADR 0083).
     name: "Riduci la settimana", url: () => `${A}/feedback?dialogo=riduci`,
     prep: async (p) => { await p.getByLabel(/Tieni la qualità/).check(); await expect(p.getByText("5x(4' Z5, 4' Z1)").first()).toBeVisible(); }
+  },
+  { name: "Feedback, RPE mancante", url: () => `${A}/feedback`, state: withoutRpe, prep: async (p) => { await expect(p.getByRole("button", { name: "Aggiungi RPE a Corsa facile" })).toBeVisible(); } },
+  {
+    // Il cursore dell'RPE con la spiegazione aperta (ADR 0086).
+    name: "Aggiungi RPE", url: (s) => `${A}/piano?settimana=2026-10-05&seduta=${s.tables.workouts.find((w) => w.completed_activity_id === "a1")!.id}`, state: withoutRpe,
+    prep: async (p) => {
+      await p.getByRole("button", { name: "Aggiungi RPE a Corsa facile" }).click();
+      await p.getByRole("button", { name: "Informazioni: Fatica percepita" }).click();
+    }
   },
   { name: "Piano, settimana con sedute", url: () => `${A}/piano?settimana=2026-10-12` },
   { name: "Piano, storico", url: () => `${A}/piano?settimana=2026-10-12`, prep: async (p) => { await p.getByRole("button", { name: "Storico" }).click(); } },

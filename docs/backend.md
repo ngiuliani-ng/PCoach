@@ -145,7 +145,8 @@ Scrive le sedute sul calendario Intervals.icu dell'atleta, registra come attivit
   - `delete`: rimuove l'attività (`DELETE /activity/{id}`; un 404 vale come rimossa) e azzera `completed_activity_id`.
 
   Risponde `{ ok: true, activity_id? }` oppure `{ ok: false, error }`. Senza chiave risponde `{ ok: false, code: "no_key", error }`.
-- **Trasporto**: timeout di 10 s e fino a 2 nuovi tentativi su 429, 5xx ed errori di rete (attesa di 1 s, poi 3 s, oppure `Retry-After`, al massimo 10 s). I messaggi d'errore sono riformulati senza header né chiavi.
+- **Richiesta `{ action: "activity_rpe", athlete_id, workout_id, rpe }`**, con `rpe` intero da 1 a 10, per le sedute riconosciute da Intervals.icu (`completion_source = "intervals"`), [decisioni/0086](decisioni/0086-rpe-aggiunto-dal-coach.md): legge l'attività `completed_activity_id` (`GET /activity/{id}`); se ha già un RPE lo tiene, altrimenti lo scrive (`PUT /activity/{id}` con il solo `icu_rpe`) e controlla il valore restituito. Poi aggiorna `workouts.activity_rpe` e, se ha scritto, registra un evento `activity_rpe`. Un'attività di Strava non si modifica. Risponde `{ ok: true, rpe, kept }` oppure `{ ok: false, error }`.
+- **Trasporto**: gli indirizzi li compone `icuUrl` (`_shared/workouts/activityRpe.ts`): quelli di un'attività esistente stanno in `/api/v1/activity/{id}`, gli altri sotto `/api/v1/athlete/0`. Timeout di 10 s e fino a 2 nuovi tentativi su 429, 5xx ed errori di rete (attesa di 1 s, poi 3 s, oppure `Retry-After`, al massimo 10 s). I messaggi d'errore sono riformulati senza header né chiavi.
 
 ## `weekly-feedback` (Edge Function)
 

@@ -10,7 +10,7 @@ const EVENT_LABELS: Record<string, string> = {
   superseded: "Sostituita", restored: "Ripristinata come bozza", plan_changed: "Passata a un altro piano",
   locked: "Bloccata per le rigenerazioni", unlocked: "Sbloccata", completed: "Segnata come svolta",
   uncompleted: "Segnata come non svolta", synced: "Intervals.icu", sync_failed: "Intervals.icu", remote_deleted: "Intervals.icu",
-  manual_activity: "Intervals.icu", activities_chosen: "Attività scelte dal coach",
+  manual_activity: "Intervals.icu", activity_rpe: "Intervals.icu", activities_chosen: "Attività scelte dal coach",
   activities_removed: "Nessuna attività, scelta dal coach", activities_automatic: "Tornata all'abbinamento automatico"
 };
 const FIELD_LABELS: Record<string, string> = {

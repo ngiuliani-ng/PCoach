@@ -19,7 +19,7 @@ import { useModalFocus } from "../../composables/useModalFocus";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { showToast } from "../../composables/useToast";
 import { disciplineIcon, disciplineLabel, formatDate, formatLongDate, todayISO } from "../../constants";
-import { TARGET_LABELS, activitySummary, formatMinutes, formatMeters, execState, isPartlyDone, versionLabel } from "../../domain/workoutState";
+import { TARGET_LABELS, activitySummary, formatMinutes, formatMeters, execState, isPartlyDone, lacksRpe, versionLabel } from "../../domain/workoutState";
 import { hasFtp, zoneIssue, zoneLimits, type ZoneDiscipline } from "../../domain/athlete";
 import { isActiveStatus } from "../../domain/regeneration";
 import { availabilityIssues } from "../../domain/availability";
@@ -30,6 +30,7 @@ import StepEditor from "./StepEditor.vue";
 import StructureBar from "./StructureBar.vue";
 import WorkoutBadges from "./WorkoutBadges.vue";
 import WorkoutView from "./WorkoutView.vue";
+import AddRpe from "./AddRpe.vue";
 import MarkDoneDialog from "./MarkDoneDialog.vue";
 import ActivityChoiceDialog from "./ActivityChoiceDialog.vue";
 import IconButton from "../ui/IconButton.vue";
@@ -415,6 +416,7 @@ const exec = computed(() => execState(original.value, todayISO()));
                   <span class="vol-done" :style="{ width: doneBar.doneW + '%' }"></span>
                 </span>
                 <p v-if="activitySummary(original, totals.seconds)" class="drawer-done">{{ activitySummary(original, totals.seconds) }}.</p>
+                <p v-if="lacksRpe(original) && hasIcuKey" class="drawer-done">RPE mancante. <AddRpe :workout-id="workoutId" :title="original.title" :after="() => titleHeading?.focus()" /></p>
                 <p v-if="chosenCount" class="drawer-done">{{ chosenCount === 1 ? "Attività scelta da te." : `${chosenCount} attività scelte da te.` }}</p>
               </template>
               <template v-else-if="exec === 'done'">

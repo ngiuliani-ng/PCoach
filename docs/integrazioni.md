@@ -145,6 +145,16 @@ L'upsert `POST activities/manual/bulk` per `external_id` vale solo per le attivi
 
 **Effetti sull'abbinamento**: l'attività creata si abbina alla seduta manuale stessa (R1 con l'evento, altrimenti R2), che ha già `completed_at`, quindi nessuna seduta cambia stato. Il feedback settimanale la vede come le altre attività, con durata, carico e RPE.
 
+## Intervals.icu: RPE aggiunto dal coach
+
+L'RPE di una seduta riconosciuta è quello dell'attività su Intervals.icu (`icu_rpe`). Se manca, il coach lo chiede all'atleta e lo aggiunge con «Aggiungi RPE», dal pannello della seduta o dal feedback (`AddRpe.vue`, `addRpe` in `stores/workouts.ts`). Decisione in [decisioni/0086](decisioni/0086-rpe-aggiunto-dal-coach.md); contratto dell'azione `activity_rpe` in [backend.md](backend.md#intervals-sync-edge-function).
+
+- Si scrive **sull'attività**, con `PUT /api/v1/activity/{id}`, perché il feedback e la rilettura dei dati partono da lì: un valore salvato solo in PCoach andrebbe perso.
+- Con più attività vale la più lunga, la stessa da cui si legge l'RPE.
+- Un RPE già presente non si sovrascrive; per correggerlo si va su Intervals.icu.
+- Le attività arrivate da Strava non si modificano via API.
+- Un feedback già preparato non cambia da solo: la riga dice «RPE 4, da valutare» e un avviso invita a premere «Rigenera», che rilegge le attività.
+
 ## Claude (generazione delle sedute)
 
 Flusso: `RegenerateDialog.vue` → `planPrompt.ts` costruisce il prompt → `services/claude.ts` (`callClaudeProxy`) → Edge Function `claude-proxy` (vedi [backend.md](backend.md)) → `api.anthropic.com`. Dalla risposta `extractJsonBlock` estrae il JSON (blocco ```` ```json ````, testo intero, oppure dalla prima `{` all'ultima `}` se c'è testo intorno). La risposta viene salvata in `plan_generations` e letta da `parseProposal` (`domain/regeneration.ts`):

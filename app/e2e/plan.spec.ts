@@ -3,7 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
 import { openPeriod, planAction } from "./helpers";
-import { QUALITY_RESPONSE } from "./screens";
+import { QUALITY_RESPONSE, withoutRpe } from "./screens";
 
 async function openPlan(page: Page, state: MockState) {
   await installMockBackend(page, state);
@@ -151,6 +151,40 @@ test("«Segna come svolta» chiede l'RPE obbligatorio, registra l'attività su I
   const after = state.tables.workouts.find((w) => w.title === "Corsa facile")!;
   expect(after.activity_rpe).toBeNull();
   expect(after.completed_activity_id).toBeNull();
+});
+
+test("«Aggiungi RPE» su una seduta riconosciuta: va su Intervals.icu; un errore si può riprovare (ADR 0086)", async ({ page }) => {
+  const state = createState();
+  const id = withoutRpe(state);
+  state.rpeError = "RPE non salvato: Intervals.icu ha risposto 503.";
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano?settimana=2026-10-05&seduta=${id}`);
+  const drawer = page.getByRole("dialog", { name: "Corsa facile", exact: true });
+  await expect(drawer).toContainText("RPE mancante.");
+  const add = drawer.getByRole("button", { name: "Aggiungi RPE a Corsa facile" });
+  const ask = page.getByRole("dialog", { name: "RPE di «Corsa facile»" });
+  // Esc chiude solo il cursore, non il pannello (da «Annulla»: a orologio fermo Vue salta il secondo ascoltatore del cursore).
+  await add.click();
+  await expect(ask.getByRole("button", { name: "Salva su Intervals.icu" })).toBeDisabled();
+  await ask.getByRole("button", { name: "Annulla" }).press("Escape");
+  await expect(ask).toBeHidden();
+  await expect(add).toBeFocused();
+
+  await add.click();
+  await ask.getByRole("slider").fill("4");
+  await ask.getByRole("button", { name: "Salva su Intervals.icu" }).click();
+  await expect(page.getByText("RPE non salvato: Intervals.icu ha risposto 503.")).toBeVisible();
+  await expect(add).toBeEnabled();
+
+  state.rpeError = null;
+  await add.click();
+  await ask.getByRole("slider").fill("4");
+  await ask.getByRole("button", { name: "Salva su Intervals.icu" }).click();
+  await expect(page.getByText("RPE 4 salvato su Intervals.icu.")).toBeVisible();
+  await expect(drawer).toContainText("102% del prescritto, RPE 4.");
+  await expect(add).toHaveCount(0);
+  await expect(drawer.getByRole("heading", { name: "Corsa facile" })).toBeFocused();
+  expect(state.rpeCalls).toEqual([{ workout_id: id, rpe: 4 }, { workout_id: id, rpe: 4 }]);
 });
 
 test("se Intervals.icu non registra l'attività la seduta resta svolta e si può riprovare (ADR 0054)", async ({ page }) => {

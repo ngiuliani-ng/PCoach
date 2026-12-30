@@ -87,6 +87,11 @@ export function executionTally(workouts: { status: string; planned_date: string;
   return { done, due };
 }
 
+/** Seduta riconosciuta da Intervals.icu a cui manca la fatica percepita: il coach puo' aggiungerla (ADR 0086). */
+export function lacksRpe(w: { completed_at?: string | null; completion_source?: string | null; completed_activity_id?: string | null; activity_rpe?: number | null } | null | undefined): boolean {
+  return !!w?.completed_at && w.completion_source === "intervals" && !!w.completed_activity_id && w.activity_rpe == null;
+}
+
 /** Riepilogo dell'attivita' abbinata: "42 min su 60 previsti, RPE 7". */
 export function activitySummary(
   w: { activity_minutes?: number | null; activity_rpe?: number | null; completion_ratio?: number | null },

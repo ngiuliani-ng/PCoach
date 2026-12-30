@@ -12,6 +12,7 @@
 // - threshold_apply: porta la soglia di uno sport su Intervals.icu al valore della scheda (ADR 0030).
 // - manual_activity: crea (o rimuove) l'attivita' di una seduta segnata come svolta a mano, cosi'
 //   il carico la conta (ADR 0054).
+// - activity_rpe: aggiunge l'RPE all'attivita' di una seduta riconosciuta, se non ce l'ha gia' (ADR 0086).
 // Il database e' letto e scritto con il JWT del coach (RLS attiva). La chiave Intervals.icu e'
 // letta dalla scheda dell'atleta e non compare mai nei log ne' nelle risposte.
 //
@@ -30,6 +31,7 @@ import { type IcuSportSettings, icuSweetSpotBody, icuZoneCount, icuZonesUpdate, 
 import { ZONE_COUNTS, type ZoneCount, type ZoneDiscipline } from "../_shared/workouts/zones.ts";
 import { alignmentProblems, paceContextOf, sweetSpotBlockReason, syncBlockReason, thresholdChecks } from "../_shared/workouts/thresholds.ts";
 import { manualActivityPayload } from "../_shared/workouts/manualActivity.ts";
+import { icuUrl, isRpe, rpeDecision } from "../_shared/workouts/activityRpe.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
 import { athleteCheck, pickZones } from "../_shared/workouts/athleteChecks.ts";
 import type { ProfileLike } from "../_shared/workouts/thresholds.ts";
@@ -41,7 +43,6 @@ const CORS_HEADERS = {
   "Access-Control-Expose-Headers": "x-pcoach-version",
   "x-pcoach-version": PCOACH_VERSION,
 };
-const API = "https://intervals.icu/api/v1/athlete/0";
 const TIMEOUT_MS = 10_000;
 const RETRIES = 2;
 
@@ -61,7 +62,7 @@ async function icu(apiKey: string, method: string, path: string, body?: unknown)
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(API + path, {
+      const res = await fetch(icuUrl(path), {
         method,
         headers: { Authorization: auth, "Content-Type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -412,6 +413,47 @@ async function manualActivity(db: SupabaseClient, athleteId: string, workoutId: 
   return jsonResponse({ ok: true, activity_id: activityId });
 }
 
+// ---------- RPE di un'attivita' riconosciuta (ADR 0086) ----------
+/**
+ * Scrive su Intervals.icu l'RPE chiesto dal coach all'atleta, solo se l'attivita' non ne ha uno, e lo riporta sulla
+ * seduta. Con piu' attivita' vale la piu' lunga (`completed_activity_id`), la stessa da cui PCoach legge l'RPE.
+ */
+async function activityRpe(db: SupabaseClient, athleteId: string, workoutId: string, rpe: number) {
+  const { data } = await db.from("workouts").select(`${WORKOUT_COLUMNS}, completion_source, completed_activity_id`)
+    .eq("id", workoutId).eq("athlete_id", athleteId).maybeSingle();
+  if (!data) return jsonResponse({ error: "Seduta non trovata." }, 404);
+  const workout = data as WorkoutRow & { completion_source: string | null; completed_activity_id: string | null };
+  if (workout.completion_source !== "intervals" || !workout.completed_activity_id) {
+    return jsonResponse({ error: "La seduta non è abbinata a un'attività di Intervals.icu." }, 400);
+  }
+  const apiKey = await athleteKey(db, athleteId);
+  if (!apiKey) return jsonResponse({ ok: false, error: "Questo atleta non ha una chiave Intervals.icu." });
+
+  const path = `/activity/${encodeURIComponent(workout.completed_activity_id)}`;
+  const readable = (res: { status: number; error: string }) =>
+    res.status === 404 ? "L'attività non c'è più su Intervals.icu." : res.status === 401 || res.status === 403 ? "Chiave Intervals.icu senza permesso di modificare le attività." : res.error;
+  const found = await icu(apiKey, "GET", path);
+  if (!found.ok) return jsonResponse({ ok: false, error: `RPE non salvato: ${readable(found)}` });
+  const decision = rpeDecision(found.data);
+  if (decision.kind === "locked") {
+    return jsonResponse({ ok: false, error: "RPE non salvato: l'attività arriva da Strava e si modifica solo dal sito o dall'app di Intervals.icu." });
+  }
+  if (decision.kind === "write") {
+    const res = await icu(apiKey, "PUT", path, { icu_rpe: rpe });
+    if (!res.ok) return jsonResponse({ ok: false, error: `RPE non salvato: ${readable(res)}${res.uncertain ? " Riprova: non verrà scritto due volte." : ""}` });
+    // Verifica: Intervals.icu restituisce l'attivita' salvata.
+    if ((res.data as { icu_rpe?: unknown } | null)?.icu_rpe !== rpe) {
+      return jsonResponse({ ok: false, error: "Intervals.icu non ha salvato l'RPE: controlla l'attività e, se serve, aggiungilo lì." });
+    }
+  }
+  const saved = decision.kind === "kept" ? decision.rpe : rpe;
+  const { error } = await db.from("workouts").update({ activity_rpe: saved })
+    .eq("id", workoutId).eq("completion_source", "intervals").eq("completed_activity_id", workout.completed_activity_id);
+  if (decision.kind === "write") await logEvent(db, workout, "activity_rpe", `RPE ${saved} aggiunto dal coach`);
+  if (error) return jsonResponse({ ok: false, error: "L'RPE è su Intervals.icu ma non ancora in PCoach: riapri la scheda dell'atleta." });
+  return jsonResponse({ ok: true, rpe: saved, kept: decision.kind === "kept" });
+}
+
 // ---------- zone ----------
 async function zonesRead(db: SupabaseClient, athleteId: string) {
   const { data } = await db.from("athletes").select("data").eq("id", athleteId).maybeSingle();
@@ -541,6 +583,11 @@ Deno.serve(async (req: Request) => {
       if (typeof body.workout_id !== "string") return jsonResponse({ error: "Seduta mancante." }, 400);
       const { data: settings } = await db.from("app_settings").select("zone_models").eq("id", 1).maybeSingle();
       return await manualActivity(db, athleteId, body.workout_id, op, (settings as { zone_models?: unknown } | null)?.zone_models);
+    }
+    if (body.action === "activity_rpe") {
+      if (typeof body.workout_id !== "string") return jsonResponse({ error: "Seduta mancante." }, 400);
+      if (!isRpe(body.rpe)) return jsonResponse({ error: "L'RPE va da 1 a 10." }, 400);
+      return await activityRpe(db, athleteId, body.workout_id, body.rpe);
     }
     if (body.action === "zones_read") return await zonesRead(db, athleteId);
     if (body.action === "threshold_apply") {

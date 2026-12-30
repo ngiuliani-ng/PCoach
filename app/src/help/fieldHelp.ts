@@ -268,7 +268,7 @@ export const FIELD_HELP = {
   "review.verdict": {
     text: "Ogni seduta si giudica dal suo scopo.",
     points: [
-      "Facile: conta l'RPE. Oltre il limite è «più dura del previsto»; senza RPE nessun giudizio.",
+      "Facile: conta l'RPE. Oltre il limite è «più dura del previsto». Se manca: «Aggiungi RPE», poi «Rigenera».",
       "Ripetute in bici con la potenza e di corsa: PCoach le cerca nel file e guarda la media di ognuna, senza usare i giri.",
       "Altra qualità: contano i minuti in zona. In bici, se sono pochi, nessun giudizio: la potenza oscilla.",
       "Palestra: basta che sia svolta.",
@@ -296,6 +296,14 @@ export const FIELD_HELP = {
     points: [
       "Dà il carico stimato su Intervals.icu: minuti × RPE ÷ 6.",
       "Claude la riceve alla prossima generazione."
+    ]
+  },
+  "workout.rpe_add": {
+    text: "La fatica percepita dall'atleta, da 1 (molto facile) a 10 (massimo). Chiedila all'atleta.",
+    points: [
+      "Si salva sull'attività in Intervals.icu, e PCoach la rilegge da lì.",
+      "Se l'atleta ha già messo il suo valore, resta quello.",
+      "Per correggere un valore già salvato, vai su Intervals.icu."
     ]
   },
   // Dialogo del piano: icone Info (ADR 0081).
