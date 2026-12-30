@@ -48,6 +48,16 @@ export const GUIDES = {
   "profilo-note": { title: "Note libere", entries: [
     { label: "Note libere", help: "notes_free_text" }
   ] },
+  // Il giro intero, un passo per voce (ADR 0085): dal menu «Piano» e dalla pagina senza piano.
+  "piano": { title: "Come si fa un piano", entries: [
+    { label: "1. Controlla il Profilo", help: "plan.how.profile" },
+    { label: "2. Scegli il periodo", help: "plan.how.period" },
+    { label: "3. Decidi i minuti", help: "plan.how.minutes" },
+    { label: "4. Dai le indicazioni a Claude", help: "plan.how.claude" },
+    { label: "5. Controlla la proposta", help: "plan.how.preview" },
+    { label: "6. Applica e invia", help: "plan.how.send" },
+    { label: "7. Ogni lunedì, leggi il feedback", help: "plan.how.monday" }
+  ] },
   "feedback": { title: "Feedback settimanale", entries: [
     { label: "Come funziona", help: "review.flow" },
     { label: "Aderenza", help: "review.adherence" },

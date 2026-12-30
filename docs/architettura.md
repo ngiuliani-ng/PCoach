@@ -46,7 +46,7 @@ app/
     domain/      Funzioni pure delle sedute (e test dei moduli condivisi del feedback): calendario e vincoli di disponibilità, settimane e ciclo di carico, minuti di ogni settimana e riallineamento delle sedute, storico di allenamento, avvisi sul piano, invio di un periodo a Intervals.icu, lettura della proposta di Claude e differenze di una rigenerazione, stati derivati
     stores/      Pinia: athletes.ts (schede atleti, CRUD, polling), workouts.ts (sedute, piani e stato di sincronizzazione dell'atleta aperto), reviews.ts (valutazioni settimanali dell'atleta aperto), todo.ts (cosa c'è da fare per tutti gli atleti), settings.ts (impostazioni globali del coach), auth.ts (sessione del coach)
     services/    Accesso a sistemi esterni: supabase.ts, intervals.ts (lettura del carico), intervalsSync.ts (Edge Function intervals-sync), feedback.ts (azioni del coach sulla Edge Function weekly-feedback), claude.ts, planPrompt.ts
-    help/        fieldHelp.ts: testi d'aiuto dei campi, con cosa va a Claude; guide.ts: la guida di ogni gruppo di dati (verificati da fieldHelp.test.ts)
+    help/        fieldHelp.ts: testi d'aiuto dei campi, con cosa va a Claude; guide.ts: la guida di ogni gruppo di dati e «Come si fa un piano» (verificati da fieldHelp.test.ts)
     version.ts   Versione, commit e data della build (iniettati da vite.config.ts, ADR 0036)
     schema/      athlete_profile.schema.json (sorgente di verità, vedi modello-dati.md), types.generated.ts (generato, non modificare a mano)
     styles/      tokens.css (variabili di design), base.css (stili globali)

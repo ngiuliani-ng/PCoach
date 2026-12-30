@@ -12,6 +12,19 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.32.0] — 2026-12-30
+
+### Aggiunto
+- Guida «Come si fa un piano»: sette passi, dal Profilo al feedback del lunedì, che dicono che cosa fare — le icone Info spiegavano i singoli punti, non il giro intero — docs: design-ui, architettura, decisioni/0085.
+
+### Modificato
+- Il menu «Piano» c'è sempre, anche senza sedute attive: contiene «Genera il piano» e la guida — la guida si trova in un posto solo — docs: design-ui, decisioni/0085.
+
+### Corretto
+- Anteprima del piano: la frase su «Applica senza inviare» dice che le sedute nuove restano in bozza e vanno approvate prima di sincronizzare — mancava un passaggio — docs: decisioni/0085.
+- Chiudendo un dialogo aperto da un menu, il focus torna al pulsante del menu — tornava a una voce nascosta, quindi si perdeva — docs: decisioni/0085.
+- Le guide più alte dello schermo si scorrono anche da tastiera — docs: design-ui.
+
 ## [1.31.1] — 2026-12-30
 
 ### Corretto

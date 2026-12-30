@@ -24,7 +24,7 @@ import WorkoutDrawer from "./WorkoutDrawer.vue";
 import RegenerateDialog from "./RegenerateDialog.vue";
 import SyncWeekDialog from "./SyncWeekDialog.vue";
 import DisclosureMenu from "../ui/DisclosureMenu.vue";
-import { CalendarPlus, CalendarSync, CheckCheck, ChevronLeft, ChevronRight, CloudUpload, Sparkles } from "lucide-vue-next";
+import { CalendarPlus, CalendarSync, CheckCheck, ChevronLeft, ChevronRight, CloudUpload, Info, Sparkles } from "lucide-vue-next";
 
 const emit = defineEmits<{ (e: "go-profile", section: string): void }>();
 
@@ -41,6 +41,7 @@ const weekStart = ref(weekStartISO(linkedWeek ?? today));
 // Pannello della seduta e dialoghi nell'URL (?seduta=…, ?dialogo=…): «indietro» li chiude.
 const workoutLayer = useQueryLayer("seduta");
 const dialogLayer = useQueryLayer("dialogo");
+const guideLayer = useQueryLayer("guida");
 const openId = computed(() => (workoutLayer.value.value && store.byId(workoutLayer.value.value) ? workoutLayer.value.value : null));
 const DIALOG_KINDS: Record<string, GenerationKind> = { genera: "initial", prosegui: "continue", ripianifica: "regenerate" };
 const genKind = computed<GenerationKind>(() => DIALOG_KINDS[dialogLayer.value.value ?? ""] ?? "initial");
@@ -199,11 +200,15 @@ function rangeText(ws: string) {
         <button type="button" class="ghost" :disabled="isThisWeek" @click="weekStart = weekStartISO(today)">Oggi</button>
       </div>
       <div class="toolbar-actions">
-        <DisclosureMenu v-if="hasActiveWorkouts" label="Piano" class="plan-menu">
-          <button type="button" class="secondary" @click="openGeneration('continue')"><CalendarPlus :size="16" aria-hidden="true" />Prosegui il piano</button>
-          <button type="button" class="secondary" @click="openGeneration('regenerate')"><CalendarSync :size="16" aria-hidden="true" />Ripianifica da…</button>
+        <!-- Sempre presente, anche senza sedute attive: la guida si trova in un posto solo (ADR 0085). -->
+        <DisclosureMenu label="Piano" class="plan-menu">
+          <template v-if="hasActiveWorkouts">
+            <button type="button" class="secondary" @click="openGeneration('continue')"><CalendarPlus :size="16" aria-hidden="true" />Prosegui il piano</button>
+            <button type="button" class="secondary" @click="openGeneration('regenerate')"><CalendarSync :size="16" aria-hidden="true" />Ripianifica da…</button>
+          </template>
+          <button v-else type="button" class="secondary" @click="openGeneration('initial')"><Sparkles :size="16" aria-hidden="true" />Genera il piano</button>
+          <button type="button" class="secondary" @click="guideLayer.open('piano')"><Info :size="16" aria-hidden="true" />Come si fa un piano</button>
         </DisclosureMenu>
-        <button v-else type="button" class="secondary" @click="openGeneration('initial')"><Sparkles :size="16" aria-hidden="true" />Genera il piano</button>
         <!-- In riga dice «Sincronizza» (la settimana e' accanto); a tutta riga, sul telefono, il nome intero. -->
         <button v-if="mode === 'week'" type="button" class="primary plan-sync" aria-label="Sincronizza settimana" :disabled="!hasKey || !inWeek.length" @click="dialogLayer.open('sincronizza')">
           <CloudUpload :size="16" aria-hidden="true" /><span>Sincronizza<span class="plan-sync-week"> settimana</span></span>
@@ -261,7 +266,10 @@ function rangeText(ws: string) {
 
       <div v-if="!hasAnything" class="unit plan-empty">
         <p><strong>Nessun piano.</strong> Scegli da quando partire e per quante settimane: Claude propone le sedute, tu le controlli e le approvi.</p>
-        <button type="button" class="primary" @click="openGeneration('initial')"><Sparkles :size="16" aria-hidden="true" />Genera il piano</button>
+        <div class="plan-empty-actions">
+          <button type="button" class="primary" @click="openGeneration('initial')"><Sparkles :size="16" aria-hidden="true" />Genera il piano</button>
+          <button type="button" class="secondary" @click="guideLayer.open('piano')"><Info :size="16" aria-hidden="true" />Come si fa un piano</button>
+        </div>
       </div>
       <div v-else-if="!activeInWeek.length" class="unit plan-empty"><p>Nessuna seduta in questa settimana.</p></div>
       <div v-else class="week-unit">

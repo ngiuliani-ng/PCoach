@@ -105,6 +105,13 @@ export const SCREENS: Screen[] = [
   },
   { name: "Sincronizza settimana", url: () => `${A}/piano?settimana=2026-10-12&dialogo=sincronizza` },
   { name: "Guida", url: () => `${A}/profilo?guida=profilo-soglie` },
+  { name: "Guida, come si fa un piano", url: () => `${A}/piano?guida=piano`, prep: async (p) => { await expect(p.getByRole("heading", { name: "7. Ogni lunedì, leggi il feedback" })).toBeAttached(); } },
+  {
+    // Atleta senza piano: «Genera il piano» e la guida, nella pagina e nel menu (ADR 0085).
+    name: "Piano vuoto", url: () => `${A}/piano`,
+    state: (s) => { s.tables.workouts = []; s.tables.training_plans = []; s.tables.workout_sync = []; },
+    prep: async (p) => { await expect(p.getByText("Nessun piano.")).toBeVisible(); await p.getByRole("button", { name: "Piano", exact: true }).click(); }
+  },
   { name: "Conferma di eliminazione", url: () => `${A}/profilo?sezione=sec-gestione`, prep: async (p) => { await p.getByRole("button", { name: "Elimina scheda" }).click(); } },
   { name: "Accesso", url: () => "./", noSession: true }
 ];

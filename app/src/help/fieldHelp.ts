@@ -326,6 +326,63 @@ export const FIELD_HELP = {
       "Un avviso sui minuti compare se mancano o avanzano più di 10 minuti e più del 10%."
     ]
   },
+  // Guida «Come si fa un piano» (ADR 0085): che cosa fare a ogni passo; il perche' resta nelle icone Info.
+  "plan.how.profile": {
+    text: "Claude e PCoach partono da qui: dai un'occhiata prima di ogni piano.",
+    points: [
+      "Guarda discipline, giorni e durate, metodologia e gare.",
+      "Se una soglia è vecchia, valuta un test: passi e watt partono da lì.",
+      "Per inviare le sedute serve la chiave Intervals.icu dell'atleta."
+    ]
+  },
+  "plan.how.period": {
+    text: "Apri il menu «Piano», poi scegli il primo giorno e quante settimane.",
+    points: [
+      "«Prosegui il piano» aggiunge settimane in fondo. «Ripianifica da…» cambia quelle che ci sono già.",
+      "Se ripianifichi, scegli anche che cosa rifare: tutto, solo i minuti o solo la qualità.",
+      "Con «Solo i minuti» salti il passo 4, con «Solo la qualità» il passo 3."
+    ]
+  },
+  "plan.how.minutes": {
+    text: "Nella prima riga scrivi una settimana di carico piena, con il lungo.",
+    points: [
+      "Controlla anche quante sedute fare e il giorno del lungo.",
+      "Leggi le settimane sotto e correggi solo le celle che non ti convincono.",
+      "Dopo una pausa o un infortunio, spunta «Rientro prudente»."
+    ]
+  },
+  "plan.how.claude": {
+    text: "Scrivi a Claude quello che i dati non dicono, poi premi «Genera la proposta».",
+    points: [
+      "Per esempio: è stanco dopo la gara, è in viaggio, ha meno tempo.",
+      "Se rifai tutto, spunta le sedute da mantenere: senza spunta restano solo quelle svolte.",
+      "Se Claude non è configurato, copia il prompt in Claude e incolla la risposta nel dialogo."
+    ]
+  },
+  "plan.how.preview": {
+    text: "Guarda che cosa cambia, giorno per giorno: finché non applichi, il piano resta quello di prima.",
+    points: [
+      "Leggi gli avvisi: puoi applicare lo stesso, decidi tu.",
+      "Una seduta «Da verificare» resta in bozza e non parte finché non la sistemi.",
+      "Se non ti convince, premi «Modifica i parametri» e riprova."
+    ]
+  },
+  "plan.how.send": {
+    text: "«Applica e invia» approva le sedute nuove e manda tutto il periodo a Intervals.icu.",
+    points: [
+      "Con «Applica senza inviare» le nuove restano in bozza: approvale, poi premi «Sincronizza settimana» in ogni settimana.",
+      "Una seduta cambiata a mano su Intervals.icu resta com'è. «Sincronizza settimana» la sovrascrive, se non scegli di lasciarla.",
+      "Se zone o soglie sono diverse non parte nulla: allineale nella scheda, poi usa «Sincronizza settimana»."
+    ]
+  },
+  "plan.how.monday": {
+    text: "Nel Feedback leggi com'è andata e decidi la settimana che inizia.",
+    points: [
+      "Se serve alleggerire, usa «Riduci la settimana» prima di approvare: la frase per l'atleta entra nel messaggio.",
+      "Correggi il messaggio, premi «Approva» e mandalo tu all'atleta.",
+      "Il feedback arriva se c'è la chiave Intervals.icu e almeno una seduta approvata in quella settimana."
+    ]
+  },
   "workout.primary_target": {
     text: "La misura delle zone di questa seduta: potenza, frequenza cardiaca o passo.",
     points: [

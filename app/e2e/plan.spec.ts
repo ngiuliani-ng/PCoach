@@ -1078,6 +1078,44 @@ test("«Prosegui il piano» e «Ripianifica da…» stanno nel menu «Piano»; s
   await expect(page.getByRole("dialog")).toContainText("Prosegui il piano");
 });
 
+test("«Come si fa un piano»: dal menu «Piano» e dalla pagina senza piano; chiusa, il focus torna dov'era (ADR 0085)", async ({ page }) => {
+  await openPlan(page, createState());
+  const menu = page.getByRole("button", { name: "Piano", exact: true });
+  const guide = page.getByRole("dialog", { name: "Guida: Come si fa un piano" });
+  await planAction(page, "Come si fa un piano");
+  await expect(guide.getByRole("heading", { level: 3 })).toHaveText([/^1\. /, /^2\. /, /^3\. /, /^4\. /, /^5\. /, /^6\. /, /^7\. /]);
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+  await expect(menu).toBeFocused();
+  // Anche nello Storico, e «indietro» la chiude senza cambiare vista.
+  await page.getByRole("button", { name: "Storico" }).click();
+  await planAction(page, "Come si fa un piano");
+  await expect(guide).toBeVisible();
+  await page.goBack();
+  await expect(guide).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Storico" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("senza piano: il menu «Piano» c'è lo stesso, con «Genera il piano» e la guida (ADR 0085)", async ({ page }) => {
+  const state = createState();
+  state.tables.workouts = [];
+  state.tables.training_plans = [];
+  state.tables.workout_sync = [];
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
+  const empty = page.locator(".plan-empty");
+  const guide = page.getByRole("dialog", { name: "Guida: Come si fa un piano" });
+  await empty.getByRole("button", { name: "Come si fa un piano" }).click();
+  await expect(guide).toBeVisible();
+  await guide.getByRole("button", { name: "Chiudi la guida" }).click();
+  await expect(empty.getByRole("button", { name: "Come si fa un piano" })).toBeFocused();
+  await page.getByRole("button", { name: "Piano", exact: true }).click();
+  const panel = page.locator(".plan-menu .disclosure-panel");
+  await expect(panel.getByRole("button")).toHaveText(["Genera il piano", "Come si fa un piano"]);
+  await panel.getByRole("button", { name: "Genera il piano" }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Genera il piano" })).toBeVisible();
+});
+
 test("le sedute passate dicono l'esito con i minuti e l'RPE; lo storico conta le svolte (ADR 0056)", async ({ page }) => {
   const state = createState();
   const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;

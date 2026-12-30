@@ -798,7 +798,7 @@ input[type="checkbox"] {
 .week-nav button.ghost:disabled { opacity: 0.5; cursor: default; background: transparent; color: var(--text-muted); }
 @container plan (max-width: 659px) {
   .toolbar-actions { display: contents; }
-  .plan-toolbar .plan-menu, .plan-toolbar .toolbar-actions > button.secondary { order: 1; margin-left: auto; }
+  .plan-toolbar .plan-menu { order: 1; margin-left: auto; }
   .plan-toolbar .week-nav { order: 2; flex-basis: 100%; }
   .plan-toolbar .plan-sync { order: 3; flex: 1 1 100%; }
   .plan-sync-week { display: inline; }
@@ -896,6 +896,7 @@ input[type="checkbox"] {
 .week-day.rest-day .rest { padding-block: var(--sp-2); }
 .plan-empty p { margin: 0 0 var(--sp-3); }
 .plan-empty p:last-child { margin-bottom: 0; }
+.plan-empty-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .overview-plan-link { margin-top: var(--sp-2); font-size: var(--fs-sm); }
 
 .w-row { position: relative; display: flex; align-items: flex-start; gap: var(--sp-2); padding-right: var(--sp-3); }

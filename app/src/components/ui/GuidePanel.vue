@@ -28,7 +28,8 @@ useModalFocus(root, () => emit("close"));
       <h2 id="guide-title" class="guide-title">Guida: {{ guide.title }}</h2>
       <button type="button" class="icon-btn" aria-label="Chiudi la guida" @click="emit('close')"><X :size="18" aria-hidden="true" /></button>
     </header>
-    <div class="drawer-body guide-body">
+    <!-- Senza controlli dentro, il corpo prende il focus: una guida lunga si scorre anche da tastiera. -->
+    <div class="drawer-body guide-body" role="region" aria-labelledby="guide-title" tabindex="0">
       <section v-for="e in entries" :key="e.help" class="guide-entry">
         <h3>{{ e.label }}</h3>
         <p>{{ e.text }}</p>

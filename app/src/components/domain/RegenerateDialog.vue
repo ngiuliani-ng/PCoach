@@ -530,8 +530,8 @@ const hasKey = computed(() => !!profile.value.integrations?.intervals_icu_api_ke
 /** Che cosa fanno i due pulsanti con questa proposta. */
 const sendText = computed(() => {
   if (!hasKey.value) return "Per inviare le sedute serve la chiave Intervals.icu dell'atleta, nel Profilo.";
-  const rest = "«Applica senza inviare» si ferma prima: invii tu con «Sincronizza settimana».";
-  if (!proposal.value) return `«Applica e invia» approva le sedute cambiate e manda tutto il periodo a Intervals.icu. ${rest}`;
+  if (!proposal.value) return "«Applica e invia» approva le sedute cambiate e manda tutto il periodo a Intervals.icu. «Applica senza inviare» si ferma prima: invii tu con «Sincronizza settimana».";
+  const rest = "Con «Applica senza inviare» le sedute nuove restano in bozza: le approvi tu, poi invii con «Sincronizza settimana».";
   const all = proposal.value.workouts.length;
   const review = proposal.value.workouts.filter((w) => w.needs_review).length;
   const n = all - review;
