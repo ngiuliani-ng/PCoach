@@ -384,7 +384,7 @@ Restituisci SOLO un oggetto JSON valido, con questa struttura esatta:
   ]
 }
 Regole del formato:
-- Una voce per ogni seduta da riscrivere, con il suo "n". JSON compatto, una seduta per riga, senza i campi null o vuoti.
+- Una voce per ogni seduta da riscrivere, con il suo "n". JSON compatto, una seduta per riga con la virgola fra una e l'altra, senza i campi null o vuoti.
 - Ogni step ha duration_sec (secondi) oppure distance_m (metri), mai entrambi. Una ripetuta contiene solo step.
 - Niente percentuali, watt o passi assoluti: solo le zone.`;
 

@@ -33,6 +33,11 @@ describe("lettura del JSON nella risposta di Claude", () => {
     expect(extractJsonBlock("Ecco il piano:\n" + JSON.stringify(plan) + "\nBuon allenamento!")).toEqual(plan);
   });
 
+  it("virgole dimenticate fra le sedute: si leggono tutte, e i testi restano com'erano", () => {
+    const text = '```json\n{"workouts":[\n{"n":1,"notes":"Plank 3x40\\", poi } {\\"dead bug\\"","steps":[]}\n{"n":2,"steps":[{"a":1} {"b":2}]}\n]"plan_name":"x"}\n```';
+    expect(extractJsonBlock(text)).toEqual({ workouts: [{ n: 1, notes: 'Plank 3x40", poi } {"dead bug"', steps: [] }, { n: 2, steps: [{ a: 1 }, { b: 2 }] }], plan_name: "x" });
+  });
+
   it("JSON troncato o assente: null", () => {
     expect(extractJsonBlock('{"workouts":[{"date":"2026-10-12"')).toBeNull();
     expect(extractJsonBlock("Non posso generare il piano.")).toBeNull();

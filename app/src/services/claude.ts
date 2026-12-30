@@ -60,22 +60,33 @@ export async function callClaudeProxy(
   }
 }
 
+function parseOrNull(text: string): unknown | null {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Virgole dimenticate fra un elemento e il successivo: scrivendo una seduta per riga a volte Claude le omette, e il
+ * piano intero andrebbe perso. Il contenuto delle stringhe non si tocca; una risposta troncata resta illeggibile.
+ */
+function withMissingCommas(json: string): string {
+  return json.replace(/"(?:\\.|[^"\\])*"|[}\]](?=\s*[{["])/g, (m) => (m.length === 1 ? `${m},` : m));
+}
+
 export function extractJsonBlock(text: string): unknown | null {
   const fenced = text.match(/```json\s*([\s\S]*?)```/i) || text.match(/```\s*([\s\S]*?)```/);
-  const candidate = fenced ? fenced[1] : text;
-  try {
-    return JSON.parse(candidate.trim());
-  } catch {
-    // Testo prima o dopo il JSON senza blocco di codice: si prova dalla prima "{" all'ultima "}".
-    const from = candidate.indexOf("{");
-    const to = candidate.lastIndexOf("}");
-    if (from < 0 || to <= from) return null;
-    try {
-      return JSON.parse(candidate.slice(from, to + 1));
-    } catch {
-      return null;
-    }
-  }
+  const candidate = (fenced ? fenced[1] : text).trim();
+  const whole = parseOrNull(candidate);
+  if (whole !== null) return whole;
+  // Testo prima o dopo il JSON senza blocco di codice: si prova dalla prima "{" all'ultima "}".
+  const from = candidate.indexOf("{");
+  const to = candidate.lastIndexOf("}");
+  if (from < 0 || to <= from) return null;
+  const json = candidate.slice(from, to + 1);
+  return parseOrNull(json) ?? parseOrNull(withMissingCommas(json));
 }
 
 export async function copyToClipboardFallback(text: string): Promise<boolean> {
