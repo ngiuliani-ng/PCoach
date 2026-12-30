@@ -3,7 +3,8 @@
 // seduta senza attivita' non e' mai "non svolta": e' "non registrata", "dato non disponibile"
 // o "in programma". Nei casi che le regole non separano l'esito e' "ambiguo".
 import { addDaysISO, daysBetween, weekdayName } from "../workouts/calendar.ts";
-import { flattenSteps, stepSeconds, workoutTotals } from "../workouts/structure.ts";
+import { flattenSteps, peakZone, timeByZone, workoutTotals } from "../workouts/structure.ts";
+import { isEasy } from "../workouts/easy.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
 import { LOW_MAX } from "../workouts/intensity.ts";
 import type { FeedbackParams } from "./params.ts";
@@ -61,34 +62,45 @@ export function outcomeOf(ratio: number | null, p: FeedbackParams): SessionOutco
 }
 
 /** Seduta di qualita' e zona da cui si misura il lavoro di qualita' (o null): lavoro oltre
- * l'intensita' bassa, cioe' oltre la Z2 in ogni modello di zone (ADR 0050). */
+ * l'intensita' bassa, cioe' oltre la Z2 in ogni modello di zone (ADR 0050). Gli allunghi non bastano, e un
+ * tratto continuo in Z3 e' qualita' anche se non e' segnato come lavoro (ADR 0083). */
 export function qualityZone(w: PlannedWorkout): number | null {
-  const work = flattenSteps(w.structure)
-    .filter((s) => s.role === "work" && s.target && s.target.zone > LOW_MAX)
-    .map((s) => s.target!.zone);
-  return work.length ? Math.min(...work) : null;
+  if (isEasy(w)) return null;
+  const hard = flattenSteps(w.structure).filter((s) => (peakZone(s.target) ?? 0) > LOW_MAX);
+  const work = hard.filter((s) => s.role === "work");
+  const zones = (work.length ? work : hard).map((s) => Math.max(s.target!.zone, LOW_MAX + 1));
+  return zones.length ? Math.min(...zones) : null;
+}
+
+/** Minuti svolti in una metrica dalla zona `from` in su; null se un'attivita' non li ha. */
+function minutesFrom(w: PlannedWorkout, acts: NormalizedActivity[], from: number): number | null {
+  const metric = w.primary_target;
+  if (metric === "none" || !acts.length || (metric === "power" && acts.some((a) => !a.sensors.power))) return null;
+  if (acts.some((a) => !a.zone_seconds[metric])) return null;
+  return acts.reduce((t, a) => t + a.zone_seconds[metric]!.slice(from - 1).reduce((s, x) => s + x, 0), 0) / 60;
+}
+const plannedFrom = (w: PlannedWorkout, from: number, pace?: PaceContext | null) =>
+  timeByZone(w, pace).reduce((t, z) => t + (z.zone !== null && z.zone >= from ? z.seconds : 0), 0) / 60;
+
+/** Seduta facile: minuti oltre la Z2, tolti gli allunghi previsti. */
+function aboveEasy(w: PlannedWorkout, acts: NormalizedActivity[], pace?: PaceContext | null): number | null {
+  const done = minutesFrom(w, acts, LOW_MAX + 1);
+  return done === null ? null : Math.max(0, Math.round(done - plannedFrom(w, LOW_MAX + 1, pace)));
 }
 
 function quality(w: PlannedWorkout, acts: NormalizedActivity[], pace?: PaceContext | null): SessionResult["quality"] {
   const from = qualityZone(w);
   if (from === null) return null;
-  const plannedSec = flattenSteps(w.structure)
-    .filter((s) => s.target && s.target.zone >= from)
-    .reduce((sum, s) => sum + stepSeconds(s, w.discipline, pace), 0);
-  const base = { metric: w.primary_target, from_zone: from, planned_min: Math.round(plannedSec / 60) };
+  const base = { metric: w.primary_target, from_zone: from, planned_min: Math.round(plannedFrom(w, from, pace)) };
   if (!acts.length) return { ...base, done_min: null, ratio: null };
   const metric = w.primary_target;
   if (metric === "none") return { ...base, done_min: null, ratio: null, reason: "seduta senza metrica di intensità" };
   if (metric === "power" && acts.some((a) => !a.sensors.power)) {
     return { ...base, done_min: null, ratio: null, reason: "potenza non misurata da un misuratore" };
   }
-  let done = 0;
-  for (const a of acts) {
-    const secs = a.zone_seconds[metric];
-    if (!secs) return { ...base, done_min: null, ratio: null, reason: `tempo nelle zone di ${metric === "hr" ? "frequenza cardiaca" : metric === "pace" ? "passo" : "potenza"} non disponibile` };
-    done += secs.slice(from - 1).reduce((s, x) => s + x, 0);
-  }
-  const doneMin = Math.round(done / 60);
+  const done = minutesFrom(w, acts, from);
+  if (done === null) return { ...base, done_min: null, ratio: null, reason: `tempo nelle zone di ${metric === "hr" ? "frequenza cardiaca" : metric === "pace" ? "passo" : "potenza"} non disponibile` };
+  const doneMin = Math.round(done);
   return { ...base, done_min: doneMin, ratio: base.planned_min > 0 ? round2(doneMin / base.planned_min) : null };
 }
 
@@ -108,7 +120,7 @@ export function matchWeek(input: MatchInput): MatchResult {
       workout_id: w.id, revision: w.revision, date: w.planned_date, weekday: weekdayName(w.planned_date), discipline: w.discipline, title: w.title,
       outcome: "not_recorded", activity_ids: [], method: null, confidence: null,
       planned_minutes: planned.minutes, planned_meters: planned.meters, done_minutes: null,
-      ratio: null, ratio_basis: null, key_session: qualityZone(w) !== null, quality: null
+      ratio: null, ratio_basis: null, easy: isEasy(w), key_session: qualityZone(w) !== null, quality: null
     };
   };
   const assign = (w: PlannedWorkout, acts: NormalizedActivity[], method: MatchMethod, confidence: Confidence, outcome?: SessionOutcome) => {
@@ -121,7 +133,8 @@ export function matchWeek(input: MatchInput): MatchResult {
       method, confidence,
       done_minutes: Math.round(acts.reduce((s, a) => s + a.minutes, 0)),
       ratio, ratio_basis: basis,
-      quality: quality(w, acts, pace)
+      quality: quality(w, acts, pace),
+      ...(isEasy(w) ? { above_easy_min: aboveEasy(w, acts, pace) } : {})
     });
   };
   const isFree = (w: PlannedWorkout) => !results.has(w.id);

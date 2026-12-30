@@ -206,7 +206,7 @@ test("pagina «Da fare»: feedback e bozze di tutti gli atleti, con il numero in
   // Il link porta alla tab Feedback, sulla settimana da approvare (ADR 0046).
   await expect(page).toHaveURL(/feedback\?feedback=review-1/);
   await expect(page.getByRole("tab", { name: /^Feedback/ })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByLabel("Messaggio per l'atleta")).toBeInViewport();
+  await expect(page.locator("#feedback-review-1 .feedback-head")).toBeInViewport();
   await page.getByRole("button", { name: "Approva", exact: true }).click();
   await page.goBack();
   await expect(page.locator(".todo-athlete")).not.toContainText("Feedback della settimana del 5 ott da approvare");

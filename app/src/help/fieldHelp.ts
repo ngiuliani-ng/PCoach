@@ -206,6 +206,7 @@ export const FIELD_HELP = {
     points: [
       "Con i valori predefiniti, una seduta da 60 minuti è svolta fra 48 e 72, svolta in parte fra 30 e 48.",
       "Le sedute si misurano sulla durata prevista, gli scostamenti sul volume settimanale di ogni disciplina.",
+      "Una qualità è riuscita con i minuti in zona fra «Svolta da» e «Qualità riuscita fino a»; una facile, fino all'RPE scelto.",
       "Valgono per tutti gli atleti, nel feedback e nel Piano.",
       "Sono regole pratiche, non valori fisiologici."
     ]
@@ -264,10 +265,22 @@ export const FIELD_HELP = {
       "Le attività extra non contano."
     ]
   },
-  "review.key_sessions": {
-    text: "Una seduta è «chiave» se ha lavoro oltre la Z2.",
+  "review.verdict": {
+    text: "Ogni seduta si giudica dal suo scopo.",
     points: [
-      "«In zona» confronta i minuti svolti da quella zona in su con quelli previsti."
+      "Facile: conta l'RPE. Oltre il limite è «più dura del previsto»; senza RPE nessun giudizio.",
+      "Qualità, cioè lavoro oltre la Z2: contano i minuti in zona rispetto a quelli previsti.",
+      "Palestra: basta che sia svolta.",
+      "Se il giudizio non torna più volte di fila, può essere la soglia da aggiornare."
+    ]
+  },
+  "review.reduce": {
+    text: "Accorcia le sedute da oggi a domenica. Senza premerlo, il piano resta com'è.",
+    points: [
+      "Il calo è quello della «Settimana ridotta» nelle Impostazioni; nessuna seduta scende sotto 20 minuti.",
+      "La qualità diventa facile, in Z2. Con «Tieni la qualità» si accorciano solo le parti facili.",
+      "Palestra, sedute svolte e bloccate non cambiano.",
+      "Le settimane dopo restano com'erano, e il prossimo piano riparte dall'ultimo carico pieno."
     ]
   },
   "review.intensity": {

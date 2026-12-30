@@ -12,6 +12,22 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.31.0] — 2026-12-30
+
+Il feedback dice se ogni seduta ha fatto il suo lavoro e aiuta a decidere la settimana dopo.
+
+### Aggiunto
+- Feedback: ogni seduta svolta è giudicata dal suo scopo, la facile dall'RPE e la qualità dai minuti in zona; lo riceve anche Claude — una seduta della durata giusta sembrava riuscita anche con metà del lavoro — docs: integrazioni, design-ui, decisioni/0083.
+- «Riduci la settimana» nel feedback più recente: −25% da oggi a domenica, con la qualità resa facile o, a scelta, tenuta; prima e dopo, invio a Intervals.icu e frase per l'atleta — per alleggerire una settimana si cambiavano le sedute una per una — docs: integrazioni, modello-dati, design-ui, decisioni/0083.
+- Impostazioni › «Classificazione delle sedute»: limiti della qualità riuscita e RPE massimo di una seduta facile — sono scelte del coach — docs: design-ui, decisioni/0083.
+
+### Modificato
+- Pagina del feedback in tre blocchi: le sedute, sempre in vista, con il titolo calcolato da PCoach; la settimana che inizia; il messaggio. Andamento e settimane precedenti stanno sotto, chiusi — per decidere si scorreva fra dati e testo — docs: design-ui, decisioni/0083.
+- Nel feedback una seduta facile con allunghi non è più «chiave», e un tratto continuo in Z3 lo è — la stessa regola di «Ripianifica» — docs: integrazioni, decisioni/0083.
+
+### Interno
+- Va pubblicata anche `weekly-feedback`; nessuna migrazione — docs: decisioni/0083.
+
 ## [1.30.0] — 2026-12-30
 
 Dall'anteprima il piano arriva all'atleta con un solo pulsante.

@@ -1,14 +1,15 @@
 <script setup lang="ts">
-// Feedback settimanale dell'atleta (ADR 0019, ADR 0038): l'elenco delle settimane, una per riga
-// (FeedbackWeek.vue). I feedback li prepara solo il server, ogni lunedì; il coach li corregge,
+// Feedback settimanale dell'atleta (ADR 0019, ADR 0038): la settimana piu' recente per intero (FeedbackWeek.vue);
+// sotto, chiusi, l'andamento dell'aderenza e le settimane precedenti, una per riga (ADR 0083). I feedback li prepara solo il server, ogni lunedì; il coach li corregge,
 // rigenera e approva: il messaggio approvato è quello definitivo per l'atleta.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import IconButton from "../ui/IconButton.vue";
 import FeedbackWeek from "./FeedbackWeek.vue";
+import AdherenceTrend from "./AdherenceTrend.vue";
 import { useReviewsStore } from "../../stores/reviews";
-import { Info } from "lucide-vue-next";
+import { ChevronRight, Info } from "lucide-vue-next";
 
 defineProps<{ athleteId: string | null }>();
 const reviews = useReviewsStore();
@@ -27,10 +28,21 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); });
 
 const VISIBLE = 4;
 const showAll = ref(false);
-const list = computed(() => (showAll.value ? reviews.current : reviews.current.slice(0, VISIBLE)));
+const latest = computed(() => reviews.current[0] ?? null);
+const previous = computed(() => reviews.current.slice(1));
+const list = computed(() => (showAll.value ? previous.value : previous.value.slice(0, VISIBLE)));
+// Una settimana vecchia che aspetta il coach non resta nascosta.
+const historyOpen = ref(false);
+const waiting = computed(() => previous.value.filter((r) => !["approved", "skipped"].includes(r.status)).length);
+watch(waiting, (n) => { if (n) historyOpen.value = true; }, { immediate: true });
 
 // Link a una settimana precisa (?feedback=ID, dalla pagina «Da fare» e dalle anomalie: audit UX-14).
 const route = useRoute();
+const router = useRouter();
+/** Un clic su una settimana del grafico la apre nell'elenco, come un link «Apri il feedback». */
+function openWeek(id: string) {
+  void router.replace({ query: { ...route.query, feedback: id } });
+}
 const guideLayer = useQueryLayer("guida");
 const focusedId = computed(() => (typeof route.query.feedback === "string" ? route.query.feedback : null));
 watch(
@@ -39,7 +51,8 @@ watch(
     if (!id || !reviews.current.length) return;
     const i = reviews.current.findIndex((r) => r.id === id);
     if (i < 0) return;
-    if (i >= VISIBLE) showAll.value = true;
+    if (i > 0) historyOpen.value = true;
+    if (i > VISIBLE) showAll.value = true;
     await nextTick();
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     document.getElementById(`feedback-${id}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
@@ -57,11 +70,20 @@ watch(
 
     <p v-if="reviews.loading && !reviews.current.length" class="helper-text">Caricamento…</p>
     <p v-else-if="!reviews.current.length" class="helper-text">Nessun feedback ancora per questo atleta: PCoach lo prepara ogni lunedì per la settimana appena conclusa.</p>
-    <ul v-else class="feedback-list">
-      <FeedbackWeek v-for="r in list" :key="r.id" :review="r" :focused="focusedId === r.id" />
-    </ul>
-    <button v-if="reviews.current.length > VISIBLE" type="button" class="link-btn" @click="showAll = !showAll">
-      {{ showAll ? "Mostra solo i più recenti" : `Mostra tutti (${reviews.current.length})` }}
-    </button>
+    <template v-else>
+      <ul class="feedback-list">
+        <FeedbackWeek :key="latest!.id" :review="latest!" :focused="focusedId === latest!.id" latest />
+      </ul>
+      <details v-if="previous.length" class="detail feedback-history" :open="historyOpen" @toggle="historyOpen = ($event.target as HTMLDetailsElement).open">
+        <summary><ChevronRight :size="16" class="detail-caret" aria-hidden="true" /><span class="detail-title">Settimane precedenti</span><span class="detail-sum">{{ previous.length }}</span></summary>
+        <AdherenceTrend :reviews="reviews.current" :selected="focusedId" @open="openWeek" />
+        <ul class="feedback-list">
+          <FeedbackWeek v-for="r in list" :key="r.id" :review="r" :focused="focusedId === r.id" />
+        </ul>
+        <button v-if="previous.length > VISIBLE" type="button" class="link-btn" @click="showAll = !showAll">
+          {{ showAll ? "Mostra solo le più recenti" : `Mostra tutte (${previous.length})` }}
+        </button>
+      </details>
+    </template>
   </section>
 </template>

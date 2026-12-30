@@ -146,7 +146,6 @@ test("le settimane chiuse sono una riga che si apre con un clic; l'errore resta 
   // Nessuna frase dei conteggi in alto: aderenza e conteggi stanno nella sintesi per il coach (ADR 0045).
   await expect(draft).not.toContainText("sedute assegnate");
   const coach = draft.locator(".review-card-coach");
-  await expect(coach).toContainText("Sintesi per te");
   // Numeri chiave come testo, con didascalie brevi (ADR 0046, 0059): aderenza sempre presente, sedute svolte, volume.
   const kpi = coach.locator(".fw-figures > div");
   await expect(kpi.nth(0)).toHaveText("Aderenza75%su 4 valutabili");
@@ -157,10 +156,14 @@ test("le settimane chiuse sono una riga che si apre con un clic; l'errore resta 
   await expect(draft.locator(".review-card-athlete").getByLabel("Messaggio per l'atleta")).toBeVisible();
   await expect(coach.getByLabel("Messaggio per l'atleta")).toHaveCount(0);
   await expect(draft).not.toContainText("(modificabile)");
+  // Il titolo lo calcola PCoach, e le sedute sono sempre in vista (ADR 0083).
+  await expect(coach.getByRole("heading", { level: 3 })).toHaveText("3 sedute su 4, una facile troppo dura");
+  await expect(coach.locator(".fw-minutes")).toHaveText(/Corsa141 su 135 min\s*Bici92 su 210 min/);
+  await expect(coach).not.toContainText("Tre sedute su quattro svolte");
+  await expect(coach.getByRole("table", { name: "Sedute della settimana" })).toBeVisible();
   // Dettagli richiudibili, chiusi all'arrivo, ognuno con il riepilogo da chiuso (ADR 0046).
-  await expect(draft.locator(".detail-title")).toHaveText(["Volume e intensità", "Benessere e carico", "Sedute della settimana", "Limiti dei dati"]);
-  // Nella bozza solo «Sedute della settimana» è aperta all'arrivo (ADR 0059).
-  await expect(draft.locator("details.detail[open] .detail-title")).toHaveText(["Sedute della settimana"]);
+  await expect(draft.locator(".detail-title")).toHaveText(["Volume e intensità", "Benessere e carico", "Limiti dei dati"]);
+  await expect(draft.locator("details.detail[open]")).toHaveCount(0);
   const limits = draft.locator("details.review-limits");
   await expect(limits.locator(".detail-sum")).toHaveText("1 limite");
   await expect(limits).not.toHaveAttribute("open", "");
@@ -198,7 +201,7 @@ test("«Volume e intensità»: l'intestazione è la disciplina, i domini sono ne
   await expect(volume).not.toContainText("·");
 });
 
-test("benessere in tabella, carico come testo, «chiave» come badge, Info accanto al titolo (ADR 0059)", async ({ page }) => {
+test("benessere in tabella, carico come testo, sedute con il giudizio dal loro scopo (ADR 0059, 0083)", async ({ page }) => {
   await installMockBackend(page, createState());
   await page.goto(`./#/atleta/${ATHLETE_ID}/feedback`);
   const draft = page.locator("#feedback-review-1");
@@ -210,13 +213,110 @@ test("benessere in tabella, carico come testo, «chiave» come badge, Info accan
   await expect(table.getByRole("row", { name: /HRV/ })).toHaveText(/HRV\s*62 ms\s*60 ms\s*\+3%/);
   await expect(wellness.locator(".stat-tile")).toHaveCount(0);
   await expect(wellness).not.toContainText("media del carico a 42 giorni");
-  const sessions = draft.locator("details.detail", { hasText: "Sedute della settimana" });
-  await sessions.locator("summary").click();
-  await expect(sessions.locator(".key-badge")).toHaveText("chiave");
+  const sessions = draft.getByRole("table", { name: "Sedute della settimana" });
+  await expect(sessions.locator("tbody tr").first()).toHaveText(/lun 6 ott\s*Corsa facile\s*46 \/ 45 min\s*Più dura del previsto, RPE 6, 12 minuti oltre la Z2/);
+  await expect(sessions.locator("tbody tr").nth(2)).toContainText("Riuscita, 17 minuti in zona su 18");
+  await expect(sessions.locator("tbody tr").nth(3)).toContainText("Nessuna attività registrata");
   await expect(sessions).not.toContainText("·");
   // Le attività fuori dal piano sono righe della tabella, in ordine di giorno (ADR 0062).
   await expect(sessions.locator("tbody tr td:first-child")).toHaveText(["lun 6 ott", "mar 7 ott", "mer 8 ott", "gio 9 ott"]);
-  await expect(sessions.locator("tr.extra-row")).toHaveText(/mar 7 ott\s*Bici\s*Extra\s*40 min\s*—/);
+  await expect(sessions.locator("tr.extra-row")).toHaveText(/mar 7 ott\s*Bici\s*40 min\s*Extra/);
   // Sotto l'andamento nessuna didascalia.
   await expect(page.getByText(/un clic su una settimana la apre qui sotto/)).toHaveCount(0);
+});
+
+test("settimane precedenti: chiuse sotto l'ultima, con l'andamento; aperte se una aspetta il coach o da un link (ADR 0083)", async ({ page }) => {
+  const state = withHistory();
+  state.tables.weekly_reviews = state.tables.weekly_reviews.filter((r) => r.id !== "r-28set");
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/feedback`);
+  const history = page.locator(".feedback-history");
+  await expect(history).not.toHaveAttribute("open", "");
+  await expect(page.getByRole("heading", { name: "Aderenza delle ultime settimane" })).toBeHidden();
+  await history.getByText("Settimane precedenti").click();
+  await page.getByRole("button", { name: /Settimana 21 set – 27 set 2026: Aderenza 75%/ }).click();
+  await expect(page.getByText("Testo approvato per Giulia.")).toBeVisible();
+  // Un link a una settimana vecchia la apre subito.
+  await page.goto("./#/");
+  await page.goto(`./#/atleta/${ATHLETE_ID}/feedback?feedback=r-21set`);
+  await expect(page.getByText("Testo approvato per Giulia.")).toBeVisible();
+});
+
+// ---------- «Riduci la settimana» (ADR 0083) ----------
+const NOTE = "Questa settimana è più leggera: le sedute sono più corte e tutte facili. Segui quelle aggiornate sul calendario.";
+const minutesOf = (state: MockState, title: string) => {
+  const w = state.tables.workouts.find((x) => x.title === title) as Record<string, any>;
+  return w.structure.steps.reduce((t: number, s: any) => t + (s.kind === "repeat" ? s.count * s.steps.reduce((u: number, x: any) => u + x.duration.seconds, 0) : s.duration.seconds), 0) / 60;
+};
+
+test("riduci e invia: prima e dopo, sedute più corte e in Z2, invio e frase nel messaggio", async ({ page }) => {
+  const state = createState();
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/feedback`);
+  const next = page.getByRole("region", { name: "La settimana che inizia" });
+  await expect(next).toContainText("12 ott – 18 ott, Carico. 4 sedute: Corsa 2 h 15 min, Bici 1 h 05 min.");
+  await expect(next.getByRole("listitem")).toHaveText(["1 seduta senza attività", "Una facile più dura del previsto", "Sonno +4% sulla media di 28 giorni", "HRV +3% sulla media di 28 giorni"]);
+  await expect(next.getByRole("button", { name: "Ripianifica" })).toHaveCount(0);
+  await next.getByRole("button", { name: "Riduci la settimana", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Riduci la settimana" });
+  await expect(dialog.getByText("Corsa, bici e nuoto: da 3 h 20 min a 2 h 35 min")).toBeVisible();
+  await expect(dialog.locator(".diff-item", { hasText: "VO2max" })).toContainText("Bici facile, 1 h 05 min");
+  // Tenendo la qualità le ripetute restano.
+  await dialog.getByLabel(/Tieni la qualità/).check();
+  await expect(dialog.locator(".diff-item", { hasText: "VO2max" })).toContainText("5x(4' Z5, 4' Z1)");
+  await dialog.getByLabel(/Tieni la qualità/).uncheck();
+  expect(state.rpcCalls.filter((c) => c.name === "update_workouts")).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Riduci e invia" }).click();
+  await expect(dialog.getByText(/^Fatto/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Chiudi" }).last().click();
+
+  expect([minutesOf(state, "Corsa rigenerativa"), minutesOf(state, "Bici facile"), minutesOf(state, "Lungo")]).toEqual([35, 50, 35]);
+  expect(state.tables.workouts.find((w) => w.title === "Bici facile")!.status).toBe("approved");
+  expect(state.previewCalls).toEqual(["2026-10-12"]);
+  const meta = (state.tables.training_plans[0].weeks_meta as Record<string, any>[])[0];
+  expect(meta).toMatchObject({ reduced: { on: "2026-10-10", kept_quality: false }, minutes: { running: { total: 105, long: 35, kind: "ridotta", full: { total: 135, long: 45 } } } });
+  await expect(next).toContainText("Ridotta il 10 ott");
+  await expect(next.getByRole("button", { name: "Riduci la settimana", exact: true })).toHaveCount(0);
+  await expect(draftText(page)).toHaveValue(new RegExp(NOTE));
+  await expect.poll(() => state.tables.weekly_reviews[0].coach_text).toContain(NOTE);
+  // «Rigenera» non chiede conferma per la sola frase, e la rimette.
+  await page.locator("#feedback-review-1").getByRole("button", { name: "Rigenera" }).click();
+  await expect(page.locator(".feedback-item textarea").first()).toHaveValue(`Testo riscritto da Claude.\n\n${NOTE}`);
+});
+
+test("riduci senza inviare con il messaggio già approvato: la frase si copia a parte; nel Piano la settimana è «Ridotta»", async ({ page }) => {
+  const state = createState();
+  Object.assign(state.tables.weekly_reviews[0], { status: "approved", approved_at: "2026-10-12T08:00:00Z" });
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/feedback`);
+  // L'ultima settimana arriva aperta anche se è approvata.
+  await page.getByRole("button", { name: "Riduci la settimana", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Riduci senza inviare" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(state.applyCalls).toEqual([]);
+  await expect(page.locator(".fw-note")).toContainText(NOTE);
+  await expect(page.locator(".fw-note").getByRole("button", { name: "Copia" })).toBeVisible();
+  expect(state.tables.weekly_reviews[0].coach_text ?? null).toBeNull();
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano?settimana=2026-10-12`);
+  await expect(page.locator(".week-meta")).toContainText("Ridotta");
+});
+
+test("«Riduci» non c'è in una settimana leggera; con poche sedute svolte compare «Ripianifica»", async ({ page }) => {
+  const state = createState();
+  const plan = state.tables.training_plans[0] as Record<string, any>;
+  plan.weeks_meta = [{ week_start: "2026-10-12", label: "Scarico", is_deload: true, phase: "scarico" }];
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/feedback`);
+  const next = page.getByRole("region", { name: "La settimana che inizia" });
+  await expect(next).toContainText("È già una settimana di scarico: non si riduce.");
+  await expect(next.getByRole("button")).toHaveCount(0);
+
+  plan.weeks_meta = [{ week_start: "2026-10-12", label: "Carico", is_deload: false }, { week_start: "2026-10-19", label: "Scarico", is_deload: true, phase: "scarico" }];
+  const sessions = (state.tables.weekly_reviews[0].input as Record<string, any>).metrics.sessions;
+  Object.assign(sessions, { completed: 1, not_recorded: 3 });
+  await page.reload();
+  await expect(next).toContainText("La settimana dopo è di scarico: riducendo questa sarebbero due leggere di fila.");
+  await next.getByRole("button", { name: "Ripianifica" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Ripianifica da una data");
 });

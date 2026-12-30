@@ -1,7 +1,7 @@
 // Dati fissi della sintesi per il coach (ADR 0045) e riga dell'aderenza per l'atleta.
 import { describe, expect, it } from "vitest";
-import { coachFacts, coachKpis, reviewStatusLabel, volumeSummary, weekOutcome, wellnessSummary } from "./feedbackText";
-import { adherenceOf, athleteAdherenceLine } from "@shared/feedback/adherence.ts";
+import { coachKpis, minutesByDiscipline, reviewStatusLabel, verdictOf, volumeSummary, weekHeadline, weekOutcome, weekSignals, wellnessSummary } from "./feedbackText";
+import { adherenceOf, athleteAdherenceLine, coachAdherence } from "@shared/feedback/adherence.ts";
 
 const sessions = (over: Record<string, number>) => ({
   assigned: 0, past: 0, pending: 0, completed: 0, partial: 0, moved: 0, substituted: 0, not_recorded: 0,
@@ -9,27 +9,36 @@ const sessions = (over: Record<string, number>) => ({
 });
 const rate = (value: number | null, reportable = true, denominator = 0) => ({ numerator: 0, denominator, value, reportable, definition: "" });
 
-describe("coachFacts", () => {
-  it("aderenza in percentuale, poi sedute, esiti ed extra", () => {
-    const m = { sessions: sessions({ assigned: 7, past: 7, completed: 5, not_recorded: 2, extra: 1 }), completion_rate: rate(5 / 7) };
-    expect(coachFacts(m as never)).toEqual({ adherence: "Aderenza 71%", counts: "7 sedute: 5 svolte, 2 senza attività registrata; 1 attività extra" });
-  });
-
-  it("singolare; le spostate delle valutazioni vecchie contano come svolte", () => {
-    const m = { sessions: sessions({ assigned: 1, past: 1, moved: 1 }), completion_rate: rate(1) };
-    expect(coachFacts(m as never)).toEqual({ adherence: "Aderenza 100%", counts: "1 seduta: 1 svolta" });
-  });
-
-  it("aderenza sempre presente: non calcolabile con il motivo", () => {
+describe("aderenza non calcolabile", () => {
+  it("lo dice con il motivo", () => {
     const none = { sessions: sessions({ assigned: 3, pending: 3 }), completion_rate: rate(null, false) };
-    expect(coachFacts(none as never)?.adherence).toBe("Aderenza non calcolabile (nessuna seduta passata)");
+    expect(coachAdherence(adherenceOf(none as never))).toBe("Aderenza non calcolabile (nessuna seduta passata)");
     const unknown = { sessions: sessions({ assigned: 4, past: 4, completed: 1, unknown: 3 }), completion_rate: rate(1, false) };
-    expect(coachFacts(unknown as never)?.adherence).toBe("Aderenza non calcolabile (troppe sedute non valutabili)");
+    expect(coachAdherence(adherenceOf(unknown as never))).toBe("Aderenza non calcolabile (troppe sedute non valutabili)");
   });
+});
 
-  it("nessuna seduta: lo dice una volta sola; senza metriche niente dati", () => {
-    expect(coachFacts({ sessions: sessions({}), completion_rate: rate(null, false) } as never)?.counts).toBe("Nessuna seduta assegnata");
-    expect(coachFacts(null)).toBeNull();
+describe("titolo, minuti e segnali (ADR 0083)", () => {
+  const run = (id: string, over = {}) => ({ workout_id: id, discipline: "running", outcome: "completed", activity_ids: [id], easy: true, key_session: false, quality: null, ...over });
+  const input = (list: unknown[], rpe: Record<string, number>, counts: Record<string, number>, over = {}) => ({
+    metrics: { sessions: sessions(counts), completion_rate: rate(1), by_discipline: { running: { planned_min: 135, matched_min: 141, volume_ratio: 1.04 }, strength: { planned_min: 0, matched_min: 50, volume_ratio: null } } },
+    sessions: list, activities: Object.entries(rpe).map(([activity_id, r]) => ({ activity_id, minutes: 40, rpe: r })), response: null, ...over
+  }) as never;
+  it("conta le svolte e dice solo ciò che non è andato come previsto", () => {
+    const list = [run("a"), run("b"), run("c", { easy: false, key_session: true, quality: { from_zone: 4, planned_min: 24, done_min: 12, ratio: 0.5 } })];
+    expect(weekHeadline(input(list, { a: 6, b: 3 }, { assigned: 4, past: 4, completed: 3 }))).toBe("3 sedute su 4, una facile troppo dura, una di qualità sotto il previsto");
+    expect(weekHeadline(input(list.slice(0, 2), { a: 6, b: 7 }, { assigned: 2, past: 2, completed: 2 }))).toBe("2 sedute su 2, 2 facili troppo dure");
+    expect(weekHeadline(input([], {}, { assigned: 2, pending: 2 }))).toBe("Nessuna seduta ancora da valutare");
+    expect(weekHeadline(null)).toBe("");
+  });
+  it("il giudizio salvato vale così com'è", () => {
+    expect(verdictOf(run("a", { verdict: null }) as never, input([], { a: 9 }, {}))).toBeNull();
+    expect(verdictOf(run("a") as never, input([], { a: 9 }, {}))?.kind).toBe("harder");
+  });
+  it("minuti per disciplina prevista; segnali come fatti", () => {
+    expect(minutesByDiscipline(input([], {}, {}), (d) => d)).toEqual([{ label: "running", text: "141 su 135 min" }]);
+    const well = { response: { wellness: { sleep_hours: { change_pct: -8 }, hrv: { change_pct: null } } } };
+    expect(weekSignals(input([run("a")], { a: 6 }, { assigned: 2, past: 2, completed: 1, not_recorded: 1 }, well))).toEqual(["1 seduta senza attività", "Una facile più dura del previsto", "Sonno −8% sulla media di 28 giorni"]);
   });
 });
 

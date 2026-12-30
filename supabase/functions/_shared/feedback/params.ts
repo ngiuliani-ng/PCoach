@@ -9,6 +9,12 @@ export interface FeedbackParams {
   completed_max_pct: number;
   /** Sotto completed_min_pct e da qui in su: "parziale"; sotto: "molto ridotta". */
   partial_min_pct: number;
+  /** Qualita' riuscita: fino a questa quota dei minuti in zona previsti (in %), da completed_min_pct. */
+  quality_max_pct: number;
+  /** ...e «piu' del previsto» solo con almeno questi minuti in piu'. */
+  quality_extra_min: number;
+  /** Una seduta facile e' andata come previsto fino a questo RPE. */
+  easy_rpe_max: number;
   /** Scostamento del volume settimanale di una disciplina: lieve e rilevante (in %). */
   deviation_minor_pct: number;
   deviation_notable_pct: number;
@@ -25,6 +31,9 @@ export const DEFAULT_FEEDBACK_PARAMS: FeedbackParams = {
   completed_min_pct: 80,
   completed_max_pct: 120,
   partial_min_pct: 50,
+  quality_max_pct: 130,
+  quality_extra_min: 10,
+  easy_rpe_max: 4,
   deviation_minor_pct: 10,
   deviation_notable_pct: 20,
   unknown_max_share_pct: 25,
@@ -38,6 +47,9 @@ const RANGES: Record<keyof FeedbackParams, Range> = {
   completed_min_pct: [1, 100],
   completed_max_pct: [100, 300],
   partial_min_pct: [1, 99],
+  quality_max_pct: [100, 300],
+  quality_extra_min: [0, 60],
+  easy_rpe_max: [1, 9],
   deviation_minor_pct: [1, 100],
   deviation_notable_pct: [1, 200],
   unknown_max_share_pct: [0, 100],

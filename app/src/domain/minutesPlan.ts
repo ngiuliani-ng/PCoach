@@ -82,7 +82,7 @@ export function proposeLevel(o: LevelInput): LevelProposal {
   const kinds = o.weeks.map((w, i) => kindOf(w, o.weeks[i - 1], o.afterRaceA));
   const first = o.weeks.findIndex((w, i) => kinds[i] === "carico" && isFull(w));
   const known = knownWeeks(o.plans);
-  const isLoad = (m: StoredWeekMeta | null) => !!m && !m.is_deload;
+  const isLoad = (m: StoredWeekMeta | null) => !!m && !m.is_deload && !m.reduced;
   // Settimane di carico con sedute in piano prima del periodo, dalla piu' recente.
   const loadsBefore = known.filter((m) => m.week_start < start && isLoad(m)).reverse();
 
@@ -100,9 +100,12 @@ export function proposeLevel(o: LevelInput): LevelProposal {
     let reference: string | null = lastPlanned; // settimana da cui vengono numero di sedute e giorno del lungo
     if (o.replan) {
       const here = first >= 0 ? o.weeks[first].weekStart : null;
-      level = here ? fromSessions(here) : null;
-      if (level) {
-        reference = here;
+      // Una settimana ridotta dal coach non dice il livello: vale quello che aveva prima (ADR 0083).
+      const full = known.find((m) => m.week_start === here && m.reduced)?.minutes?.[d]?.full;
+      level = full ? { total: full.total, long: full.long } : here ? fromSessions(here) : null;
+      if (level) reference = here;
+      if (full) note(d, "i minuti prima della riduzione");
+      else if (level) {
         note(d, "i minuti già in piano");
         out.sums.push(`${disciplineLabel(d)}: ${sumText(plannedIn(here!, d).map((w) => minutesOf(w, o.pace)).filter((m) => m >= 1), level.total)}, le sedute in piano nella settimana del ${formatDate(here!, false)}.`);
       }
@@ -174,7 +177,7 @@ function doneShare(d: Discipline, known: StoredWeekMeta[], history: TrainingHist
 function validWeeks(d: Discipline, known: StoredWeekMeta[], history: TrainingHistory | null) {
   return (history?.weeks ?? []).filter((w) => {
     const mine = w.disciplines[d];
-    if (w.current || !mine || mine.minutes === null || known.find((m) => m.week_start === w.weekStart)?.is_deload) return false;
+    if (w.current || !mine || mine.minutes === null || known.some((m) => m.week_start === w.weekStart && (m.is_deload || m.reduced))) return false;
     const hasPlan = Object.values(w.disciplines).some((x) => x.planned > 0);
     return hasPlan ? mine.planned > 0 && mine.done / mine.planned >= VALID_DONE : true;
   }).slice(-VALID_WEEKS);

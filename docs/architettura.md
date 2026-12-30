@@ -110,10 +110,12 @@ App.vue
      │    │    ├─ domain/LoadMetricsChart.vue   (grafico CTL/ATL/TSB, tooltip, legenda con valori attuali)
      │    │    └─ oggi                          (domain/WorkoutRow.vue in sola lettura, collegamento al Piano)
      │    ├─ Feedback: domain/FeedbackTab.vue   (i feedback li legge la scheda: numero sulla tab e anomalie)
-     │    │    ├─ domain/AdherenceTrend.vue      (aderenza delle ultime 8 settimane, una barra-pulsante per settimana)
-     │    │    └─ domain/WeeklyReviews.vue      (elenco delle settimane)
-     │    │         └─ domain/FeedbackWeek.vue  (una settimana: sintesi con i numeri chiave, messaggio salvato in automatico,
-     │    │              │                        dettagli richiudibili; chiusa se già conclusa)
+     │    │    └─ domain/WeeklyReviews.vue      (l'ultima settimana, poi le precedenti, chiuse)
+     │    │         ├─ domain/AdherenceTrend.vue (aderenza delle ultime 8 settimane, una barra-pulsante per settimana)
+     │    │         └─ domain/FeedbackWeek.vue  (una settimana: sedute con il giudizio, messaggio salvato in automatico,
+     │    │              │                        dettagli richiudibili)
+     │    │              ├─ domain/NextWeek.vue  (la settimana che inizia: segnali e «Riduci»)
+     │    │              │    └─ domain/ReduceWeekDialog.vue (prima e dopo, poi invio con SendReport)
      │    │              └─ domain/FeedbackWeekData.vue (volume, intensità, benessere e carico)
      │    ├─ Piano: domain/PlanTab.vue          (settimana o storico filtrabile)
      │    │    ├─ domain/WorkoutRow.vue         (riga di una seduta: StructureBar mini + WorkoutBadges)
@@ -228,7 +230,8 @@ pg_cron (ogni ora, service-role da Vault) → Edge Function weekly-feedback
     al posto di quella anticipata non ancora approvata e non corretta dal coach
   → coda: analisi deterministica (_shared/feedback: abbinamento, metriche, qualità dei dati)
   → Claude scrive il testo come output strutturato a schema fisso → validazione → «draft»
-Coach (tab Feedback, FeedbackWeek.vue) → rivede esiti e limitazioni, corregge il testo
+Coach (tab Feedback, FeedbackWeek.vue) → rivede giudizi e limitazioni, corregge il testo
+  → se serve, «Riduci la settimana» (domain/reduceWeek.ts → update_workouts → invio)
   → il testo corretto si salva da solo in weekly_reviews.coach_text (RLS, solo in bozza)
   → «Approva» (weekly-feedback, action approve) → messaggio definitivo, che il coach consegna all'atleta
   → oppure «Rigenera» (nuova revisione); il coach non crea feedback: li crea solo pg_cron

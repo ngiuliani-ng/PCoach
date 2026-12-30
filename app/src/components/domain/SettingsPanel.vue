@@ -36,6 +36,9 @@ const MAIN_PARAMS: ParamField[] = [
   ["completed_min_pct", "Svolta da", "Seduta svolta da (% della durata)", "%"],
   ["completed_max_pct", "Svolta fino a", "Seduta svolta fino a (% della durata)", "%"],
   ["partial_min_pct", "In parte da", "Seduta svolta in parte da (% della durata)", "%"],
+  ["quality_max_pct", "Qualità riuscita fino a", "Qualità riuscita fino a (% dei minuti in zona previsti)", "%"],
+  ["quality_extra_min", "Troppa qualità da", "Troppa qualità da (minuti in zona in più del previsto)", "min"],
+  ["easy_rpe_max", "Facile fino a RPE", "Facile fino a RPE (da 1 a 10)", "su 10"],
   ["deviation_minor_pct", "Scostamento lieve da", "Scostamento lieve da (% del volume)", "%"],
   ["deviation_notable_pct", "Scostamento rilevante da", "Scostamento rilevante da (% del volume)", "%"]
 ];
@@ -49,7 +52,7 @@ const DATA_PARAMS: ParamField[] = [
 const LOAD_FIELDS: [keyof LoadRules, string, string, string][] = [
   ["taper_pct", "Tapering", "Tapering: calo rispetto all'ultima settimana di carico (%)", "%"],
   ["race_pct", "Settimana di gara A", "Settimana di una gara A: calo, gara esclusa (%)", "%"],
-  ["light_pct", "Settimana ridotta", "Settimana ridotta: calo dopo una gara A e all'inizio di un rientro (%)", "%"],
+  ["light_pct", "Settimana ridotta", "Settimana ridotta: calo dopo una gara A, all'inizio di un rientro e con «Riduci la settimana» (%)", "%"],
   ["comeback_growth_pct", "Crescita nel rientro", "Crescita massima a settimana nel rientro (%)", "%"],
   ["warmup_min_running", "Riscaldamento minimo, corsa", "Riscaldamento minimo nella qualità di corsa (min)", "min"],
   ["warmup_min_cycling", "Riscaldamento minimo, bici", "Riscaldamento minimo nella qualità di bici (min)", "min"],

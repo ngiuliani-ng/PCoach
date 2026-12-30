@@ -63,6 +63,13 @@ Limiti noti dell'analisi ([decisioni/0019](decisioni/0019-feedback-analisi-deter
 
 Il nuoto non ha un sistema di zone proprio nella scheda: le sue sedute e il suo feedback usano sempre 7 zone. Nel Profilo il campo è visibile ma non modificabile.
 
+## Giudizio delle sedute e «Riduci la settimana»
+
+- **RPE**: senza, una seduta facile non si giudica. Chi non lo registra su Intervals.icu ha solo «RPE mancante».
+- **Soglia vecchia**: il giudizio della qualità dipende dalle zone; più sedute di fila sotto o sopra il previsto possono voler dire che la soglia va aggiornata.
+- **Corse fuori dal piano**: l'avviso del 110% di «Riduci» guarda solo le sedute in piano.
+- **La settimana ridotta non torna indietro con un pulsante**: per riportarla ai minuti di prima si usa «Ripianifica» › «Solo i minuti»; le ripetute tolte vanno riscritte.
+
 ## Pagina «Da fare»
 
 Chiave, zone e soglie rispetto a Intervals.icu arrivano dall'ultimo controllo, ogni 30 minuti o all'apertura della scheda ([decisioni/0037](decisioni/0037-controllo-periodico-degli-atleti.md)): una modifica fatta direttamente su Intervals.icu compare nella pagina iniziale entro mezz'ora. Se il coach salva una scheda aperta da prima di un giro, il carico torna a quello di poco prima fino al giro successivo.

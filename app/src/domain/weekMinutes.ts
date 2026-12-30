@@ -13,7 +13,7 @@ export interface MinutesValue {
 }
 
 /** Che settimana e' per i minuti; «iniziata» se il periodo comincia a meta'. Vuota senza uno schema di carico. */
-export type MinutesKind = "carico" | "scarico" | "tapering" | "gara" | "recupero" | "rientro" | "raccordo" | "iniziata" | "";
+export type MinutesKind = "carico" | "scarico" | "tapering" | "gara" | "recupero" | "rientro" | "raccordo" | "iniziata" | "ridotta" | "";
 
 export interface MinutesCell extends MinutesValue {
   kind: MinutesKind;

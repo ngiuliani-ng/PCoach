@@ -2,8 +2,9 @@
 // normalizzate, abbinamenti e contratto passato al modello e salvato con la valutazione.
 import type { Discipline, TargetMetric, WorkoutStructure } from "../workouts/structure.ts";
 import type { PlanWithWeeks } from "../workouts/planWeek.ts";
+import type { Verdict } from "./verdict.ts";
 
-export const ANALYSIS_VERSION = "1.6.0";
+export const ANALYSIS_VERSION = "1.7.0";
 
 export interface Period {
   start: string; // lunedi'
@@ -165,7 +166,15 @@ export interface SessionResult {
   /** Rapporto svolto/prescritto (tempo, o distanza per le sedute a sola distanza). */
   ratio: number | null;
   ratio_basis: "time" | "distance" | null;
-  /** Seduta di qualita': lavoro oltre l'intensita' bassa del sistema di zone dell'atleta. */
+  /** Seduta facile: niente oltre la Z2, allunghi esclusi. Assente nelle valutazioni prima della 1.7.0. */
+  easy?: boolean;
+  /** Seduta facile: minuti oltre la Z2 in piu' degli allunghi previsti; null se non misurati. */
+  above_easy_min?: number | null;
+  /** RPE dell'attivita' piu' lunga della seduta. */
+  rpe?: number | null;
+  /** Giudizio rispetto allo scopo della seduta (ADR 0083); null se l'esito basta da solo. */
+  verdict?: Verdict | null;
+  /** Seduta di qualita': lavoro oltre la Z2, allunghi esclusi. */
   key_session: boolean;
   quality: { metric: TargetMetric; from_zone: number; planned_min: number; done_min: number | null; ratio: number | null; reason?: string } | null;
 }

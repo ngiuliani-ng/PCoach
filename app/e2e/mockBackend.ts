@@ -139,13 +139,13 @@ export function createState(): MockState {
             available: true
           },
           sessions: [
-            { workout_id: "x1", date: "2026-10-06", weekday: "lunedì", discipline: "running", title: "Corsa facile", outcome: "completed", planned_minutes: 45, done_minutes: 46, key_session: false, quality: null },
-            { workout_id: "x3", date: "2026-10-08", weekday: "mercoledì", discipline: "running", title: "Ripetute 6x3'", outcome: "completed", planned_minutes: 60, done_minutes: 62, key_session: true, quality: { metric: "pace", from_zone: 4, planned_min: 18, done_min: 17, ratio: 0.94 } },
+            { workout_id: "x1", date: "2026-10-06", weekday: "lunedì", discipline: "running", title: "Corsa facile", outcome: "completed", activity_ids: ["a1"], easy: true, above_easy_min: 12, planned_minutes: 45, done_minutes: 46, key_session: false, quality: null },
+            { workout_id: "x3", date: "2026-10-08", weekday: "mercoledì", discipline: "running", title: "Ripetute 6x3'", outcome: "completed", activity_ids: ["a3"], planned_minutes: 60, done_minutes: 62, key_session: true, quality: { metric: "pace", from_zone: 4, planned_min: 18, done_min: 17, ratio: 0.94 } },
             { workout_id: "x2", date: "2026-10-09", weekday: "giovedì", discipline: "cycling", title: "Uscita lunga", outcome: "not_recorded", planned_minutes: 120, done_minutes: null, key_session: false, quality: null }
           ],
           // Attivita' della settimana: le abbinate stanno nelle sedute, l'extra (40 min di bici) solo qui.
           activities: [
-            { activity_id: "a1", date: "2026-10-06", weekday: "lunedì", discipline: "running", minutes: 46, classification: "matched", workout_id: "x1" },
+            { activity_id: "a1", date: "2026-10-06", weekday: "lunedì", discipline: "running", minutes: 46, rpe: 6, classification: "matched", workout_id: "x1" },
             { activity_id: "a3", date: "2026-10-08", weekday: "mercoledì", discipline: "running", minutes: 62, classification: "matched", workout_id: "x3" },
             { activity_id: "a9", date: "2026-10-07", weekday: "martedì", discipline: "cycling", minutes: 40, classification: "extra" }
           ]

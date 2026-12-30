@@ -7,9 +7,9 @@ import { addDaysISO } from "./calendar.ts";
 export interface StoredMinutes {
   total: number;
   long: number | null;
-  /** Tipo di settimana per i minuti: "carico", "scarico", "rientro", "iniziata"... */
+  /** Tipo di settimana per i minuti: "carico", "scarico", "rientro", "iniziata", "ridotta"... */
   kind: string;
-  /** Settimana di carico con una gara C: i minuti senza togliere il lungo. */
+  /** Settimana di carico con una gara C: i minuti senza togliere il lungo. Settimana ridotta: quelli di prima. */
   full?: { total: number; long: number | null };
 }
 
@@ -26,6 +26,8 @@ export interface StoredWeekMeta {
   race_date?: string;
   /** Minuti decisi dal coach per disciplina (chiave: running, cycling...); assenti se li ha decisi Claude. */
   minutes?: Record<string, StoredMinutes>;
+  /** Ridotta dal coach dal feedback (ADR 0083): non conta come carico per i piani dopo. */
+  reduced?: { on: string; kept_quality: boolean };
 }
 
 export interface PlanWithWeeks {

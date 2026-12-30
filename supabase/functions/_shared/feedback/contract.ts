@@ -7,6 +7,7 @@ import { flattenSteps, timeByZone } from "../workouts/structure.ts";
 import { weekMetaOf, type StoredWeekMeta } from "../workouts/planWeek.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
 import { matchWeek } from "./match.ts";
+import { judgeSession } from "./verdict.ts";
 import { isUnmappedType, normalizeActivities } from "./normalize.ts";
 import type { ZoneCount, ZoneDiscipline } from "../workouts/zones.ts";
 import { domainOf, domainsLabel, intensityBands, modelKeyForMetric, type ZoneBands } from "../workouts/intensity.ts";
@@ -124,8 +125,13 @@ export function buildFeedbackInput(a: AnalysisInput) {
 
   const current = normalizeActivities(a.activities, a.period);
   const previous = normalizeActivities(a.activities, { start: prevStart, end: prevEnd });
-  const { sessions, activities } = matchWeek({ workouts: a.workouts, activities: current, today: a.today, params: p, pace: a.pace, inPlan });
+  const { sessions: matched, activities } = matchWeek({ workouts: a.workouts, activities: current, today: a.today, params: p, pace: a.pace, inPlan });
   const actById = new Map(current.map((x) => [x.id, x]));
+  // Giudizio di ogni seduta dal suo scopo (ADR 0083), con l'RPE della sua attivita' piu' lunga.
+  const sessions = matched.map((s): SessionResult => {
+    const rpe = s.activity_ids.map((id) => actById.get(id)).filter((x) => !!x).sort((x, y) => y.minutes - x.minutes)[0]?.rpe ?? null;
+    return { ...s, rpe, verdict: judgeSession(s, rpe, p) };
+  });
   const observedActs = activities.filter((r) => OBSERVED.has(r.classification)).map((r) => actById.get(r.activity_id)!);
 
   // ---------- Sedute ----------
@@ -223,6 +229,8 @@ export function buildFeedbackInput(a: AnalysisInput) {
     const change = plannedChange(curMeta, prevMeta)!;
     expected = { min_pct: change - p.deviation_minor_pct, max_pct: change + p.deviation_minor_pct };
     comparison_reason = "confronto con i minuti decisi per le due settimane";
+  } else if (curMeta?.reduced || prevMeta?.reduced) {
+    comparison_reason = "una delle due settimane è stata ridotta dal coach: confronto solo descrittivo";
   } else if (curMeta && prevMeta) {
     const pr = a.athlete.progression;
     if (curMeta.is_deload && !prevMeta.is_deload) {

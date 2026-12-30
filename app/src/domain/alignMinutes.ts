@@ -3,11 +3,13 @@
 // sedute facili, in proporzione alla durata; 3) se non basta, su riscaldamento e defaticamento della qualita'.
 // Si toccano solo step fino a Z2 fuori dalle ripetute; mai quelli fra due blocchi di lavoro.
 import { addDaysISO, dayIndex } from "@shared/workouts/calendar.ts";
-import type { Discipline, WorkoutBlock, WorkoutContent, WorkoutStep } from "@shared/workouts/structure.ts";
-import { peakZone, stepSeconds, workoutTotals } from "@shared/workouts/structure.ts";
+import type { Discipline, WorkoutContent, WorkoutStep } from "@shared/workouts/structure.ts";
+import { stepSeconds, workoutTotals } from "@shared/workouts/structure.ts";
+import { isEasy, isLow } from "@shared/workouts/easy.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import type { LoadRules } from "./loadRules";
-import { LOW_MAX } from "@shared/workouts/intensity.ts";
+
+export { isEasy };
 
 export type Endurance = Exclude<Discipline, "strength">;
 export const ENDURANCE: Endurance[] = ["running", "cycling", "swimming"];
@@ -59,24 +61,9 @@ export const COOLDOWN_MIN = 5;
 const SWIM_WARMUP_MAX = 30;
 const warmupMax = (rules: LoadRules, d: Discipline) => (d === "running" ? rules.warmup_max_running : d === "cycling" ? rules.warmup_max_cycling : SWIM_WARMUP_MAX);
 const ROUND = 5;
-/** Allunghi: oltre Z2, ma cosi' brevi che la seduta resta facile. Di corsa si misurano in metri, in bici in secondi. */
-export const STRIDE_MAX_M = 100;
-export const STRIDE_MAX_S = 30;
 /** Avviso se lo scarto supera sia il 10% sia i 10 minuti. */
 export const WARN_PCT = 10;
 export const WARN_MIN = 10;
-
-const isLow = (s: WorkoutStep) => { const z = peakZone(s.target); return z !== null && z <= LOW_MAX; };
-const isStride = (s: WorkoutStep, d: Discipline) =>
-  (d === "running" && s.duration.type === "distance" && s.duration.meters <= STRIDE_MAX_M) ||
-  (d === "cycling" && s.duration.type === "time" && s.duration.seconds > 0 && s.duration.seconds <= STRIDE_MAX_S);
-const stepsOf = (b: WorkoutBlock) => (b.kind === "repeat" ? b.steps : [b]);
-
-/** Seduta facile: nessuno step oltre Z2, salvo gli allunghi. Uno step senza zona non e' «facile». */
-export function isEasy(w: Planned): boolean {
-  const blocks = w.structure?.steps ?? [];
-  return blocks.length > 0 && blocks.every((b) => stepsOf(b).every((s) => isLow(s) || isStride(s, w.discipline)));
-}
 
 interface Part { step: WorkoutStep; segment: "pre" | "post" }
 

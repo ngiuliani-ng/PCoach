@@ -1,16 +1,10 @@
-// Dati fissi della sintesi per il coach nel feedback settimanale (ADR 0045): aderenza in percentuale
-// e conteggi delle sedute, calcolati da PCoach e non dal testo di Claude.
+// Testi del feedback per il coach (ADR 0045, 0083): cifre, titolo, giudizi e segnali della settimana, calcolati
+// da PCoach e non dal testo di Claude.
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
-import { adherenceOf, coachAdherence } from "@shared/feedback/adherence.ts";
-
-type Metrics = NonNullable<FeedbackInput["metrics"]>;
-
-export interface CoachFacts {
-  /** «Aderenza 71%» o «Aderenza non calcolabile (…)»: c'e' sempre. */
-  adherence: string;
-  /** «7 sedute: 5 svolte, 2 senza attività registrata; 1 attività extra». Le parti a zero non compaiono. */
-  counts: string;
-}
+import { adherenceOf } from "@shared/feedback/adherence.ts";
+import { judgeSession, sessionRpe, type Verdict, type VerdictKind } from "@shared/feedback/verdict.ts";
+import { resolveFeedbackParams } from "@shared/feedback/params.ts";
+import type { SessionResult } from "@shared/feedback/types.ts";
 
 /** Stato di una settimana come lo legge il coach: badge della scheda e tooltip dell'andamento. */
 export function reviewStatusLabel(r: { status: string }): string {
@@ -86,20 +80,51 @@ export function wellnessSummary(input: Input | null | undefined): string {
   return parts.join(", ");
 }
 
-export function coachFacts(m: Metrics | null | undefined): CoachFacts | null {
-  if (!m) return null;
-  const s = m.sessions;
-  const outcomes = [
-    [s.completed + s.moved, "svolte", "svolta"],
-    [s.partial, "in parte", "in parte"],
-    [s.not_recorded, "senza attività registrata", "senza attività registrata"],
-    [s.unknown, "non valutabili", "non valutabile"],
-    [s.pending, "in programma", "in programma"]
-  ] as const;
-  const detail = outcomes.filter(([n]) => n > 0).map(([n, many, one]) => `${n} ${n === 1 ? one : many}`);
-  const head = s.assigned === 0 ? "Nessuna seduta assegnata"
-    : `${s.assigned} ${s.assigned === 1 ? "seduta" : "sedute"}${detail.length ? `: ${detail.join(", ")}` : ""}`;
-  const parts = [head];
-  if (s.extra) parts.push(`${s.extra} attività extra`);
-  return { adherence: coachAdherence(adherenceOf(m)), counts: parts.join("; ") };
+// ---------- Giudizi, titolo e segnali (ADR 0083) ----------
+
+type Judged = Pick<FeedbackInput, "metrics" | "response"> & { sessions?: SessionResult[]; activities?: FeedbackInput["activities"]; params?: unknown };
+
+/** Giudizio salvato con la seduta; per i feedback preparati prima della 1.7.0 si ricava dagli stessi dati. */
+export function verdictOf(s: SessionResult, input: Judged): Verdict | null {
+  if (s.verdict !== undefined) return s.verdict;
+  return judgeSession(s, sessionRpe(s.activity_ids ?? [], (input.activities ?? []) as never), resolveFeedbackParams(input.params));
+}
+
+const HEADLINE: [VerdictKind, string, string][] = [
+  ["harder", "una facile troppo dura", "facili troppo dure"],
+  ["low", "una di qualità sotto il previsto", "di qualità sotto il previsto"],
+  ["too_much", "una di qualità oltre il previsto", "di qualità oltre il previsto"]
+];
+/** Titolo della settimana: «5 sedute su 6, una facile troppo dura». Vuoto senza sedute. */
+export function weekHeadline(input: Judged | null | undefined): string {
+  const s = input?.metrics?.sessions;
+  if (!input || !s?.assigned) return "";
+  if (!s.past) return "Nessuna seduta ancora da valutare";
+  const kinds = (input.sessions ?? []).map((x) => verdictOf(x, input)?.kind);
+  const notes = HEADLINE.flatMap(([kind, one, many]) => {
+    const n = kinds.filter((k) => k === kind).length;
+    return n ? [n === 1 ? one : `${n} ${many}`] : [];
+  });
+  return [`${s.completed + s.moved} ${s.completed + s.moved === 1 ? "seduta" : "sedute"} su ${s.past}`, ...notes].join(", ");
+}
+
+/** Minuti svolti nelle sedute e previsti, per disciplina: «Corsa 141 su 135 min». */
+export function minutesByDiscipline(input: Input | null | undefined, label: (d: string) => string): { label: string; text: string }[] {
+  return Object.entries((input?.metrics?.by_discipline ?? {}) as Record<string, Volume>).filter(([, v]) => v.planned_min > 0)
+    .map(([d, v]) => ({ label: label(d), text: `${it(v.matched_min)} su ${it(v.planned_min)} min` }));
+}
+
+/** Che cosa guardare prima di decidere la settimana dopo: fatti, nessun suggerimento. */
+export function weekSignals(input: Judged | null | undefined): string[] {
+  if (!input?.metrics) return [];
+  const s = input.metrics.sessions;
+  const harder = (input.sessions ?? []).filter((x) => verdictOf(x, input)?.kind === "harder").length;
+  const w = input.response?.wellness;
+  const change = (name: string, c: { change_pct: number | null } | null | undefined) => (c?.change_pct != null ? [`${name} ${signed(c.change_pct)}% sulla media di 28 giorni`] : []);
+  return [
+    ...(s.not_recorded ? [`${s.not_recorded} ${s.not_recorded === 1 ? "seduta" : "sedute"} senza attività`] : []),
+    ...(harder ? [harder === 1 ? "Una facile più dura del previsto" : `${harder} facili più dure del previsto`] : []),
+    ...change("Sonno", w?.sleep_hours as { change_pct: number | null } | null),
+    ...change("HRV", w?.hrv as { change_pct: number | null } | null)
+  ];
 }

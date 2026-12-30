@@ -38,8 +38,17 @@ export const SCREENS: Screen[] = [
         }));
     }
   },
-  // Tab Feedback (ADR 0046): andamento, sintesi con i widget, messaggio e tutti i dettagli aperti.
-  { name: "Feedback da approvare, dettagli aperti", url: () => `${A}/feedback`, prep: openAllSections },
+  {
+    // Tab Feedback (ADR 0083): sedute, settimana che inizia, messaggio, dettagli e settimane precedenti aperti.
+    name: "Feedback da approvare, dettagli aperti", url: () => `${A}/feedback`,
+    state: (s) => { s.tables.weekly_reviews.push({ ...s.tables.weekly_reviews[0], id: "r-28set", period_start: "2026-09-28", period_end: "2026-10-04", status: "approved" }); },
+    prep: async (p) => { await expect(p.getByText("Settimane precedenti")).toBeVisible(); await openAllSections(p); }
+  },
+  {
+    // Prima e dopo di «Riduci», con la qualita' tenuta (ADR 0083).
+    name: "Riduci la settimana", url: () => `${A}/feedback?dialogo=riduci`,
+    prep: async (p) => { await p.getByLabel(/Tieni la qualità/).check(); await expect(p.getByText("5x(4' Z5, 4' Z1)").first()).toBeVisible(); }
+  },
   { name: "Piano, settimana con sedute", url: () => `${A}/piano?settimana=2026-10-12` },
   { name: "Piano, storico", url: () => `${A}/piano?settimana=2026-10-12`, prep: async (p) => { await p.getByRole("button", { name: "Storico" }).click(); } },
   { name: "Profilo, tutto aperto", url: () => `${A}/profilo`, prep: openAllSections },

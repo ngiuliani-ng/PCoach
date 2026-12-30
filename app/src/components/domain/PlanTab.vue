@@ -222,6 +222,7 @@ function rangeText(ws: string) {
           <span v-if="weekPlan"><strong>{{ weekPlan.name }}</strong><template v-if="weekMeta?.label">, {{ weekMeta.label }}</template></span>
           <span v-else>Nessun piano in questa settimana</span>
           <span v-if="weekMeta?.is_deload" class="deload-badge">Scarico</span>
+          <span v-else-if="weekMeta?.reduced" class="deload-badge">Ridotta</span>
         </p>
         <dl class="figures week-figures">
           <div>

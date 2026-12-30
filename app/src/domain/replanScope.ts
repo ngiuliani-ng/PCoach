@@ -47,9 +47,9 @@ const same = (a: WorkoutContent, b: WorkoutContent) => JSON.stringify(plain(a)) 
 const label = (w: WorkoutContent) => `«${w.title}» del ${formatDate(w.planned_date, false)}`;
 
 const EASY_TITLE: Record<Discipline, string> = { running: "Corsa facile", cycling: "Bici facile", swimming: "Nuoto facile", strength: "Palestra" };
-/** Seduta di qualita' resa continua in Z2, con gli stessi minuti e testi fissi. */
-export function toEasy(w: WorkoutContent, pace?: PaceContext | null): WorkoutContent {
-  const minutes = Math.max(20, Math.round(workoutTotals(w, pace).seconds / 300) * 5);
+/** Seduta di qualita' resa continua in Z2, con gli stessi minuti (o `wanted`) e testi fissi. */
+export function toEasy(w: WorkoutContent, pace?: PaceContext | null, wanted?: number): WorkoutContent {
+  const minutes = wanted ?? Math.max(20, Math.round(workoutTotals(w, pace).seconds / 300) * 5);
   return {
     ...plain(w), title: EASY_TITLE[w.discipline], objective: "Settimana ridotta: volume facile, senza lavoro intenso.",
     notes_for_athlete: "Ritmo facile e costante, in Z2 dall'inizio alla fine.",
@@ -164,7 +164,9 @@ export function updatedWeeks(plans: (PlanWithWeeks & { id: string })[], weeks: P
     // L'etichetta di Claude vale finche' la fase e' la stessa.
     const [next] = withPhases(found.meta.phase === w.phase ? [found.meta] : [{ ...found.meta, label: "" }], [w]);
     const m = minutes(w.weekStart);
-    return [{ plan_id: found.plan.id, meta: { ...next, ...(m ? { minutes: m } : {}) } }];
+    // Con i minuti decisi di nuovo, una riduzione di prima non vale piu' (ADR 0083).
+    const { reduced } = found.meta;
+    return [{ plan_id: found.plan.id, meta: { ...next, ...(m ? { minutes: m } : reduced ? { reduced } : {}) } }];
   });
 }
 

@@ -51,7 +51,8 @@ export const GUIDES = {
   "feedback": { title: "Feedback settimanale", entries: [
     { label: "Come funziona", help: "review.flow" },
     { label: "Aderenza", help: "review.adherence" },
-    { label: "Sedute chiave", help: "review.key_sessions" },
+    { label: "Com'è andata", help: "review.verdict" },
+    { label: "Riduci la settimana", help: "review.reduce" },
     { label: "Intensità bassa, media e alta", help: "review.intensity" }
   ] },
   "impostazioni-claude": { title: "Claude e generazione", entries: [

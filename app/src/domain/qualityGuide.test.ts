@@ -61,6 +61,8 @@ describe("settimane in cui sale una cosa sola (ADR 0080)", () => {
     expect(cautiousWeeks(four, meta("scarico", true), null)).toEqual([{ settimana: "2027-01-04", dopo: "una settimana di scarico" }]);
     expect(cautiousWeeks(four, meta("gara", true), null)[0].dopo).toBe("una gara");
     expect(cautiousWeeks(four, meta("carico 3 di 3"), history(4, 4))).toEqual([]);
+    const cut = meta("carico 3 di 3").map((p) => ({ ...p, weeks_meta: p.weeks_meta!.map((m) => ({ ...m, reduced: { on: m.week_start, kept_quality: false } })) }));
+    expect(cautiousWeeks(four, cut, history(4, 4))[0].dopo).toBe("una settimana ridotta");
     expect(cautiousWeeks(planWeeks("2027-01-04", 4, P3, { weekStart: "2027-01-04", cycleWeek: 3 }), meta("carico 2 di 3"), null)).toEqual([{ settimana: "2027-01-18", dopo: "una settimana di scarico" }]);
   });
 

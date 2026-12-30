@@ -247,12 +247,18 @@ Chiamata lato server dentro `weekly-feedback` (contratto in [backend.md](backend
   - **R6** sostituzione con un'altra disciplina nello stesso giorno, che non conta come svolta;
   - **R7** senza attività: «in programma», «dato non disponibile» o «non registrata», mai «non svolta».
 - **Esito per seduta**: dal rapporto fra svolto e prescritto, con le soglie di `feedback_params`.
+- **Giudizio per seduta** (`verdict`, `_shared/feedback/verdict.ts`, decisione in [decisioni/0083](decisioni/0083-il-feedback-guida-la-settimana.md)), solo se è svolta:
+  - facile (niente oltre la Z2, allunghi esclusi: `isEasy` in `_shared/workouts/easy.ts`): `good` fino a `easy_rpe_max`, poi `harder`, con i minuti oltre la Z2 al netto degli allunghi previsti; senza RPE `no_rpe`. Vale l'RPE dell'attività più lunga;
+  - qualità: `low` sotto `completed_min_pct` dei minuti in zona previsti, `too_much` oltre `quality_max_pct` e con almeno `quality_extra_min` minuti in più, altrimenti `good`; senza dati di zona `no_data`;
+  - palestra e ogni altro esito: null, basta l'esito.
+
+  Per i feedback preparati prima della 1.31.0 la pagina lo ricava dagli stessi dati salvati.
 - **Metriche**:
   - conteggi e tasso di completamento con numeratore, denominatore e flag di comunicabilità;
   - volume e carico per disciplina;
   - distribuzione dell'intensità in 3 domini (bassa, media, alta), con la stessa metrica della prescrizione. I domini vengono dal modello di zone di quella metrica e del sistema dell'atleta (`intensityBands`, `_shared/workouts/intensity.ts`, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)): bassa Z1-Z2, alta le zone che iniziano dalla soglia in su (limite precedente almeno 99%), media le altre. Il contratto salva il testo (`domains`) e i dati (`bands`). Uno step con un intervallo di zone conta in parti uguali in ciascuna (`timeByZone`, la stessa regola del pannello della seduta);
-  - lavoro oltre la Z2 per le sedute di qualità;
-  - confronto con la settimana precedente, confrontabile solo se entrambe le settimane sono concluse e dentro un piano, con la variazione attesa ricavata dai minuti decisi per le due settimane (±10 punti), o dalle percentuali dell'atleta se una non li ha;
+  - lavoro oltre la Z2 per le sedute di qualità, allunghi esclusi;
+  - confronto con la settimana precedente, confrontabile solo se entrambe le settimane sono concluse e dentro un piano, con la variazione attesa ricavata dai minuti decisi per le due settimane (±10 punti), o dalle percentuali dell'atleta se una non li ha. Con una settimana ridotta senza minuti decisi non c'è una variazione attesa;
   - CTL e ATL;
   - RPE, HRV, frequenza a riposo e sonno con la loro copertura.
 - **Qualità**: anomalie, limitazioni, argomenti consentiti, affermazioni vietate.
@@ -271,6 +277,12 @@ Chiamata lato server dentro `weekly-feedback` (contratto in [backend.md](backend
 4. la firma «Coach» sull'ultima riga.
 
 Il messaggio informa e non chiede nulla: nessuna domanda e nessuna richiesta di risposta o di dati («fammi sapere», «scrivimi»); un dato mancante si dice come informazione. Le indicazioni per la prossima settimana seguono il piano così com'è: nessun invito a recuperare, rimettere in calendario o spostare sedute non svolte ([decisioni/0044](decisioni/0044-messaggio-informativo-senza-recuperi.md)). Lo schema non ha più `questions_for_athlete`, che resta solo nelle valutazioni scritte prima della 1.6.0.
+
+<a id="riduci-la-settimana"></a>**«Riduci la settimana»** (`domain/reduceWeek.ts`, decisione in [decisioni/0083](decisioni/0083-il-feedback-guida-la-settimana.md)): nel feedback più recente, finché la settimana dopo non è finita.
+- Riguarda le sedute di corsa, bici e nuoto da oggi a domenica, non svolte e non bloccate. Ognuna cala di `light_pct` (Impostazioni › Minuti e carico), a passi di 5' e mai sotto 20'. La qualità diventa continua in Z2, oppure, con «Tieni la qualità», si accorciano solo riscaldamento, defaticamento e parti facili: il calo può essere minore.
+- Non si offre in una settimana di scarico, raccordo, tapering, gara o recupero, già ridotta, senza un piano o senza sedute da ridurre. Avvisa se la settimana dopo è leggera e se una corsa dopo supera il 110% della più lunga dei 30 giorni prima.
+- Salva con `update_workouts` e invia come [«Applica e invia»](#applica-e-invia). Nella settimana del piano scrive `reduced`, i minuti nuovi con `kind` «ridotta» e quelli di prima in `full`: `proposeLevel` non la conta come carico e `cautiousWeeks` la tratta come una settimana leggera. Ripianificando i minuti il segno si toglie.
+- La frase per l'atleta (`reducedNote`) è fissa: va nella bozza prima della firma, e «Rigenera» la rimette; se il messaggio è già approvato si copia a parte.
 
 **Validazione** (`validateFeedbackOutput`):
 - `stop_reason` uguale a `end_turn` e JSON leggibile che rispetta lo schema (un rifiuto, `refusal`, porta subito a `generation_failed` senza secondo tentativo);

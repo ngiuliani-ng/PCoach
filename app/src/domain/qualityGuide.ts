@@ -90,7 +90,7 @@ export function cautiousWeeks(weeks: PlanWeek[], plans: PlanWithWeeks[], history
     if (i > 0) return light(weeks[i - 1]);
     const before = addDaysISO(w.weekStart, -7);
     const meta = weekMetaOf(plans, before);
-    const planned = meta && light({ phase: meta.phase, isDeload: meta.is_deload });
+    const planned = meta?.reduced ? "una settimana ridotta" : meta && light({ phase: meta.phase, isDeload: meta.is_deload });
     if (planned) return planned;
     // Una settimana ancora in corso, o fuori dallo storico, non dice se e' stata saltata.
     const done = history?.weeks.find((x) => x.weekStart === before && !x.current);

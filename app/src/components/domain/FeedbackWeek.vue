@@ -1,23 +1,31 @@
 <script setup lang="ts">
-// Una settimana del feedback settimanale (ADR 0019, ADR 0038). La bozza da approvare e quella in
+// Una settimana del feedback settimanale (ADR 0019, ADR 0038), in tre blocchi: le sedute, la settimana che
+// inizia, il messaggio (ADR 0083). La bozza da approvare e quella in
 // preparazione sono aperte; le settimane chiuse (approvate, non riuscite) sono una riga che si apre con
 // un clic, con l'errore e la sua azione sempre visibili (audit FB-04, FB-07). Il testo della bozza vive
 // nello store e si salva in automatico mentre il coach scrive.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useReviewsStore, type ReviewRecord } from "../../stores/reviews";
-import { showResultToast } from "../../composables/useToast";
+import { showResultToast, showToast } from "../../composables/useToast";
 import { confirmDialog } from "../../composables/useConfirmDialog";
-import { disciplineLabel, formatDate } from "../../constants";
+import { disciplineLabel, formatDate, todayISO } from "../../constants";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import type { ActivityClass, ActivityResult, SessionOutcome, SessionResult } from "@shared/feedback/types.ts";
-import { coachFacts, coachKpis, reviewStatusLabel, volumeSummary, weekOutcome, wellnessSummary } from "../../domain/feedbackText";
+import { coachKpis, minutesByDiscipline, reviewStatusLabel, verdictOf, volumeSummary, weekHeadline, weekOutcome, wellnessSummary } from "../../domain/feedbackText";
+import { reducedNote, withNote, withoutNote } from "../../domain/reduceWeek";
+import { weekMetaOf } from "@shared/workouts/planWeek.ts";
+import { useWorkoutsStore } from "../../stores/workouts";
+import { copyToClipboardFallback } from "../../services/claude";
 import FeedbackWeekData from "./FeedbackWeekData.vue";
-import { ChevronRight, CircleCheck, CircleDashed, LoaderCircle, PencilLine, RefreshCw, TriangleAlert } from "lucide-vue-next";
+import NextWeek from "./NextWeek.vue";
+import { ChevronRight, CircleCheck, CircleDashed, Copy, LoaderCircle, PencilLine, RefreshCw, TriangleAlert } from "lucide-vue-next";
 
 const props = defineProps<{
   review: ReviewRecord;
   /** Aperta da un link (?feedback=ID). */
   focused?: boolean;
+  /** La settimana piu' recente: arriva aperta, con la settimana che inizia. */
+  latest?: boolean;
 }>();
 const reviews = useReviewsStore();
 const r = computed(() => props.review);
@@ -39,7 +47,7 @@ const isPreparing = computed(() => r.value.status === "pending" || r.value.statu
 const isFailed = computed(() => r.value.status === "analysis_failed" || r.value.status === "generation_failed");
 /** Settimana chiusa: una riga che si apre con un clic. Una settimana senza sedute non ha altro da mostrare. */
 const collapsible = computed(() => r.value.status === "approved" || isFailed.value);
-const open = ref(false);
+const open = ref(!!props.latest);
 watch(() => props.focused, (f) => { if (f) open.value = true; }, { immediate: true });
 const showBody = computed(() => !collapsible.value || open.value);
 // Intestazione a colonne fisse (ADR 0059, 0062): settimana, aderenza, svolte, poi stato e versione. Ogni
@@ -61,6 +69,12 @@ const OUTCOME_LABELS: Record<SessionOutcome, string> = {
   ambiguous: "Non attribuibile con certezza"
 };
 const CAUTION = new Set<SessionOutcome>(["not_recorded", "data_unavailable", "ambiguous", "substituted", "short"]);
+/** «Com'è andata»: il giudizio rispetto allo scopo; se l'esito non è «svolta», quello viene prima e basta. */
+function resultOf(s: SessionResult): { text: string; caution: boolean } {
+  const v = verdictOf(s, r.value.input!);
+  if (!v) return { text: OUTCOME_LABELS[s.outcome], caution: CAUTION.has(s.outcome) };
+  return { text: s.outcome === "over" && v.kind !== "harder" ? `${v.text}; più lunga del previsto` : v.text, caution: v.kind === "harder" || v.kind === "low" || v.kind === "too_much" };
+}
 /** Tabella delle sedute: minuti in forma compatta, «62 / 60 min» (svolti / previsti). */
 function doneText(done: number | null | undefined, planned: number | null | undefined): string {
   if (done == null) return planned ? `— / ${planned} min` : "";
@@ -84,17 +98,17 @@ const tableRows = computed<TableRow[]>(() => {
   }
   return rows.sort((x, y) => x.date.localeCompare(y.date));
 });
-const facts = computed(() => coachFacts(r.value.input?.metrics));
+const headline = computed(() => weekHeadline(r.value.input));
+const minutes = computed(() => minutesByDiscipline(r.value.input, disciplineLabel));
 const kpis = computed(() => coachKpis(r.value.input));
 const volSum = computed(() => volumeSummary(r.value.input, disciplineLabel));
 const wellSum = computed(() => wellnessSummary(r.value.input));
 /** Voci dei «Dettagli» con qualcosa da mostrare, nell'ordine in cui compaiono. */
 const details = computed(() => {
   const i = r.value.input;
-  const out: ("volume" | "wellness" | "sessions" | "limits")[] = [];
+  const out: ("volume" | "wellness" | "limits")[] = [];
   if (i && (Object.keys(i.metrics?.by_discipline ?? {}).length || Object.keys(i.metrics?.intensity ?? {}).length)) out.push("volume");
   if (i && (i.response?.wellness || i.metrics?.load_status || i.metrics?.trend?.endurance_minutes)) out.push("wellness");
-  if (i?.sessions?.length) out.push("sessions");
   if (limitations.value.length) out.push("limits");
   return out;
 });
@@ -130,16 +144,45 @@ watch(text, () => void nextTick(autosize));
 
 const busy = computed(() => reviews.busy === r.value.id);
 
+// ---------- Settimana ridotta (ADR 0083) ----------
+const workouts = useWorkoutsStore();
+const nextStart = computed(() => addDaysISO(r.value.period_start, 7));
+/** La settimana dopo, finché non è finita: solo nel feedback più recente. */
+const showNext = computed(() => props.latest && todayISO() <= addDaysISO(nextStart.value, 6));
+const reduced = computed(() => (showNext.value ? weekMetaOf(workouts.plans, nextStart.value)?.reduced ?? null : null));
+/** Frase per l'atleta da consegnare a parte, se il messaggio era già approvato senza. */
+const noteAlone = computed(() => {
+  if (!reduced.value || isDraft.value) return null;
+  const note = reducedNote(reduced.value.kept_quality);
+  return r.value.output_text?.includes(note) ? null : note;
+});
+function addNote(id: string, keptQuality: boolean) {
+  const row = reviews.reviews.find((x) => x.id === id);
+  if (row?.status !== "draft") return;
+  reviews.editText(id, withNote(reviews.texts[id] ?? row.coach_text ?? row.output_text ?? "", keptQuality));
+  void reviews.flushText(id);
+}
+async function copyNote() {
+  if (await copyToClipboardFallback(noteAlone.value ?? "")) showToast("Frase copiata negli appunti.");
+  else showToast("Copia non riuscita: seleziona il testo e copialo a mano.", "error");
+}
+
 async function onApprove() {
   showResultToast(await reviews.approve(r.value.id, text.value));
 }
 async function onRegenerate() {
   const x = r.value;
-  if (x.status === "draft" && reviews.isEdited(x.id)) {
+  // La frase della settimana ridotta la rimette PCoach: da sola non è una correzione da perdere.
+  const edited = reviews.isEdited(x.id) && withoutNote(text.value) !== withoutNote(x.output_text ?? "");
+  if (x.status === "draft" && edited) {
     const ok = await confirmDialog("Rigenerando, Claude riscrive il testo e perdi le tue correzioni.", { confirmLabel: "Rigenera e perdi le correzioni", cancelLabel: "Annulla" });
     if (!ok) return;
   }
-  showResultToast(await reviews.regenerate(x.id));
+  const kept = reduced.value?.kept_quality;
+  const res = await reviews.regenerate(x.id);
+  const next = reviews.current.find((y) => y.period_start === x.period_start);
+  if (res.ok && kept !== undefined && next) addNote(next.id, kept);
+  showResultToast(res);
 }
 async function onRetry() {
   showResultToast(await reviews.retry(r.value.id));
@@ -178,22 +221,45 @@ async function onRetry() {
     </p>
 
     <div v-if="review.status !== 'skipped' && !isPreparing" v-show="showBody" :id="`feedback-${review.id}-body`" class="feedback-body">
-      <!-- Ordine (ADR 0046, 0053): una colonna; sempre visibili la sintesi con i numeri chiave e il messaggio
-           per l'atleta, sotto i dettagli richiudibili, chiusi all'arrivo. -->
+      <!-- Tre blocchi in una colonna (ADR 0083): le sedute, la settimana che inizia, il messaggio. Sotto, i dettagli chiusi. -->
       <div class="feedback-cols">
-        <!-- Due oggetti distinti (ADR 0045): la sintesi resta al coach, il messaggio va all'atleta. -->
-        <section v-if="kpis.length || review.output?.summary" class="fw-sintesi review-card review-card-coach" :aria-labelledby="`feedback-${review.id}-coach`">
-          <p :id="`feedback-${review.id}-coach`" class="review-card-title">Sintesi per te</p>
-          <!-- Cifre come testo dentro la sintesi: un solo livello di card (ADR 0059). -->
-          <dl v-if="kpis.length" class="figures fw-figures">
+        <section v-if="kpis.length" class="fw-sintesi review-card review-card-coach" :aria-labelledby="`feedback-${review.id}-coach`">
+          <h3 :id="`feedback-${review.id}-coach`" class="fw-headline">{{ headline || "Le sedute" }}</h3>
+          <dl class="figures fw-figures">
             <div v-for="k in kpis" :key="k.label">
               <dt>{{ k.label }}</dt>
               <dd>{{ k.value }}</dd>
               <dd class="figure-detail">{{ k.detail }}</dd>
             </div>
           </dl>
-          <p v-if="review.output?.summary" class="review-summary">{{ review.output.summary }}</p>
+          <dl v-if="minutes.length" class="fw-minutes">
+            <div v-for="m in minutes" :key="m.label"><dt>{{ m.label }}</dt><dd>{{ m.text }}</dd></div>
+          </dl>
+          <table v-if="tableRows.length" class="sessions-table">
+            <caption class="visually-hidden">Sedute della settimana</caption>
+            <thead>
+              <tr><th scope="col">Giorno</th><th scope="col">Seduta</th><th scope="col">Svolto</th><th scope="col">Com'è andata</th></tr>
+            </thead>
+            <tbody>
+              <template v-for="row in tableRows" :key="row.key">
+                <tr v-if="row.kind === 'session'">
+                  <td data-label="Giorno" class="review-session-date">{{ dayText(row.s.weekday, row.s.date) }}</td>
+                  <td data-label="Seduta">{{ row.s.title || disciplineLabel(row.s.discipline) }}</td>
+                  <td data-label="Svolto" class="num" :class="{ 'review-muted': row.s.done_minutes == null }">{{ doneText(row.s.done_minutes, row.s.planned_minutes) }}</td>
+                  <td data-label="Com'è andata" :class="{ 'review-caution': resultOf(row.s).caution }">{{ resultOf(row.s).text }}</td>
+                </tr>
+                <tr v-else class="extra-row">
+                  <td data-label="Giorno" class="review-session-date">{{ dayText(row.a.weekday, row.a.date) }}</td>
+                  <td data-label="Seduta">{{ row.a.discipline === "other" ? "Altra attività" : disciplineLabel(row.a.discipline) }}</td>
+                  <td data-label="Svolto" class="num">{{ row.a.minutes }} min</td>
+                  <td data-label="Com'è andata">{{ EXTRA_LABELS[row.a.classification] }}</td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
         </section>
+
+        <NextWeek v-if="showNext && review.input" :review="review" @reduced="addNote(review.id, $event)" />
 
         <div v-if="isDraft || review.status === 'approved'" class="fw-message">
           <template v-if="isDraft">
@@ -221,6 +287,10 @@ async function onRetry() {
             <div class="review-actions">
               <button type="button" class="secondary" :disabled="reviews.busy !== null" @click="onRegenerate"><RefreshCw :size="16" aria-hidden="true" />Rigenera</button>
             </div>
+            <div v-if="noteAlone" class="attention fw-note" role="note">
+              <span>Il messaggio era già approvato: manda anche questa frase. «{{ noteAlone }}»</span>
+              <button type="button" class="secondary" @click="copyNote"><Copy :size="16" aria-hidden="true" />Copia</button>
+            </div>
           </template>
         </div>
 
@@ -233,35 +303,6 @@ async function onRetry() {
             <details v-if="details.includes('wellness')" class="detail">
               <summary><ChevronRight :size="16" class="detail-caret" aria-hidden="true" /><span class="detail-title">Benessere e carico</span><span class="detail-sum">{{ wellSum }}</span></summary>
               <div class="detail-body"><FeedbackWeekData :input="review.input!" part="wellness" /></div>
-            </details>
-            <!-- Nella bozza le sedute sono aperte: servono per controllare il messaggio prima di approvarlo (ADR 0059). -->
-            <details v-if="details.includes('sessions')" class="detail" :open="isDraft">
-              <summary><ChevronRight :size="16" class="detail-caret" aria-hidden="true" /><span class="detail-title">Sedute della settimana</span><span class="detail-sum">{{ facts?.counts }}</span></summary>
-              <div class="detail-body">
-                <table class="sessions-table">
-                  <thead>
-                    <tr><th scope="col">Giorno</th><th scope="col">Seduta</th><th scope="col">Esito</th><th scope="col">Svolto</th><th scope="col">In zona</th></tr>
-                  </thead>
-                  <tbody>
-                    <template v-for="row in tableRows" :key="row.key">
-                      <tr v-if="row.kind === 'session'">
-                        <td data-label="Giorno" class="review-session-date">{{ dayText(row.s.weekday, row.s.date) }}</td>
-                        <td data-label="Seduta">{{ row.s.title || disciplineLabel(row.s.discipline) }} <span v-if="row.s.key_session" class="w-badge plain key-badge">chiave</span></td>
-                        <td data-label="Esito" :class="{ 'review-caution': CAUTION.has(row.s.outcome) }">{{ OUTCOME_LABELS[row.s.outcome] }}</td>
-                        <td data-label="Svolto" class="num" :class="{ 'review-muted': row.s.done_minutes == null }">{{ doneText(row.s.done_minutes, row.s.planned_minutes) }}</td>
-                        <td data-label="In zona" class="num"><template v-if="row.s.quality && row.s.quality.done_min != null">{{ row.s.quality.done_min }} / {{ row.s.quality.planned_min }} min Z{{ row.s.quality.from_zone }}+</template><span v-else class="review-muted">—</span></td>
-                      </tr>
-                      <tr v-else class="extra-row">
-                        <td data-label="Giorno" class="review-session-date">{{ dayText(row.a.weekday, row.a.date) }}</td>
-                        <td data-label="Seduta">{{ row.a.discipline === "other" ? "Altra attività" : disciplineLabel(row.a.discipline) }}</td>
-                        <td data-label="Esito">{{ EXTRA_LABELS[row.a.classification] }}</td>
-                        <td data-label="Svolto" class="num">{{ row.a.minutes }} min</td>
-                        <td data-label="In zona" class="num"><span class="review-muted">—</span></td>
-                      </tr>
-                    </template>
-                  </tbody>
-                </table>
-              </div>
             </details>
             <details v-if="details.includes('limits')" class="detail review-limits">
               <summary><ChevronRight :size="16" class="detail-caret" aria-hidden="true" /><span class="detail-title">Limiti dei dati</span><span class="detail-sum">{{ limitations.length === 1 ? "1 limite" : `${limitations.length} limiti` }}</span></summary>

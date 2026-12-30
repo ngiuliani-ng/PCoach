@@ -252,6 +252,61 @@ describe("abbinamento e metriche", () => {
     expect(outcome(r, "w1")).toMatchObject({ key_session: true, quality: { metric: "pace", from_zone: 4, planned_min: 24, done_min: 20, ratio: 0.83 } });
   });
 
+  describe("giudizio dallo scopo della seduta (ADR 0083)", () => {
+    const judge = (w: PlannedWorkout, a: RawActivity, over: Partial<AnalysisInput> = {}) => outcome(buildFeedbackInput(input([w], [a], over)), w.id);
+    const intervals = (zone = 4): WorkoutBlock[] => [steady(15), { kind: "repeat", count: 3, steps: [{ kind: "step", role: "work", duration: { type: "time", seconds: 480 }, target: { zone } }, steady(2, 1)] }, steady(10)];
+    const hard = (zones: number[]) => judge(wk("w1", "2026-10-14", "running", 0, { structure: { version: 2, steps: intervals() } }), act("a1", "2026-10-14T18:00:00", "running", 55, { pace_zone_times: zones }));
+    const easy = (rpe: number | null, over: Partial<RawActivity> = {}, w: Partial<PlannedWorkout> = {}) =>
+      judge(wk("w1", "2026-10-14", "running", 45, w), act("a1", "2026-10-14T18:00:00", "running", 45, { icu_rpe: rpe, pace_zone_times: [0, 1980, 600, 120, 0, 0, 0], ...over }));
+
+    it("facile: conta l'RPE, i minuti oltre la Z2 si dicono soltanto", () => {
+      expect(easy(4)).toMatchObject({ rpe: 4, above_easy_min: 12, verdict: { kind: "good", text: "Facile come previsto, RPE 4" } });
+      expect(easy(6).verdict).toEqual({ kind: "harder", text: "Più dura del previsto, RPE 6, 12 minuti oltre la Z2" });
+      expect(easy(6, { pace_zone_times: null }).verdict?.text).toBe("Più dura del previsto, RPE 6");
+      expect(easy(null).verdict?.kind).toBe("no_rpe");
+      expect(easy(5).verdict?.kind).toBe("harder");
+    });
+
+    it("gli allunghi non fanno una qualità, e i loro minuti previsti non contano", () => {
+      const strides: WorkoutBlock[] = [steady(40), { kind: "repeat", count: 6, steps: [{ kind: "step", role: "work", duration: { type: "distance", meters: 100 }, target: { zone: 5 } }, steady(1, 1)] }];
+      const r = easy(3, { pace_zone_times: [360, 2300, 0, 0, 180, 0, 0] }, { structure: { version: 2, steps: strides } });
+      expect(r).toMatchObject({ easy: true, key_session: false, quality: null, verdict: { kind: "good" } });
+      expect(r.above_easy_min).toBeLessThanOrEqual(1);
+    });
+
+    it("qualità: riuscita fra l'80 e il 130% dei minuti in zona, con 10' di margine", () => {
+      expect(hard([600, 1200, 300, 1200, 0, 0, 0]).verdict).toEqual({ kind: "good", text: "Riuscita, 20 minuti in zona su 24" });
+      expect(hard([600, 1800, 300, 720, 0, 0, 0]).verdict).toEqual({ kind: "low", text: "12 minuti in zona su 24" });
+      expect(hard([600, 600, 0, 2100, 0, 0, 0]).verdict).toEqual({ kind: "too_much", text: "35 minuti in zona su 24, più del previsto" });
+      expect(hard([600, 900, 0, 1980, 0, 0, 0]).verdict?.kind).toBe("good"); // 33 su 24: oltre il 130% ma con 9' in più
+    });
+
+    it("un medio continuo in Z3 è qualità; senza potenza misurata nessun giudizio; la palestra basta che sia svolta", () => {
+      const tempo = judge(wk("w1", "2026-10-14", "running", 0, { structure: { version: 2, steps: [steady(15), steady(30, 3)] } }), act("a1", "2026-10-14T18:00:00", "running", 45, { icu_rpe: 6, pace_zone_times: [0, 900, 1800, 0, 0, 0, 0] }));
+      expect(tempo).toMatchObject({ easy: false, key_session: true, quality: { from_zone: 3, planned_min: 30, done_min: 30 }, verdict: { kind: "good" } });
+      const bike = judge(wk("w1", "2026-10-14", "cycling", 0, { structure: { version: 2, steps: intervals() } }), act("a1", "2026-10-14T18:00:00", "cycling", 55, { device_watts: false }));
+      expect(bike.verdict).toMatchObject({ kind: "no_data" });
+      expect(judge(wk("w1", "2026-10-14", "strength", 50), act("a1", "2026-10-14T18:00:00", "strength", 50)).verdict).toBeNull();
+    });
+
+    it("«svolta in parte» e «nessuna attività» vengono prima: nessun giudizio", () => {
+      expect(judge(wk("w1", "2026-10-14", "running", 90), act("a1", "2026-10-14T18:00:00", "running", 50, { icu_rpe: 8 }))).toMatchObject({ outcome: "partial", verdict: null });
+      expect(judge(wk("w1", "2026-10-13", "running", 90), act("a1", "2026-10-14T18:00:00", "cycling", 50))).toMatchObject({ outcome: "not_recorded", verdict: null });
+    });
+
+    it("i limiti sono quelli delle Impostazioni", () => {
+      const params = { ...DEFAULT_FEEDBACK_PARAMS, easy_rpe_max: 6 };
+      expect(judge(wk("w1", "2026-10-14", "running", 45), act("a1", "2026-10-14T18:00:00", "running", 45, { icu_rpe: 6 }), { params }).verdict?.kind).toBe("good");
+    });
+
+    it("una settimana ridotta senza minuti decisi non ha una variazione attesa", () => {
+      const metas = [{ week_start: "2026-10-05", label: "", is_deload: false }, { week_start: "2026-10-12", label: "", is_deload: false, reduced: { on: "2026-10-12", kept_quality: false } }];
+      const t = buildFeedbackInput(input([wk("w1", "2026-10-13", "running", 40)], [act("a0", "2026-10-06T07:00:00", "running", 60), act("a1", "2026-10-13T07:00:00", "running", 40)], { plans: [{ ...PLAN, weeks_meta: metas }] })).metrics.trend;
+      expect(t).toMatchObject({ expected_change_pct: null, within_expected: null });
+      expect(t.comparison_reason).toContain("ridotta dal coach");
+    });
+  });
+
   it("scarico: il calo previsto dalla scheda dell'atleta e' 'nei limiti'", () => {
     const plans: PlanWindow[] = [{ ...PLAN, weeks_meta: [
       { week_start: "2026-10-05", label: "Carico 3 di 3", is_deload: false, cycle_week: 3 },

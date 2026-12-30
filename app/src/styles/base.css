@@ -1650,11 +1650,24 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
 .fw-sintesi.review-card, .fw-message .review-card { margin: 0; }
 .feedback-cols .review-card, .feedback-cols .review-text { max-width: none; }
 
+/* Tre blocchi (ADR 0083): titolo calcolato, minuti per disciplina, settimana che inizia. */
+.fw-headline { margin: 0 0 var(--sp-3); font-size: var(--fs-md); font-weight: 600; }
+.fw-minutes { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.fw-minutes > div { display: flex; gap: var(--sp-1); }
+.fw-minutes dt { color: var(--text-muted); }
+.fw-minutes dd { margin: 0; }
+.next-week { min-width: 0; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--fs-sm); }
+.next-week h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted); }
+.next-week p { margin: var(--sp-2) 0 0; }
+.next-week ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); }
+.next-week .review-actions { margin-top: var(--sp-3); }
+.fw-note { margin-top: var(--sp-3); }
+.feedback-history { border: 0; border-top: 1px solid var(--border); }
+.feedback-history > summary { padding-inline: 0; }
+
 /* Numeri chiave della sintesi: cifre come testo dentro la card grigia, senza riquadri (ADR 0059). */
 .fw-figures { margin-bottom: var(--sp-3); }
 .figures > .figure-wide { flex-basis: 100%; max-width: none; }
-/* «chiave» nella tabella delle sedute: un mini badge al posto del punto mediano. */
-.key-badge { margin-left: var(--sp-1); padding: 0 var(--sp-1); }
 
 /* Dettagli: voci richiudibili in un solo riquadro, chiuse all'arrivo, con il riepilogo da chiuse. */
 .detail-group { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
@@ -1676,7 +1689,6 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
 .detail-sum { margin-left: auto; color: var(--text-muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .detail[open] .detail-sum { visibility: hidden; }
 .detail-body { padding: 0 var(--sp-3) var(--sp-3); }
-.detail-body .sessions-table { margin-top: 0; }
 .review-limits .detail-body ul { margin: 0; padding-left: var(--sp-5); color: var(--text-muted); font-size: var(--fs-sm); }
 @media (prefers-reduced-motion: reduce) { .detail-caret { transition: none; } }
 
@@ -1746,6 +1758,4 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
   .sessions-table tr { padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
   .sessions-table td { border: 0; padding: 0; }
   .sessions-table td[data-label="Giorno"] { font-weight: 600; color: var(--text); }
-  .sessions-table td[data-label="Svolto"]::before,
-  .sessions-table td[data-label="In zona"]::before { content: attr(data-label) ": "; color: var(--text-muted); }
 }
