@@ -3,8 +3,9 @@
 import type { Discipline, TargetMetric, WorkoutStructure } from "../workouts/structure.ts";
 import type { PlanWithWeeks } from "../workouts/planWeek.ts";
 import type { Verdict } from "./verdict.ts";
+import type { RepsResult } from "./reps.ts";
 
-export const ANALYSIS_VERSION = "1.7.0";
+export const ANALYSIS_VERSION = "1.8.0";
 
 export interface Period {
   start: string; // lunedi'
@@ -80,6 +81,12 @@ export interface RawActivity {
   use_gap_zone_times?: boolean | null;
   icu_ftp?: number | null;
   lthr?: number | null;
+}
+
+/** Dati grezzi di un'attivita' da GET /activity/{id}/streams.json: una voce per istante registrato. */
+export interface RawStream {
+  type: string;
+  data: (number | null)[];
 }
 
 /** Giorno di benessere da GET /athlete/0/wellness (solo i campi usati). */
@@ -176,7 +183,10 @@ export interface SessionResult {
   verdict?: Verdict | null;
   /** Seduta di qualita': lavoro oltre la Z2, allunghi esclusi. */
   key_session: boolean;
-  quality: { metric: TargetMetric; from_zone: number; planned_min: number; done_min: number | null; ratio: number | null; reason?: string } | null;
+  quality: { metric: TargetMetric; from_zone: number; planned_min: number; done_min: number | null; ratio: number | null; reason?: string;
+    /** Ripetute misurate dal file (ADR 0084); null: previste ma il file non basta; assente: non si misurano. */
+    reps?: RepsResult | null;
+  } | null;
 }
 
 /** ambiguous: svolta ma non attribuibile a una seduta precisa (conta nel volume, non e' extra). */

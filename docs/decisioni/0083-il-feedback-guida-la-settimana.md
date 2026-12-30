@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare il giudizio delle sedute nel feedback, «Riduci la settimana», o l'ordine della pagina del feedback.
 
-**Stato**: attiva. Completa [0019](0019-feedback-analisi-deterministica-approvazione.md) e [0077](0077-minuti-decisi-dal-coach.md). Cambia l'ordine della pagina deciso in [0046](0046-tab-feedback-e-panoramica-di-oggi.md) e i punti 8 e, per la sintesi, 1 di [0059](0059-feedback-un-livello-di-card.md).
+**Stato**: attiva. Per le sedute con ripetute il punto 1 è cambiato da [0084](0084-ripetute-lette-dal-file.md). Completa [0019](0019-feedback-analisi-deterministica-approvazione.md) e [0077](0077-minuti-decisi-dal-coach.md). Cambia l'ordine della pagina deciso in [0046](0046-tab-feedback-e-panoramica-di-oggi.md) e i punti 8 e, per la sintesi, 1 di [0059](0059-feedback-un-livello-di-card.md).
 
 ## Contesto
 

@@ -255,7 +255,9 @@ describe("abbinamento e metriche", () => {
   describe("giudizio dallo scopo della seduta (ADR 0083)", () => {
     const judge = (w: PlannedWorkout, a: RawActivity, over: Partial<AnalysisInput> = {}) => outcome(buildFeedbackInput(input([w], [a], over)), w.id);
     const intervals = (zone = 4): WorkoutBlock[] => [steady(15), { kind: "repeat", count: 3, steps: [{ kind: "step", role: "work", duration: { type: "time", seconds: 480 }, target: { zone } }, steady(2, 1)] }, steady(10)];
-    const hard = (zones: number[]) => judge(wk("w1", "2026-10-14", "running", 0, { structure: { version: 2, steps: intervals() } }), act("a1", "2026-10-14T18:00:00", "running", 55, { pace_zone_times: zones }));
+    // Un tratto solo: le ripetute si giudicano dal file (reps.test.ts), qui contano i minuti in zona.
+    const one: WorkoutBlock[] = [steady(15), { kind: "step", role: "work", duration: { type: "time", seconds: 1440 }, target: { zone: 4 } }, steady(10)];
+    const hard = (zones: number[]) => judge(wk("w1", "2026-10-14", "running", 0, { structure: { version: 2, steps: one } }), act("a1", "2026-10-14T18:00:00", "running", 55, { pace_zone_times: zones }));
     const easy = (rpe: number | null, over: Partial<RawActivity> = {}, w: Partial<PlannedWorkout> = {}) =>
       judge(wk("w1", "2026-10-14", "running", 45, w), act("a1", "2026-10-14T18:00:00", "running", 45, { icu_rpe: rpe, pace_zone_times: [0, 1980, 600, 120, 0, 0, 0], ...over }));
 

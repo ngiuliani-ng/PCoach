@@ -206,7 +206,7 @@ export const FIELD_HELP = {
     points: [
       "Con i valori predefiniti, una seduta da 60 minuti è svolta fra 48 e 72, svolta in parte fra 30 e 48.",
       "Le sedute si misurano sulla durata prevista, gli scostamenti sul volume settimanale di ogni disciplina.",
-      "Una qualità è riuscita con i minuti in zona fra «Svolta da» e «Qualità riuscita fino a»; una facile, fino all'RPE scelto.",
+      "Una qualità è riuscita da «Svolta da» a «Qualità riuscita fino a» del previsto; una facile, fino all'RPE scelto.",
       "Valgono per tutti gli atleti, nel feedback e nel Piano.",
       "Sono regole pratiche, non valori fisiologici."
     ]
@@ -269,9 +269,10 @@ export const FIELD_HELP = {
     text: "Ogni seduta si giudica dal suo scopo.",
     points: [
       "Facile: conta l'RPE. Oltre il limite è «più dura del previsto»; senza RPE nessun giudizio.",
-      "Qualità, cioè lavoro oltre la Z2: contano i minuti in zona rispetto a quelli previsti.",
+      "Ripetute in bici con la potenza e di corsa: PCoach le cerca nel file e guarda la media di ognuna, senza usare i giri.",
+      "Altra qualità: contano i minuti in zona. In bici, se sono pochi, nessun giudizio: la potenza oscilla.",
       "Palestra: basta che sia svolta.",
-      "Se il giudizio non torna più volte di fila, può essere la soglia da aggiornare."
+      "In salita e in discesa il passo inganna. Se il giudizio non torna più volte, controlla la soglia."
     ]
   },
   "review.reduce": {

@@ -249,7 +249,8 @@ Chiamata lato server dentro `weekly-feedback` (contratto in [backend.md](backend
 - **Esito per seduta**: dal rapporto fra svolto e prescritto, con le soglie di `feedback_params`.
 - **Giudizio per seduta** (`verdict`, `_shared/feedback/verdict.ts`, decisione in [decisioni/0083](decisioni/0083-il-feedback-guida-la-settimana.md)), solo se è svolta:
   - facile (niente oltre la Z2, allunghi esclusi: `isEasy` in `_shared/workouts/easy.ts`): `good` fino a `easy_rpe_max`, poi `harder`, con i minuti oltre la Z2 al netto degli allunghi previsti; senza RPE `no_rpe`. Vale l'RPE dell'attività più lunga;
-  - qualità: `low` sotto `completed_min_pct` dei minuti in zona previsti, `too_much` oltre `quality_max_pct` e con almeno `quality_extra_min` minuti in più, altrimenti `good`; senza dati di zona `no_data`;
+  - ripetute, in bici con la potenza e di corsa con il passo (`_shared/feedback/reps.ts`, [decisioni/0084](decisioni/0084-ripetute-lette-dal-file.md)): almeno due step di lavoro oltre la Z2 di almeno 60 secondi. Dal file dell'attività (`GET /activity/{id}/streams.json?types=time,watts,distance`) si cercano le ripetute previste, in ordine, senza sovrapposizioni e con almeno metà del recupero fra l'una e l'altra, dove le medie sono più alte. Contano quelle con la media almeno al 98% del limite basso della zona: `low` sotto `completed_min_pct` delle previste, `too_much` se più della metà supera il limite alto di oltre il 3%. Il risultato è in `quality.reps`; il file non si salva. Se non si legge, `not_judged`;
+  - altra qualità, dai minuti in zona: `low` sotto `completed_min_pct` dei previsti (con la potenza `not_judged`: ogni secondo sotto il limite non conta), `too_much` oltre `quality_max_pct` e con almeno `quality_extra_min` minuti in più, altrimenti `good`; senza dati di zona `no_data`;
   - palestra e ogni altro esito: null, basta l'esito.
 
   Per i feedback preparati prima della 1.31.0 la pagina lo ricava dagli stessi dati salvati.

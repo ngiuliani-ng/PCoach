@@ -12,7 +12,7 @@ import {
   processReview, type Profile, type Result, type ReviewRow, type ReviewStatus, runScheduled
 } from "../_shared/feedback/pipeline.ts";
 import { type Completion, completionColumns } from "../_shared/feedback/completion.ts";
-import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawWellness } from "../_shared/feedback/types.ts";
+import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawStream, RawWellness } from "../_shared/feedback/types.ts";
 import { addDaysISO } from "../_shared/workouts/calendar.ts";
 import type { IcuSportSettings } from "../_shared/workouts/zoneModels.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
@@ -156,14 +156,14 @@ class SupabaseStore implements FeedbackStore {
 // ---------- Intervals.icu (sola lettura) ----------
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function icuGet<T>(apiKey: string, path: string): Promise<Result<T>> {
+async function icuGet<T>(apiKey: string, path: string, root = "/athlete/0"): Promise<Result<T>> {
   const auth = "Basic " + btoa("API_KEY:" + apiKey);
   let lastError = "nessun tentativo";
   for (let attempt = 0; attempt < 3; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
     try {
-      const res = await fetch(`https://intervals.icu/api/v1/athlete/0${path}`, { headers: { Authorization: auth }, signal: controller.signal });
+      const res = await fetch(`https://intervals.icu/api/v1${root}${path}`, { headers: { Authorization: auth }, signal: controller.signal });
       clearTimeout(timer);
       if (res.ok) return { ok: true, data: await res.json() as T };
       if (res.status === 401 || res.status === 403) return { ok: false, error: "chiave non valida" };
@@ -181,6 +181,7 @@ async function icuGet<T>(apiKey: string, path: string): Promise<Result<T>> {
 const intervals: IntervalsPort = {
   activities: (apiKey, oldest, newest) => icuGet<RawActivity[]>(apiKey, `/activities?oldest=${oldest}&newest=${newest}`),
   wellness: (apiKey, oldest, newest) => icuGet<RawWellness[]>(apiKey, `/wellness?oldest=${oldest}&newest=${newest}`),
+  streams: (apiKey, id) => icuGet<RawStream[]>(apiKey, `/${encodeURIComponent(id)}/streams.json?types=time,watts,distance`, "/activity"),
   sportSettings: (apiKey) => icuGet<IcuSportSettings[]>(apiKey, "/sport-settings"),
 };
 

@@ -5,7 +5,7 @@ import {
   approveReview, type Deps, type FeedbackSettings, type FeedbackStore, type LlmResult, MAX_ATTEMPTS, processReview,
   type Profile, type ReviewRow, type ReviewStatus, runScheduled
 } from "@shared/feedback/pipeline.ts";
-import type { Period, PlannedWorkout, RawActivity } from "@shared/feedback/types.ts";
+import type { Period, PlannedWorkout, RawActivity, RawStream } from "@shared/feedback/types.ts";
 import type { IcuSportSettings } from "@shared/workouts/zoneModels.ts";
 
 const PERIOD: Period = { start: "2026-10-12", end: "2026-10-18" };
@@ -24,6 +24,9 @@ class MemoryStore implements FeedbackStore {
   rows: (ReviewRow & Record<string, unknown>)[] = [];
   locks = new Map<string, number>();
   completed: string[] = [];
+  /** File delle attivita' su Intervals.icu, e quelli letti. */
+  files: Record<string, RawStream[]> = {};
+  read: string[] = [];
   workouts = [workout()];
   /** Zone dell'atleta su Intervals.icu. */
   icuSports: IcuSportSettings[] = [];
@@ -80,13 +83,14 @@ const VALID = {
   limitations: ["Mancano dati su RPE e benessere."], recommendations: [], athlete_message: "Ciao Elia,\n\ncorsa svolta come previsto.\n\nI numeri della settimana:\n- corsa: 44 minuti su 45\n- Aderenza: 100%\n\nCoach"
 };
 
-function deps(store: MemoryStore, opts: { intervalsFails?: boolean; llm?: LlmResult[] } = {}) {
+function deps(store: MemoryStore, opts: { intervalsFails?: boolean; llm?: LlmResult[]; activity?: Partial<RawActivity> } = {}) {
   const llmQueue = [...(opts.llm ?? [])];
   const d: Deps = {
     store,
     intervals: {
-      activities: async () => (opts.intervalsFails ? { ok: false, error: "503" } : { ok: true, data: [ACTIVITY] }),
+      activities: async () => (opts.intervalsFails ? { ok: false, error: "503" } : { ok: true, data: [{ ...ACTIVITY, ...opts.activity }] }),
       wellness: async () => (opts.intervalsFails ? { ok: false, error: "503" } : { ok: true, data: [] }),
+      streams: async (_key, id) => { store.read.push(id); return store.files[id] ? { ok: true as const, data: store.files[id] } : { ok: false as const, error: "404" }; },
       sportSettings: async () => ({ ok: true as const, data: store.icuSports })
     },
     llm: { generate: async () => llmQueue.shift() ?? { ok: true, output: VALID, stopReason: "end_turn", model: "m" } },
@@ -106,6 +110,29 @@ describe("pipeline del feedback", () => {
     expect(row.input?.sessions[0]).toMatchObject({ outcome: "completed", confidence: "confirmed" });
     expect(row.prompt_template_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(store.completed).toEqual(["w1"]);
+  });
+
+  it("ripetute: legge il file della sola attività che serve; se manca, nessun giudizio e il feedback esce lo stesso (ADR 0084)", async () => {
+    const run = async (files: Record<string, RawStream[]>) => {
+      const store = new MemoryStore();
+      const step = (role: "warmup" | "work" | "recovery", seconds: number, zone: number) => ({ kind: "step" as const, role, duration: { type: "time" as const, seconds }, target: { zone } });
+      store.profile.physiological_thresholds = { running: { zone_system: "7-zone", thresholds_log: [{ date: "2026-09-01", threshold_pace_per_km: "4:00" }] } };
+      store.icuSports = [{ id: 1, types: ["Run"], threshold_pace: 1000 / 240, pace_zones: [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999] } as unknown as IcuSportSettings];
+      store.workouts = [{ ...workout(), structure: { version: 2, steps: [step("warmup", 1200, 2), { kind: "repeat", count: 3, steps: [step("work", 360, 4), step("recovery", 140, 1)] }] } }];
+      store.files = files;
+      const { d } = deps(store, { activity: { pace_zone_times: [0, 1800, 0, 900, 0, 0, 0] } });
+      await runScheduled(d);
+      return { store, session: store.rows[0].input!.sessions[0], status: store.rows[0].status };
+    };
+    const speed = Array.from({ length: 2701 }, (_, i) => (i > 1200 && (i - 1200) % 500 <= 360 ? 4.05 : 2.8));
+    let meters = 0;
+    const file: RawStream[] = [{ type: "time", data: speed.map((_, i) => i) }, { type: "distance", data: speed.map((v) => (meters += v)) }];
+    const ok = await run({ i1: file });
+    expect(ok.store.read).toEqual(["i1"]);
+    expect(ok.session.verdict).toEqual({ kind: "good", text: "3 ripetute su 3 in zona, media 4:07/km" });
+    const missing = await run({});
+    expect(missing.session.verdict).toMatchObject({ kind: "not_judged" });
+    expect(missing.status).toBe("draft");
   });
 
   it("18. due esecuzioni: una sola valutazione per atleta e settimana", async () => {

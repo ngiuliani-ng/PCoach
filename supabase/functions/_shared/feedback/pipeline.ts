@@ -12,14 +12,14 @@
 import { addDaysISO } from "../workouts/calendar.ts";
 import { resolveModel } from "../claude/models.ts";
 import { type Completion, completionsFrom } from "./completion.ts";
-import { buildFeedbackInput, type FeedbackInput } from "./contract.ts";
+import { type AnalysisInput, buildFeedbackInput, type FeedbackInput, filesToRead } from "./contract.ts";
 import { buildFeedbackPrompt, buildFeedbackSchema, DEFAULT_FEEDBACK_STYLE, type FeedbackOutput, type FeedbackSchema, validateFeedbackOutput } from "./output.ts";
 import { loadProgressionOf, resolveFeedbackParams } from "./params.ts";
 import { zoneCountsOf } from "../workouts/zones.ts";
 import { type IcuSportSettings, resolveZoneModels } from "../workouts/zoneModels.ts";
 import { alignmentProblems, paceContextOf } from "../workouts/thresholds.ts";
 import { inScheduleWindow, localDayHour, reviewPeriod, safeTimeZone } from "./period.ts";
-import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawWellness } from "./types.ts";
+import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawStream, RawWellness } from "./types.ts";
 
 export type ReviewStatus = "pending" | "analyzed" | "draft" | "approved" | "skipped" | "analysis_failed" | "generation_failed" | "superseded";
 
@@ -95,6 +95,8 @@ export interface FeedbackStore {
 export interface IntervalsPort {
   activities(apiKey: string, oldest: string, newest: string): Promise<Result<RawActivity[]>>;
   wellness(apiKey: string, oldest: string, newest: string): Promise<Result<RawWellness[]>>;
+  /** Dati grezzi di un'attivita' (ADR 0084). */
+  streams(apiKey: string, activityId: string): Promise<Result<RawStream[]>>;
   /** Impostazioni degli sport (zone) dell'atleta. */
   sportSettings(apiKey: string): Promise<Result<IcuSportSettings[]>>;
 }
@@ -181,7 +183,7 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
   const now = deps.now();
   const tz = safeTimeZone(settings.weekly_feedback_timezone);
   const zoneModels = resolveZoneModels(settings.zone_models);
-  const input = buildFeedbackInput({
+  const analysis: AnalysisInput = {
     athlete: {
       id: row.athlete_id,
       display_name: (profile.identity?.nome ?? "").trim() || "atleta",
@@ -206,7 +208,14 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
     pace: paceContextOf(profile.physiological_thresholds, zoneModels),
     zone_models: zoneModels,
     params: resolveFeedbackParams(settings.feedback_params)
-  });
+  };
+  let input = buildFeedbackInput(analysis);
+  // Ripetute: si legge il file delle sole attivita' che servono. Se manca, la seduta resta senza giudizio.
+  const wanted = filesToRead(input);
+  if (wanted.length) {
+    const files = await Promise.all(wanted.map(async (id) => { const r = await deps.intervals.streams(apiKey, id); return [id, r.ok && Array.isArray(r.data) ? r.data : null] as const; }));
+    input = buildFeedbackInput({ ...analysis, files: Object.fromEntries(files) });
+  }
 
   // Le sedute abbinate con certezza risultano svolte anche nel piano.
   for (const c of completionsFrom(input.sessions, workouts, acts.data)) {

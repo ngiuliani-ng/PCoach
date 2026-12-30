@@ -12,6 +12,15 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.31.1] — 2026-12-30
+
+### Corretto
+- Feedback: le ripetute in bici con la potenza e di corsa si giudicano dalla media di ognuna, letta dal file dell'attività senza usare i giri: «2 ripetute su 2 in zona, media 272 W» — contando i secondi in zona, una seduta fatta bene con la potenza che oscilla risultava non riuscita — docs: integrazioni, backend, limiti-roadmap, decisioni/0084.
+- Feedback: pochi minuti in zona in bici, senza ripetute misurate, non danno più un giudizio, nemmeno nelle settimane già preparate — docs: integrazioni, decisioni/0084.
+
+### Interno
+- Va pubblicata anche `weekly-feedback`; nessuna migrazione — docs: decisioni/0084.
+
 ## [1.31.0] — 2026-12-30
 
 Il feedback dice se ogni seduta ha fatto il suo lavoro e aiuta a decidere la settimana dopo.

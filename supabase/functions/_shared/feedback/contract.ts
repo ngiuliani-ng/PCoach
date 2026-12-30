@@ -8,6 +8,7 @@ import { weekMetaOf, type StoredWeekMeta } from "../workouts/planWeek.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
 import { matchWeek } from "./match.ts";
 import { judgeSession } from "./verdict.ts";
+import { measureReps, needsFile } from "./reps.ts";
 import { isUnmappedType, normalizeActivities } from "./normalize.ts";
 import type { ZoneCount, ZoneDiscipline } from "../workouts/zones.ts";
 import { domainOf, domainsLabel, intensityBands, modelKeyForMetric, type ZoneBands } from "../workouts/intensity.ts";
@@ -15,7 +16,7 @@ import { resolveZoneModels, type ZoneModels } from "../workouts/zoneModels.ts";
 import type { FeedbackParams, LoadProgression } from "./params.ts";
 import {
   ANALYSIS_VERSION, type ActivityResult, type Anomaly, type CoachChange, type ForbiddenClaim, type NormalizedActivity,
-  type Period, type PlannedWorkout, type PlanWindow, type RawActivity, type RawWellness, type SessionResult, type Topic
+  type Period, type PlannedWorkout, type PlanWindow, type RawActivity, type RawStream, type RawWellness, type SessionResult, type Topic
 } from "./types.ts";
 
 export interface AthleteInfo {
@@ -46,6 +47,8 @@ export interface AnalysisInput {
   plans: PlanWindow[];
   /** Attivita' dal lunedi' della settimana precedente alla fine del periodo. */
   activities: RawActivity[];
+  /** File delle attivita' con ripetute da misurare, per id (ADR 0084); null se non leggibile. */
+  files?: Record<string, RawStream[] | null>;
   /** Benessere dai 35 giorni prima dell'inizio alla fine del periodo. */
   wellness: RawWellness[];
   params: FeedbackParams;
@@ -117,6 +120,23 @@ function deviationOf(r: number | null, p: FeedbackParams) {
   };
 }
 
+/** Ripetute misurate dal file, se la seduta ne ha. Vuoto se non si misurano. */
+function repsOf(s: SessionResult, acts: NormalizedActivity[], a: AnalysisInput, models: ZoneModels) {
+  const w = a.workouts.find((x) => x.id === s.workout_id)!;
+  if (!needsFile(w, acts, a.pace)) return {};
+  const files = [...acts].sort((x, y) => x.start_local.localeCompare(y.start_local)).map((x) => a.files?.[x.id] ?? null);
+  if (files.some((f) => !f)) return { reps: null };
+  return { reps: measureReps(w, files as RawStream[][], {
+    models, zones: a.athlete.zone_counts[w.discipline as ZoneDiscipline], pace: a.pace,
+    ftp: acts.find((x) => x.ftp)?.ftp ?? a.athlete.ftp_watts
+  }) };
+}
+
+/** Attivita' di cui leggere il file prima dell'analisi definitiva: quelle delle sedute rimaste senza misura. */
+export function filesToRead(input: FeedbackInput): string[] {
+  return [...new Set(input.sessions.filter((s) => s.quality?.reps === null && (s.outcome === "completed" || s.outcome === "over")).flatMap((s) => s.activity_ids))];
+}
+
 export function buildFeedbackInput(a: AnalysisInput) {
   const p = a.params;
   const prevStart = addDaysISO(a.period.start, -7);
@@ -128,8 +148,11 @@ export function buildFeedbackInput(a: AnalysisInput) {
   const { sessions: matched, activities } = matchWeek({ workouts: a.workouts, activities: current, today: a.today, params: p, pace: a.pace, inPlan });
   const actById = new Map(current.map((x) => [x.id, x]));
   // Giudizio di ogni seduta dal suo scopo (ADR 0083), con l'RPE della sua attivita' piu' lunga.
-  const sessions = matched.map((s): SessionResult => {
-    const rpe = s.activity_ids.map((id) => actById.get(id)).filter((x) => !!x).sort((x, y) => y.minutes - x.minutes)[0]?.rpe ?? null;
+  const models = a.zone_models ?? resolveZoneModels(null);
+  const sessions = matched.map((m): SessionResult => {
+    const acts = m.activity_ids.map((id) => actById.get(id)).filter((x) => !!x);
+    const rpe = [...acts].sort((x, y) => y.minutes - x.minutes)[0]?.rpe ?? null;
+    const s = m.quality ? { ...m, quality: { ...m.quality, ...repsOf(m, acts, a, models) } } : m;
     return { ...s, rpe, verdict: judgeSession(s, rpe, p) };
   });
   const observedActs = activities.filter((r) => OBSERVED.has(r.classification)).map((r) => actById.get(r.activity_id)!);
@@ -182,7 +205,6 @@ export function buildFeedbackInput(a: AnalysisInput) {
 
   // ---------- Distribuzione dell'intensita' (3 domini, stessa metrica) ----------
   const intensity: Record<string, unknown> = {};
-  const models = a.zone_models ?? resolveZoneModels(null);
   for (const d of disciplines.filter((x) => x !== "strength")) {
     const acts = observedActs.filter((x) => x.discipline === d);
     const metric = intensityMetric(d, a.workouts, acts);

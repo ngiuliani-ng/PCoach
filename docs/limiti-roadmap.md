@@ -66,6 +66,7 @@ Il nuoto non ha un sistema di zone proprio nella scheda: le sue sedute e il suo 
 ## Giudizio delle sedute e «Riduci la settimana»
 
 - **RPE**: senza, una seduta facile non si giudica. Chi non lo registra su Intervals.icu ha solo «RPE mancante».
+- **Ripetute lette dal file**: una ripetuta accorciata risulta sotto la zona, perché la media comprende il recupero; quelle in più non si contano; di corsa, in salita e in discesa il passo inganna. Ripetute sotto il minuto e nuoto restano ai minuti in zona ([decisioni/0084](decisioni/0084-ripetute-lette-dal-file.md)).
 - **Soglia vecchia**: il giudizio della qualità dipende dalle zone; più sedute di fila sotto o sopra il previsto possono voler dire che la soglia va aggiornata.
 - **Corse fuori dal piano**: l'avviso del 110% di «Riduci» guarda solo le sedute in piano.
 - **La settimana ridotta non torna indietro con un pulsante**: per riportarla ai minuti di prima si usa «Ripianifica» › «Solo i minuti»; le ripetute tolte vanno riscritte.

@@ -168,6 +168,7 @@ Adattatore della pipeline in `supabase/functions/_shared/feedback/pipeline.ts`, 
    - legge le sedute approvate della settimana con il legame all'evento Intervals.icu, il numero di bozze, le modifiche del coach (`workout_events`) e i piani;
    - legge le attività dal lunedì precedente alla domenica e il benessere dei 35 giorni precedenti;
    - costruisce il contratto `feedback_input` ([integrazioni.md § Claude (feedback settimanale)](integrazioni.md#claude-feedback-settimanale));
+   - per le sole sedute con ripetute da misurare legge il file dell'attività (`/activity/{id}/streams.json`: tempo, potenza, distanza) e rifà l'analisi con quello; se non si legge la valutazione prosegue, senza quel giudizio ([decisioni/0084](decisioni/0084-ripetute-lette-dal-file.md));
    - segna come svolte le sedute abbinate con confidenza `confirmed` o `high`;
    - senza sedute approvate la valutazione diventa `skipped`;
    - un errore di Intervals.icu lascia la riga `pending` con il tentativo contato, e dopo 3 tentativi la porta in `analysis_failed`.
