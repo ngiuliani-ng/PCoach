@@ -624,8 +624,8 @@ test("Ripianifica, solo la qualità: Claude riscrive le stesse sedute; ripresa e
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();
 
   await expect(dialog.getByText("Una seduta cambia, 3 restano come sono")).toBeVisible();
-  // 59 minuti scritti da Claude, 65 come prima: li pareggia il riscaldamento.
-  await expect(dialog.locator(".diff-structure")).toContainText("15' Z2 + 4x(8' Z4, 3' Z1) + 5' Z1");
+  // 10' di riscaldamento scritti da Claude: in bici il minimo è 30'.
+  await expect(dialog.locator(".diff-structure")).toContainText("30' Z2 + 4x(5' Z4, 2' Z1) + 5' Z1");
   await expect(dialog.locator(".diff-structure")).toContainText("15' Z2 + 5x(4' Z5, 4' Z1) + 10' Z1");
   const generation = state.tables.plan_generations[0] as Record<string, any>;
   expect(generation.targets).toMatchObject({ scope: "quality", items: [{ id: bike.id, revision: 1 }] });
@@ -644,7 +644,7 @@ test("Ripianifica, solo la qualità: Claude riscrive le stesse sedute; ripresa e
   await page.reload();
   await dialog.getByRole("button", { name: "Applica la qualità" }).click();
   await expect(page.getByText(/Una seduta aggiornata/)).toBeVisible();
-  expect(bike).toMatchObject({ title: "Soglia 4 × 8'", planned_date: "2026-10-13", status: "draft", revision: 2, primary_target: "power" });
+  expect(bike).toMatchObject({ title: "Soglia 4 × 5'", planned_date: "2026-10-13", status: "draft", revision: 2, primary_target: "power" });
   expect(generation.status).toBe("applied");
   expect(state.tables.workouts).toHaveLength(5);
 });

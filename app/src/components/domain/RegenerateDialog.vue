@@ -423,7 +423,7 @@ async function startGeneration() {
   const reviews = await useReviewsStore().analysesBefore(athleteId.value, fromDate.value, REVIEW_WEEKS);
   const common = {
     weeks: w, fromDate: fromDate.value, reason: reason.value, ...workoutsBeforePeriod(store.workouts, fromDate.value), reviews, history: history.value,
-    planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models, warmupMin: settings.savedLoadRules.warmup_min, season: season.value, quality: lastQuality(store.workouts, fromDate.value, todayISO())
+    planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models, rules: settings.savedLoadRules, season: season.value, quality: lastQuality(store.workouts, fromDate.value, todayISO())
   };
   const rewrite = scoped.value === "quality" ? rewritable.value : [];
   requested.value = rewrite.map(({ id, revision }) => ({ id, revision }));

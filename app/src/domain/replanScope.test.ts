@@ -3,7 +3,7 @@ import type { Discipline, WorkoutBlock, WorkoutStep } from "@shared/workouts/str
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { reactive } from "vue";
 import { fitMinutes, withMinWarmup } from "./alignMinutes";
-import { DEFAULT_LOAD_RULES } from "./loadRules";
+import { DEFAULT_LOAD_RULES, validateLoadRules } from "./loadRules";
 import { alignProposal, emptyTargets, type MinutesTargets } from "./minutesPlan";
 import { planWeeks, raceEvents, type RaceEvent } from "./planWeeks";
 import { buildUpdatePayload, minutesOnly, onRaceDay, qualityToRewrite, readQuality, toEasy, updatedWeeks, type EditableWorkout } from "./replanScope";
@@ -145,8 +145,10 @@ describe("riscaldamento minimo della qualita' (ADR 0080)", () => {
 
   it("si allunga a 15', o al valore delle Impostazioni; uno gia' lungo e le sedute facili restano", () => {
     expect(structureText(withMinWarmup(w("2027-01-04", short()), DEFAULT_LOAD_RULES).structure)).toMatch(/^15' Z2 \+ 4x\(100 m Z5/);
-    expect(structureText(withMinWarmup(w("2027-01-04", short()), { ...DEFAULT_LOAD_RULES, warmup_min: 20 }).structure)).toMatch(/^20' Z2/);
+    expect(structureText(withMinWarmup(w("2027-01-04", short()), { ...DEFAULT_LOAD_RULES, warmup_min_running: 20 }).structure)).toMatch(/^20' Z2/);
     expect(structureText(withMinWarmup(w("2027-01-04", intervals(5).slice(1)), DEFAULT_LOAD_RULES).structure)).toMatch(/^15' Z2 \+ 5x/);
+    expect(structureText(withMinWarmup(w("2027-01-04", intervals(5), { discipline: "cycling" }), DEFAULT_LOAD_RULES).structure)).toMatch(/^30' Z2 \+ 5x/);
+    expect(validateLoadRules({ ...DEFAULT_LOAD_RULES, warmup_min_cycling: 45 })).toEqual({ warmup_min_cycling: "Il minimo non può superare il massimo." });
     for (const x of [w("2027-01-04", intervals(5)), w("2027-01-04", [st("steady", 2, 10)]), w("2027-01-04", short(), { discipline: "swimming" })]) expect(withMinWarmup(x, DEFAULT_LOAD_RULES)).toBe(x);
   });
 

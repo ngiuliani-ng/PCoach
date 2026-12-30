@@ -51,7 +51,8 @@ const LOAD_FIELDS: [keyof LoadRules, string, string, string][] = [
   ["race_pct", "Settimana di gara A", "Settimana di una gara A: calo, gara esclusa (%)", "%"],
   ["light_pct", "Settimana ridotta", "Settimana ridotta: calo dopo una gara A e all'inizio di un rientro (%)", "%"],
   ["comeback_growth_pct", "Crescita nel rientro", "Crescita massima a settimana nel rientro (%)", "%"],
-  ["warmup_min", "Riscaldamento minimo", "Riscaldamento minimo nella qualità di corsa e bici (min)", "min"],
+  ["warmup_min_running", "Riscaldamento minimo, corsa", "Riscaldamento minimo nella qualità di corsa (min)", "min"],
+  ["warmup_min_cycling", "Riscaldamento minimo, bici", "Riscaldamento minimo nella qualità di bici (min)", "min"],
   ["warmup_max_running", "Riscaldamento massimo, corsa", "Riscaldamento massimo nella qualità di corsa (min)", "min"],
   ["warmup_max_cycling", "Riscaldamento massimo, bici", "Riscaldamento massimo nella qualità di bici (min)", "min"]
 ];

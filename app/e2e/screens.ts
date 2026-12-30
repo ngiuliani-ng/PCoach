@@ -14,12 +14,12 @@ const openAllSections = async (page: Page) => {
 const A = `./#/atleta/${ATHLETE_ID}`;
 const idOf = (s: MockState, title: string) => String(s.tables.workouts.find((w) => w.title === title)!.id);
 
-/** Risposta di Claude per la sola qualita': la bici VO2max del 13 ottobre diventa 4 x 8' in soglia. */
+/** Risposta di Claude per la sola qualita': la bici VO2max del 13 ottobre diventa 4 x 5' in soglia. */
 export const QUALITY_RESPONSE = {
   workouts: [{
-    n: 1, title: "Soglia 4 × 8'", objective: "Alza la soglia per la gara.", notes: "Costante", steps: [
+    n: 1, title: "Soglia 4 × 5'", objective: "Alza la soglia per la gara.", notes: "Costante", steps: [
       { kind: "step", role: "warmup", duration_sec: 600, zone: "Z2" },
-      { kind: "repeat", count: 4, steps: [{ kind: "step", role: "work", duration_sec: 480, zone: "Z4" }, { kind: "step", role: "recovery", duration_sec: 180, zone: "Z1" }] },
+      { kind: "repeat", count: 4, steps: [{ kind: "step", role: "work", duration_sec: 300, zone: "Z4" }, { kind: "step", role: "recovery", duration_sec: 120, zone: "Z1" }] },
       { kind: "step", role: "cooldown", duration_sec: 300, zone: "Z1" }]
   }]
 };

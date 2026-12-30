@@ -53,7 +53,7 @@ export interface AlignResult<T> { workouts: T[]; changes: AlignChange[]; issues:
 export const EASY_MIN = 20;
 /** Sotto quanto PCoach non accorcia il riscaldamento: corsa e bici dalle Impostazioni, nuoto 10'. */
 const SWIM_WARMUP_MIN = 10;
-const warmupMin = (rules: LoadRules, d: Discipline) => (d === "running" || d === "cycling" ? rules.warmup_min : SWIM_WARMUP_MIN);
+const warmupMin = (rules: LoadRules, d: Discipline) => (d === "running" ? rules.warmup_min_running : d === "cycling" ? rules.warmup_min_cycling : SWIM_WARMUP_MIN);
 export const COOLDOWN_MIN = 5;
 /** Riscaldamento massimo di una seduta di qualita' quando i minuti crescono: corsa e bici dalle Impostazioni. */
 const SWIM_WARMUP_MAX = 30;
@@ -226,12 +226,13 @@ export function withMinWarmup<T extends Planned>(w: T, rules: LoadRules, pace?: 
   if ((w.discipline !== "running" && w.discipline !== "cycling") || !w.structure?.steps.length || isEasy(w)) return w;
   const parts = adjustable(w).filter((p) => p.segment === "pre");
   const minutes = (s: WorkoutStep) => stepSeconds(s, w.discipline, pace) / 60;
-  const short = rules.warmup_min - parts.reduce((t, p) => t + minutes(p.step), 0);
+  const min = warmupMin(rules, w.discipline);
+  const short = min - parts.reduce((t, p) => t + minutes(p.step), 0);
   if (short < 0.5) return w;
   const out = JSON.parse(JSON.stringify(w)) as T;
   const step = adjustable(out).filter((p) => p.segment === "pre").sort((a, b) => Number(b.step.role === "warmup") - Number(a.step.role === "warmup"))[0]?.step;
   if (step) step.duration = { type: "time", seconds: Math.round(minutes(step) + short) * 60 };
-  else out.structure!.steps.unshift({ kind: "step", role: "warmup", duration: { type: "time", seconds: rules.warmup_min * 60 }, target: { zone: 2 } });
+  else out.structure!.steps.unshift({ kind: "step", role: "warmup", duration: { type: "time", seconds: min * 60 }, target: { zone: 2 } });
   return out;
 }
 
