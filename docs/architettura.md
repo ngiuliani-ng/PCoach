@@ -121,7 +121,7 @@ App.vue
      │    │    ├─ domain/WorkoutRow.vue         (riga di una seduta: StructureBar mini + WorkoutBadges)
      │    │    ├─ domain/WorkoutDrawer.vue      (pannello della seduta: visualizzazione o modifica, frecce della settimana, esecuzione, testo per Intervals.icu in modifica, cronologia)
      │    │    │    ├─ domain/WorkoutView.vue   (seduta in sola lettura: cifre, struttura collegata alla barra, tempo per zona; zone in watt e passo da domain/zoneTargets.ts)
-     │    │    │    ├─ domain/MarkDoneDialog.vue (conferma di «Segna come svolta» con l'RPE)
+     │    │    │    ├─ domain/MarkDoneDialog.vue (conferma di «Segna come svolta» con l'RPE; scala e messaggio per l'atleta in domain/rpe.ts)
      │    │    │    ├─ domain/AddRpe.vue («Aggiungi RPE» a un'attività che non ce l'ha; anche nel Feedback)
      │    │    │    └─ domain/StepEditor.vue    (editor della struttura, StepFields per ogni step)
      │    │    ├─ domain/RegenerateDialog.vue   (genera o ripianifica: parametri, proposta di Claude, anteprima delle differenze)

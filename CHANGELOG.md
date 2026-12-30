@@ -12,6 +12,21 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.34.0] — 2026-12-30
+
+### Aggiunto
+- «Copia la spiegazione per l'atleta» nel dialogo dell'RPE: un messaggio pronto su come votare lo sforzo su Garmin — gli atleti non capivano la scala, 18 sedute di qualità su 28 avevano RPE 4 o meno — docs: design-ui, architettura, limiti-roadmap, decisioni/0087.
+
+### Modificato
+- RPE con le parole di Garmin e, sotto, che cosa si sente a ogni livello — coach e atleta leggevano parole diverse per lo stesso numero — docs: design-ui, decisioni/0087.
+
+### Corretto
+- Un RPE 0 da Intervals.icu vale come mancante, nel Piano e nel feedback — su Garmin il cursore parte da 0, e una facile mai votata sarebbe risultata «Facile come previsto» — docs: integrazioni, decisioni/0087.
+- Il dialogo dell'RPE non cambia altezza quando si sceglie il primo valore — docs: design-ui.
+
+### Interno
+- Vanno pubblicate anche `weekly-feedback` e `intervals-sync`; nessuna migrazione — docs: decisioni/0087.
+
 ## [1.33.0] — 2026-12-30
 
 ### Aggiunto

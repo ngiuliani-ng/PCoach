@@ -266,6 +266,8 @@ describe("abbinamento e metriche", () => {
       expect(easy(6).verdict).toEqual({ kind: "harder", text: "Più dura del previsto, RPE 6, 12 minuti oltre la Z2" });
       expect(easy(6, { pace_zone_times: null }).verdict?.text).toBe("Più dura del previsto, RPE 6");
       expect(easy(null).verdict?.kind).toBe("no_rpe");
+      // Uno 0 e' il cursore di Garmin mai spostato, non un voto (ADR 0087).
+      expect(easy(0)).toMatchObject({ rpe: null, verdict: { kind: "no_rpe", text: "RPE mancante" } });
       expect(easy(5).verdict?.kind).toBe("harder");
     });
 
@@ -363,6 +365,8 @@ describe("abbinamento e metriche", () => {
     expect(none.allowed_topics).not.toContain("response");
     const some = buildFeedbackInput(input(ws, [act("a1", "2026-10-13T18:00:00", "running", 45, { icu_rpe: 4 })], { wellness }));
     expect(some.response.rpe).toMatchObject({ coverage: 1, mean: 4 });
+    const zero = buildFeedbackInput(input(ws, [act("a1", "2026-10-13T18:00:00", "running", 45, { icu_rpe: 0 })], { wellness }));
+    expect(zero.response.rpe).toMatchObject({ coverage: 0, rated: 0, mean: null });
     expect(some.response.wellness.hrv).toMatchObject({ week_mean: 70, baseline_mean_28d: 80, change_pct: -12 });
     expect(some.allowed_topics).toContain("response");
   });
@@ -415,6 +419,8 @@ describe("sedute svolte all'apertura della scheda", () => {
     const recorded = { id: "w", completion_source: "intervals", completed_activity_id: "a1", activity_minutes: 58, activity_meters: null, activity_load: 70, activity_rpe: null };
     expect(snapshotRefreshes([recorded], as)).toEqual([{ workout_id: "w", snapshot: { activity_minutes: 58, activity_meters: null, activity_load: 70, activity_rpe: 7 } }]);
     expect(snapshotRefreshes([{ ...recorded, activity_rpe: 7 }], as)).toEqual([]);
+    // Con uno 0 la seduta resta senza RPE.
+    expect(snapshotRefreshes([recorded], [act("a1", "2026-10-13T18:00:00", "running", 58, { icu_rpe: 0, icu_training_load: 70 })])).toEqual([]);
     expect(snapshotRefreshes([{ ...recorded, completion_source: "manual" }], as)).toEqual([]);
   });
 

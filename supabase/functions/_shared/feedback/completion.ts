@@ -5,6 +5,7 @@
 // al prescritto (una seduta molto ridotta e' «svolta in parte») e i dati dell'attivita', fra cui
 // l'RPE, che la generazione successiva passa a Claude.
 import { addDaysISO } from "../workouts/calendar.ts";
+import { readRpe } from "../workouts/activityRpe.ts";
 import { matchWeek } from "./match.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
 import { normalizeActivities } from "./normalize.ts";
@@ -56,7 +57,7 @@ export function activitySnapshot(raws: RawActivity[]): ActivitySnapshot {
     activity_minutes: seconds !== null ? Math.round(seconds / 6) / 10 : null,
     activity_meters: meters !== null ? Math.round(meters) : null,
     activity_load: sum(raws.map((a) => a.icu_training_load)),
-    activity_rpe: num(mainActivity(raws)?.icu_rpe)
+    activity_rpe: readRpe(mainActivity(raws)?.icu_rpe)
   };
 }
 

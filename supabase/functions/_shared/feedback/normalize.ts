@@ -2,6 +2,7 @@
 // doppioni. Le attivita' importate da Strava arrivano via API senza dati (limite imposto da
 // Strava): sono "non disponibili", non assenti.
 import type { ActivityDiscipline, NormalizedActivity, RawActivity, ZoneSeconds } from "./types.ts";
+import { readRpe } from "../workouts/activityRpe.ts";
 
 /** Tipo di attivita' di Intervals.icu → disciplina. I tipi non elencati sono "other". */
 export const ACTIVITY_TYPES: Record<string, ActivityDiscipline> = {
@@ -74,7 +75,7 @@ export function normalizeActivity(a: RawActivity): NormalizedActivity {
     elevation_m: num(a.total_elevation_gain),
     zone_seconds: zones,
     load: num(a.icu_training_load),
-    rpe: num(a.icu_rpe),
+    rpe: readRpe(a.icu_rpe),
     feel: num(a.feel),
     session_rpe: num(a.session_rpe),
     sensors: { hr: !!a.has_heartrate || !!zones.hr, power: a.device_watts === true, pace: !!zones.pace },

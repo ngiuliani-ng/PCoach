@@ -151,6 +151,7 @@ L'RPE di una seduta riconosciuta è quello dell'attività su Intervals.icu (`icu
 
 - Si scrive **sull'attività**, con `PUT /api/v1/activity/{id}`, perché il feedback e la rilettura dei dati partono da lì: un valore salvato solo in PCoach andrebbe perso.
 - Con più attività vale la più lunga, la stessa da cui si legge l'RPE.
+- Uno 0 è un RPE mancante, ovunque si legga un'attività (`readRpe` in `_shared/workouts/activityRpe.ts`): su Garmin il cursore parte da 0 ([decisioni/0087](decisioni/0087-rpe-con-le-parole-di-garmin.md)).
 - Un RPE già presente non si sovrascrive; per correggerlo si va su Intervals.icu.
 - Le attività arrivate da Strava non si modificano via API.
 - Un feedback già preparato non cambia da solo: la riga dice «RPE 4, da valutare» e un avviso invita a premere «Rigenera», che rilegge le attività.

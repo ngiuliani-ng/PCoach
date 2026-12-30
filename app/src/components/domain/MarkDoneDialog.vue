@@ -4,9 +4,12 @@
 // disabilitata finche' il coach non ne sceglie uno. Si apre sopra il pannello della seduta con la classe
 // del dialog di conferma, cosi' il pannello cede Esc e Tab (useModalFocus); all'apertura il focus va sul
 // cursore, alla chiusura torna a chi lo aveva aperto. Lo stesso dialogo chiede l'RPE che manca a un'attivita'
-// (AddRpe, ADR 0086), con la sua spiegazione (`info`).
+// (AddRpe, ADR 0086), con la sua spiegazione (`info`). Le parole sono quelle di Garmin, con sotto che cosa si sente;
+// «Copia la spiegazione per l'atleta» copia il messaggio che gli spiega la scala (ADR 0087).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { RPE_LABELS } from "../../constants";
+import { Copy } from "lucide-vue-next";
+import { RPE_ATHLETE_MESSAGE, rpeFeel, rpeLabel } from "../../domain/rpe";
+import { copyToClipboardFallback } from "../../services/claude";
 import InfoToggle from "../ui/InfoToggle.vue";
 import type { FieldHelpKey } from "../../help/fieldHelp";
 
@@ -24,7 +27,7 @@ const boxEl = ref<HTMLElement | null>(null);
 const rangeEl = ref<HTMLInputElement | null>(null);
 let returnFocus: HTMLElement | null = null;
 
-const valueText = computed(() => (rpe.value == null ? "Nessun valore scelto" : `${rpe.value}, ${RPE_LABELS[rpe.value]}`));
+const valueText = computed(() => (rpe.value == null ? "Nessun valore scelto" : `${rpe.value}, ${rpeLabel(rpe.value)}: ${rpeFeel(rpe.value)}`));
 // Riempimento della traccia fino al cursore (1 = 0%, 10 = 100%).
 const fill = computed(() => (rpe.value == null ? 0 : ((rpe.value - 1) / 9) * 100));
 
@@ -50,6 +53,13 @@ function onRangeKeydown(event: KeyboardEvent) {
 // Un clic sul cursore gia' a 5 non genera «input»: lo sceglie comunque.
 function onRangePointerUp() {
   if (rpe.value == null && rangeEl.value) rpe.value = Number(rangeEl.value.value);
+}
+
+// L'esito sta accanto al pulsante: un toast resterebbe sotto il dialogo, e sul telefono non si vedrebbe.
+const copyResult = ref("");
+async function copyMessage() {
+  copyResult.value = "";
+  copyResult.value = (await copyToClipboardFallback(RPE_ATHLETE_MESSAGE)) ? "Copiato" : "Copia non riuscita";
 }
 
 function confirm() {
@@ -84,9 +94,10 @@ function onKeydown(event: KeyboardEvent) {
       <!-- La spiegazione sta dietro l'icona Info (ADR 0058): il dialogo chiede solo il valore. -->
       <div class="label-with-info done-label"><label for="done-rpe">Fatica percepita dall'atleta (RPE)</label><InfoToggle :field="props.info" label="Fatica percepita" /></div>
       <p class="rpe-value" :class="{ unset: rpe == null }" aria-hidden="true">
-        <template v-if="rpe != null"><strong>{{ rpe }}</strong> {{ RPE_LABELS[rpe] }}</template>
+        <template v-if="rpe != null"><strong>{{ rpe }}</strong> {{ rpeLabel(rpe) }}</template>
         <template v-else>Scegli un valore</template>
       </p>
+      <p class="rpe-feel" aria-hidden="true">{{ rpe != null ? `«${rpeFeel(rpe)}»` : "" }}</p>
       <input
         id="done-rpe"
         ref="rangeEl"
@@ -107,7 +118,11 @@ function onKeydown(event: KeyboardEvent) {
       <ol class="rpe-ticks" aria-hidden="true">
         <li v-for="n in 10" :key="n" :class="{ on: rpe === n }">{{ n }}</li>
       </ol>
-      <p class="rpe-ends" aria-hidden="true"><span>Molto facile</span><span>Massimo</span></p>
+      <p class="rpe-ends" aria-hidden="true"><span>{{ rpeLabel(1) }}</span><span>{{ rpeLabel(10) }}</span></p>
+      <div class="rpe-copy">
+        <button type="button" class="link-btn" @click="copyMessage"><Copy :size="16" aria-hidden="true" />Copia la spiegazione per l'atleta</button>
+        <span role="status">{{ copyResult }}</span>
+      </div>
       <div class="confirm-actions">
         <button type="button" class="secondary" @click="emit('cancel')">Annulla</button>
         <button type="button" class="primary" :disabled="rpe == null" @click="confirm">{{ props.confirmLabel }}</button>
@@ -122,8 +137,13 @@ function onKeydown(event: KeyboardEvent) {
 .done-label { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-muted); }
 /* Due classi: devono prevalere su «.confirm-box p». */
 .done-box .rpe-value { margin: 0 0 var(--sp-2); min-height: 1.75em; font-size: var(--fs-md); color: var(--text); }
-.done-box .rpe-value strong { font-size: 1.5em; font-variant-numeric: tabular-nums; margin-right: var(--sp-1); }
+.done-box .rpe-value strong { font-size: 1.5em; line-height: 1; font-variant-numeric: tabular-nums; margin-right: var(--sp-1); }
 .done-box .rpe-value.unset { color: var(--text-muted); }
+/* Due righe sempre riservate: scorrendo il cursore il dialogo non cambia altezza. */
+.done-box .rpe-feel { margin: 0 0 var(--sp-2); min-height: 3em; line-height: 1.5; font-size: var(--fs-sm); color: var(--text-muted); }
+.rpe-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-5); font-size: var(--fs-sm); }
+.rpe-copy .link-btn { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.rpe-copy [role="status"] { color: var(--text-muted); }
 
 .rpe-range {
   --fill: 0%;
@@ -173,7 +193,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 .rpe-ticks li { width: 14px; text-align: center; }
 .rpe-ticks li.on { color: var(--text); font-weight: 600; }
-.done-box .rpe-ends { display: flex; justify-content: space-between; margin: var(--sp-1) 0 var(--sp-5); font-size: var(--fs-sm); color: var(--text-muted); }
+.done-box .rpe-ends { display: flex; justify-content: space-between; margin: var(--sp-1) 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text-muted); }
 .done-box .helper-text { margin: var(--sp-3) 0 var(--sp-5); }
 @media (pointer: coarse) { .rpe-range { height: 44px; } }
 </style>

@@ -63,7 +63,7 @@ Playwright (`playwright.config.ts`, cartella `app/e2e/`) avvia Vite sulla porta 
 
 Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata al 10 ottobre 2026 con `page.clock`.
 
-Duecento test, ognuno su un progetto desktop e uno mobile (400 in tutto al 30 dicembre 2026), in dieci file:
+Duecentodiciassette test, ognuno su un progetto desktop e uno mobile (434 in tutto al 30 dicembre 2026), in dieci file:
 - `plan.spec.ts`: modifica e approvazione di una seduta, rigenerazione con anteprima delle differenze, dialoghi di generazione riaperti da un ricaricamento o da un link (sedute in caricamento, lette, non lette, proposta in sospeso), conferma prima di scartare una proposta o una risposta incollata, settimane fuori dai limiti, sedute dopo il periodo conservate, sedute cambiate dopo la richiesta, fase della settimana dopo «Prosegui», tabella dei minuti, «Ripianifica» solo i minuti e solo la qualità, «Applica e invia» (tutto il periodo, blocco, errore e nuovo tentativo, evento cambiato a mano, senza chiave), «Sincronizza settimana» con un errore parziale e il nuovo tentativo;
 - `feedback.spec.ts`: revisione e approvazione di un feedback settimanale dalla tab Feedback;
 - `navigation.spec.ts`: barra laterale su telefono chiusa (Tab e albero accessibile di Chromium) e aperta (focus intrappolato, Esc), bozza di un nuovo atleta con «Resta», «indietro», uscita confermata o salvata, nome mancante in una scheda nuova, messaggi e focus del login, modifiche non salvate al cambio di atleta e all'uscita dalle Impostazioni, salvataggi falliti, vista e seduta nell'URL, errore di rete al salvataggio di una seduta;

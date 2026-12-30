@@ -1,6 +1,6 @@
 // RPE aggiunto a un'attivita' di Intervals.icu che non ce l'ha (ADR 0086).
 import { describe, expect, it } from "vitest";
-import { icuUrl, isRpe, rpeDecision } from "@shared/workouts/activityRpe.ts";
+import { icuUrl, isRpe, readRpe, rpeDecision } from "@shared/workouts/activityRpe.ts";
 import { lacksRpe } from "./workoutState";
 
 describe("RPE di un'attivita' riconosciuta", () => {
@@ -23,6 +23,11 @@ describe("RPE di un'attivita' riconosciuta", () => {
   it("da 1 a 10, senza decimali", () => {
     expect([1, 10].every(isRpe)).toBe(true);
     expect([0, 11, 4.5, "5", null].some(isRpe)).toBe(false);
+  });
+
+  it("uno 0 e' un voto mancante: su Garmin il cursore parte da li' (ADR 0087)", () => {
+    expect([0, null, undefined, "5", NaN].map(readRpe)).toEqual([null, null, null, null, null]);
+    expect([1, 10].map(readRpe)).toEqual([1, 10]);
   });
 
   it("si puo' aggiungere solo a una seduta riconosciuta da Intervals.icu e senza RPE", () => {

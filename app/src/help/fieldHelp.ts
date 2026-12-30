@@ -292,15 +292,17 @@ export const FIELD_HELP = {
     ]
   },
   "workout.rpe": {
-    text: "La fatica percepita dall'atleta, da 1 (molto facile) a 10 (massimo).",
+    text: "La fatica percepita dall'atleta, da 1 (molto leggero) a 10 (massimo), con le parole di Garmin.",
     points: [
+      "«Copia la spiegazione per l'atleta» copia un messaggio su come votare su Garmin: lo mandi tu.",
       "Dà il carico stimato su Intervals.icu: minuti × RPE ÷ 6.",
       "Claude la riceve alla prossima generazione."
     ]
   },
   "workout.rpe_add": {
-    text: "La fatica percepita dall'atleta, da 1 (molto facile) a 10 (massimo). Chiedila all'atleta.",
+    text: "La fatica percepita dall'atleta, da 1 (molto leggero) a 10 (massimo). Chiedila all'atleta.",
     points: [
+      "«Copia la spiegazione per l'atleta» copia un messaggio su come votare su Garmin: lo mandi tu.",
       "Si salva sull'attività in Intervals.icu, e PCoach la rilegge da lì.",
       "Se l'atleta ha già messo il suo valore, resta quello.",
       "Per correggere un valore già salvato, vai su Intervals.icu."

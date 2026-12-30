@@ -132,8 +132,10 @@ test("«Segna come svolta» chiede l'RPE obbligatorio, registra l'attività su I
   await expect(ask.getByRole("button", { name: "Senza RPE" })).toHaveCount(0);
   await expect(ask.getByRole("button", { name: "Segna come svolta" })).toBeDisabled();
   await slider.fill("7");
-  await expect(ask).toContainText("7 Duro");
-  await expect(slider).toHaveAttribute("aria-valuetext", "7, Duro");
+  // Le parole di Garmin e che cosa si sente (ADR 0087).
+  await expect(ask).toContainText("7 Molto difficile");
+  await expect(ask).toContainText("«una parola alla volta, volevi che finisse»");
+  await expect(slider).toHaveAttribute("aria-valuetext", "7, Molto difficile: una parola alla volta, volevi che finisse");
   await ask.getByRole("button", { name: "Segna come svolta" }).click();
   await expect(ask).toBeHidden();
 
@@ -187,6 +189,23 @@ test("«Aggiungi RPE» su una seduta riconosciuta: va su Intervals.icu; un error
   expect(state.rpeCalls).toEqual([{ workout_id: id, rpe: 4 }, { workout_id: id, rpe: 4 }]);
 });
 
+test("«Copia la spiegazione per l'atleta» copia la spiegazione della scala e non sceglie un valore (ADR 0087)", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const state = createState();
+  const id = withoutRpe(state);
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano?settimana=2026-10-05&seduta=${id}`);
+  await page.getByRole("button", { name: "Aggiungi RPE a Corsa facile" }).click();
+  const ask = page.getByRole("dialog", { name: "RPE di «Corsa facile»" });
+  await ask.getByRole("button", { name: "Copia la spiegazione per l'atleta" }).click();
+  await expect(ask.getByRole("status")).toHaveText("Copiato");
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toContain("5-6 Difficile: poche parole alla volta, dovevi concentrarti");
+  expect(text).toContain("Il cursore parte da 0: spostalo sempre");
+  await expect(ask.getByRole("button", { name: "Salva su Intervals.icu" })).toBeDisabled();
+  expect(state.rpeCalls).toEqual([]);
+});
+
 test("se Intervals.icu non registra l'attività la seduta resta svolta e si può riprovare (ADR 0054)", async ({ page }) => {
   const state = createState();
   const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
@@ -208,7 +227,7 @@ test("se Intervals.icu non registra l'attività la seduta resta svolta e si può
   state.manualActivityError = null;
   await drawer.getByRole("button", { name: "Registra su Intervals.icu" }).click();
   const retry = page.getByRole("dialog", { name: "Registrare «Corsa facile» su Intervals.icu?" });
-  await expect(retry.getByRole("slider")).toHaveAttribute("aria-valuetext", "5, Impegnativo");
+  await expect(retry.getByRole("slider")).toHaveAttribute("aria-valuetext", "5, Difficile: poche parole alla volta, dovevi concentrarti");
   await retry.getByRole("button", { name: "Registra su Intervals.icu" }).click();
   await expect(page.getByText("Seduta registrata su Intervals.icu.")).toBeVisible();
   await expect(drawer).toContainText("Registrata su Intervals.icu, carico");
@@ -1168,7 +1187,7 @@ test("le sedute passate dicono l'esito con i minuti e l'RPE; lo storico conta le
   await expect(done.locator(".w-rpe")).toHaveText("RPE 6");
   // Seduta passata: «Non su Intervals.icu» non conta più.
   await expect(done).not.toContainText("Non su Intervals.icu");
-  await expect(page.getByRole("button", { name: /Apri Corsa svolta/ })).toHaveAccessibleName(/svolta 46\/45 min, RPE 6, duro$/);
+  await expect(page.getByRole("button", { name: /Apri Corsa svolta/ })).toHaveAccessibleName(/svolta 46\/45 min, RPE 6, difficile$/);
   await expect(row("Corsa saltata").locator(".workout-badges")).toHaveText("Non registrata");
 
   // La seduta annullata non è nella settimana, ma resta da rimuovere da Intervals.icu.

@@ -8,7 +8,8 @@ import type { SyncRow } from "@shared/workouts/sync.ts";
 import { validateWorkout, workoutDistance, workoutTotals } from "@shared/workouts/structure.ts";
 import type { WorkoutRecord } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
-import { disciplineIcon, disciplineLabel, formatDate, RPE_LABELS, todayISO } from "../../constants";
+import { disciplineIcon, disciplineLabel, formatDate, todayISO } from "../../constants";
+import { rpeLabel } from "../../domain/rpe";
 import { execBadgeText, formatMeters, formatMinutes, STATE_LABELS } from "../../domain/workoutState";
 import { isActiveStatus } from "../../domain/regeneration";
 import StructureBar from "./StructureBar.vue";
@@ -40,7 +41,7 @@ const rowName = computed(() => {
   if (w.status === "superseded") parts.push(STATE_LABELS.superseded.toLowerCase());
   const exec = execBadgeText(w, todayISO(), totals.value.seconds);
   if (exec) parts.push(exec.toLowerCase());
-  if (w.completed_at && w.activity_rpe != null) parts.push(`RPE ${w.activity_rpe}, ${RPE_LABELS[w.activity_rpe]?.toLowerCase() ?? ""}`.replace(/, $/, ""));
+  if (w.completed_at && w.activity_rpe != null) parts.push(`RPE ${w.activity_rpe}, ${rpeLabel(w.activity_rpe).toLowerCase()}`.replace(/, $/, ""));
   return parts.join(", ");
 });
 </script>
