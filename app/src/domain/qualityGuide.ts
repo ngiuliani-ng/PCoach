@@ -7,7 +7,9 @@ import { formatPace } from "@shared/workouts/thresholds.ts";
 import { INTENSITY_OPTIONS } from "../constants";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { isEasy } from "./alignMinutes";
-import type { PlanWeek, RaceEvent } from "./planWeeks";
+import type { PlanWeek, PlanWithWeeks, RaceEvent } from "./planWeeks";
+import type { TrainingHistory } from "./trainingHistory";
+import { weekMetaOf } from "@shared/workouts/planWeek.ts";
 
 export type IntensityModel = AthleteTrainingProfile["methodology_preferences"]["intensity_distribution_model"];
 type TargetEvent = NonNullable<AthleteTrainingProfile["goals"]["target_events"]>[number];
@@ -70,6 +72,30 @@ export function methodIssue(model: IntensityModel, shares: readonly number[] | n
       return medium < 0.35 ? `Intensità media al ${pct(medium)} ${at}: con ${name} è circa metà dei minuti.` : null;
     default: return null;
   }
+}
+
+/** Sotto questa quota di sedute svolte una settimana conta come saltata: la stessa del livello proposto (ADR 0077). */
+const DONE_ENOUGH = 0.6;
+
+/**
+ * Settimane di carico che vengono dopo una settimana leggera o saltata: li' sale una cosa sola (ADR 0080). E' prudenza,
+ * non un risultato degli studi. Prima del periodo valgono le fasi salvate nei piani e cio' che risulta svolto.
+ */
+export function cautiousWeeks(weeks: PlanWeek[], plans: PlanWithWeeks[], history: TrainingHistory | null): string[] {
+  const light = (w: { phase?: string; isDeload: boolean }) => w.isDeload || w.phase === "raccordo";
+  return weeks.filter((w, i) => {
+    if (!w.phase.startsWith("carico")) return false;
+    if (i > 0) return light(weeks[i - 1]);
+    const before = addDaysISO(w.weekStart, -7);
+    const meta = weekMetaOf(plans, before);
+    if (meta && light({ phase: meta.phase, isDeload: meta.is_deload })) return true;
+    // Una settimana ancora in corso, o fuori dallo storico, non dice se e' stata saltata.
+    const done = history?.weeks.find((x) => x.weekStart === before && !x.current);
+    if (!done) return false;
+    const all = Object.values(done.disciplines);
+    const planned = all.reduce((t, d) => t + d.planned, 0);
+    return done.missing || (planned > 0 && all.reduce((t, d) => t + d.done, 0) / planned < DONE_ENOUGH);
+  }).map((w) => w.weekStart);
 }
 
 // ---------- Gara e obiettivo ----------

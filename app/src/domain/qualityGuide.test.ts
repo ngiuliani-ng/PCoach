@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorkoutBlock, WorkoutStep } from "@shared/workouts/structure.ts";
-import { distanceKm, goalRace, isQuality, lastQuality, methodForPrompt, methodIssue, methodWeeks, seasonForPrompt, structureText, targetPace } from "./qualityGuide";
+import { cautiousWeeks, distanceKm, goalRace, isQuality, lastQuality, methodForPrompt, methodIssue, methodWeeks, seasonForPrompt, structureText, targetPace } from "./qualityGuide";
 import { planWeeks, raceEvents } from "./planWeeks";
 
 const P3 = { load: 3, deload: 1 };
@@ -49,6 +49,26 @@ describe("metodologia spiegata e controllata (ADR 0080)", () => {
     expect(methodIssue("misto", polarized, far, RACES)).toContain("la media è di più");
     const across = methodWeeks(planWeeks("2026-12-14", 4, P3), () => false);
     expect(methodIssue("misto", [1, 0, 0], across, RACES)).toBeNull();
+  });
+});
+
+describe("settimane in cui sale una cosa sola (ADR 0080)", () => {
+  const meta = (phase: string, is_deload = false) => [{ status: "active", start_date: "2026-12-01", end_date: "2027-01-03", created_at: "2026-11-30", weeks_meta: [{ week_start: "2026-12-28", label: "", is_deload, phase }] }];
+  const history = (done: number, planned: number, over = {}) => ({ source: "intervals" as const, sessions: [], weeks: [{ weekStart: "2026-12-28", current: false, missing: false, disciplines: { running: { minutes: 100, km: null, longest: 60, planned, done } }, ...over }] });
+  const four = planWeeks("2027-01-04", 4, P3);
+
+  it("dopo uno scarico, prima del periodo o dentro; non dopo un altro carico", () => {
+    expect(cautiousWeeks(four, meta("scarico", true), null)).toEqual(["2027-01-04"]);
+    expect(cautiousWeeks(four, meta("carico 3 di 3"), history(4, 4))).toEqual([]);
+    expect(cautiousWeeks(planWeeks("2027-01-04", 4, P3, { weekStart: "2027-01-04", cycleWeek: 3 }), meta("carico 2 di 3"), null)).toEqual(["2027-01-18"]);
+  });
+
+  it("dopo una settimana saltata: meno del 60% delle sedute, o nessuna attivita'", () => {
+    expect(cautiousWeeks(four, meta("carico 3 di 3"), history(1, 4))).toEqual(["2027-01-04"]);
+    expect(cautiousWeeks(four, [], history(0, 0, { missing: true, disciplines: {} }))).toEqual(["2027-01-04"]);
+    // In corso: non si sa ancora.
+    expect(cautiousWeeks(four, meta("carico 3 di 3"), history(1, 4, { current: true }))).toEqual([]);
+    expect(cautiousWeeks(four, [], null)).toEqual([]);
   });
 });
 

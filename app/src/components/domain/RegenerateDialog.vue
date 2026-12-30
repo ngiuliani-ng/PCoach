@@ -41,7 +41,7 @@ import MinutesTable from "./MinutesTable.vue";
 import MinutesWhy from "./MinutesWhy.vue";
 import UpdatePreview from "./UpdatePreview.vue";
 import InfoToggle from "../ui/InfoToggle.vue";
-import { goalRace, lastQuality, methodIssue, methodWeeks, seasonForPrompt } from "../../domain/qualityGuide";
+import { cautiousWeeks, goalRace, lastQuality, methodIssue, methodWeeks, seasonForPrompt } from "../../domain/qualityGuide";
 import { buildUpdatePayload, minutesOnly, onRaceDay, qualityToRewrite, readQuality, updatedWeeks, type ReplanScope, type RequestedWorkout, type SavedTargets, type UpdatePreview as Updates } from "../../domain/replanScope";
 import { currentThresholds } from "@shared/workouts/thresholds.ts";
 import type { NewWorkout } from "../../domain/workoutDraft";
@@ -429,7 +429,7 @@ async function startGeneration() {
   const reviews = await useReviewsStore().analysesBefore(athleteId.value, fromDate.value, REVIEW_WEEKS);
   const common = {
     weeks: w, fromDate: fromDate.value, reason: reason.value, ...workoutsBeforePeriod(store.workouts, fromDate.value), reviews, history: history.value,
-    planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models, rules: settings.savedLoadRules, season: season.value, quality: lastQuality(store.workouts, fromDate.value, todayISO())
+    planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models, rules: settings.savedLoadRules, season: season.value, cautious: cautiousWeeks(planned.value, store.plans, history.value), quality: lastQuality(store.workouts, fromDate.value, todayISO())
   };
   const rewrite = scoped.value === "quality" ? rewritable.value : [];
   requested.value = rewrite.map(({ id, revision }) => ({ id, revision }));

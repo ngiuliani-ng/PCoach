@@ -29,6 +29,7 @@ Criterio del coach (30 dicembre 2026): la migliore pianificazione possibile nel 
 7. **Avviso nell'anteprima** (`methodIssue`) se nelle settimane di carico la proposta si allontana dalla metodologia, in tutto o nella sola disciplina della gara. Decide il coach.
 8. **Preferenze predefinite**: niente palestra gambe il giorno prima di qualità o lungo; una qualità specifica in ogni carico nelle ultime 8 settimane prima di una gara A.
 9. **Riscaldamento minimo** nella qualità, prima di allunghi e ripetute: 15' di corsa, 30' di bici, in Impostazioni › «Minuti e carico» (`warmup_min_running`, `warmup_min_cycling`). Claude lo riceve; se ne scrive meno PCoach lo allunga e i minuti li cedono le sedute facili. Nelle sedute già in piano resta quello del coach. 15' è il valore più frequente nelle 60 sedute di qualità di corsa approvate fino a oggi; una proposta ne aveva 8. I 30' in bici li ha scelti il coach: prima erano di solito 15.
+10. **Una cosa sola per disciplina nella prima settimana di carico dopo settimane leggere o saltate** (`cautiousWeeks`, `settimane_prudenti`): se cresce la qualità il lungo resta facile, e viceversa. Saltata vuol dire meno del 60% delle sedute svolte, o nessuna attività. È una scelta di prudenza del coach: non ci sono studi che la dimostrino.
 
 ## Fonti
 
@@ -36,11 +37,13 @@ Criterio del coach (30 dicembre 2026): la migliore pianificazione possibile nel 
 - Stöggl e Sperlich, 2015, Frontiers in Physiology: valori degli atleti d'élite, 84-95 / 2-11 / 2-9.
 - Filipas e altri, 2022: 60 corridori, piramidale circa 77/17/6; da piramidale a polarizzato il miglioramento maggiore sui 5 km, di circa 0,5%.
 - Casado e altri, 2022, e Rosenblat e altri, 2025 (solo riassunti): piramidale in preparazione e polarizzato nel periodo di gara; nessuna differenza media fra i due.
+- Sulla progressione: Ramskov e altri, 2018 (Run Clever, 447 corridori) e Nuuttila e altri, 2021 (30 amatori): far crescere il volume o l'intensità dà infortuni e miglioramenti simili. Le revisioni del 2018 e del 2022 su carico e infortuni trovano risultati scarsi e contrastanti. Solo riassunti.
 
 Il 3-7% è una sintesi di questi numeri, non il valore di uno studio. «Misto» non ha una definizione riconosciuta: quella scelta è l'unica con uno studio dietro. Le 8 settimane vengono da Filipas e dalla preferenza del coach. Il limite di RPE 9 e la soglia del 35% per l'avviso di «Soglia prevalente» sono scelte di PCoach.
 
 ## Alternative considerate
 
+- **Una cosa sola in tutte le settimane**: scartata, non ha prove e frenerebbe chi può salire.
 - **Usare il risultato obiettivo come ritmo di allenamento**: scartata, presume che sia alla portata.
 - **Fermarsi al livello attuale**: scartata, non cerca il miglioramento.
 - **Correggere la proposta con una seconda chiamata**: scartata, raddoppia tempi e costi e toglie la decisione al coach.

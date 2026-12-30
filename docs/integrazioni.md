@@ -178,10 +178,11 @@ Le preferenze uguali al predefinito si salvano vuote, così un miglioramento del
 
 **Formato richiesto** (`TRAINING_PLAN_JSON_SHAPE`): `plan_name`, `weeks[]` (`week_start`, `label`, `is_deload`) e `workouts[]`. Ogni seduta ha `date` e `day` (copiati dal calendario), `discipline`, `title`, `objective`, `notes`, `duration_min` (solo palestra) e `steps[]` (step con `duration_sec` o `distance_m` e `zone`/`zone_to` da Z1 alla zona massima della disciplina, oppure `SS`; ripetute con `count` e `steps`). Claude indica solo zone: la metrica la sceglie PCoach. Il JSON va scritto compatto, una seduta per riga, senza i campi null o vuoti, per contenere la lunghezza della risposta. Se mancano le virgole fra un elemento e il successivo le aggiunge `extractJsonBlock` (`services/claude.ts`), senza toccare i testi; una risposta troncata resta un errore.
 
-<a id="scelta-della-qualita"></a>**Scelta della qualità** (`domain/qualityGuide.ts`, decisione in [decisioni/0080](decisioni/0080-qualita-dalla-metodologia-e-dall-obiettivo.md)): regole comuni al piano intero e alla sola qualità (`QUALITY_RULES`), con tre dati in più nel messaggio:
+<a id="scelta-della-qualita"></a>**Scelta della qualità** (`domain/qualityGuide.ts`, decisione in [decisioni/0080](decisioni/0080-qualita-dalla-metodologia-e-dall-obiettivo.md)): regole comuni al piano intero e alla sola qualità (`QUALITY_RULES`), con quattro dati in più nel messaggio:
 - `distribuzione_intensita`: la metodologia dell'atleta con la sua spiegazione (`methodForPrompt`);
 - `stagione`: la prossima gara A, o la prossima gara (`seasonForPrompt`), con le settimane che mancano, il passo del risultato obiettivo rispetto alla soglia di oggi e la zona in cui cade (solo corsa, se distanza e risultato si leggono), le fasi dopo il periodo e il lungo massimo previsto dalla tabella dei minuti;
-- `ultime_qualita`: le ultime 6 sedute oltre la Z2 per disciplina negli ultimi 56 giorni, comprese quelle in programma, con struttura, esito e RPE (`lastQuality`).
+- `ultime_qualita`: le ultime 6 sedute oltre la Z2 per disciplina negli ultimi 56 giorni, comprese quelle in programma, con struttura, esito e RPE (`lastQuality`);
+- `settimane_prudenti`: le settimane di carico dopo una settimana leggera o saltata (`cautiousWeeks`), in cui sale una cosa sola per disciplina.
 
 Nell'anteprima `methodIssue` confronta le quote delle settimane di carico con la metodologia e, se se ne allontanano, aggiunge un avviso. Con più discipline guarda anche la sola disciplina della gara.
 
