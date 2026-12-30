@@ -201,7 +201,7 @@ test("«Copia la spiegazione per l'atleta» copia la spiegazione della scala e n
   await expect(ask.getByRole("status")).toHaveText("Copiato");
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toContain("5-6 Difficile: poche parole alla volta, dovevi concentrarti");
-  expect(text).toContain("Il cursore parte da 0: spostalo sempre");
+  expect(text).toContain("Vota sull'orologio appena finisci, prima di salvare");
   await expect(ask.getByRole("button", { name: "Salva su Intervals.icu" })).toBeDisabled();
   expect(state.rpeCalls).toEqual([]);
 });

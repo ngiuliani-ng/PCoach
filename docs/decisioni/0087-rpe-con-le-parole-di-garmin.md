@@ -11,7 +11,7 @@ Il 30 dicembre 2026 il coach ha segnalato che gli atleti non capiscono l'RPE. Da
 ## Decisione
 
 1. **Una sola scala, con le parole di Garmin**, più una frase su quanto si riusciva a parlare o quanto restava (`RPE_SCALE` in `domain/rpe.ts`). Il cursore del coach e il messaggio per l'atleta la usano entrambi.
-2. **«Copia la spiegazione per l'atleta»** nel dialogo dell'RPE copia un messaggio pronto: le due domande di Garmin, la scala, il cursore che parte da 0. Lo manda il coach.
+2. **«Copia la spiegazione per l'atleta»** nel dialogo dell'RPE copia un messaggio pronto: votare sull'orologio prima di salvare, le due domande di Garmin, la scala, lo 0 che non è un voto. Lo manda il coach. Dove votare è stato aggiunto nella 1.34.1: Intervals.icu riceve da Garmin solo il file originale, quindi un voto messo dopo in Garmin Connect non arriva ([forum di Intervals.icu](https://forum.intervals.icu/t/perceived-effort-metric-not-syncing-from-garmin/114809)).
 3. **Uno 0 letto da Intervals.icu è un RPE mancante** (`readRpe`), nel Piano e nel feedback. Prima dava «Facile come previsto, RPE 0» ed entrava nella media.
 
 ## Conseguenze

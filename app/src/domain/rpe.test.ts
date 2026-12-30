@@ -15,9 +15,10 @@ describe("scala dell'RPE", () => {
     expect([rpeLabel(0), rpeFeel(11)]).toEqual(["", ""]);
   });
 
-  it("il messaggio per l'atleta ha una riga per livello e dice che lo 0 non e' un voto", () => {
+  it("il messaggio per l'atleta ha una riga per livello e dice dove votare e che lo 0 non e' un voto", () => {
     for (const l of RPE_SCALE) expect(RPE_ATHLETE_MESSAGE).toContain(` ${l.label}: ${l.feel}\n`);
     expect(RPE_ATHLETE_MESSAGE).toContain("\n5-6 Difficile: ");
-    expect(RPE_ATHLETE_MESSAGE).toContain("se resta a 0 per me il voto manca");
+    expect(RPE_ATHLETE_MESSAGE).toMatch(/^Vota sull'orologio appena finisci, prima di salvare/);
+    expect(RPE_ATHLETE_MESSAGE).toContain("Non lasciare 0");
   });
 });

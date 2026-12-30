@@ -12,6 +12,14 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.34.1] — 2026-12-30
+
+### Corretto
+- La spiegazione dell'RPE per l'atleta dice di votare sull'orologio prima di salvare, e come correggere — un voto messo dopo in Garmin Connect non arriva a Intervals.icu, quindi nemmeno a PCoach — docs: integrazioni, limiti-roadmap, decisioni/0087.
+
+### Interno
+- `weekly-feedback` e `intervals-sync` si ripubblicano solo per allineare la versione; nessuna migrazione — docs: nessuno.
+
 ## [1.34.0] — 2026-12-30
 
 ### Aggiunto

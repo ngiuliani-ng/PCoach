@@ -22,20 +22,25 @@ export const rpeLabel = (rpe: number): string => level(rpe)?.label ?? "";
 /** Che cosa si sente a quel valore, con le parole del messaggio all'atleta. */
 export const rpeFeel = (rpe: number): string => level(rpe)?.feel ?? "";
 
-/** Messaggio che spiega all'atleta come votare su Garmin. Testo semplice: si incolla in qualunque chat. */
+/**
+ * Messaggio che spiega all'atleta come votare su Garmin. Testo semplice: si incolla in qualunque chat. Il voto va
+ * messo sull'orologio: Intervals.icu riceve solo il file originale, non le modifiche fatte in Garmin Connect.
+ */
 export const RPE_ATHLETE_MESSAGE = [
-  "Dopo l'allenamento Garmin ti fa due domande diverse.",
+  "Vota sull'orologio appena finisci, prima di salvare l'attività: se lo fai dopo, nell'app Garmin Connect, a me non arriva.",
+  "Se te ne dimentichi o vuoi correggerlo, cambialo su Intervals.icu oppure scrivimi il numero.",
+  "",
+  "Garmin ti fa due domande diverse.",
   "",
   "COME TI SEI SENTITO?",
   "È come stavi tu: «Forte» vuol dire che stavi bene, non che hai faticato.",
   "",
   "SFORZO PERCEPITO",
-  "È quanto è stato duro l'allenamento. Sposta il cursore così:",
+  "È quanto è stato duro l'allenamento. Scegli così:",
   ...RPE_SCALE.map((l) => `${l.from === l.to ? l.from : `${l.from}-${l.to}`} ${l.label}: ${l.feel}`),
   "",
-  "Il cursore parte da 0: spostalo sempre, perché se resta a 0 per me il voto manca.",
+  "Non lasciare 0: per me vuol dire che il voto manca.",
   "Vota l'allenamento intero: se le ripetute erano dure, riscaldamento e recuperi non abbassano il voto.",
   "Le due risposte possono essere diverse: puoi sentirti «Forte» e aver fatto un allenamento da 8.",
-  "Non c'è un voto giusto: metti quello che hai sentito, non quello che pensi mi aspetti.",
-  "Poi premi «Salva»."
+  "Non c'è un voto giusto: metti quello che hai sentito, non quello che pensi mi aspetti."
 ].join("\n");
