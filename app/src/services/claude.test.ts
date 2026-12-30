@@ -10,9 +10,9 @@ describe("ragionamento di Claude (ADR 0079)", () => {
     expect(NO_THINKING.type).toBe("between_tools");
   });
 
-  it("i token concessi al piano stanno nei 150 s di una Edge Function, anche un po' piu' lenta", () => {
-    // Misurati circa 180 token al secondo.
-    expect(PLAN_MAX_TOKENS / 160).toBeLessThan(150);
+  it("i token concessi al piano stanno nei 150 s di una Edge Function", () => {
+    // Con il ragionamento acceso, misurati 149 e 154 token al secondo (30/12/2026).
+    expect(PLAN_MAX_TOKENS / 145).toBeLessThan(150);
   });
 
   it("il ragionamento non finisce nel testo del piano", () => {

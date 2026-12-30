@@ -369,7 +369,7 @@ const season = computed(() => {
   const longs = minutesOn.value ? tableOf(all).map((w) => w.cells[race.discipline as Discipline]?.long ?? 0) : [];
   return seasonForPrompt({
     fromDate: fromDate.value, toDate: endDate.value, races: races.value, events: profile.value.goals?.target_events, weeks: all,
-    thresholdPace: currentThresholds(profile.value.physiological_thresholds).runningPace, longestLong: Math.max(0, ...longs) || null
+    paceBounds: pace.value?.running?.bounds, thresholdPace: currentThresholds(profile.value.physiological_thresholds).runningPace, longestLong: Math.max(0, ...longs) || null
   });
 });
 /** Le sedute del periodo come saranno applicando la proposta. */
@@ -380,12 +380,18 @@ const planAfter = computed(() => {
   return candidates.value.map((w) => changed.get(w.id) ?? w);
 });
 const sharesOf = (list: typeof planAfter.value) => weekIntensity(list, (w) => workoutBands(w, settings.savedZoneModels, zoneLimits(profile.value)), () => pace.value);
+const WHERE: Partial<Record<Discipline, string>> = { running: "nella corsa", cycling: "in bici", swimming: "nel nuoto" };
 /** La proposta non segue la metodologia dell'atleta: un avviso, decide il coach. Con i soli minuti la qualita' e' quella di prima. */
 const methodNote = computed(() => {
   if (!planAfter.value.length || scoped.value === "minutes") return null;
   const loads = methodWeeks(planned.value, (start) => minutesOn.value && !!minutesTable.value.find((w) => w.weekStart === start)?.noQuality);
   const inLoads = planAfter.value.filter((w) => loads.some((x) => x.weekStart === weekStartISO(w.planned_date)));
-  return methodIssue(profile.value.methodology_preferences?.intensity_distribution_model, sharesOf(inLoads), loads, races.value);
+  const model = profile.value.methodology_preferences?.intensity_distribution_model;
+  // Anche la sola disciplina della gara: l'alta messa in bici non prepara una gara di corsa.
+  const race = goalRace(races.value, fromDate.value)?.discipline as Discipline | undefined;
+  const others = race && inLoads.some((w) => w.discipline !== race && w.discipline !== "strength");
+  return methodIssue(model, sharesOf(inLoads), loads, races.value)
+    ?? (others ? methodIssue(model, sharesOf(inLoads.filter((w) => w.discipline === race)), loads, races.value, WHERE[race]) : null);
 });
 const warnings = computed(() => [...(proposal.value?.warnings ?? updates.value?.warnings ?? []), ...(methodNote.value ? [methodNote.value] : [])]);
 

@@ -180,10 +180,10 @@ Le preferenze uguali al predefinito si salvano vuote, così un miglioramento del
 
 <a id="scelta-della-qualita"></a>**Scelta della qualità** (`domain/qualityGuide.ts`, decisione in [decisioni/0080](decisioni/0080-qualita-dalla-metodologia-e-dall-obiettivo.md)): regole comuni al piano intero e alla sola qualità (`QUALITY_RULES`), con tre dati in più nel messaggio:
 - `distribuzione_intensita`: la metodologia dell'atleta con la sua spiegazione (`methodForPrompt`);
-- `stagione`: la prossima gara A, o la prossima gara (`seasonForPrompt`), con le settimane che mancano, il passo del risultato obiettivo rispetto alla soglia di oggi (solo corsa, se distanza e risultato si leggono), le fasi dopo il periodo e il lungo massimo previsto dalla tabella dei minuti;
+- `stagione`: la prossima gara A, o la prossima gara (`seasonForPrompt`), con le settimane che mancano, il passo del risultato obiettivo rispetto alla soglia di oggi e la zona in cui cade (solo corsa, se distanza e risultato si leggono), le fasi dopo il periodo e il lungo massimo previsto dalla tabella dei minuti;
 - `ultime_qualita`: le ultime 6 sedute oltre la Z2 per disciplina negli ultimi 56 giorni, comprese quelle in programma, con struttura, esito e RPE (`lastQuality`).
 
-Nell'anteprima `methodIssue` confronta le quote delle settimane di carico con la metodologia e, se se ne allontanano, aggiunge un avviso.
+Nell'anteprima `methodIssue` confronta le quote delle settimane di carico con la metodologia e, se se ne allontanano, aggiunge un avviso. Con più discipline guarda anche la sola disciplina della gara.
 
 <a id="ripianifica-mirata"></a>**«Ripianifica» mirata** (`domain/replanScope.ts`, decisione in [decisioni/0081](decisioni/0081-ripianifica-mirata.md)): cambia le stesse sedute, non svolte e non bloccate, con la funzione `update_workouts`.
 - **Solo i minuti** (`minutesOnly`): nessuna chiamata a Claude e nessuna riga in `plan_generations`. Le voci di `weeks_meta` prendono fase e minuti nuovi.
@@ -199,9 +199,9 @@ Nell'anteprima `methodIssue` confronta le quote delle settimane di carico con la
 - `explainWeek` dice da dove vengono i minuti di ogni settimana, mostrati sotto la tabella con il conto del livello;
 - le scelte si salvano in `plan_generations.targets`, i minuti di ogni settimana in `weeks_meta.minutes`.
 
-**Durata massima**: una generazione copre al massimo 4 settimane (`MAX_PLAN_WEEKS`), in una sola chiamata. Una chiamata a `claude-proxy` non può durare più di 150 secondi (limite delle Edge Function; oltre, Supabase interrompe la funzione e risponde 546, mostrato al coach come superamento del tempo massimo), e Claude scrive circa 180 token al secondo: le sedute di 4 settimane ne occupano 4 000-8 000, a cui si aggiunge il ragionamento. Le settimane successive si aggiungono con «Prosegui il piano»: parte dal giorno dopo la fine del piano attivo o dell'ultima seduta attiva, ma mai prima di domani (`continueFromDate`), non sostituisce nulla e il ciclo prosegue dall'ancora. «Ripianifica da…» sostituisce le sedute di un periodo quando qualcosa cambia: propone dal lunedì prossimo alla fine del piano, al massimo 4 settimane (`replanPeriod`). Le sedute dopo il periodo restano, con le loro settimane e la fine del piano, e non passano a Claude.
+**Durata massima**: una generazione copre al massimo 4 settimane (`MAX_PLAN_WEEKS`), in una sola chiamata. Una chiamata a `claude-proxy` non può durare più di 150 secondi (limite delle Edge Function; oltre, Supabase interrompe la funzione e risponde 546, mostrato al coach come superamento del tempo massimo), e Claude scrive circa 150 token al secondo: le sedute di 4 settimane ne occupano 4 000-8 000, a cui si aggiunge il ragionamento. Le settimane successive si aggiungono con «Prosegui il piano»: parte dal giorno dopo la fine del piano attivo o dell'ultima seduta attiva, ma mai prima di domani (`continueFromDate`), non sostituisce nulla e il ciclo prosegue dall'ancora. «Ripianifica da…» sostituisce le sedute di un periodo quando qualcosa cambia: propone dal lunedì prossimo alla fine del piano, al massimo 4 settimane (`replanPeriod`). Le sedute dopo il periodo restano, con le loro settimane e la fine del piano, e non passano a Claude.
 
-**`max_tokens`**: 22 000 per qualsiasi numero di settimane (`PLAN_MAX_TOKENS`, `_shared/claude/request.ts`), ragionamento compreso: circa 122 secondi se Claude li usa tutti. È anche il tetto di `claude-proxy`.
+**`max_tokens`**: 21 000 per qualsiasi numero di settimane (`PLAN_MAX_TOKENS`, `_shared/claude/request.ts`), ragionamento compreso: circa 140 secondi se Claude li usa tutti. È anche il tetto di `claude-proxy`.
 
 **Modello**: solo quelli dell'elenco chiuso `SUPPORTED_MODELS` (`_shared/claude/models.ts`), oggi solo Claude Sonnet 5.5 (`claude-sonnet-5-5`), scelto in Impostazioni; un valore non ammesso torna al predefinito, sia in `claude-proxy` sia in `weekly-feedback`.
 

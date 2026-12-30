@@ -23,11 +23,12 @@ Criterio del coach (30 dicembre 2026): la migliore pianificazione possibile nel 
 
 2. **Obiettivo**: ogni seduta di qualità serve all'obiettivo della scheda e alla gara, e lo dice.
 3. **Progressione dal livello di oggi**: Claude riceve le ultime 6 sedute di qualità per disciplina (`ultime_qualita`), come le ha lasciate il coach, con struttura, esito e RPE. Ogni carico chiede qualcosa in più dell'ultima riuscita; se è stata svolta in parte o con RPE da 9 in su non si sale.
-4. **Gara** (`stagione`): settimane che mancano, passo dell'obiettivo rispetto alla soglia di oggi, fasi dopo il periodo, lungo massimo previsto. Il passo dell'obiettivo dà la direzione, non il ritmo di partenza.
+4. **Gara** (`stagione`): settimane che mancano, passo dell'obiettivo rispetto alla soglia di oggi, fasi dopo il periodo, lungo massimo previsto. Il passo dell'obiettivo dà la direzione, non il ritmo di partenza. PCoach dice anche in quale zona cade: Claude scrive zone, e in una proposta aveva chiamato «ritmo gara» ripetute in Z4 per un passo di Z5.
 5. **Corsi e lezioni** scritti in «Attività prevista» restano quella attività.
-6. **Avviso nell'anteprima** (`methodIssue`) se nelle settimane di carico la proposta si allontana dalla metodologia. Decide il coach.
-7. **Preferenze predefinite**: niente palestra gambe il giorno prima di qualità o lungo; una qualità specifica in ogni carico nelle ultime 8 settimane prima di una gara A.
-8. **Riscaldamento minimo** nella qualità, prima di allunghi e ripetute: 15' di corsa, 30' di bici, in Impostazioni › «Minuti e carico» (`warmup_min_running`, `warmup_min_cycling`). Claude lo riceve; se ne scrive meno PCoach lo allunga e i minuti li cedono le sedute facili. Nelle sedute già in piano resta quello del coach. 15' è il valore più frequente nelle 60 sedute di qualità di corsa approvate fino a oggi; una proposta ne aveva 8. I 30' in bici li ha scelti il coach: prima erano di solito 15.
+6. **La disciplina della gara prima delle altre**: il lavoro sopra soglia e a ritmo gara sta lì. In una prova, per una gara di corsa, Claude lo aveva messo quasi tutto in bici (alta nella corsa allo 0,7%).
+7. **Avviso nell'anteprima** (`methodIssue`) se nelle settimane di carico la proposta si allontana dalla metodologia, in tutto o nella sola disciplina della gara. Decide il coach.
+8. **Preferenze predefinite**: niente palestra gambe il giorno prima di qualità o lungo; una qualità specifica in ogni carico nelle ultime 8 settimane prima di una gara A.
+9. **Riscaldamento minimo** nella qualità, prima di allunghi e ripetute: 15' di corsa, 30' di bici, in Impostazioni › «Minuti e carico» (`warmup_min_running`, `warmup_min_cycling`). Claude lo riceve; se ne scrive meno PCoach lo allunga e i minuti li cedono le sedute facili. Nelle sedute già in piano resta quello del coach. 15' è il valore più frequente nelle 60 sedute di qualità di corsa approvate fino a oggi; una proposta ne aveva 8. I 30' in bici li ha scelti il coach: prima erano di solito 15.
 
 ## Fonti
 

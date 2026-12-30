@@ -51,15 +51,15 @@ const pct = (n: number) => `${(Math.round(n * 1000) / 10).toLocaleString("it-IT"
 
 /**
  * Scarto fra la proposta e la metodologia, una frase o null. `shares`: quote bassa, media e alta delle settimane di
- * carico (`methodWeeks`). Solo un avviso: decide il coach.
+ * carico (`methodWeeks`). `where`: a che cosa si riferiscono, se non a tutto («nella corsa»). Solo un avviso: decide il coach.
  */
-export function methodIssue(model: IntensityModel, shares: readonly number[] | null, weeks: PlanWeek[], races: RaceEvent[]): string | null {
+export function methodIssue(model: IntensityModel, shares: readonly number[] | null, weeks: PlanWeek[], races: RaceEvent[], where = ""): string | null {
   if (!shares || !weeks.length) return null;
   const models = new Set(weeks.map((w) => modelIn(model, w.weekStart, races)));
   if (models.size > 1) return null; // «Misto» a cavallo del periodo di gara: nessuna quota unica con cui confrontarsi
   const [, medium, high] = shares;
   const name = `«${INTENSITY_OPTIONS.find(([v]) => v === model)?.[1] ?? model}»`;
-  const at = "nelle settimane di carico";
+  const at = `${where ? `${where}, ` : ""}nelle settimane di carico`;
   switch ([...models][0]) {
     case "piramidale":
       if (high < PYRAMID_HIGH[0]) return `Intensità alta al ${pct(high)} ${at}: con ${name} è indicativamente il 3-7%.`;
@@ -118,6 +118,8 @@ export interface SeasonInput {
   weeks: PlanWeek[];
   /** Passo di soglia di corsa, secondi al km. */
   thresholdPace: number | null;
+  /** Limiti delle zone di passo dell'atleta, in % della velocita' di soglia. */
+  paceBounds?: number[];
   /** Lungo piu' lungo previsto da qui alla gara con i minuti decisi, nella disciplina della gara. */
   longestLong: number | null;
 }
@@ -128,6 +130,9 @@ export function seasonForPrompt(o: SeasonInput) {
   if (!race) return null;
   const event = o.events?.find((e) => e.date === race.date && (e.name ?? "").trim() === race.name) ?? o.events?.find((e) => e.date === race.date);
   const pace = race.discipline === "running" ? targetPace(event?.target_result, distanceKm(event?.distance_or_duration)) : null;
+  // La zona in cui cade il passo dell'obiettivo: Claude scrive zone, non passi, e da solo la sbaglia.
+  const pct = pace && o.thresholdPace ? (o.thresholdPace / pace) * 100 : null;
+  const zone = pct && o.paceBounds?.length ? o.paceBounds.filter((b) => pct > b).length + 1 : null;
   const gap = pace && o.thresholdPace ? Math.round((o.thresholdPace / pace - 1) * 100) : null;
   return {
     gara: {
@@ -136,7 +141,8 @@ export function seasonForPrompt(o: SeasonInput) {
       ...(event?.target_result ? { risultato_obiettivo: event.target_result } : {}),
       settimane_dall_inizio: daysBetween(weekStartISO(o.fromDate), weekStartISO(race.date)) / 7,
       ...(pace ? { passo_obiettivo: `${formatPace(Math.round(pace))}/km` } : {}),
-      ...(gap !== null ? { passo_obiettivo_rispetto_a_oggi: `${gap === 0 ? "uguale alla" : `${Math.abs(gap)}% più ${gap > 0 ? "veloce" : "lento"} della`} soglia attuale (${formatPace(o.thresholdPace!)}/km)` } : {})
+      ...(gap !== null ? { passo_obiettivo_rispetto_a_oggi: `${gap === 0 ? "uguale alla" : `${Math.abs(gap)}% più ${gap > 0 ? "veloce" : "lento"} della`} soglia attuale (${formatPace(o.thresholdPace!)}/km)` } : {}),
+      ...(zone ? { zona_passo_obiettivo: `Z${zone}` } : {})
     },
     ...(o.longestLong ? { lungo_massimo_previsto_min: o.longestLong } : {}),
     fasi_dopo_il_periodo: o.weeks.filter((w) => w.weekStart > o.toDate).map((w) => ({ settimana: w.weekStart, fase: w.phase }))

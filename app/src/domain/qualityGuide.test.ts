@@ -37,6 +37,7 @@ describe("metodologia spiegata e controllata (ADR 0080)", () => {
     expect(methodIssue("polarizzato_80_20", [0.78, 0.05, 0.17], weeks, RACES)).toBeNull();
     expect(methodIssue("soglia_prevalente", [0.85, 0.12, 0.03], weeks, RACES)).toContain("circa metà");
     expect(methodIssue("soglia_prevalente", [0.46, 0.45, 0.09], weeks, RACES)).toBeNull();
+    expect(methodIssue("piramidale", [0.8, 0.19, 0.007], weeks, RACES, "nella corsa")).toBe("Intensità alta al 0,7% nella corsa, nelle settimane di carico: con «Piramidale» è indicativamente il 3-7%.");
     expect(methodIssue("piramidale", null, weeks, RACES)).toBeNull();
     expect(methodIssue("piramidale", [1, 0, 0], [], RACES)).toBeNull();
   });
@@ -68,8 +69,11 @@ describe("gara e obiettivo", () => {
   });
 
   it("passo dell'obiettivo rispetto a oggi, fasi dopo il periodo", () => {
-    const s = seasonForPrompt({ fromDate: "2027-01-04", toDate: "2027-01-31", races: RACES, events: EVENTS, weeks: planWeeks("2027-01-04", 7, P3, null, RACES), thresholdPace: 259, longestLong: 90 })!;
-    expect(s.gara).toMatchObject({ nome: "Misano", settimane_dall_inizio: 6, passo_obiettivo: "3:54/km", passo_obiettivo_rispetto_a_oggi: "11% più veloce della soglia attuale (4:19/km)" });
+    const s = seasonForPrompt({ fromDate: "2027-01-04", toDate: "2027-01-31", races: RACES, events: EVENTS, weeks: planWeeks("2027-01-04", 7, P3, null, RACES), thresholdPace: 259, paceBounds: [77.5, 87.7, 94.3, 100, 103.4, 111.5], longestLong: 90 })!;
+    expect(s.gara).toMatchObject({ nome: "Misano", settimane_dall_inizio: 6, passo_obiettivo: "3:54/km", passo_obiettivo_rispetto_a_oggi: "11% più veloce della soglia attuale (4:19/km)", zona_passo_obiettivo: "Z6" });
+    // Simone, 30/12/2026: 46' sui 10 km con soglia 4:41 e' appena sopra la soglia, Z5 e non Z4.
+    const near = seasonForPrompt({ fromDate: "2027-01-04", toDate: "2027-01-31", races: RACES, events: [{ ...EVENTS[0], target_result: "46m" }], weeks: [], thresholdPace: 281, paceBounds: [77.5, 87.7, 94.3, 100, 103.4, 111.5], longestLong: null })!;
+    expect(near.gara).toMatchObject({ passo_obiettivo: "4:36/km", zona_passo_obiettivo: "Z5" });
     expect(s.lungo_massimo_previsto_min).toBe(90);
     expect(s.fasi_dopo_il_periodo).toEqual([{ settimana: "2027-02-01", fase: "carico 1 di 3" }, { settimana: "2027-02-08", fase: "tapering" }, { settimana: "2027-02-15", fase: "gara" }]);
     const bike = [{ date: "2027-03-27", name: "GF", priority: "A" as const, discipline: "cycling" as const, target_result: "", distance_or_duration: "110 Km" }];

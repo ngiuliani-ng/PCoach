@@ -25,9 +25,9 @@ export const NO_THINKING = { type: "between_tools" } as const;
 
 /**
  * Token di uscita della generazione del piano, ragionamento compreso, per qualsiasi numero di
- * settimane. A circa 180 token al secondo sono 122 s: sotto i 150 s di una Edge Function.
+ * settimane. A circa 150 token al secondo sono 140 s: sotto i 150 s di una Edge Function.
  */
-export const PLAN_MAX_TOKENS = 22_000;
+export const PLAN_MAX_TOKENS = 21_000;
 
 /**
  * Parametri comuni del corpo della richiesta.

@@ -23,14 +23,15 @@ La qualità segue la metodologia e l'obiettivo dell'atleta, e «Ripianifica» pu
 - Impostazioni › «Minuti e carico»: riscaldamento minimo della qualità, 15' di corsa e 30' di bici — una proposta ne aveva 8 prima di allunghi e ripetute — docs: design-ui, integrazioni, decisioni/0080.
 
 ### Modificato
-- Generazione delle sedute (prompt 3.0.0): Claude riceve la metodologia spiegata, la gara con il passo dell'obiettivo rispetto alla soglia di oggi e le ultime sedute di qualità da cui progredire; ogni qualità serve all'obiettivo della scheda; corsi e lezioni restano — le proposte erano quasi solo soglia e ripetevano sedute già svolte — docs: integrazioni, decisioni/0080.
+- Generazione delle sedute (prompt 3.0.0): Claude riceve la metodologia spiegata, la gara con il passo dell'obiettivo, la sua zona e il confronto con la soglia di oggi, e le ultime sedute di qualità da cui progredire; ogni qualità serve all'obiettivo della scheda; corsi e lezioni restano — le proposte erano quasi solo soglia e ripetevano sedute già svolte — docs: integrazioni, decisioni/0080.
 - Preferenze predefinite per il piano: niente palestra gambe prima di qualità o lungo, e una qualità specifica in ogni carico nelle ultime 8 settimane prima di una gara A — richiesta del coach — docs: decisioni/0080.
 
 ### Corretto
 - Una risposta di Claude senza le virgole fra una seduta e l'altra si legge lo stesso, e le istruzioni ora le chiedono — un piano intero e valido andava perso con «non è un JSON valido» — docs: integrazioni.
 
 ### Interno
-- Migrazione `0024` (funzione `update_workouts`), da applicare prima dell'app — docs: backend, architettura.
+- Token di uscita della generazione da 22 000 a 21 000: con il ragionamento Claude scrive circa 150 token al secondo, e così resta sotto i 150 secondi di una Edge Function — docs: integrazioni, backend, decisioni/0079.
+- Migrazione `0024` (funzione `update_workouts`), da applicare prima dell'app; va pubblicata anche `claude-proxy` — docs: backend, architettura.
 
 ## [1.28.0] — 2026-12-29
 

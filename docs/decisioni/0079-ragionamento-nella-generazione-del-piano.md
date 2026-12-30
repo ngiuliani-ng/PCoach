@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare `thinking`, `max_tokens` o la durata della chiamata che genera il piano.
 
-**Stato**: attiva. Modifica [0041](0041-migrazione-a-claude-sonnet-5-5.md) per la sola generazione: il feedback settimanale resta senza ragionamento.
+**Stato**: attiva; dalla 1.29.0 `max_tokens` è 21 000, perché con il ragionamento Claude scrive circa 150 token al secondo e non 180. Modifica [0041](0041-migrazione-a-claude-sonnet-5-5.md) per la sola generazione: il feedback settimanale resta senza ragionamento.
 
 ## Contesto
 
