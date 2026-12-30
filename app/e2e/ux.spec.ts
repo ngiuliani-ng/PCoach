@@ -166,8 +166,31 @@ test("Impostazioni › Minuti e carico: valori per tutti gli atleti, errori e pr
   await expect(taper).toHaveValue("45");
 });
 
-test("pagina «Da fare»: feedback e bozze di tutti gli atleti, con il numero in sidebar e i link al punto esatto (D-01, UX-10)", async ({ page }) => {
+/** Solo la bozza in piano: nessuna seduta approvata aspetta l'invio (ADR 0082). */
+function onlyDrafts() {
+  const state = createState();
+  state.tables.workouts = state.tables.workouts.filter((w) => w.status === "draft");
+  state.tables.workout_sync = [];
+  return state;
+}
+
+test("«Da fare»: sedute approvate non inviate, con il link che apre «Sincronizza settimana» (ADR 0082)", async ({ page }) => {
   await installMockBackend(page, createState());
+  await page.goto("./");
+  const item = page.locator(".anomaly", { hasText: "Sedute approvate non inviate" });
+  await expect(item).toContainText("Su Intervals.icu: 1 mai inviata, 1 da aggiornare, 1 da rimuovere.");
+  await item.getByRole("link", { name: "Sincronizza la settimana del 12 ott" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /Sincronizza 3 sedute/ }).click();
+  await expect(dialog.getByText("Tutte le 3 operazioni sono riuscite.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Chiudi" }).last().click();
+  await page.goto("./#/");
+  await expect(page.locator(".todo-athlete")).toContainText("Una seduta in bozza");
+  await expect(item).toHaveCount(0);
+});
+
+test("pagina «Da fare»: feedback e bozze di tutti gli atleti, con il numero in sidebar e i link al punto esatto (D-01, UX-10)", async ({ page }) => {
+  await installMockBackend(page, onlyDrafts());
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "Da fare", level: 1 })).toBeVisible();
   const athlete = page.locator(".todo-athlete", { has: page.getByRole("heading", { name: "Giulia Ferri" }) });
@@ -253,14 +276,14 @@ test("il contatore «Da fare» diventa giallo con almeno un'anomalia, in qualunq
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
   if (await menu.isVisible().catch(() => false)) await menu.click();
   const counter = page.locator(".todo-item .todo-count");
-  await expect(counter).toHaveText("3");
+  await expect(counter).toHaveText("4");
   await expect(counter).toHaveClass(/has-anomaly/);
-  await expect(page.getByRole("button", { name: /^Da fare, 3 in tutto, con anomalie da sistemare$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Da fare, 4 in tutto, con anomalie da sistemare$/ })).toBeVisible();
 });
 
 test("il contatore «Da fare» è un quadrato della stessa misura, grigio o giallo", async ({ page }) => {
   async function counterBox(withAnomaly: boolean) {
-    const state = createState();
+    const state = withAnomaly ? createState() : onlyDrafts();
     if (withAnomaly) (state.tables.workouts[0] as Record<string, unknown>).needs_review = "Durata oltre il massimo del giorno.";
     await installMockBackend(page, state);
     await page.goto("./");

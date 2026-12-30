@@ -228,7 +228,7 @@ test("ripianifica da una data: anteprima delle differenze e applicazione in bozz
   await dialog.getByLabel("Ripianifica da").dispatchEvent("change");
   // La seduta già su Intervals.icu dice solo questo; la nota sulla rimozione è una sola, sopra l'elenco (ADR 0058).
   await expect(dialog.locator(".keep-list label", { hasText: "Tempo" }).locator(".why")).toHaveText("Su Intervals.icu");
-  await expect(dialog.getByText(/la rimozione ti verrà proposta/)).toHaveCount(1);
+  await expect(dialog.getByText(/si toglie quando parte quella nuova/)).toHaveCount(1);
   await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "1", exact: true }).click();
   await dialog.getByLabel("Cosa è cambiato").fill("Affaticamento: ridurre l'intensità");
   await expect(dialog.getByRole("heading", { name: /Sedute dal 14 ott al 18 ott/ })).toBeVisible();
@@ -240,7 +240,7 @@ test("ripianifica da una data: anteprima delle differenze e applicazione in bozz
   await expect(dialog.getByText("1 mantenute, 1 sostituite, 1 aggiunte, 0 tolte")).toBeVisible();
   await expect(dialog.getByText(/sostituita o tolta è già su Intervals.icu/)).toBeVisible();
   await expect(dialog.getByText("La seduta dopo il 18 ott resta com'è.")).toBeVisible();
-  await dialog.getByRole("button", { name: "Applica la nuova programmazione" }).click();
+  await dialog.getByRole("button", { name: "Applica senza inviare" }).click();
 
   await expect(page.getByText(/Nuova programmazione applicata: 2 sedute/)).toBeVisible();
   const call = state.rpcCalls.find((c) => c.name === "apply_plan_generation")!;
@@ -307,6 +307,159 @@ test("zone o soglie non allineate: «Sincronizza settimana» blocca creazioni e 
   await dialog.getByRole("button", { name: /Sincronizza 1 seduta/ }).click();
   await expect(dialog.getByText(/Tutte le|riuscita/).first()).toBeVisible();
   expect(state.applyCalls.map((c) => c.op)).toEqual(["delete"]);
+});
+
+// ---------- «Applica e invia» (ADR 0082) ----------
+/** Una bici nuova nel giorno del «Tempo» già inviato, e una seduta la settimana dopo. */
+const SEND_RESPONSE = {
+  plan_name: "Ripresa", weeks: [{ week_start: "2026-10-12", label: "Ripresa", is_deload: false }, { week_start: "2026-10-19", label: "Carico", is_deload: false }],
+  workouts: [
+    { date: "2026-10-15", discipline: "running", title: "Corsa facile", steps: [{ kind: "step", role: "steady", duration_sec: 2100, zone: "Z2" }] },
+    { date: "2026-10-21", discipline: "running", title: "Corsa media", steps: [{ kind: "step", role: "steady", duration_sec: 2400, zone: "Z2" }] }
+  ]
+};
+async function proposeFrom15(page: Page) {
+  await planAction(page, /Ripianifica da/);
+  const dialog = page.getByRole("dialog");
+  await openPeriod(dialog);
+  await dialog.getByLabel("Ripianifica da").fill("2026-10-15");
+  await dialog.getByLabel("Ripianifica da").dispatchEvent("change");
+  await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "2", exact: true }).click();
+  await dialog.getByRole("checkbox", { name: /Lungo/ }).check();
+  await dialog.getByRole("button", { name: "Genera la proposta" }).click();
+  await expect(dialog.getByRole("button", { name: "Applica e invia" })).toBeEnabled();
+  return dialog;
+}
+const opsOf = (state: ReturnType<typeof createState>) => state.applyCalls.map((c) => `${c.op} ${state.tables.workouts.find((w) => w.id === c.workout_id)!.title}`);
+
+test("«Applica e invia»: approva, manda tutte le settimane e toglie la sostituita dopo la sua sostituta (ADR 0082)", async ({ page }) => {
+  const state = createState();
+  state.claudeResponse = SEND_RESPONSE;
+  await openPlan(page, state);
+  const dialog = await proposeFrom15(page);
+  await expect(dialog.getByText(/approva 2 sedute nuove e manda tutto il periodo/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Applica e invia" }).click();
+
+  await expect(dialog.getByText("Fatto: Intervals.icu è allineato con il piano.")).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "Settimane" }).getByRole("listitem")).toHaveText([/12 ott – 18 ott\s*1 inviata, 2 tolte/, /19 ott – 25 ott\s*1 inviata/]);
+  expect(state.previewCalls).toEqual(["2026-10-12", "2026-10-19"]);
+  // «Forza massima» era annullata; la «Corsa rigenerativa» del 12 e la bozza del 13 sono prima del periodo: non si toccano.
+  expect(opsOf(state)).toEqual(["create Corsa facile", "delete Tempo", "delete Forza massima", "create Corsa media"]);
+  expect(state.tables.workouts.filter((w) => /^Corsa (facile|media)$/.test(String(w.title))).map((w) => w.status)).toEqual(["approved", "approved"]);
+  await dialog.getByRole("button", { name: "Chiudi" }).last().click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: /Apri Corsa facile/ })).toBeVisible();
+});
+
+test("«Applica e invia»: con zone o soglie diverse il piano resta applicato e non parte nulla, nemmeno le rimozioni", async ({ page }) => {
+  const state = createState();
+  state.claudeResponse = SEND_RESPONSE;
+  state.previewBlocked = "Non si invia finché zone e soglie non sono allineate con Intervals.icu: zone diverse. Sistemale dalla tab Anomalie.";
+  await openPlan(page, state);
+  const dialog = await proposeFrom15(page);
+  await dialog.getByRole("button", { name: "Applica e invia" }).click();
+  await expect(dialog.getByText("Il piano è applicato, ma non è partito nulla.")).toBeVisible();
+  await expect(dialog.getByRole("alert")).toContainText("zone diverse");
+  expect(state.applyCalls).toEqual([]);
+  expect(state.tables.workouts.find((w) => w.title === "Corsa facile")!.status).toBe("approved");
+  // Risolto il problema, «Riprova» riparte da lì.
+  state.previewBlocked = null;
+  await dialog.getByRole("button", { name: "Riprova" }).click();
+  await expect(dialog.getByText("Fatto: Intervals.icu è allineato con il piano.")).toBeVisible();
+  expect(state.applyCalls).toHaveLength(4);
+});
+
+test("«Applica e invia»: se la sostituta non parte la vecchia resta, e «Riprova» manda solo ciò che manca", async ({ page }) => {
+  const state = createState();
+  state.claudeResponse = SEND_RESPONSE;
+  await openPlan(page, state);
+  let failures = 1;
+  await page.route("**/functions/v1/intervals-sync", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body?.op !== "create" || !failures) return route.fallback();
+    failures--;
+    return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ error: "Intervals.icu ha risposto 503." }) });
+  });
+  const dialog = await proposeFrom15(page);
+  await dialog.getByRole("button", { name: "Applica e invia" }).click();
+  await expect(dialog.getByText("Il piano è applicato, l'invio non è completo.")).toBeVisible();
+  await expect(dialog.getByText("Intervals.icu ha risposto 503.")).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: /Sedute vecchie che l'atleta vede ancora 1/ })).toBeVisible();
+  expect(opsOf(state)).toEqual(["delete Forza massima", "create Corsa media"]);
+  await dialog.getByRole("button", { name: "Riprova" }).click();
+  await expect(dialog.getByText("Fatto: Intervals.icu è allineato con il piano.")).toBeVisible();
+  expect(opsOf(state).slice(2)).toEqual(["create Corsa facile", "delete Tempo"]);
+});
+
+test("«Applica e invia»: un evento cambiato a mano su Intervals.icu non si cancella; in «Sincronizza settimana» decide il coach", async ({ page }) => {
+  const state = createState();
+  state.claudeResponse = SEND_RESPONSE;
+  state.remoteEvents.set(501, "cambiato");
+  await openPlan(page, state);
+  const dialog = await proposeFrom15(page);
+  await dialog.getByRole("button", { name: "Applica e invia" }).click();
+  await expect(dialog.getByRole("heading", { name: /Cambiate a mano su Intervals.icu 1/ })).toBeVisible();
+  expect(opsOf(state)).not.toContain("delete Tempo");
+  await dialog.getByRole("button", { name: "Chiudi" }).last().click();
+  await page.getByRole("button", { name: "Sincronizza settimana" }).click();
+  await expect(dialog.getByText(/se la rimuovi, quella modifica si perde/)).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "Rimuovi da Intervals.icu" })).not.toBeChecked();
+});
+
+test("«Sincronizza settimana»: la sostituita si toglie dopo la sua sostituta, e resta se quella non può partire (ADR 0082)", async ({ page }) => {
+  const state = createState();
+  const of = (title: string) => state.tables.workouts.find((w) => w.title === title)!;
+  const bike = of("VO2max 5 × 4'");
+  Object.assign(of("Tempo"), { status: "superseded", superseded_by: bike.id });
+  state.tables.workout_sync.find((s) => s.workout_id === of("Tempo").id)!.pending_delete = true;
+  await openPlan(page, state);
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Sincronizza settimana" }).click();
+  // La sostituta è una bozza: la rimozione non è preselezionata, l'annullata sì.
+  await expect(dialog.getByText(/La sostituta non è ancora su Intervals.icu/)).toBeVisible();
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Tempo" }).getByRole("checkbox")).not.toBeChecked();
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Forza massima" }).getByRole("checkbox")).toBeChecked();
+  await dialog.getByRole("button", { name: "Annulla" }).click();
+
+  // Approvata: parte lei, poi la rimozione. Al primo tentativo fallisce, e la vecchia resta.
+  bike.status = "approved";
+  state.failOnceIds.add(String(bike.id));
+  await page.reload();
+  await page.getByRole("button", { name: "Settimana successiva" }).click();
+  await page.getByRole("button", { name: "Sincronizza settimana" }).click();
+  await dialog.getByRole("button", { name: /di cui 2 da rimuovere/ }).click();
+  await expect(dialog.getByText("Resta dov'è: la sostituta non è partita.")).toBeVisible();
+  expect(opsOf(state)).not.toContain("delete Tempo");
+  await dialog.getByRole("button", { name: "Riprova le 2 non riuscite" }).click();
+  await expect(dialog.getByText(/^Tutte le/)).toBeVisible();
+  expect(opsOf(state).slice(-2)).toEqual(["create VO2max 5 × 4'", "delete Tempo"]);
+});
+
+test("«Applica e invia» con «Solo la qualità»: approva la bozza cambiata e la manda; senza chiave si può solo applicare", async ({ page }) => {
+  const state = createState();
+  state.claudeResponse = QUALITY_RESPONSE;
+  await openPlan(page, state);
+  await planAction(page, /Ripianifica da/);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Solo la qualità" }).click();
+  await dialog.getByRole("button", { name: "Genera la proposta" }).click();
+  await dialog.getByRole("button", { name: "Applica e invia" }).click();
+  await expect(dialog.getByText(/^Fatto/)).toBeVisible();
+  expect(opsOf(state)).toContain("create Soglia 4 × 5'");
+  expect(state.previewCalls).toHaveLength(4);
+
+  const noKey = createState();
+  noKey.claudeResponse = QUALITY_RESPONSE;
+  (noKey.tables.athletes[0].data as { integrations: { intervals_icu_api_key: string } }).integrations.intervals_icu_api_key = "";
+  const other = await page.context().newPage();
+  await openPlan(other, noKey);
+  await planAction(other, /Ripianifica da/);
+  const second = other.getByRole("dialog");
+  await second.getByRole("button", { name: "Solo la qualità" }).click();
+  await second.getByRole("button", { name: "Genera la proposta" }).click();
+  await expect(second.getByRole("button", { name: "Applica senza inviare" })).toBeEnabled();
+  await expect(second.getByRole("button", { name: "Applica e invia" })).toHaveCount(0);
+  await expect(second.getByText(/serve la chiave Intervals.icu/)).toBeVisible();
 });
 
 // ---------- Audit A-01: dialoghi di generazione aperti prima che le sedute siano caricate ----------
@@ -400,12 +553,12 @@ test("proposta in sospeso ripresa dopo un ricaricamento: confronto e applicazion
   await page.goto("./#/atleta/ATL00001/piano?dialogo=ripianifica");
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Carico le sedute dell'atleta…")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toHaveCount(0);
 
   release();
   // La seduta bloccata e scelta nella proposta resta: nell'anteprima è «Mantenuta».
   await expect(dialog.locator(".diff-item", { hasText: "Tempo" })).toContainText("Mantenuta");
-  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toBeEnabled();
 });
 
 test("proposta ripresa: le sedute bloccate, aggiunte o spostate dopo la richiesta restano e sono segnalate (ADR 0073)", async ({ page }) => {
@@ -433,7 +586,7 @@ test("proposta ripresa: le sedute bloccate, aggiunte o spostate dopo la richiest
   await page.goto(`./#/atleta/${ATHLETE_ID}/piano?dialogo=ripianifica`);
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("alert")).toContainText("Non riesco a leggere le modifiche alle sedute");
-  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toHaveCount(0);
   fail = false;
   await dialog.getByRole("button", { name: "Riprova" }).click();
 
@@ -442,7 +595,7 @@ test("proposta ripresa: le sedute bloccate, aggiunte o spostate dopo la richiest
   await expect(note.getByRole("listitem")).toHaveText(["Tempo, giovedì 15 ott", "Aggiunta dal coach, venerdì 16 ott", "Lungo, sabato 17 ott"]);
   for (const title of ["Tempo", "Aggiunta dal coach", "Lungo"]) await expect(dialog.locator(".diff-item", { hasText: title })).toContainText("Mantenuta");
   await expect(dialog.locator(".diff-item", { hasText: "Corsa nuova" })).toContainText("Sostituita");
-  await dialog.getByRole("button", { name: "Applica la nuova programmazione" }).click();
+  await dialog.getByRole("button", { name: "Applica senza inviare" }).click();
   await expect(dialog).toBeHidden();
   expect(["Tempo", "Lungo", "Aggiunta dal coach"].map((t) => byTitle(t).status)).toEqual(["approved", "approved", "approved"]);
 });
@@ -494,7 +647,7 @@ test("storico inviato a Claude: da Intervals.icu, o dai feedback se non risponde
   const generate = async () => {
     await planAction(page, "Prosegui il piano");
     await dialog.getByRole("button", { name: "Genera la proposta" }).click();
-    await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toBeVisible();
     await dialog.getByRole("button", { name: "Scarta la proposta" }).click();
     return String(state.tables.plan_generations.at(-1)!.user_prompt);
   };
@@ -553,11 +706,11 @@ test("tabella dei minuti: il coach decide, PCoach calcola e ci porta le sedute; 
   await expect.poll(() => generation.targets.level.running.total).toBe(180);
   expect(state.tables.plan_generations).toHaveLength(1);
   await page.reload();
-  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toBeVisible();
   await dialog.getByText("Modifica i minuti").click();
   await expect(level).toHaveValue("180");
   await expect(second).toHaveValue("150");
-  await dialog.getByRole("button", { name: "Applica la nuova programmazione" }).click();
+  await dialog.getByRole("button", { name: "Applica senza inviare" }).click();
   await expect(dialog).toBeHidden();
   const [first, next] = (state.tables.training_plans.at(-1)! as Record<string, any>).weeks_meta;
   expect(first.minutes.running).toEqual({ total: 180, long: 70, kind: "carico" });
@@ -597,7 +750,7 @@ test("Ripianifica, solo i minuti: le stesse sedute, senza Claude, con le settima
   await long.fill("80");
   await long.blur();
   await expect(dialog.locator(".diff-item", { hasText: "Lungo" })).toContainText("1 h 20 min");
-  await dialog.getByRole("button", { name: "Applica i minuti" }).click();
+  await dialog.getByRole("button", { name: "Applica senza inviare" }).click();
   await expect(page.getByText(/3 sedute aggiornate/)).toBeVisible();
   await expect(dialog).toBeHidden();
 
@@ -639,7 +792,7 @@ test("Ripianifica, solo la qualità: Claude riscrive le stesse sedute; ripresa e
   bike.revision = 2;
   await page.reload();
   await expect(dialog.getByText(/è cambiata dopo la richiesta: resta com'è/)).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Applica la qualità" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toBeDisabled();
   bike.revision = 1;
   await page.reload();
   // Il coach può lasciare fuori una seduta: resta com'era, anche dopo un ricaricamento, e i minuti da Z4 in su tornano quelli di prima.
@@ -648,12 +801,12 @@ test("Ripianifica, solo la qualità: Claude riscrive le stesse sedute; ripresa e
   await expect(pick).toBeChecked();
   await pick.uncheck();
   await expect(dialog.getByText("0 sedute cambiano, 4 restano come sono")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Applica la qualità" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toBeDisabled();
   await expect.poll(() => generation.targets.skipped).toEqual([bike.id]);
   await page.reload();
   await expect(pick).not.toBeChecked();
   await pick.check();
-  await dialog.getByRole("button", { name: "Applica la qualità" }).click();
+  await dialog.getByRole("button", { name: "Applica senza inviare" }).click();
   await expect(page.getByText(/Una seduta aggiornata/)).toBeVisible();
   expect(bike).toMatchObject({ title: "Soglia 4 × 5'", planned_date: "2026-10-13", status: "draft", revision: 2, primary_target: "power" });
   expect(generation.status).toBe("applied");
@@ -706,7 +859,7 @@ test("minuti: rientro prudente, minuti impossibili e disciplina vuota lasciata a
   await dialog.getByLabel(/Rientro prudente: riparte dal 75%/).check();
   await expect(dialog.getByLabel("9 nov, corsa (min)", { exact: true })).toHaveValue("150");
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();
-  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toBeVisible();
   const prompt = String(state.tables.plan_generations[0].user_prompt);
   // 60' di lungo superano il 110% delle corse da 45' in programma prima del periodo: il rientro le rispetta.
   expect(prompt).toContain('"senza_qualita":true,"running":{"minuti":150,"lungo_min":49,"sedute":3}');
@@ -743,13 +896,13 @@ test("«Modifica i parametri» chiede conferma prima di scartare la proposta di 
   await openPeriod(dialog);
   await dialog.getByRole("group", { name: "Settimane da generare" }).getByRole("button", { name: "1", exact: true }).click();
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();
-  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toBeVisible();
 
   await dialog.getByRole("button", { name: "Modifica i parametri" }).click();
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("perdi la proposta di Claude");
   await confirm.getByRole("button", { name: "Tieni la proposta" }).click();
-  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toBeVisible();
   expect(state.tables.plan_generations[0].status).toBe("proposed");
 
   await dialog.getByRole("button", { name: "Modifica i parametri" }).click();
@@ -1144,14 +1297,14 @@ test("fasi prima di generare: «Riparti da carico 1» cambia il calendario per C
   await dialog.getByRole("button", { name: "Riparti da carico 1" }).click();
   await expect(phases).toHaveText([/9 nov – 15 nov: Carico 1 di 3/, /Carico 2 di 3/, /Carico 3 di 3/, /Scarico/]);
   await dialog.getByRole("button", { name: "Genera la proposta" }).click();
-  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toBeVisible();
   const generation = state.tables.plan_generations[0];
   expect(generation.cycle_restart).toBe(true);
   expect(generation.user_prompt).toContain('"data":"2026-11-09","giorno":"lunedì","disponibile":true,"durata_massima_min":null,"attivita_prevista":"","settimana":1,"fase":"carico 1 di 3"');
 
   await page.reload();
-  await expect(dialog.getByRole("button", { name: "Applica la nuova programmazione" })).toBeVisible();
-  await dialog.getByRole("button", { name: "Applica la nuova programmazione" }).click();
+  await expect(dialog.getByRole("button", { name: "Applica senza inviare" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Applica senza inviare" }).click();
   await expect(dialog).toBeHidden();
   const plan = state.tables.training_plans.at(-1)!;
   expect(plan.weeks_meta.map((m: { cycle_week?: number }) => m.cycle_week)).toEqual([1, 2, 3, 4]);

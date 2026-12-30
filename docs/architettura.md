@@ -41,9 +41,9 @@ app/
     components/
       ui/        Componenti generici riutilizzabili (toast, dialog di conferma, IconButton, sezioni comprimibili, indice, guida, stato del salvataggio, ...)
       domain/    Componenti specifici del dominio PCoach (scheda atleta, sidebar, grafico carico, ...)
-    composables/ Logica riutilizzabile con stato reattivo (toast, dialog di conferma, stato mobile sidebar, livelli nella query dell'URL, ...)
+    composables/ Logica riutilizzabile con stato reattivo (toast, dialog di conferma, stato mobile sidebar, invio del piano, livelli nella query dell'URL, ...)
     constants.ts Opzioni condivise tra componenti (discipline, obiettivi, ...), prompt predefiniti e helper di presentazione (formatDate, formatSigned, icone ed etichette delle discipline)
-    domain/      Funzioni pure delle sedute (e test dei moduli condivisi del feedback): calendario e vincoli di disponibilità, settimane e ciclo di carico, minuti di ogni settimana e riallineamento delle sedute, storico di allenamento, avvisi sul piano, lettura della proposta di Claude e differenze di una rigenerazione, stati derivati
+    domain/      Funzioni pure delle sedute (e test dei moduli condivisi del feedback): calendario e vincoli di disponibilità, settimane e ciclo di carico, minuti di ogni settimana e riallineamento delle sedute, storico di allenamento, avvisi sul piano, invio di un periodo a Intervals.icu, lettura della proposta di Claude e differenze di una rigenerazione, stati derivati
     stores/      Pinia: athletes.ts (schede atleti, CRUD, polling), workouts.ts (sedute, piani e stato di sincronizzazione dell'atleta aperto), reviews.ts (valutazioni settimanali dell'atleta aperto), todo.ts (cosa c'è da fare per tutti gli atleti), settings.ts (impostazioni globali del coach), auth.ts (sessione del coach)
     services/    Accesso a sistemi esterni: supabase.ts, intervals.ts (lettura del carico), intervalsSync.ts (Edge Function intervals-sync), feedback.ts (azioni del coach sulla Edge Function weekly-feedback), claude.ts, planPrompt.ts
     help/        fieldHelp.ts: testi d'aiuto dei campi, con cosa va a Claude; guide.ts: la guida di ogni gruppo di dati (verificati da fieldHelp.test.ts)
@@ -88,6 +88,7 @@ supabase/
   migrations/0022_cronologia_scelta_attivita.sql  scelta delle attività nella cronologia della seduta
   migrations/0023_minuti_decisi_dal_coach.sql  minuti decisi dal coach salvati con la generazione, regole di «Minuti e carico»
   migrations/0024_ripianifica_mirata.sql  update_workouts: contenuto di sedute esistenti e settimane del piano, tutto o niente
+  migrations/0025_impronta_evento_remoto.sql  impronta dell'evento su Intervals.icu dopo l'invio
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```
 
@@ -126,6 +127,7 @@ App.vue
      │    │    ├─ domain/MinutesWhy.vue         (sotto la tabella: il conto del livello e il motivo di ogni settimana)
      │    │    ├─ domain/UpdatePreview.vue      (anteprima di «Ripianifica» solo i minuti o solo la qualità, con la scelta delle sedute)
      │    │    ├─ domain/HardWeeks.vue          (nell'anteprima: minuti da Z4 in su di ogni settimana, prima e dopo)
+     │    │    ├─ domain/SendReport.vue         (nel dialogo di generazione: avanzamento ed esito di «Applica e invia»)
      │    │    └─ domain/SyncWeekDialog.vue     (Sincronizza settimana: anteprima, scelte, esito per riga)
      │    ├─ Profilo: ui/PageSection.vue per ogni sezione, ui/SectionNav.vue (indice), ui/GuidePanel.vue (?guida=);
      │    │    l'editor tiene ordine, riepiloghi e stato condiviso, il contenuto di ogni sezione è una componente
@@ -190,6 +192,7 @@ PlanTab: con modifiche non salvate alla scheda chiede «Salva e genera» oppure 
   → risposta salvata nella generazione → domain/regeneration.ts parseProposal (date nel periodo, metrica per disciplina, sedute portate ai minuti decisi)
   → anteprima: regenerationDiff (mantenute, sostituite, aggiunte, tolte)
   → conferma del coach → rpc apply_plan_generation (una transazione)
+  → con «Applica e invia»: approvazione, preview di tutte le settimane, apply una seduta alla volta (domain/sendPlan.ts)
 ```
 La funzione SQL:
 - chiude il piano attivo e ne apre uno nuovo;

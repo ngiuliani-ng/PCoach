@@ -94,15 +94,24 @@ Le zone si riferiscono a quelle impostate sull'account Intervals.icu dell'atleta
 - **Modificata o spostata dopo l'invio**, oppure **invio precedente fallito**: si aggiorna per id.
 - **Zone o soglie non allineate** con Intervals.icu, o soglia mancante nella scheda: le sedute da creare o aggiornare sono bloccate con il motivo; le rimozioni restano possibili ([decisioni/0033](decisioni/0033-zone-e-soglie-bloccano-l-invio.md)). Con il solo Sweet Spot diverso sono bloccate soltanto le sedute che lo usano.
 - **Contenuto da inviare diverso da quello inviato** (impronta `synced_hash`, per esempio dopo una correzione della conversione o per un invio precedente all'impronta): si aggiorna per id. Le sedute svolte non si confrontano.
-- **Modificata su Intervals.icu** (`updated` diverso dall'ultimo noto): conflitto. Il coach sceglie se sovrascrivere o lasciarla com'è; non c'è mai sovrascrittura silenziosa.
+- **Modificata su Intervals.icu**: `updated` diverso dall'ultimo noto e nome, testo, giorno o sport diversi da quelli dell'evento dopo l'invio (impronta `remote_hash`). `updated` da solo non basta: cambia per tutti gli eventi futuri anche quando su Intervals.icu cambia una soglia. È un conflitto. Il coach sceglie se sovrascrivere o lasciarla com'è; non c'è mai sovrascrittura silenziosa.
 - **Sparita da Intervals.icu**: il coach sceglie se ricrearla.
-- **Annullata o sostituita, ancora su Intervals.icu**: la rimozione è preselezionata, elencata a parte e contata nel pulsante di conferma.
+- **Annullata o sostituita, ancora su Intervals.icu**: la rimozione è preselezionata, elencata a parte e contata nel pulsante di conferma, e parte dopo gli invii. Non è preselezionata se l'evento è stato cambiato su Intervals.icu dopo l'ultimo invio, o se la sostituta non è sul calendario e non parte in questo invio; se la sostituta doveva partire e non riesce, la vecchia resta.
 - **Svolta**: non si modifica né si rimuove.
 - **Invariata**: nessuna operazione.
 
 Eliminare o annullare una seduta in PCoach non rimuove mai da solo l'evento remoto.
 
 **Esecuzione**: un'operazione per seduta, in sequenza, con timeout e nuovi tentativi (vedi [backend.md](backend.md#intervals-sync-edge-function)). L'esito è mostrato riga per riga, con «Riprova» solo sulle non riuscite.
+
+<a id="applica-e-invia"></a>**«Applica e invia»** (`domain/sendPlan.ts`, `composables/useSendPlan.ts`, decisione in [decisioni/0082](decisioni/0082-applica-e-invia.md)): dall'anteprima di una proposta manda tutto il periodo, con le stesse operazioni.
+1. Applica la proposta e approva le sedute nuove, o le bozze appena cambiate, senza nulla da verificare. Le bozze mantenute restano bozze.
+2. Legge tutte le settimane (`preview`). Con zone o soglie diverse si ferma: non parte nulla, nemmeno le rimozioni.
+3. Settimana per settimana crea e aggiorna, poi rimuove. Una sostituita si toglie solo se la sostituta finale (`superseded_by` seguito fino all'ultima) è sul calendario o è appena partita; se non c'è o è annullata, si toglie subito. Con la sostituta spostata in una settimana dopo, la rimozione parte con quella.
+4. Non tocca gli eventi cambiati o spariti su Intervals.icu: li elenca, e decide il coach in «Sincronizza settimana».
+5. Dopo tre errori di fila si ferma. «Riprova» rifà la lettura e manda solo ciò che manca.
+
+Si lavora solo sulle sedute del periodo: quelle di prima, anche nella stessa settimana, non partono. Se la pagina si chiude a metà, ciò che manca compare in «Da fare» nelle due settimane prima.
 
 ## Intervals.icu: sedute svolte a mano
 

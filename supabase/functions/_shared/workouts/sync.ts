@@ -20,6 +20,8 @@ export interface SyncRow {
   last_warning: string | null;
   /** Impronta del contenuto inviato (ADR 0032); null per gli invii precedenti all'impronta. */
   synced_hash?: string | null;
+  /** Impronta dell'evento su Intervals.icu dopo l'invio (ADR 0082); null per gli invii precedenti. */
+  remote_hash?: string | null;
 }
 
 export interface SyncableWorkout extends WorkoutContent {
@@ -33,6 +35,8 @@ export interface SyncableWorkout extends WorkoutContent {
 export interface RemoteEventState {
   id: number;
   updated: string | null;
+  /** Impronta di nome, testo, giorno e sport com'e' ora su Intervals.icu. */
+  hash?: string | null;
 }
 
 export interface RemoteSnapshot {
@@ -77,6 +81,16 @@ export type LocalSyncState =
 export function contentChanged(w: SyncableWorkout, row: SyncRow | null | undefined): boolean {
   if (!row || row.remote_event_id == null || w.completed_at || w.status !== "approved") return false;
   return row.synced_hash !== intervalsPayloadHash(buildIntervalsEvent(w.id, w));
+}
+
+/**
+ * L'evento e' stato cambiato a mano su Intervals.icu dopo l'ultimo invio. `updated` cambia anche quando
+ * Intervals.icu ricalcola gli eventi (ad esempio per una soglia nuova): se nome, testo, giorno e sport sono quelli
+ * inviati, non e' una modifica. Senza le due impronte vale il solo `updated`.
+ */
+export function changedRemotely(row: SyncRow | null | undefined, event: RemoteEventState | undefined): boolean {
+  if (!event?.updated || !row?.remote_updated || event.updated === row.remote_updated) return false;
+  return !event.hash || !row.remote_hash || event.hash !== row.remote_hash;
 }
 
 /** Stato di sincronizzazione noto senza interrogare Intervals.icu (per badge e filtri). */
@@ -136,9 +150,7 @@ export function classifySyncOp(
   function classifyApproved(): SyncOp {
     if (remoteId == null) return op("create", row?.create_uncertain ? "uncertain" : row?.state === "error" ? "retry" : "");
     if (missing) return op("remote_missing", "", true);
-    if (remoteEvent && row?.remote_updated && remoteEvent.updated && remoteEvent.updated !== row.remote_updated) {
-      return op("conflict", "", true);
-    }
+    if (changedRemotely(row, remoteEvent)) return op("conflict", "", true);
     if (row?.state === "error") return op("update", "retry");
     if (w.revision > (row?.synced_revision ?? 0)) return op("update", `${row?.synced_revision ?? 0}:${w.revision}`);
     if (row?.synced_date && row.synced_date !== w.planned_date) return op("update", "moved");

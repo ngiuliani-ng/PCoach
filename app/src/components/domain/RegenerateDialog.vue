@@ -4,7 +4,8 @@
 // cambia solo i minuti, senza Claude, o solo la qualita' (ADR 0081). Tre passi:
 // 1. parametri: periodo, minuti di ogni settimana (ADR 0077), indicazioni, sedute da mantenere;
 // 2. proposta di Claude, salvata subito in plan_generations (si ritrova dopo un ricaricamento);
-// 3. anteprima delle differenze e applicazione in un'unica transazione (apply_plan_generation).
+// 3. anteprima delle differenze e applicazione in un'unica transazione (apply_plan_generation);
+// 4. con «Applica e invia», approvazione e invio di tutto il periodo a Intervals.icu (ADR 0082).
 // Nulla cambia finche' il coach non applica la proposta.
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
@@ -41,12 +42,14 @@ import MinutesTable from "./MinutesTable.vue";
 import MinutesWhy from "./MinutesWhy.vue";
 import UpdatePreview from "./UpdatePreview.vue";
 import HardWeeks from "./HardWeeks.vue";
+import SendReport from "./SendReport.vue";
+import { useSendPlan } from "../../composables/useSendPlan";
 import InfoToggle from "../ui/InfoToggle.vue";
 import { cautiousWeeks, goalRace, hardMinutes, lastQuality, methodIssue, methodWeeks, seasonForPrompt } from "../../domain/qualityGuide";
 import { buildUpdatePayload, minutesOnly, onRaceDay, qualityToRewrite, readQuality, updatedWeeks, type ReplanScope, type RequestedWorkout, type SavedTargets, type UpdatePreview as Updates } from "../../domain/replanScope";
 import { currentThresholds } from "@shared/workouts/thresholds.ts";
 import type { NewWorkout } from "../../domain/workoutDraft";
-import { ChevronLeft, ChevronRight, LoaderCircle, RotateCcw, Sparkles, X } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, CloudUpload, LoaderCircle, RotateCcw, Sparkles, X } from "lucide-vue-next";
 
 const props = defineProps<{ kind: GenerationKind }>();
 const emit = defineEmits<{ (e: "close"): void; (e: "applied", fromDate: string): void }>();
@@ -55,9 +58,12 @@ const store = useWorkoutsStore();
 const athletes = useAthletesStore();
 const settings = useSettingsStore();
 const root = ref<HTMLElement | null>(null);
-useModalFocus(root, () => { if (!busy()) emit("close"); });
-// Durante la chiamata a Claude o l'applicazione il dialogo non si chiude, nemmeno con «indietro».
-const busy = () => starting.value || step.value === "generating" || applying.value;
+useModalFocus(root, () => { if (!busy()) close(); });
+const { state: sendState, running: sending, canRetry, run: sendPlan, retry } = useSendPlan();
+// Durante la chiamata a Claude, l'applicazione o l'invio il dialogo non si chiude, nemmeno con «indietro».
+const busy = () => starting.value || step.value === "generating" || applying.value || sending.value;
+/** Dopo «Applica e invia» il piano e' gia' applicato: chiudendo si va alla sua prima settimana. */
+const close = () => (step.value === "sending" ? emit("applied", fromDate.value) : emit("close"));
 onBeforeRouteUpdate((to) => to.query.dialogo !== undefined || !busy());
 onBeforeRouteLeave(() => !busy());
 
@@ -81,7 +87,7 @@ const requested = ref<RequestedWorkout[]>([]);
 /** Sedute riscritte che il coach non vuole applicare: restano com'erano. */
 const skipped = ref<string[]>([]);
 
-type Step = "params" | "generating" | "paste" | "preview";
+type Step = "params" | "generating" | "paste" | "preview" | "sending";
 const step = ref<Step>("params");
 // Valorizzata all'inizializzazione, quando sedute e piani dell'atleta sono caricati (audit A-01).
 const fromDate = ref("");
@@ -519,7 +525,24 @@ const remoteRemovals = computed(() =>
 );
 const oldPlan = computed(() => store.activePlan);
 
-async function apply() {
+// ---------- «Applica e invia» (ADR 0082) ----------
+const hasKey = computed(() => !!profile.value.integrations?.intervals_icu_api_key?.trim());
+/** Che cosa fanno i due pulsanti con questa proposta. */
+const sendText = computed(() => {
+  if (!hasKey.value) return "Per inviare le sedute serve la chiave Intervals.icu dell'atleta, nel Profilo.";
+  const rest = "«Applica senza inviare» si ferma prima: invii tu con «Sincronizza settimana».";
+  if (!proposal.value) return `«Applica e invia» approva le sedute cambiate e manda tutto il periodo a Intervals.icu. ${rest}`;
+  const all = proposal.value.workouts.length;
+  const review = proposal.value.workouts.filter((w) => w.needs_review).length;
+  const n = all - review;
+  return `«Applica e invia» approva ${n === 1 ? "una seduta nuova" : `${n} sedute nuove`} e manda tutto il periodo a Intervals.icu.${review ? ` ${review === 1 ? "Una da verificare resta" : `${review} da verificare restano`} in bozza.` : ""} ${rest}`;
+});
+function send(approve: string[]) {
+  step.value = "sending";
+  return sendPlan({ athleteId: athleteId.value, from: fromDate.value, to: endDate.value, approve });
+}
+
+async function apply(andSend: boolean) {
   // Mai applicare una proposta confrontata con sedute non caricate o lette con errore (audit A-01).
   if (!proposal.value || !generationId.value || applying.value || !dataReady.value) return;
   applying.value = true;
@@ -536,15 +559,17 @@ async function apply() {
     if (result.message.includes("ricalcola")) step.value = "params";
     return;
   }
+  if (andSend) return send(store.workouts.filter((w) => w.generation_id === generationId.value).map((w) => w.id));
   const added = payload.insert.length;
   showToast(`Nuova programmazione applicata: ${added} ${added === 1 ? "seduta" : "sedute"} in bozza.`);
   emit("applied", fromDate.value);
 }
 
-async function applyUpdates() {
+async function applyUpdates(andSend: boolean) {
   if (!updates.value || applying.value || !dataReady.value) return;
   applying.value = true;
   const minutes = scoped.value === "minutes";
+  const changedIds = chosen.value.map((c) => c.old.id);
   const earlier = earlierInWeek(fromDate.value, todayISO(), history.value, store.workouts, pace.value);
   const metas = minutes ? updatedWeeks(store.plans, planned.value, (start) => {
     const row = minutesTable.value.find((w) => w.weekStart === start);
@@ -553,10 +578,14 @@ async function applyUpdates() {
   const result = await store.applyUpdates(buildUpdatePayload(athleteId.value, scoped.value, minutes ? null : generationId.value, chosen.value, metas));
   applying.value = false;
   if (!result.ok) { showToast(result.message, "error"); return; }
+  if (andSend) return send(changedIds);
   const n = result.value;
   showToast(!n ? "Minuti delle settimane aggiornati: nessuna seduta è cambiata." : `${n === 1 ? "Una seduta aggiornata" : `${n} sedute aggiornate`}. Quelle già su Intervals.icu si inviano di nuovo con «Sincronizza settimana».`);
   emit("applied", fromDate.value);
 }
+
+const canApply = computed(() => !applying.value && dataReady.value && (scoped.value !== "quality" || chosen.value.length > 0));
+const applyAny = (andSend: boolean) => (scoped.value === "all" ? apply(andSend) : applyUpdates(andSend));
 
 // Tornare ai parametri richiede una nuova proposta: quella attuale viene scartata. Una proposta di Claude
 // (o una risposta incollata) e' lavoro che costa tempo: si scarta solo con una conferma (decisione D-01, audit A-07).
@@ -593,13 +622,14 @@ function dayLabel(date: string) {
       <header class="dialog-head">
         <div>
           <h2 id="regen-title">{{ TITLES[kind] }}</h2>
-          <p>{{ step === "preview" ? "Controlla cosa cambia prima di applicare." : replan ? "Scegli da quando ripartire e cosa tenere." : kind === "continue" ? "Le nuove settimane si aggiungono dopo il piano attivo, senza cambiarlo." : "Scegli da quando partire e per quante settimane." }}</p>
+          <p>{{ step === "sending" ? (sending ? "Le modifiche sono nel piano. Ora vanno a Intervals.icu." : "Le modifiche sono nel piano. Ecco com'è andato l'invio.") : step === "preview" ? "Controlla cosa cambia prima di applicare." : replan ? "Scegli da quando ripartire e cosa tenere." : kind === "continue" ? "Le nuove settimane si aggiungono dopo il piano attivo, senza cambiarlo." : "Scegli da quando partire e per quante settimane." }}</p>
         </div>
-        <button v-if="!busy()" type="button" class="icon-btn" aria-label="Chiudi" @click="emit('close')"><X :size="18" aria-hidden="true" /></button>
+        <button v-if="!busy()" type="button" class="icon-btn" aria-label="Chiudi" @click="close"><X :size="18" aria-hidden="true" /></button>
       </header>
 
       <div class="dialog-body">
-        <template v-if="!initialized || !dataReady">
+        <SendReport v-if="step === 'sending'" :send="sendState" />
+        <template v-else-if="!initialized || !dataReady">
           <template v-if="store.loadError">
             <div class="drawer-note error" role="alert">{{ store.loadError }} Finché le sedute non sono lette, la proposta non si prepara né si applica.</div>
             <button type="button" class="secondary" :disabled="store.loading" @click="store.reload()"><RotateCcw :size="16" aria-hidden="true" />Riprova</button>
@@ -682,7 +712,7 @@ function dayLabel(date: string) {
             <h3>Sedute dal {{ formatDate(fromDate, false) }} al {{ formatDate(endDate, false) }} <span class="count">{{ candidates.length }}</span></h3>
             <!-- Ogni frase su una riga propria, a tutta larghezza (ADR 0062). -->
             <p class="helper-text keep-help">Le sedute che mantieni vengono passate a Claude come vincoli fissi. Quelle prima del {{ formatDate(fromDate, false) }}<template v-if="after.length"> e dopo il {{ formatDate(endDate, false) }}</template> non vengono toccate.</p>
-            <p v-if="anyRemote" class="helper-text keep-help">Se sostituisci una seduta già su Intervals.icu, la rimozione ti verrà proposta in «Sincronizza settimana».</p>
+            <p v-if="anyRemote" class="helper-text keep-help">Se sostituisci una seduta già su Intervals.icu, si toglie quando parte quella nuova.</p>
             <div class="op-list keep-list">
               <label v-for="w in candidates" :key="w.id">
                 <input type="checkbox" :checked="isKept(w)" :disabled="isForcedKeep(w)" @change="keep[w.id] = ($event.target as HTMLInputElement).checked" />
@@ -722,6 +752,7 @@ function dayLabel(date: string) {
           </details>
           <UpdatePreview v-if="updates.changes.length" :changes="updates.changes" :structure="scoped === 'quality'" :skipped="scoped === 'quality' ? skipped : undefined" @toggle="toggleSkip" />
           <p class="helper-text">Cambiano le stesse sedute, con la loro cronologia: quelle approvate restano approvate.</p>
+          <p class="helper-text">{{ sendText }}</p>
         </template>
 
         <template v-else-if="proposal">
@@ -750,7 +781,7 @@ function dayLabel(date: string) {
           </details>
           <div v-if="remoteRemovals" class="drawer-note warn">
             {{ remoteRemovals === 1 ? "Una seduta sostituita o tolta è" : `${remoteRemovals} sedute sostituite o tolte sono` }} già su Intervals.icu.
-            Applicando la proposta {{ remoteRemovals === 1 ? "verrà segnata" : "verranno segnate" }} «Da rimuovere»: la rimozione avviene solo quando confermi «Sincronizza settimana».
+            Con «Applica e invia» {{ remoteRemovals === 1 ? "si toglie quando è arrivata la sua sostituta" : "si tolgono quando sono arrivate le sostitute" }}; con «Applica senza inviare» {{ remoteRemovals === 1 ? "la togli" : "le togli" }} da «Sincronizza settimana».
           </div>
           <div class="op-list">
             <div v-for="d in diff" :key="d.date" class="diff-day">
@@ -766,9 +797,10 @@ function dayLabel(date: string) {
             </div>
           </div>
           <p class="helper-text">
-            Le sedute nuove arrivano come bozze da approvare. Quelle sostituite restano nello storico<template v-if="oldPlan">, nel piano «{{ oldPlan.name }}»<template v-if="oldPlan.start_date < fromDate">, che verrà chiuso al {{ formatDate(addDaysISO(fromDate, -1), false) }}</template></template>.
+            Le sedute sostituite restano nello storico<template v-if="oldPlan">, nel piano «{{ oldPlan.name }}»<template v-if="oldPlan.start_date < fromDate">, che verrà chiuso al {{ formatDate(addDaysISO(fromDate, -1), false) }}</template></template>.
             <template v-if="after.length">{{ after.length === 1 ? "La seduta" : `Le ${after.length} sedute` }} dopo il {{ formatDate(endDate, false) }} {{ after.length === 1 ? "resta com'è" : "restano come sono" }}.</template>
           </p>
+          <p class="helper-text">{{ sendText }}</p>
         </template>
       </div>
 
@@ -787,8 +819,13 @@ function dayLabel(date: string) {
           <button type="button" class="ghost dialog-left" :disabled="applying" @click="backToParams"><ChevronLeft :size="16" aria-hidden="true" />Modifica i parametri</button>
           <button v-if="scoped === 'minutes'" type="button" class="secondary" :disabled="applying" @click="emit('close')">Annulla</button>
           <button v-else type="button" class="secondary" :disabled="applying" @click="discard">Scarta la proposta</button>
-          <button v-if="scoped === 'all'" type="button" class="primary" :disabled="applying || !dataReady" @click="apply">{{ applying ? "Applicazione in corso…" : "Applica la nuova programmazione" }}</button>
-          <button v-else type="button" class="primary" :disabled="applying || !dataReady || (scoped === 'quality' && !chosen.length)" @click="applyUpdates">{{ applying ? "Applicazione in corso…" : scoped === "minutes" ? "Applica i minuti" : "Applica la qualità" }}</button>
+          <button type="button" :class="hasKey ? 'secondary' : 'primary'" :disabled="!canApply" @click="applyAny(false)">Applica senza inviare</button>
+          <button v-if="hasKey" type="button" class="primary" :disabled="!canApply" @click="applyAny(true)"><CloudUpload :size="16" aria-hidden="true" />{{ applying ? "Applicazione in corso…" : "Applica e invia" }}</button>
+        </template>
+        <button v-else-if="step === 'sending' && sending" type="button" class="secondary" disabled>Invio in corso…</button>
+        <template v-else-if="step === 'sending'">
+          <button v-if="canRetry" type="button" class="secondary" @click="retry"><RotateCcw :size="16" aria-hidden="true" />Riprova</button>
+          <button type="button" class="primary" @click="close">Chiudi</button>
         </template>
       </footer>
     </div>

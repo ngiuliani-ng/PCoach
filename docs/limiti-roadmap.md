@@ -36,7 +36,8 @@ Le zone delle sedute si riferiscono a quelle dell'account Intervals.icu dell'atl
   - come Intervals.icu interpreta il testo per nuoto e palestra.
 
   L'avviso sul numero di step letti segnala i casi anomali.
-- **Una settimana alla volta**: niente sincronizzazione automatica né di più settimane insieme, per scelta: ogni scrittura sul calendario dell'atleta passa da un'anteprima confermata.
+- **Nessun invio automatico**, per scelta: ogni scrittura sul calendario dell'atleta parte da un'anteprima confermata, quella della proposta con «Applica e invia» (tutto il periodo) o quella di «Sincronizza settimana» (una settimana alla volta, [decisioni/0082](decisioni/0082-applica-e-invia.md)).
+- **Seduta vecchia cambiata a mano su Intervals.icu e poi sostituita**: «Applica e invia» manda la nuova e non cancella la vecchia, quindi l'atleta le vede entrambe finché il coach non decide in «Sincronizza settimana».
 
 ## Rate limit Intervals.icu
 

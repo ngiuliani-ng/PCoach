@@ -5,7 +5,8 @@
 import { computed, onMounted, ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import type { RemoteSnapshot, SyncOp, SyncOpKind } from "@shared/workouts/sync.ts";
-import { classifyWeek, isRunnable } from "@shared/workouts/sync.ts";
+import { changedRemotely, classifyWeek, isRunnable } from "@shared/workouts/sync.ts";
+import { eventOf, waitsFor } from "../../domain/sendPlan";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
@@ -56,7 +57,17 @@ function classify(remote: RemoteSnapshot, blocked: string | null, sweetSpotBlock
   });
   // Zone o soglie non allineate (ADR 0033): da creare e da aggiornare restano bloccate;
   // con la sola SS diversa, solo le sedute che la usano (ADR 0063).
-  return classifyWeek(scope, store.syncRows, remote, blocked, sweetSpotBlocked);
+  const list = classifyWeek(scope, store.syncRows, remote, blocked, sweetSpotBlocked);
+  // Rimozioni non preselezionate (ADR 0082): l'evento e' stato cambiato a mano, o la sostituta non e' sul calendario
+  // e non parte nemmeno adesso. Il coach puo' sceglierle lo stesso.
+  for (const op of list.filter((o) => o.kind === "delete")) {
+    if (changedRemotely(store.syncRows[op.workoutId], eventOf(store.syncRows[op.workoutId], remote))) Object.assign(op, { detail: "changed", selected: false });
+    else {
+      const heir = waitsFor(workout(op.workoutId), store.byId, store.syncRows, remote.missingIds);
+      if (heir && !list.some((o) => o.workoutId === heir && isRunnable(o))) Object.assign(op, { detail: "waiting", selected: false });
+    }
+  }
+  return list;
 }
 onMounted(load);
 
@@ -94,7 +105,10 @@ function detail(op: SyncOp): string {
     }
     case "conflict": return "Su Intervals.icu è stata cambiata dopo l'ultimo invio.";
     case "remote_missing": return "Su Intervals.icu non esiste più: forse l'ha rimossa l'atleta.";
-    case "delete": return w.status === "superseded" ? "Sostituita da una rigenerazione." : "Annullata in PCoach.";
+    case "delete":
+      return op.detail === "changed" ? "Su Intervals.icu è stata cambiata dopo l'ultimo invio: se la rimuovi, quella modifica si perde."
+        : op.detail === "waiting" ? "La sostituta non è ancora su Intervals.icu: se la rimuovi, l'atleta resta senza."
+          : w.status === "superseded" ? "Sostituita da una rigenerazione." : "Annullata in PCoach.";
     case "blocked": return op.detail;
     case "skip_draft": return w.needs_review || "Bozza: approvala per inviarla.";
     default:
@@ -107,10 +121,16 @@ function applyKind(op: SyncOp): ApplyOp {
 const DONE_TEXT: Record<ApplyOp, string> = { create: "Creata", update: "Aggiornata", overwrite: "Sovrascritta", recreate: "Ricreata", delete: "Rimossa" };
 
 async function run(only?: SyncOp[]) {
-  const todo = only ?? runnable.value;
+  // Le rimozioni per ultime: se la sostituta non parte, l'atleta tiene la seduta di prima (ADR 0082).
+  const todo = [...(only ?? runnable.value)].sort((a, b) => Number(a.kind === "delete") - Number(b.kind === "delete"));
   phase.value = "running";
   for (const op of todo) {
     const w = workout(op.workoutId);
+    const heir = op.kind === "delete" ? waitsFor(w, store.byId, store.syncRows) : null;
+    if (heir && outcomes.value[heir]?.state === "ko") {
+      outcomes.value[op.workoutId] = { state: "ko", text: "Resta dov'è: la sostituta non è partita." };
+      continue;
+    }
     outcomes.value[op.workoutId] = { state: "run", text: "In corso" };
     const kind = applyKind(op);
     const res = await applyOperation(w.athlete_id, w.id, kind, w.revision);

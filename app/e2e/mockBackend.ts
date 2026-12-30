@@ -38,6 +38,10 @@ export interface MockState {
   sweetSpotApplyCalls: Row[];
   /** Attivita' su Intervals.icu dell'atleta (GET /activities). */
   activities: Row[];
+  /** Eventi sul calendario Intervals.icu, id → `updated`; cambiarne uno simula una modifica fatta a mano. */
+  remoteEvents: Map<number, string>;
+  /** Settimane lette da intervals-sync (preview), nell'ordine. */
+  previewCalls: string[];
   /** Errore restituito da «Rigenera» del feedback (null: la rigenerazione riesce). */
   regenerateError: string | null;
 }
@@ -151,6 +155,8 @@ export function createState(): MockState {
     activities: [],
     claudeResponse: null,
     failOnceIds: new Set(),
+    remoteEvents: new Map([[501, "t1"], [502, "t1"], [503, "t1"]]),
+    previewCalls: [],
     applyCalls: [],
     manualActivityCalls: [],
     manualActivityError: null,
@@ -212,7 +218,7 @@ function filterRows(state: MockState, table: string, params: URLSearchParams): R
   let rows = state.tables[table] ?? [];
   const embedWorkouts = (params.get("select") ?? "").includes("workouts!inner");
   if (embedWorkouts) {
-    rows = rows.map((r) => ({ ...r, workouts: { athlete_id: state.tables.workouts.find((w) => w.id === r.workout_id)?.athlete_id } }));
+    rows = rows.map((r) => ({ ...r, workouts: state.tables.workouts.find((w) => w.id === r.workout_id) ?? {} }));
   }
   for (const [key, value] of params) {
     if (RESERVED.has(key)) continue;
@@ -317,7 +323,7 @@ function applyGeneration(state: MockState, p: Row): string {
   for (const k of p.keep as Row[]) state.tables.workouts.find((x) => x.id === k.id)!.plan_id = planId;
   for (const i of p.insert as Row[]) {
     const { replaces, ...rest } = i;
-    const row = workout({ ...rest, plan_id: planId, status: "draft" });
+    const row = workout({ ...rest, plan_id: planId, generation_id: p.generation_id, status: "draft" });
     state.tables.workouts.push(row);
     if (replaces) state.tables.workouts.find((x) => x.id === replaces)!.superseded_by = row.id;
   }
@@ -432,7 +438,8 @@ export async function installMockBackend(page: Page, state: MockState) {
         return fulfillJson(route, { ok: true, activity_id: w.completed_activity_id ?? undefined });
       }
       if (body.action === "preview") {
-        return fulfillJson(route, { remote: { events: [{ id: 501, updated: "t1" }, { id: 502, updated: "t1" }, { id: 503, updated: "t1" }], missingIds: [] }, completed: 0, blocked: state.previewBlocked, blocked_sweet_spot: state.previewBlockedSweetSpot });
+        state.previewCalls.push(String(body.week_start));
+        return fulfillJson(route, { remote: { events: [...state.remoteEvents].map(([eventId, updated]) => ({ id: eventId, updated })), missingIds: [] }, completed: 0, blocked: state.previewBlocked, blocked_sweet_spot: state.previewBlockedSweetSpot });
       }
       const id = String(body.workout_id);
       state.applyCalls.push({ workout_id: id, op: String(body.op) });
@@ -443,9 +450,11 @@ export async function installMockBackend(page: Page, state: MockState) {
       const w = state.tables.workouts.find((x) => x.id === id)!;
       const existing = state.tables.workout_sync.find((x) => x.workout_id === id);
       if (body.op === "delete") {
+        state.remoteEvents.delete(Number(existing!.remote_event_id));
         Object.assign(existing!, { state: "removed", pending_delete: false, remote_event_id: null });
       } else {
         const row = { workout_id: id, provider: "intervals_icu", remote_event_id: existing?.remote_event_id ?? 600 + seq++, external_id: `pcoach:${id}`, synced_revision: w.revision, synced_date: w.planned_date, remote_updated: "t2", state: "synced", pending_delete: false, create_uncertain: false, last_error: null, last_warning: null, synced_hash: hashOf(w) };
+        state.remoteEvents.set(row.remote_event_id as number, "t2");
         if (existing) Object.assign(existing, row);
         else state.tables.workout_sync.push(row);
       }

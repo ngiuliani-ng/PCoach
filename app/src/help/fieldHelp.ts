@@ -39,7 +39,7 @@ export const FIELD_HELP = {
     text: "Collega l'account dell'atleta: PCoach ne legge il carico e le attività e vi invia le sedute.",
     points: [
       "Il carico si aggiorna da solo ogni 30 minuti, e quando apri la scheda o generi un piano.",
-      "Le sedute approvate partono solo quando premi «Sincronizza settimana» nel Piano.",
+      "Le sedute partono solo quando premi «Applica e invia» o «Sincronizza settimana».",
       "Senza una chiave valida si fermano carico, invio e feedback settimanale.",
       "La chiave non va a Claude, che riceve solo CTL, ATL e TSB: un valore a settimana, ultimi 30 giorni."
     ],

@@ -1189,6 +1189,7 @@ button.secondary.danger-text { color: var(--danger); }
   font-size: var(--fs-sm);
 }
 .op-list > li:first-child { border-top: 0; }
+.send-report { display: grid; gap: var(--sp-3); }
 .op-icon { margin-top: 2px; color: var(--text-muted); }
 .op-what { display: block; font-weight: 600; }
 .op-what::first-letter { text-transform: uppercase; }

@@ -83,6 +83,17 @@ export const SCREENS: Screen[] = [
       await expect(p.getByText("Una seduta cambia")).toBeVisible();
     }
   },
+  {
+    // Esito di «Applica e invia» con una seduta non riuscita e una da decidere (ADR 0082).
+    name: "Applica e invia, esito", url: () => `${A}/piano?dialogo=ripianifica`,
+    state: (s) => { s.claudeResponse = QUALITY_RESPONSE; s.remoteEvents.set(502, "cambiato"); s.failOnceIds.add(idOf(s, "VO2max 5 × 4'")); },
+    prep: async (p) => {
+      await p.getByRole("button", { name: "Solo la qualità" }).click();
+      await p.getByRole("button", { name: "Genera la proposta" }).click();
+      await p.getByRole("button", { name: "Applica e invia" }).click();
+      await expect(p.getByText("l'invio non è completo")).toBeVisible();
+    }
+  },
   { name: "Sincronizza settimana", url: () => `${A}/piano?settimana=2026-10-12&dialogo=sincronizza` },
   { name: "Guida", url: () => `${A}/profilo?guida=profilo-soglie` },
   { name: "Conferma di eliminazione", url: () => `${A}/profilo?sezione=sec-gestione`, prep: async (p) => { await p.getByRole("button", { name: "Elimina scheda" }).click(); } },

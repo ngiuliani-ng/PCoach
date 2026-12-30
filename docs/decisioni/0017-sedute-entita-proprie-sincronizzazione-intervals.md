@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: per capire perché le sedute non stanno più nella scheda atleta, come funzionano approvazione, rigenerazione da una data e «Sincronizza settimana», e perché la sincronizzazione lavora per id invece che per `external_id`.
 
-**Stato**: attiva. Supera [0007](0007-plan-view-model-puro.md) (la vista del piano basata su `training_plan` non esiste più).
+**Stato**: attiva. Supera [0007](0007-plan-view-model-puro.md) (la vista del piano basata su `training_plan` non esiste più). Il punto 7 è completato da [0082](0082-applica-e-invia.md): dopo una generazione si possono inviare più settimane insieme.
 
 ## Contesto
 

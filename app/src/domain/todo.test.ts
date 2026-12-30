@@ -118,3 +118,26 @@ describe("ordine degli atleti in «Da fare» (ADR 0057)", () => {
     expect(todo.map((a) => a.name)).toEqual(["Dario Bassi", "Carla Neri", "Anna Rossi", "Bruno Verdi"]);
   });
 });
+
+describe("«Sedute approvate non inviate» (ADR 0082)", () => {
+  const workout = (id: string, planned_date: string, over = {}) => ({
+    id, athlete_id: "A", planned_date, discipline: "running", title: id, objective: "", notes_for_athlete: "", duration_min: null, structure: null,
+    primary_target: "pace", status: "approved", revision: 1, completed_at: null, needs_review: null, superseded_by: null, ...over
+  }) as never;
+  const input = (key: string, over: Partial<TodoInput> = {}) => {
+    const b = base(over);
+    (b.athletes[0].profile as { integrations?: unknown }).integrations = { intervals_icu_api_key: key };
+    return { ...b, sync: { approved: [workout("w1", "2026-10-13"), workout("w2", "2026-10-20"), workout("w3", "2026-11-20")], closed: [], rows: {} } };
+  };
+  it("una voce sola, entro 14 giorni, con un link per settimana", () => {
+    const [a] = buildTodo(input("chiave"));
+    expect(a.items).toEqual([expect.objectContaining({ key: "unsent", tone: "warn", title: "Sedute approvate non inviate", detail: "Su Intervals.icu: 2 mai inviate." })]);
+    expect(a.items[0].links.map((l) => l.to)).toEqual(["2026-10-12", "2026-10-19"].map((settimana) => ({ name: "athlete", params: { id: "A", tab: "piano" }, query: { settimana, dialogo: "sincronizza" } })));
+    expect(a.count).toBe(1);
+  });
+  it("senza chiave, o con una chiave non valida, non compare", () => {
+    expect(buildTodo(input(""))).toEqual([]);
+    const [a] = buildTodo(input("chiave", { checks: [{ athlete_id: "A", checked_at: "", key_status: "invalid", zone_problems: [], threshold_problems: [] }] }));
+    expect(a.items.map((i) => i.key)).toEqual(["icu-key"]);
+  });
+});

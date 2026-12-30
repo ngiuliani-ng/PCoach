@@ -12,6 +12,22 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.30.0] — 2026-12-30
+
+Dall'anteprima il piano arriva all'atleta con un solo pulsante.
+
+### Aggiunto
+- «Applica e invia» nell'anteprima di ogni generazione e di «Ripianifica»: applica, approva le sedute senza nulla da verificare e manda a Intervals.icu tutte le settimane del periodo, con l'avanzamento e «Riprova» su ciò che manca — servivano tre passaggi, l'ultimo ripetuto per ogni settimana — docs: integrazioni, architettura, design-ui, limiti-roadmap, decisioni/0082.
+- «Da fare»: «Sedute approvate non inviate» nei prossimi 14 giorni, con il link a ogni settimana — un invio dimenticato o interrotto non si notava — docs: design-ui, decisioni/0082.
+
+### Modificato
+- Una seduta sostituita si toglie da Intervals.icu solo quando la sua sostituta è arrivata; in «Sincronizza settimana» le rimozioni partono per ultime, e quelle senza sostituta sul calendario o cambiate a mano su Intervals.icu non sono preselezionate — se la nuova si bloccava l'atleta restava senza seduta — docs: integrazioni, decisioni/0082.
+- Un evento risulta «modificato su Intervals.icu» solo se sono cambiati nome, testo, giorno o sport — dopo ogni cambio di soglia Intervals.icu ricalcola gli eventi, e tutti sembravano modificati a mano — docs: integrazioni, backend, modello-dati, decisioni/0082.
+- «Applica la nuova programmazione», «Applica i minuti» e «Applica la qualità» si chiamano «Applica senza inviare» — un nome solo accanto ad «Applica e invia» — docs: design-ui.
+
+### Interno
+- Migrazione `0025` (colonna `workout_sync.remote_hash`), da applicare prima delle funzioni; va pubblicata anche `intervals-sync` — docs: modello-dati, backend.
+
 ## [1.29.0] — 2026-12-30
 
 La qualità segue la metodologia e l'obiettivo dell'atleta, e «Ripianifica» può cambiare solo i minuti o solo la qualità.

@@ -35,6 +35,7 @@ Esegue Vitest (`vitest run`) sui file `src/**/*.test.ts`: 430 test in 42 file al
 - domini puri delle sedute e del feedback, compresi i moduli condivisi con le Edge Function: calendario, struttura, conversione per Intervals.icu, zone e soglie, pipeline del feedback;
 - minuti di ogni settimana, livello proposto e riallineamento delle sedute;
 - scelta della qualità (metodologia, gara, ultime sedute) e «Ripianifica» solo i minuti o solo la qualità;
+- «Applica e invia»: ordine degli invii, rimozioni che aspettano la sostituta, sedute che restano ferme;
 - storico di allenamento, gare cambiate, sedute che non stanno più nei giorni dell'atleta e soglie vecchie;
 - prompt della generazione e testi d'aiuto: cosa va a Claude, voci della guida ed etichette citate;
 - glossario degli stati, numeri chiave e riepiloghi della pagina Feedback, riepiloghi delle sezioni del Profilo, pagina «Da fare», controllo periodico su Intervals.icu e unione del carico;
@@ -61,15 +62,15 @@ Playwright (`playwright.config.ts`, cartella `app/e2e/`) avvia Vite sulla porta 
 
 Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata al 10 ottobre 2026 con `page.clock`.
 
-Centottantatré test, ognuno su un progetto desktop e uno mobile (366 in tutto al 30 dicembre 2026), in dieci file:
-- `plan.spec.ts`: modifica e approvazione di una seduta, rigenerazione con anteprima delle differenze, dialoghi di generazione riaperti da un ricaricamento o da un link (sedute in caricamento, lette, non lette, proposta in sospeso), conferma prima di scartare una proposta o una risposta incollata, settimane fuori dai limiti, sedute dopo il periodo conservate, sedute cambiate dopo la richiesta, fase della settimana dopo «Prosegui», tabella dei minuti, «Ripianifica» solo i minuti e solo la qualità, «Sincronizza settimana» con un errore parziale e il nuovo tentativo;
+Centonovantatré test, ognuno su un progetto desktop e uno mobile (386 in tutto al 30 dicembre 2026), in dieci file:
+- `plan.spec.ts`: modifica e approvazione di una seduta, rigenerazione con anteprima delle differenze, dialoghi di generazione riaperti da un ricaricamento o da un link (sedute in caricamento, lette, non lette, proposta in sospeso), conferma prima di scartare una proposta o una risposta incollata, settimane fuori dai limiti, sedute dopo il periodo conservate, sedute cambiate dopo la richiesta, fase della settimana dopo «Prosegui», tabella dei minuti, «Ripianifica» solo i minuti e solo la qualità, «Applica e invia» (tutto il periodo, blocco, errore e nuovo tentativo, evento cambiato a mano, senza chiave), «Sincronizza settimana» con un errore parziale e il nuovo tentativo;
 - `feedback.spec.ts`: revisione e approvazione di un feedback settimanale dalla tab Feedback;
 - `navigation.spec.ts`: barra laterale su telefono chiusa (Tab e albero accessibile di Chromium) e aperta (focus intrappolato, Esc), bozza di un nuovo atleta con «Resta», «indietro», uscita confermata o salvata, nome mancante in una scheda nuova, messaggi e focus del login, modifiche non salvate al cambio di atleta e all'uscita dalle Impostazioni, salvataggi falliti, vista e seduta nell'URL, errore di rete al salvataggio di una seduta;
 - `coherence.spec.ts`: doppio clic su «Genera la proposta», schema di carico non riconosciuto, generazione con modifiche non salvate, approvazione di un feedback senza alcun invio, fuso non valido, valutazione in preparazione, sistema di zone nell'editor;
 - `profile.spec.ts`: gare passate in sola lettura, rilevazioni delle soglie, campi tolti dalla scheda che un salvataggio conserva;
 - `zones.spec.ts`: zone e soglie diverse da Intervals.icu, modelli di zone in Impostazioni, sedute da verificare dalla tab Anomalie, modello di zone non valido al salvataggio, azione bloccata dalle modifiche non salvate come errore che resta;
 - `feedback-ui.spec.ts`: verifica UI/UX del feedback, cioè testo salvato in automatico e dopo un ricaricamento, salvataggio non riuscito e uscita dalla scheda, «Rigenera» con le correzioni, campo che cresce, nessuna casella d'invio, settimane chiuse, nessun comando per preparare il feedback a mano;
-- `a11y.spec.ts`: controllo automatico di accessibilità (vedi sotto) su 16 schermate nei due temi, più un controllo che axe sia attivo;
+- `a11y.spec.ts`: controllo automatico di accessibilità (vedi sotto) su 19 schermate nei due temi, più un controllo che axe sia attivo;
 - `widths.spec.ts`: nessuno scorrimento orizzontale, della pagina o di una sua parte, a dieci larghezze da 280 a 1440px, sulle stesse schermate dell'accessibilità ([decisioni/0071](decisioni/0071-nessuno-scorrimento-orizzontale.md));
 - `ux.spec.ts`: audit UI/UX completo, cioè tab a 320 px, seduta di oggi aperta dalla Panoramica, stati delle righe e selettore dello storico, sezioni e guida, ripristini, pagina «Da fare» e contatore, controllo su Intervals.icu nella home, versione in Informazioni, toast informativo fermo con puntatore o focus e chiudibile da tastiera, focus da tastiera mai sotto l'intestazione fissa, segnaposto e controlli nativi nel tema chiaro e scuro, titoli senza salti di livello e titolo della pagina in dieci schermate, nessuna tabella dei valori sotto il grafico, titolo, tab, nuvola e inizio del contenuto fermi al cambio di tab e tab riportate sotto l'intestazione.
 

@@ -3,12 +3,13 @@
 // dall'ultimo controllo salvato in athlete_checks (ogni 30 minuti e all'apertura della scheda, ADR 0037).
 // Funzione pura, testata in todo.test.ts.
 import type { RouteLocationRaw } from "vue-router";
-import { addDaysISO, weekdayName } from "@shared/workouts/calendar.ts";
+import { addDaysISO, weekdayName, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { StoredWeekMeta } from "@shared/workouts/planWeek.ts";
 import { missingThresholds } from "@shared/workouts/thresholds.ts";
 import { formatDate } from "../constants";
 import { raceEvents } from "./planWeeks";
 import { raceChanges } from "./raceChanges";
+import { unsentOf, type Linked, type Rows, type SendableWorkout } from "./sendPlan";
 
 export interface TodoWorkout {
   id: string;
@@ -44,6 +45,15 @@ export interface TodoPlan {
   weeks_meta: StoredWeekMeta[] | null;
 }
 
+/** Sedute dei prossimi giorni confrontate con cio' che e' su Intervals.icu (ADR 0082). */
+export interface TodoSync {
+  /** Approvate e non svolte, con il contenuto. */
+  approved: (SendableWorkout & { athlete_id: string })[];
+  /** Sostituite e annullate, per le rimozioni e per seguire chi le sostituisce. */
+  closed: (Linked & { athlete_id: string })[];
+  rows: Rows;
+}
+
 export interface TodoLink {
   text: string;
   to: RouteLocationRaw;
@@ -67,7 +77,7 @@ export interface AthleteTodo {
 }
 
 export interface TodoInput {
-  athletes: { id: string; name: string; profile: Parameters<typeof missingThresholds>[0] & { goals?: { target_events?: Parameters<typeof raceEvents>[0] } | null } }[];
+  athletes: { id: string; name: string; profile: Parameters<typeof missingThresholds>[0] & { goals?: { target_events?: Parameters<typeof raceEvents>[0] } | null; integrations?: { intervals_icu_api_key?: string | null } | null } }[];
   workouts: TodoWorkout[];
   /** Id delle sedute con l'ultimo invio a Intervals.icu non riuscito. */
   syncErrors: Set<string>;
@@ -75,6 +85,8 @@ export interface TodoInput {
   checks?: TodoCheck[];
   /** Piani attivi; assente finche' non sono letti, per non dire «Nessun piano» a tutti. */
   plans?: TodoPlan[] | null;
+  /** Assente finche' non e' letto. */
+  sync?: TodoSync | null;
   today: string;
 }
 
@@ -84,6 +96,8 @@ export const TODO_FEEDBACK_WEEKS = 4;
 export const TODO_DRAFT_DAYS = 14;
 /** Un piano da fare si segnala quando quello attivo finisce entro questi giorni (ADR 0076). */
 export const TODO_PLAN_DAYS = 7;
+/** Le sedute non inviate contano se cadono entro questi giorni (ADR 0082). */
+export const TODO_SEND_DAYS = 14;
 
 const athleteRoute = (id: string, tab: string, query?: Record<string, string>): RouteLocationRaw => ({ name: "athlete", params: { id, tab }, query });
 const workoutText = (w: TodoWorkout) => `${formatDate(w.planned_date, false)}, ${w.title || "Seduta senza nome"}`;
@@ -157,6 +171,24 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
         title: failed.length === 1 ? "Un invio a Intervals.icu non riuscito" : `${failed.length} invii a Intervals.icu non riusciti`,
         links: failed.map((w) => ({ text: workoutText(w), to: athleteRoute(a.id, "piano", { seduta: w.id }) }))
       });
+    }
+    // Senza chiave, o con una chiave non valida, non si puo' inviare: lo dicono gia' il Piano e la voce sulla chiave.
+    if (input.sync && a.profile?.integrations?.intervals_icu_api_key?.trim() && check?.key_status !== "invalid") {
+      const of = <T extends { athlete_id: string }>(list: T[]) => list.filter((w) => w.athlete_id === a.id);
+      const { create, update, remove } = unsentOf(of(input.sync.approved), of(input.sync.closed), input.sync.rows, today, addDaysISO(today, TODO_SEND_DAYS));
+      if (create.length || update.length || remove.length) {
+        const dates = [...[...create, ...update].map((w) => w.planned_date), ...remove.map((id) => input.sync!.rows[id]!.synced_date!)];
+        const starts = [...new Set(dates.map(weekStartISO))].sort();
+        items.push({
+          key: "unsent", tone: "warn", title: "Sedute approvate non inviate",
+          detail: `Su Intervals.icu: ${[
+            ...(create.length ? [`${create.length} mai ${create.length === 1 ? "inviata" : "inviate"}`] : []),
+            ...(update.length ? [`${update.length} da aggiornare`] : []),
+            ...(remove.length ? [`${remove.length} da rimuovere`] : [])
+          ].join(", ")}.`,
+          links: starts.map((w) => ({ text: `Sincronizza la settimana del ${formatDate(w, false)}`, to: athleteRoute(a.id, "piano", { settimana: w, dialogo: "sincronizza" }) }))
+        });
+      }
     }
     const toVerify = mine.filter((w) => w.needs_review);
     if (toVerify.length) {

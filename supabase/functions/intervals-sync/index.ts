@@ -20,7 +20,7 @@
 // l'id dell'evento e opera per id. external_id resta valorizzato per la riconciliazione.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { addDaysISO, isISODate, todayISO } from "../_shared/workouts/calendar.ts";
-import { buildIntervalsEvent, externalIdFor, type IcuDocStep, INTERVALS_TYPES, intervalsPayloadHash, workoutDocIssue } from "../_shared/workouts/intervals.ts";
+import { buildIntervalsEvent, externalIdFor, type IcuDocStep, INTERVALS_TYPES, intervalsPayloadHash, remoteEventHash, workoutDocIssue } from "../_shared/workouts/intervals.ts";
 import type { WorkoutContent } from "../_shared/workouts/structure.ts";
 import { usesSweetSpot, validateWorkout } from "../_shared/workouts/structure.ts";
 import { completionColumns, completionsIn } from "../_shared/feedback/completion.ts";
@@ -113,6 +113,7 @@ interface SyncRowDb {
   synced_revision: number;
   synced_date: string | null;
   remote_updated: string | null;
+  remote_hash: string | null;
   state: string;
   pending_delete: boolean;
   create_uncertain: boolean;
@@ -121,6 +122,7 @@ interface IcuEvent {
   id: number;
   updated?: string | null;
   external_id?: string | null;
+  description?: string | null;
   start_date_local?: string;
   name?: string;
   type?: string;
@@ -174,7 +176,7 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
   (movedOwned ?? []).forEach((w: { id: string }) => { if (!ids.includes(w.id)) ids.push(w.id); });
 
   const { data: syncRows } = ids.length
-    ? await db.from("workout_sync").select("workout_id, remote_event_id, synced_date").in("workout_id", ids)
+    ? await db.from("workout_sync").select("workout_id, remote_event_id, remote_updated, remote_hash").in("workout_id", ids)
     : { data: [] as SyncRowDb[] };
   const remoteIds = new Set((syncRows ?? []).map((r: { remote_event_id: number | null }) => r.remote_event_id).filter((x): x is number => x != null));
 
@@ -188,6 +190,13 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
     const one = await icu(apiKey, "GET", `/events/${id}`);
     if (one.ok) known.set(id, one.data as IcuEvent);
     else if (one.status === 404) missingIds.push(id);
+  }
+
+  // Invii precedenti all'impronta dell'evento: si salva ora, finche' l'evento risulta quello inviato (ADR 0082).
+  for (const r of (syncRows ?? []) as Pick<SyncRowDb, "workout_id" | "remote_event_id" | "remote_updated" | "remote_hash">[]) {
+    const ev = r.remote_event_id == null ? undefined : known.get(r.remote_event_id);
+    if (!ev?.updated || r.remote_hash || ev.updated !== r.remote_updated) continue;
+    await db.from("workout_sync").update({ remote_hash: remoteEventHash(ev) }).eq("workout_id", r.workout_id).eq("provider", "intervals_icu");
   }
 
   // Esecuzione: le sedute approvate abbinate con certezza a un'attivita' risultano svolte, con
@@ -220,7 +229,7 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
 
   const blocked = await alignmentBlock(db, athleteId, apiKey);
   return jsonResponse({
-    remote: { events: [...known.values()].map((e) => ({ id: e.id, updated: e.updated ?? null })), missingIds },
+    remote: { events: [...known.values()].map((e) => ({ id: e.id, updated: e.updated ?? null, hash: remoteEventHash(e) })), missingIds },
     completed,
     blocked: blocked.all,
     blocked_sweet_spot: blocked.sweetSpot,
@@ -320,7 +329,7 @@ async function apply(db: SupabaseClient, athleteId: string, workoutId: string, o
   await saveRow({
     remote_event_id: ev?.id ?? targetId, synced_revision: workout.revision, synced_date: workout.planned_date,
     synced_hash: intervalsPayloadHash(payload),
-    remote_updated: ev?.updated ?? null, state: "synced", pending_delete: false, create_uncertain: false,
+    remote_updated: ev?.updated ?? null, remote_hash: ev?.name === undefined ? null : remoteEventHash(ev), state: "synced", pending_delete: false, create_uncertain: false,
     last_error: null, last_warning: warning, synced_at: now,
   });
   const verb = targetId == null ? "Inviata a Intervals.icu" : op === "overwrite" ? "Versione di Intervals.icu sovrascritta" : "Aggiornata su Intervals.icu";

@@ -130,7 +130,18 @@ export function buildIntervalsEvent(workoutId: string, content: WorkoutContent):
 /** Impronta del contenuto inviato a Intervals.icu (FNV-1a sul JSON dell'evento): se cambia anche
  * solo la conversione, la seduta torna da aggiornare (ADR 0032). */
 export function intervalsPayloadHash(payload: IntervalsEventPayload): string {
-  const text = JSON.stringify(payload);
+  return fnv1a(JSON.stringify(payload));
+}
+
+/**
+ * Impronta di cio' che una persona cambia in un evento di Intervals.icu: nome, testo, giorno e sport (ADR 0082).
+ * `updated` da solo non basta: cambia per tutti gli eventi futuri anche quando su Intervals.icu cambia una soglia.
+ */
+export function remoteEventHash(e: { name?: string | null; description?: string | null; start_date_local?: string | null; type?: string | null }): string {
+  return fnv1a(JSON.stringify([e.name ?? "", (e.description ?? "").replace(/\r\n/g, "\n").trim(), (e.start_date_local ?? "").slice(0, 10), e.type ?? ""]));
+}
+
+function fnv1a(text: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
