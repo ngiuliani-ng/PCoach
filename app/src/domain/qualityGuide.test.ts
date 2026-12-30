@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorkoutBlock, WorkoutStep } from "@shared/workouts/structure.ts";
-import { cautiousWeeks, distanceKm, goalRace, isQuality, lastQuality, methodForPrompt, methodIssue, methodWeeks, seasonForPrompt, structureText, targetPace } from "./qualityGuide";
+import { cautiousWeeks, distanceKm, hardMinutes, goalRace, isQuality, lastQuality, methodForPrompt, methodIssue, methodWeeks, seasonForPrompt, structureText, targetPace } from "./qualityGuide";
 import { planWeeks, raceEvents } from "./planWeeks";
 
 const P3 = { load: 3, deload: 1 };
@@ -58,17 +58,26 @@ describe("settimane in cui sale una cosa sola (ADR 0080)", () => {
   const four = planWeeks("2027-01-04", 4, P3);
 
   it("dopo uno scarico, prima del periodo o dentro; non dopo un altro carico", () => {
-    expect(cautiousWeeks(four, meta("scarico", true), null)).toEqual(["2027-01-04"]);
+    expect(cautiousWeeks(four, meta("scarico", true), null)).toEqual([{ settimana: "2027-01-04", dopo: "una settimana di scarico" }]);
+    expect(cautiousWeeks(four, meta("gara", true), null)[0].dopo).toBe("una gara");
     expect(cautiousWeeks(four, meta("carico 3 di 3"), history(4, 4))).toEqual([]);
-    expect(cautiousWeeks(planWeeks("2027-01-04", 4, P3, { weekStart: "2027-01-04", cycleWeek: 3 }), meta("carico 2 di 3"), null)).toEqual(["2027-01-18"]);
+    expect(cautiousWeeks(planWeeks("2027-01-04", 4, P3, { weekStart: "2027-01-04", cycleWeek: 3 }), meta("carico 2 di 3"), null)).toEqual([{ settimana: "2027-01-18", dopo: "una settimana di scarico" }]);
   });
 
   it("dopo una settimana saltata: meno del 60% delle sedute, o nessuna attivita'", () => {
-    expect(cautiousWeeks(four, meta("carico 3 di 3"), history(1, 4))).toEqual(["2027-01-04"]);
-    expect(cautiousWeeks(four, [], history(0, 0, { missing: true, disciplines: {} }))).toEqual(["2027-01-04"]);
+    expect(cautiousWeeks(four, meta("carico 3 di 3"), history(1, 4))).toEqual([{ settimana: "2027-01-04", dopo: "una settimana con poche sedute svolte" }]);
+    expect(cautiousWeeks(four, [], history(0, 0, { missing: true, disciplines: {} }))).toEqual([{ settimana: "2027-01-04", dopo: "una settimana senza attività registrate" }]);
     // In corso: non si sa ancora.
     expect(cautiousWeeks(four, meta("carico 3 di 3"), history(1, 4, { current: true }))).toEqual([]);
     expect(cautiousWeeks(four, [], null)).toEqual([]);
+  });
+});
+
+describe("minuti da Z4 in su", () => {
+  it("per settimana, con tutte le discipline insieme; lo Sweet Spot conta a meta'", () => {
+    const bike = w("2027-01-05", [step("warmup", 2, 1800), { ...step("work", 3, 1200), target: { zone: 3, zone_to: 4, sweet_spot: true } }], { discipline: "cycling" });
+    const run = w("2027-01-08", [step("warmup", 2, 900), step("work", 4, 1200), step("work", 5, 300)]);
+    expect(hardMinutes(planWeeks("2027-01-04", 2, P3), [bike, run, w("2027-01-12", [step("steady", 2, 3600)])])).toEqual([35, 0]);
   });
 });
 

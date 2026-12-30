@@ -16,6 +16,7 @@
 4. **Si cambiano le stesse sedute**: cronologia, stato e collegamento a Intervals.icu restano; quelle già inviate risultano da aggiornare. Svolte e bloccate non si toccano.
 5. **Tutto o niente** (`update_workouts`, migrazione `0024`): sedute con controllo della revisione e settimane del piano nella stessa transazione.
 6. Una seduta che Claude non restituisce, o cambiata dopo la richiesta, resta com'è e si segnala.
+7. **Il coach sceglie quali sedute applicare** nella sola qualità, con una casella ciascuna. Applicare tutto o niente costringeva a scartare un buon lavoro per una sola settimana troppo carica.
 
 ## Alternative considerate
 

@@ -223,7 +223,9 @@ Selettore a tre segmenti uguali in cima al dialogo ([decisioni/0081](decisioni/0
 - **Solo i minuti**: tabella; il pulsante è «Mostra le modifiche»;
 - **Solo la qualità**: indicazioni e sedute che Claude riscrive.
 
-L'anteprima delle ultime due (`UpdatePreview.vue`) ha una riga per giorno, con la durata di prima barrata; per la qualità anche la struttura di prima e di dopo, in una riga ciascuna.
+L'anteprima delle ultime due (`UpdatePreview.vue`) ha una riga per giorno, con la durata di prima barrata; per la qualità anche la struttura di prima e di dopo, in una riga ciascuna, e una casella per seduta: quelle senza spunta restano com'erano, in `--text-muted`.
+
+Nell'anteprima del piano intero e della sola qualità `HardWeeks.vue` mostra i minuti da Z4 in su di ogni settimana, prima e dopo, con tutte le discipline insieme. È un'informazione, senza soglie.
 
 ### Tab Anomalie
 

@@ -2,8 +2,8 @@
 // va il blocco e le ultime sedute di qualita' da cui progredire. Funzioni pure.
 import { addDaysISO, daysBetween, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { StepDuration, WorkoutContent, WorkoutStructure } from "@shared/workouts/structure.ts";
-import { zoneLabel } from "@shared/workouts/structure.ts";
-import { formatPace } from "@shared/workouts/thresholds.ts";
+import { timeByZone, zoneLabel } from "@shared/workouts/structure.ts";
+import { formatPace, type PaceContext } from "@shared/workouts/thresholds.ts";
 import { INTENSITY_OPTIONS } from "../constants";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { isEasy } from "./alignMinutes";
@@ -81,21 +81,32 @@ const DONE_ENOUGH = 0.6;
  * Settimane di carico che vengono dopo una settimana leggera o saltata: li' sale una cosa sola (ADR 0080). E' prudenza,
  * non un risultato degli studi. Prima del periodo valgono le fasi salvate nei piani e cio' che risulta svolto.
  */
-export function cautiousWeeks(weeks: PlanWeek[], plans: PlanWithWeeks[], history: TrainingHistory | null): string[] {
-  const light = (w: { phase?: string; isDeload: boolean }) => w.isDeload || w.phase === "raccordo";
-  return weeks.filter((w, i) => {
-    if (!w.phase.startsWith("carico")) return false;
+export function cautiousWeeks(weeks: PlanWeek[], plans: PlanWithWeeks[], history: TrainingHistory | null): { settimana: string; dopo: string }[] {
+  // Il motivo va detto: senza, Claude scriveva all'atleta di «giorni saltati» dopo uno scarico.
+  const light = (w: { phase?: string; isDeload: boolean }) =>
+    w.phase === "raccordo" ? "una settimana leggera" : w.phase === "gara" || w.phase === "tapering" ? "una gara" : w.isDeload ? "una settimana di scarico" : null;
+  const reason = (w: PlanWeek, i: number): string | null => {
+    if (!w.phase.startsWith("carico")) return null;
     if (i > 0) return light(weeks[i - 1]);
     const before = addDaysISO(w.weekStart, -7);
     const meta = weekMetaOf(plans, before);
-    if (meta && light({ phase: meta.phase, isDeload: meta.is_deload })) return true;
+    const planned = meta && light({ phase: meta.phase, isDeload: meta.is_deload });
+    if (planned) return planned;
     // Una settimana ancora in corso, o fuori dallo storico, non dice se e' stata saltata.
     const done = history?.weeks.find((x) => x.weekStart === before && !x.current);
-    if (!done) return false;
+    if (!done) return null;
     const all = Object.values(done.disciplines);
-    const planned = all.reduce((t, d) => t + d.planned, 0);
-    return done.missing || (planned > 0 && all.reduce((t, d) => t + d.done, 0) / planned < DONE_ENOUGH);
-  }).map((w) => w.weekStart);
+    const wanted = all.reduce((t, d) => t + d.planned, 0);
+    if (done.missing) return "una settimana senza attività registrate";
+    return wanted > 0 && all.reduce((t, d) => t + d.done, 0) / wanted < DONE_ENOUGH ? "una settimana con poche sedute svolte" : null;
+  };
+  return weeks.flatMap((w, i) => { const dopo = reason(w, i); return dopo ? [{ settimana: w.weekStart, dopo }] : []; });
+}
+
+/** Minuti da Z4 in su di ogni settimana, tutte le discipline insieme: il lavoro duro si somma anche fra bici e corsa. */
+export function hardMinutes(weeks: PlanWeek[], workouts: Pick<WorkoutContent, "planned_date" | "discipline" | "structure">[], pace?: PaceContext | null): number[] {
+  return weeks.map((w) => Math.round(workouts.filter((x) => weekStartISO(x.planned_date) === w.weekStart)
+    .flatMap((x) => timeByZone(x, pace)).reduce((t, z) => t + ((z.zone ?? 0) >= 4 ? z.seconds : 0), 0) / 60));
 }
 
 // ---------- Gara e obiettivo ----------

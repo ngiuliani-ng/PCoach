@@ -124,7 +124,8 @@ App.vue
      │    │    ├─ domain/WeeksOutlook.vue       (nel dialogo di generazione: ore delle ultime settimane e fasi delle nuove)
      │    │    ├─ domain/MinutesTable.vue       (nel dialogo di generazione: minuti decisi dal coach, per settimana e disciplina)
      │    │    ├─ domain/MinutesWhy.vue         (sotto la tabella: il conto del livello e il motivo di ogni settimana)
-     │    │    ├─ domain/UpdatePreview.vue      (anteprima di «Ripianifica» solo i minuti o solo la qualità)
+     │    │    ├─ domain/UpdatePreview.vue      (anteprima di «Ripianifica» solo i minuti o solo la qualità, con la scelta delle sedute)
+     │    │    ├─ domain/HardWeeks.vue          (nell'anteprima: minuti da Z4 in su di ogni settimana, prima e dopo)
      │    │    └─ domain/SyncWeekDialog.vue     (Sincronizza settimana: anteprima, scelte, esito per riga)
      │    ├─ Profilo: ui/PageSection.vue per ogni sezione, ui/SectionNav.vue (indice), ui/GuidePanel.vue (?guida=);
      │    │    l'editor tiene ordine, riepiloghi e stato condiviso, il contenuto di ogni sezione è una componente

@@ -17,8 +17,9 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 La qualità segue la metodologia e l'obiettivo dell'atleta, e «Ripianifica» può cambiare solo i minuti o solo la qualità.
 
 ### Aggiunto
-- «Ripianifica» › «Che cosa rifare»: «Solo i minuti» porta le sedute già in piano ai minuti nuovi senza Claude; «Solo la qualità» fa riscrivere a Claude le sole sedute oltre la Z2, con gli stessi giorni e minuti. Restano le stesse sedute, con la loro cronologia — per cambiare una cosa sola si rifaceva tutto il periodo — docs: integrazioni, backend, architettura, modello-dati, design-ui, decisioni/0081.
+- «Ripianifica» › «Che cosa rifare»: «Solo i minuti» porta le sedute già in piano ai minuti nuovi senza Claude; «Solo la qualità» fa riscrivere a Claude le sole sedute oltre la Z2, con gli stessi giorni e minuti, e il coach sceglie quali applicare. Restano le stesse sedute, con la loro cronologia — per cambiare una cosa sola si rifaceva tutto il periodo — docs: integrazioni, backend, architettura, modello-dati, design-ui, decisioni/0081.
 - Anteprima: avviso se nelle settimane di carico l'intensità si allontana dalla metodologia dell'atleta — una proposta «piramidale» poteva avere quasi zero intensità alta senza che si notasse — docs: integrazioni, decisioni/0080.
+- Anteprima: minuti da Z4 in su di ogni settimana, prima e dopo, con tutte le discipline insieme — una settimana troppo carica fra bici e corsa non si vedeva — docs: design-ui, decisioni/0080.
 - Dialogo del piano: icone Info su minuti, scelta e anteprima, e «Da dove vengono questi minuti» con il conto della prima riga e il motivo di ogni settimana — richiesta del coach — docs: design-ui.
 - Impostazioni › «Minuti e carico»: riscaldamento minimo della qualità, 15' di corsa e 30' di bici — una proposta ne aveva 8 prima di allunghi e ripetute — docs: design-ui, integrazioni, decisioni/0080.
 

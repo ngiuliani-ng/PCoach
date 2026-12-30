@@ -99,7 +99,7 @@ export function minutesOnly(o: MinutesOnlyInput): UpdatePreview {
 export interface RequestedWorkout { id: string; revision: number }
 
 /** Cio' che si salva in plan_generations.targets: i minuti decisi e, per la sola qualita', le sedute chieste a Claude. */
-export interface SavedTargets extends MinutesTargets { scope?: ReplanScope; items?: RequestedWorkout[] }
+export interface SavedTargets extends MinutesTargets { scope?: ReplanScope; items?: RequestedWorkout[]; /** Sedute che il coach ha deciso di non applicare. */ skipped?: string[] }
 
 export const qualityToRewrite = <T extends EditableWorkout>(workouts: T[]): T[] => workouts.filter((w) => canEdit(w) && isQuality(w));
 

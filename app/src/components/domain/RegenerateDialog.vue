@@ -40,8 +40,9 @@ import WeeksOutlook from "./WeeksOutlook.vue";
 import MinutesTable from "./MinutesTable.vue";
 import MinutesWhy from "./MinutesWhy.vue";
 import UpdatePreview from "./UpdatePreview.vue";
+import HardWeeks from "./HardWeeks.vue";
 import InfoToggle from "../ui/InfoToggle.vue";
-import { cautiousWeeks, goalRace, lastQuality, methodIssue, methodWeeks, seasonForPrompt } from "../../domain/qualityGuide";
+import { cautiousWeeks, goalRace, hardMinutes, lastQuality, methodIssue, methodWeeks, seasonForPrompt } from "../../domain/qualityGuide";
 import { buildUpdatePayload, minutesOnly, onRaceDay, qualityToRewrite, readQuality, updatedWeeks, type ReplanScope, type RequestedWorkout, type SavedTargets, type UpdatePreview as Updates } from "../../domain/replanScope";
 import { currentThresholds } from "@shared/workouts/thresholds.ts";
 import type { NewWorkout } from "../../domain/workoutDraft";
@@ -77,6 +78,8 @@ const scoped = computed<ReplanScope>(() => (replan.value ? scope.value : "all"))
 const SCOPES: [ReplanScope, string][] = [["all", "Tutto"], ["minutes", "Solo i minuti"], ["quality", "Solo la qualità"]];
 /** Sedute chieste a Claude per la sola qualita', nell'ordine della richiesta. */
 const requested = ref<RequestedWorkout[]>([]);
+/** Sedute riscritte che il coach non vuole applicare: restano com'erano. */
+const skipped = ref<string[]>([]);
 
 type Step = "params" | "generating" | "paste" | "preview";
 const step = ref<Step>("params");
@@ -177,10 +180,11 @@ async function initialize(): Promise<boolean> {
     reason.value = pending.reason;
     restart.value = pending.cycle_restart;
     // I minuti con cui era stata chiesta, senza riproporre un livello.
-    const { scope: savedScope, items, ...minutes } = pending.targets ?? ({} as Partial<SavedTargets>);
+    const { scope: savedScope, items, skipped: savedSkipped, ...minutes } = pending.targets ?? ({} as Partial<SavedTargets>);
     Object.assign(targets, emptyTargets(), minutes);
     scope.value = savedScope ?? "all";
     requested.value = items ?? [];
+    skipped.value = savedSkipped ?? [];
     levelEdited.value = true;
     planOver.value = false;
     const kept = new Set(pending.kept_workout_ids);
@@ -329,10 +333,10 @@ const lightWeeks = computed(() => {
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 const targetsToSave = (): SavedTargets | null => {
   const mine = JSON.parse(JSON.stringify(targets)) as MinutesTargets;
-  if (scoped.value === "quality") return { ...mine, scope: "quality", items: requested.value };
+  if (scoped.value === "quality") return { ...mine, scope: "quality", items: requested.value, skipped: skipped.value };
   return hasMinutes(targets) ? mine : null;
 };
-watch(targets, () => {
+watch([targets, skipped], () => {
   if (step.value !== "preview" || !generationId.value || applying.value) return;
   const id = generationId.value;
   clearTimeout(saveTimer);
@@ -358,6 +362,11 @@ const updates = computed<Updates | null>(() => {
   const read = readQuality(rawProposal.value, requested.value, candidates.value, { hasFtp: hasFtp(profile.value), rules: settings.savedLoadRules, zoneLimits: zoneLimits(profile.value), pace: pace.value });
   return "error" in read ? { changes: [], warnings: [read.error] } : read;
 });
+/** Le sedute che il coach applica davvero. */
+const chosen = computed(() => (updates.value?.changes ?? []).filter((c) => !skipped.value.includes(c.old.id)));
+function toggleSkip(id: string) {
+  skipped.value = skipped.value.includes(id) ? skipped.value.filter((x) => x !== id) : [...skipped.value, id];
+}
 watch(scope, (s) => { if (s === "quality") restart.value = false; });
 
 // ---------- Gara e metodologia (ADR 0080) ----------
@@ -376,7 +385,7 @@ const season = computed(() => {
 const planAfter = computed(() => {
   if (proposal.value) return [...proposal.value.workouts, ...keptWorkouts.value];
   if (!updates.value) return [];
-  const changed = new Map(updates.value.changes.map((c) => [c.old.id, c.neu]));
+  const changed = new Map(chosen.value.map((c) => [c.old.id, c.neu]));
   return candidates.value.map((w) => changed.get(w.id) ?? w);
 });
 const sharesOf = (list: typeof planAfter.value) => weekIntensity(list, (w) => workoutBands(w, settings.savedZoneModels, zoneLimits(profile.value)), () => pace.value);
@@ -394,6 +403,13 @@ const methodNote = computed(() => {
     ?? (others ? methodIssue(model, sharesOf(inLoads.filter((w) => w.discipline === race)), loads, races.value, WHERE[race]) : null);
 });
 const warnings = computed(() => [...(proposal.value?.warnings ?? updates.value?.warnings ?? []), ...(methodNote.value ? [methodNote.value] : [])]);
+
+/** Minuti da Z4 in su, settimana per settimana, prima e dopo: il lavoro duro di tutte le discipline insieme. */
+const hardWeeks = computed(() => {
+  if (!planAfter.value.length || scoped.value === "minutes") return [];
+  const before = hardMinutes(planned.value, candidates.value, pace.value);
+  return hardMinutes(planned.value, planAfter.value, pace.value).map((after, i) => ({ date: formatDate(planned.value[i].from, false), before: candidates.value.length ? before[i] : null, after }));
+});
 
 /** Intensita' del periodo e prossima gara: un'informazione, non un avviso. */
 const intensity = computed(() => {
@@ -433,6 +449,7 @@ async function startGeneration() {
   };
   const rewrite = scoped.value === "quality" ? rewritable.value : [];
   requested.value = rewrite.map(({ id, revision }) => ({ id, revision }));
+  skipped.value = [];
   const kept = rewrite.length ? candidates.value.filter((x) => !rewrite.includes(x)) : keptWorkouts.value;
   const prompt = rewrite.length
     ? buildQualityPrompt(profile.value, { ...common, rewrite, others: kept }, preferences)
@@ -533,7 +550,7 @@ async function applyUpdates() {
     const row = minutesTable.value.find((w) => w.weekStart === start);
     return row && Object.keys(row.cells).length ? storedMinutes(row, earlier) : null;
   }) : [];
-  const result = await store.applyUpdates(buildUpdatePayload(athleteId.value, scoped.value, minutes ? null : generationId.value, updates.value.changes, metas));
+  const result = await store.applyUpdates(buildUpdatePayload(athleteId.value, scoped.value, minutes ? null : generationId.value, chosen.value, metas));
   applying.value = false;
   if (!result.ok) { showToast(result.message, "error"); return; }
   const n = result.value;
@@ -689,7 +706,7 @@ function dayLabel(date: string) {
 
         <template v-else-if="updates">
           <p v-if="resumed" class="helper-text">Proposta del {{ formatDate(resumed.created_at.slice(0, 10)) }}, non ancora applicata.</p>
-          <p class="summary-line">{{ updates.changes.length === 1 ? "Una seduta cambia" : `${updates.changes.length} sedute cambiano` }}, {{ candidates.length - updates.changes.length }} {{ candidates.length - updates.changes.length === 1 ? "resta com'è" : "restano come sono" }}</p>
+          <p class="summary-line">{{ chosen.length === 1 ? "Una seduta cambia" : `${chosen.length} sedute cambiano` }}, {{ candidates.length - chosen.length }} {{ candidates.length - chosen.length === 1 ? "resta com'è" : "restano come sono" }}</p>
           <div v-if="warnings.length" class="drawer-note warn proposal-warnings" role="note">
             <strong>{{ warnings.length === 1 ? "Un punto da controllare" : `${warnings.length} punti da controllare` }}</strong>
             <ul>
@@ -697,12 +714,13 @@ function dayLabel(date: string) {
             </ul>
           </div>
           <p v-if="intensity" class="helper-text">{{ intensity }}</p>
+          <HardWeeks :weeks="hardWeeks" />
           <details v-if="scoped === 'minutes'" class="regen-period">
             <summary><strong>Minuti a settimana</strong><span class="regen-period-change">Modifica i minuti<ChevronRight :size="16" class="detail-caret" aria-hidden="true" /></span></summary>
             <p class="helper-text">Le sedute qui sotto si aggiornano subito.</p>
             <MinutesTable :disciplines="disciplines" :weeks="planned" :table="minutesTable" :targets="targets" @edit="levelEdited = true" />
           </details>
-          <UpdatePreview v-if="updates.changes.length" :changes="updates.changes" :structure="scoped === 'quality'" />
+          <UpdatePreview v-if="updates.changes.length" :changes="updates.changes" :structure="scoped === 'quality'" :skipped="scoped === 'quality' ? skipped : undefined" @toggle="toggleSkip" />
           <p class="helper-text">Cambiano le stesse sedute, con la loro cronologia: quelle approvate restano approvate.</p>
         </template>
 
@@ -724,6 +742,7 @@ function dayLabel(date: string) {
           </div>
           <div v-if="proposal.before.size" class="label-with-info preview-adapted"><p class="helper-text">PCoach ha adattato {{ proposal.before.size === 1 ? "una seduta" : `${proposal.before.size} sedute` }} ai tuoi minuti. La qualità è quella scritta da Claude.</p><InfoToggle field="plan.preview" label="Sedute adattate e punti da controllare" /></div>
           <p v-if="intensity" class="helper-text">{{ intensity }}</p>
+          <HardWeeks :weeks="hardWeeks" />
           <details v-if="minutesOn" class="regen-period">
             <summary><strong>Minuti a settimana</strong><span class="regen-period-change">Modifica i minuti<ChevronRight :size="16" class="detail-caret" aria-hidden="true" /></span></summary>
             <p class="helper-text">Le sedute qui sotto si aggiornano subito, senza chiedere di nuovo a Claude.</p>
@@ -769,7 +788,7 @@ function dayLabel(date: string) {
           <button v-if="scoped === 'minutes'" type="button" class="secondary" :disabled="applying" @click="emit('close')">Annulla</button>
           <button v-else type="button" class="secondary" :disabled="applying" @click="discard">Scarta la proposta</button>
           <button v-if="scoped === 'all'" type="button" class="primary" :disabled="applying || !dataReady" @click="apply">{{ applying ? "Applicazione in corso…" : "Applica la nuova programmazione" }}</button>
-          <button v-else type="button" class="primary" :disabled="applying || !dataReady || (scoped === 'quality' && !updates?.changes.length)" @click="applyUpdates">{{ applying ? "Applicazione in corso…" : scoped === "minutes" ? "Applica i minuti" : "Applica la qualità" }}</button>
+          <button v-else type="button" class="primary" :disabled="applying || !dataReady || (scoped === 'quality' && !chosen.length)" @click="applyUpdates">{{ applying ? "Applicazione in corso…" : scoped === "minutes" ? "Applica i minuti" : "Applica la qualità" }}</button>
         </template>
       </footer>
     </div>

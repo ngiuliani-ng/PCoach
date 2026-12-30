@@ -30,6 +30,7 @@ Criterio del coach (30 dicembre 2026): la migliore pianificazione possibile nel 
 8. **Preferenze predefinite**: niente palestra gambe il giorno prima di qualità o lungo; una qualità specifica in ogni carico nelle ultime 8 settimane prima di una gara A.
 9. **Riscaldamento minimo** nella qualità, prima di allunghi e ripetute: 15' di corsa, 30' di bici, in Impostazioni › «Minuti e carico» (`warmup_min_running`, `warmup_min_cycling`). Claude lo riceve; se ne scrive meno PCoach lo allunga e i minuti li cedono le sedute facili. Nelle sedute già in piano resta quello del coach. 15' è il valore più frequente nelle 60 sedute di qualità di corsa approvate fino a oggi; una proposta ne aveva 8. I 30' in bici li ha scelti il coach: prima erano di solito 15.
 10. **Una cosa sola per disciplina nella prima settimana di carico dopo settimane leggere o saltate** (`cautiousWeeks`, `settimane_prudenti`): se cresce la qualità il lungo resta facile, e viceversa. Saltata vuol dire meno del 60% delle sedute svolte, o nessuna attività. È una scelta di prudenza del coach: non ci sono studi che la dimostrino.
+11. **Minuti da Z4 in su per settimana**, prima e dopo, nell'anteprima: tutte le discipline insieme, senza soglie.
 
 ## Fonti
 
@@ -43,6 +44,7 @@ Il 3-7% è una sintesi di questi numeri, non il valore di uno studio. «Misto» 
 
 ## Alternative considerate
 
+- **Vietare che la qualità cresca nelle discipline diverse dalla gara**: scartata. Una revisione del 2026 su 7 studi non trova differenze chiare fra corsa e bici, e aggiungere un'altra disciplina può migliorare la corsa, anche se meno di altra corsa (Foster e altri, 1995; Tanaka, 1994). Solo riassunti.
 - **Una cosa sola in tutte le settimane**: scartata, non ha prove e frenerebbe chi può salire.
 - **Usare il risultato obiettivo come ritmo di allenamento**: scartata, presume che sia alla portata.
 - **Fermarsi al livello attuale**: scartata, non cerca il miglioramento.

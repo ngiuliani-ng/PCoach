@@ -14,7 +14,7 @@ import { dayName, planningCalendar } from "../domain/availability";
 import { periodEnd, type PlanWeek } from "../domain/planWeeks";
 import { DEFAULT_LOAD_RULES, type LoadRules } from "../domain/loadRules";
 import type { minutesForPrompt } from "../domain/minutesPlan";
-import { methodForPrompt, structureText, type seasonForPrompt } from "../domain/qualityGuide";
+import { methodForPrompt, structureText, type cautiousWeeks, type seasonForPrompt } from "../domain/qualityGuide";
 import { historyForPrompt, type TrainingHistory } from "../domain/trainingHistory";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
@@ -228,8 +228,8 @@ export interface PlanPromptInput {
   season?: ReturnType<typeof seasonForPrompt>;
   /** Regole di «Minuti e carico»: da qui il riscaldamento minimo della qualita'. */
   rules?: LoadRules;
-  /** Lunedi' delle settimane di carico dopo settimane leggere o saltate (`cautiousWeeks`). */
-  cautious?: string[];
+  /** Settimane di carico dopo settimane leggere o saltate, con il motivo (`cautiousWeeks`). */
+  cautious?: ReturnType<typeof cautiousWeeks>;
   /** Ultime sedute di qualita' prima del periodo (`lastQuality`). */
   quality?: PromptWorkout[];
   /** Ultime settimane di allenamento per disciplina; null se non c'e' nessuna attivita'. */
@@ -265,7 +265,7 @@ const MINUTES_RULES = `- I minuti li ha già decisi il coach: in "Minuti decisi 
 const QUALITY_RULES = `- Ogni seduta di qualità serve all'obiettivo dell'atleta (goals.primary_objective, poi secondary_objective) e alla gara in "stagione", se c'è. In "objective" scrivi quale capacità allena e perché serve a quell'obiettivo.
 - La distribuzione dell'intensità è quella spiegata in "distribuzione_intensita", scelta dal coach per l'atleta: decide quanto lavoro sta sotto, attorno e sopra la soglia nelle settimane di carico. Conta le zone come in "intensita_per_disciplina": è così che il feedback settimanale la misura.
 - Si parte dal livello di oggi: "latest_thresholds" e "ultime_qualita", le ultime sedute di qualità come le ha volute il coach, con struttura, esito e RPE. Ogni settimana di carico chiede qualcosa in più dell'ultima qualità riuscita dello stesso tipo: più ripetute, o più lunghe, o più veloci, o con meno recupero, una cosa alla volta. Non riproporre una seduta già riuscita uguale o più facile. Se l'ultima è stata svolta in parte o con RPE da 9 in su, non salire.
-- Nelle settimane elencate in "settimane_prudenti" (lunedì di ogni prima settimana di carico dopo settimane leggere o saltate) sale una cosa sola per disciplina: se cresce la seduta di qualità, la seduta lunga resta tutta facile o con lo stesso lavoro dell'ultima riuscita, e viceversa.
+- Nelle settimane elencate in "settimane_prudenti" (la prima di carico dopo quello che dice "dopo") sale una cosa sola per disciplina: se cresce la seduta di qualità, la seduta lunga resta tutta facile o con lo stesso lavoro dell'ultima riuscita, e viceversa. Se ne parli nelle note per l'atleta, il motivo è solo quello scritto in "dopo".
 - Con una gara in "stagione" il lavoro sopra la soglia e quello a ritmo gara stanno prima di tutto nella disciplina della gara: la distribuzione deve tornare anche guardando solo quella. Metterli in un'altra disciplina non basta.
 - Alterna i tipi di qualità fra le settimane, dentro la distribuzione scelta: una progressione fatta solo di soglia, o sempre della stessa seduta, allena una cosa sola.
 - Il risultato obiettivo della gara ("passo_obiettivo") dà la direzione, non il ritmo da cui partire. Se è indicata, "zona_passo_obiettivo" è la sua zona di oggi: chiama «ritmo gara» solo un lavoro in quella zona. Avvicinandosi alla gara il lavoro le somiglia di più, per distanza e ritmo, fin dove il livello di oggi e le risposte dell'atleta lo permettono. "fasi_dopo_il_periodo" dice che cosa viene dopo: lascia spazio per crescere ancora.

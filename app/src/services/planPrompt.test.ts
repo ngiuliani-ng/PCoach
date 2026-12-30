@@ -148,12 +148,12 @@ describe("buildPlanPrompt", () => {
     const pyramidal = { ...profile, methodology_preferences: { ...profile.methodology_preferences, intensity_distribution_model: "piramidale" as const } };
     const intervals: PromptWorkout = { ...fixed, planned_date: "2026-10-05", title: "Soglia 4x1000", completed_at: "2026-10-05T18:00:00Z", activity_rpe: 4,
       structure: { version: 2, steps: [{ kind: "repeat", count: 4, steps: [{ kind: "step", role: "work", duration: { type: "distance", meters: 1000 }, target: { zone: 4 } }, { kind: "step", role: "recovery", duration: { type: "time", seconds: 150 }, target: { zone: 1 } }] }] } };
-    const p = buildPlanPrompt(pyramidal, { weeks: 2, fromDate: "2026-10-12", reason: "", fixed: [], recent: [], quality: [intervals], cautious: ["2026-10-12"], season: { gara: { nome: "Misano", data: "2027-02-21", priorita: "A", disciplina: "running", settimane_dall_inizio: 19 }, fasi_dopo_il_periodo: [] } }, "");
+    const p = buildPlanPrompt(pyramidal, { weeks: 2, fromDate: "2026-10-12", reason: "", fixed: [], recent: [], quality: [intervals], cautious: [{ settimana: "2026-10-12", dopo: "una settimana di scarico" }], season: { gara: { nome: "Misano", data: "2027-02-21", priorita: "A", disciplina: "running", settimane_dall_inizio: 19 }, fasi_dopo_il_periodo: [] } }, "");
     expect(p.user).toContain('"significato": "minuti in intensità bassa > media > alta.');
     expect(p.user).toContain('"nome": "Misano"');
     expect(p.user).toContain("4x(1000 m Z4, 2'30\\\" Z1)");
     expect(p.user).toContain('"rpe": 4');
-    expect(p.user).toMatch(/"settimane_prudenti": \[\s*"2026-10-12"/);
+    expect(p.user).toMatch(/"settimane_prudenti": \[\s*\{\s*"settimana": "2026-10-12",\s*"dopo": "una settimana di scarico"/);
     expect(p.system).toContain("sale una cosa sola per disciplina");
     for (const text of ["secondary_objective", "non il ritmo da cui partire", "resta quella attività"]) expect(p.system).toContain(text);
     expect(buildPlanPrompt(profile, { weeks: 2, fromDate: "2026-10-12", reason: "", fixed: [], recent: [] }, "").user).toContain('"stagione": "nessuna gara in programma"');

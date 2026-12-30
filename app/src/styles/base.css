@@ -1115,6 +1115,13 @@ button.secondary.danger-text { color: var(--danger); }
 .minutes-why dd, .diff-structure dd { margin: 0; }
 .minutes-why dd span { display: block; }
 .op-list.scope-list > li { display: block; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
+.hard-weeks p { margin: 0; }
+.hard-weeks dl { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.hard-weeks dl > div { display: flex; gap: var(--sp-1); }
+.hard-weeks dt { color: var(--text-muted); }
+.hard-weeks dd { margin: 0; }
+.update-pick { display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; margin: 0; }
+.diff-item.skipped { color: var(--text-muted); }
 .diff-structure { flex-basis: 100%; margin: 0; font-size: var(--fs-xs); }
 .diff-structure > div { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--sp-2); }
 /* Tabella dei minuti: colonne della stessa larghezza, numeri a destra; la riga del coach e' tinta. */
@@ -1591,6 +1598,7 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
   .tab, .athlete-select, .new-athlete-card .athlete-select, button.add-row, .feedback-toggle { min-height: 44px; }
   summary { padding-block: var(--sp-2); }
   .checkbox-line, .op-choice label { min-height: 44px; }
+  .update-pick { min-width: 44px; min-height: 44px; }
   .link-btn { padding-block: var(--sp-2); }
 }
 

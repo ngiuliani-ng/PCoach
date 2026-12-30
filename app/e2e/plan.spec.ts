@@ -642,6 +642,17 @@ test("Ripianifica, solo la qualità: Claude riscrive le stesse sedute; ripresa e
   await expect(dialog.getByRole("button", { name: "Applica la qualità" })).toBeDisabled();
   bike.revision = 1;
   await page.reload();
+  // Il coach può lasciare fuori una seduta: resta com'era, anche dopo un ricaricamento, e i minuti da Z4 in su tornano quelli di prima.
+  await expect(dialog.locator(".hard-weeks dl > div").first()).toHaveText(/12 ott/);
+  const pick = dialog.getByRole("checkbox", { name: /Applica «Soglia 4 × 5'»/ });
+  await expect(pick).toBeChecked();
+  await pick.uncheck();
+  await expect(dialog.getByText("0 sedute cambiano, 4 restano come sono")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Applica la qualità" })).toBeDisabled();
+  await expect.poll(() => generation.targets.skipped).toEqual([bike.id]);
+  await page.reload();
+  await expect(pick).not.toBeChecked();
+  await pick.check();
   await dialog.getByRole("button", { name: "Applica la qualità" }).click();
   await expect(page.getByText(/Una seduta aggiornata/)).toBeVisible();
   expect(bike).toMatchObject({ title: "Soglia 4 × 5'", planned_date: "2026-10-13", status: "draft", revision: 2, primary_target: "power" });
