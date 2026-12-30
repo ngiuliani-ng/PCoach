@@ -1,6 +1,7 @@
 // Client per la Edge Function "claude-proxy", che chiama Claude lato server (CORS, chiave mai nel
 // browser). Restituisce anche modello, stop_reason e consumo di token, salvati con la generazione.
 import { supabase, supabaseUrl, supabaseAnonKey } from "./supabase";
+import { PLAN_EFFORT } from "@shared/claude/request.ts";
 
 export interface ClaudeUsage {
   input_tokens?: number;
@@ -32,7 +33,7 @@ export async function callClaudeProxy(
         Authorization: "Bearer " + sessionToken,
         apikey: supabaseAnonKey
       },
-      body: JSON.stringify({ system: prompt.system, prompt: prompt.user, max_tokens: maxTokens || 4096, model })
+      body: JSON.stringify({ system: prompt.system, prompt: prompt.user, max_tokens: maxTokens || 4096, model, effort: PLAN_EFFORT })
     });
     const data = await res.json().catch(() => null);
     // 546: la Edge Function ha superato il limite di durata (150 s) prima della risposta di Claude.

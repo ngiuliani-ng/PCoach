@@ -30,7 +30,7 @@ La qualità segue la metodologia e l'obiettivo dell'atleta, e «Ripianifica» pu
 - Una risposta di Claude senza le virgole fra una seduta e l'altra si legge lo stesso, e le istruzioni ora le chiedono — un piano intero e valido andava perso con «non è un JSON valido» — docs: integrazioni.
 
 ### Interno
-- Token di uscita della generazione da 22 000 a 21 000: con il ragionamento Claude scrive circa 150 token al secondo, e così resta sotto i 150 secondi di una Edge Function — docs: integrazioni, backend, decisioni/0079.
+- Generazione con effort `medium` e 19 000 token di uscita invece di 22 000: con `high` una richiesta aveva superato i 150 secondi di una Edge Function — docs: integrazioni, backend, decisioni/0079.
 - Migrazione `0024` (funzione `update_workouts`), da applicare prima dell'app; va pubblicata anche `claude-proxy` — docs: backend, architettura.
 
 ## [1.28.0] — 2026-12-29

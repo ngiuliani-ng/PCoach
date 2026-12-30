@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare `thinking`, `max_tokens` o la durata della chiamata che genera il piano.
 
-**Stato**: attiva; dalla 1.29.0 `max_tokens` è 21 000, perché con il ragionamento Claude scrive circa 150 token al secondo e non 180. Modifica [0041](0041-migrazione-a-claude-sonnet-5-5.md) per la sola generazione: il feedback settimanale resta senza ragionamento.
+**Stato**: attiva; dalla 1.29.0 effort `medium` e `max_tokens` 19 000. Con `high` una richiesta per 8 sedute ha usato 14 500 token di ragionamento in 139 secondi, e la successiva ha superato i 150: la velocità vera è 132-154 token al secondo, non 180. Il livello lo manda il client; il feedback resta su `high`. Modifica [0041](0041-migrazione-a-claude-sonnet-5-5.md) per la sola generazione: il feedback settimanale resta senza ragionamento.
 
 ## Contesto
 

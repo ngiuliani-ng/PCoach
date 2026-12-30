@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { NO_THINKING, PLAN_MAX_TOKENS, PLAN_THINKING, responseText } from "@shared/claude/request.ts";
+import { effortOf, NO_THINKING, PLAN_EFFORT, PLAN_MAX_TOKENS, PLAN_THINKING, responseText } from "@shared/claude/request.ts";
 
 vi.mock("./supabase", () => ({ supabase: null, supabaseUrl: "", supabaseAnonKey: "" }));
 const { extractJsonBlock } = await import("./claude");
@@ -11,8 +11,13 @@ describe("ragionamento di Claude (ADR 0079)", () => {
   });
 
   it("i token concessi al piano stanno nei 150 s di una Edge Function", () => {
-    // Con il ragionamento acceso, misurati 149 e 154 token al secondo (30/12/2026).
-    expect(PLAN_MAX_TOKENS / 145).toBeLessThan(150);
+    // Con il ragionamento acceso, misurati da 132 a 154 token al secondo (30/12/2026).
+    expect(PLAN_MAX_TOKENS / 130).toBeLessThan(150);
+  });
+
+  it("effort: medio per il piano; senza indicazioni, o con un valore non ammesso, resta alto", () => {
+    expect(effortOf(PLAN_EFFORT)).toBe("medium");
+    expect([undefined, "max", 3, "high"].map(effortOf)).toEqual(["high", "high", "high", "high"]);
   });
 
   it("il ragionamento non finisce nel testo del piano", () => {

@@ -8,7 +8,7 @@
 //   con la generazione per poterla ricostruire.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { resolveModel } from "../_shared/claude/models.ts";
-import { ANTHROPIC_MESSAGES_URL, anthropicHeaders, COMMON_BODY, EFFORT, PLAN_MAX_TOKENS, PLAN_THINKING, responseText } from "../_shared/claude/request.ts";
+import { ANTHROPIC_MESSAGES_URL, anthropicHeaders, COMMON_BODY, effortOf, PLAN_MAX_TOKENS, PLAN_THINKING, responseText } from "../_shared/claude/request.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
 
 const CORS_HEADERS = {
@@ -38,12 +38,14 @@ Deno.serve(async (req: Request) => {
   let system: string | undefined;
   let maxTokens: number | undefined;
   let model: string | undefined;
+  let effort: unknown;
   try {
     const body = await req.json();
     prompt = body.prompt;
     system = typeof body.system === "string" && body.system.trim() ? body.system : undefined;
     maxTokens = typeof body.max_tokens === "number" ? body.max_tokens : undefined;
     model = body.model;
+    effort = body.effort;
   } catch {
     return jsonResponse({ error: "Corpo della richiesta non è JSON valido." }, 400);
   }
@@ -107,7 +109,7 @@ Deno.serve(async (req: Request) => {
         messages: [{ role: "user", content: prompt }],
         thinking: PLAN_THINKING,
         ...COMMON_BODY,
-        output_config: { effort: EFFORT },
+        output_config: { effort: effortOf(effort) },
       }),
     });
 

@@ -108,9 +108,10 @@ Scrittura mirata usata per aggiornare `training_status.load_metrics_log` senza r
 Proxy verso `api.anthropic.com` per la generazione delle sedute, necessario perché Anthropic rifiuta le chiamate dirette dal browser (CORS) e perché la Claude API key non deve mai raggiungere il client.
 
 - **Autenticazione del chiamante**: JWT di sessione valido, verificato con `auth.getUser()`, e lettura di `app_settings` con quel JWT: solo il coach ottiene la riga (RLS), altrimenti 403. La sola anon key non basta.
-- **Richiesta**: `POST { prompt, system?, max_tokens?, model? }`: `prompt` è il messaggio, `system` le istruzioni.
+- **Richiesta**: `POST { prompt, system?, max_tokens?, model?, effort? }`: `prompt` è il messaggio, `system` le istruzioni.
 - **Risposta**: `{ text, stop_reason, model, usage, id }` in caso di successo; `{ error }` (stringa) con status 4xx/5xx in ogni caso di fallimento (JSON non valido, prompt mancante, non autenticato o non coach, chiave Claude non configurata, errore Anthropic, rete).
-- `max_tokens`: quello del client (generazione: vedi [integrazioni.md](integrazioni.md#claude-generazione-delle-sedute)), 4096 se assente, mai oltre 21 000.
+- `max_tokens`: quello del client (generazione: vedi [integrazioni.md](integrazioni.md#claude-generazione-delle-sedute)), 4096 se assente, mai oltre 19 000.
+- `effort`: `low`, `medium` o `high` (`effortOf`), `high` se assente o non ammesso.
 - `model`: il primo modello ammesso (`_shared/claude/models.ts`) fra quello della richiesta e quello di `app_settings`, altrimenti il predefinito.
 - Parametri della chiamata e lettura della risposta: [integrazioni.md](integrazioni.md#claude-generazione-delle-sedute).
 
