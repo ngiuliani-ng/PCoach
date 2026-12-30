@@ -193,8 +193,10 @@ export const FIELD_HELP = {
     ]
   },
   "settings.warmup_max": {
-    text: "Fin dove PCoach può allungare il riscaldamento di una seduta di qualità.",
+    text: "Quanto riscaldamento ha una seduta di qualità, prima di allunghi e ripetute.",
     points: [
+      "Il minimo vale per corsa e bici: se Claude ne scrive meno, PCoach lo allunga.",
+      "Il massimo è fin dove PCoach può allungarlo per arrivare ai minuti della settimana.",
       "Serve quando mancano minuti e le sedute facili non bastano: le ripetute non cambiano mai.",
       "Un riscaldamento già più lungo, scritto da Claude, resta com'è."
     ]

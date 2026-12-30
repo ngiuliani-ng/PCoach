@@ -12,6 +12,7 @@ import type { WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { dayName, planningCalendar } from "../domain/availability";
 import { periodEnd, type PlanWeek } from "../domain/planWeeks";
+import { DEFAULT_LOAD_RULES } from "../domain/loadRules";
 import type { minutesForPrompt } from "../domain/minutesPlan";
 import { methodForPrompt, structureText, type seasonForPrompt } from "../domain/qualityGuide";
 import { historyForPrompt, type TrainingHistory } from "../domain/trainingHistory";
@@ -225,6 +226,8 @@ export interface PlanPromptInput {
   minutes?: ReturnType<typeof minutesForPrompt> | null;
   /** Gara verso cui va il blocco (`seasonForPrompt`); null se non ce n'e' una. */
   season?: ReturnType<typeof seasonForPrompt>;
+  /** Riscaldamento minimo della qualita' di corsa e bici, in minuti (Impostazioni). */
+  warmupMin?: number;
   /** Ultime sedute di qualita' prima del periodo (`lastQuality`). */
   quality?: PromptWorkout[];
   /** Ultime settimane di allenamento per disciplina; null se non c'e' nessuna attivita'. */
@@ -262,6 +265,7 @@ const QUALITY_RULES = `- Ogni seduta di qualità serve all'obiettivo dell'atleta
 - Si parte dal livello di oggi: "latest_thresholds" e "ultime_qualita", le ultime sedute di qualità come le ha volute il coach, con struttura, esito e RPE. Ogni settimana di carico chiede qualcosa in più dell'ultima qualità riuscita dello stesso tipo: più ripetute, o più lunghe, o più veloci, o con meno recupero, una cosa alla volta. Non riproporre una seduta già riuscita uguale o più facile. Se l'ultima è stata svolta in parte o con RPE da 9 in su, non salire.
 - Alterna i tipi di qualità fra le settimane, dentro la distribuzione scelta: una progressione fatta solo di soglia, o sempre della stessa seduta, allena una cosa sola.
 - Il risultato obiettivo della gara ("passo_obiettivo") dà la direzione, non il ritmo da cui partire. Avvicinandosi alla gara il lavoro le somiglia di più, per distanza e ritmo, fin dove il livello di oggi e le risposte dell'atleta lo permettono. "fasi_dopo_il_periodo" dice che cosa viene dopo: lascia spazio per crescere ancora.
+- Una seduta di qualità di corsa o bici comincia con almeno "riscaldamento_minimo_min" minuti facili, prima di allunghi e ripetute. Se i minuti non bastano, togli ripetute o accorcia le sedute facili, non il riscaldamento.
 - Minuti, giorni, scarico e gli altri vincoli valgono più di queste regole sulla qualità.`;
 
 const planRules = (withMinutes: boolean) => `Sei un coach esperto di allenamento endurance (corsa, bici, nuoto, palestra). Ricevi i dati di un atleta e un calendario già calcolati da PCoach e prepari le sedute del periodo indicato.
@@ -310,6 +314,7 @@ function promptContext(profile: AthleteTrainingProfile, input: Omit<PlanPromptIn
   return {
     ...buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace, input.zoneModels, input.upcoming ?? [], input.history ?? null),
     distribuzione_intensita: methodForPrompt(profile.methodology_preferences?.intensity_distribution_model),
+    riscaldamento_minimo_min: input.warmupMin ?? DEFAULT_LOAD_RULES.warmup_min,
     stagione: input.season ?? "nessuna gara in programma",
     ultime_qualita: (input.quality ?? []).map((w) => qualityDetail(w, input.pace))
   };

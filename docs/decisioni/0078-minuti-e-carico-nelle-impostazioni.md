@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di aggiungere un numero al calcolo dei minuti, per decidere se va nelle Impostazioni, nella scheda o nel codice.
 
-**Stato**: attiva. Completa [0077](0077-minuti-decisi-dal-coach.md).
+**Stato**: attiva. Completa [0077](0077-minuti-decisi-dal-coach.md). Il riscaldamento minimo si è aggiunto con [0080](0080-qualita-dalla-metodologia-e-dall-obiettivo.md).
 
 ## Contesto
 

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Discipline, WorkoutBlock, WorkoutStep } from "@shared/workouts/structure.ts";
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { reactive } from "vue";
-import { fitMinutes } from "./alignMinutes";
+import { fitMinutes, withMinWarmup } from "./alignMinutes";
 import { DEFAULT_LOAD_RULES } from "./loadRules";
-import { emptyTargets, type MinutesTargets } from "./minutesPlan";
+import { alignProposal, emptyTargets, type MinutesTargets } from "./minutesPlan";
 import { planWeeks, raceEvents, type RaceEvent } from "./planWeeks";
 import { buildUpdatePayload, minutesOnly, onRaceDay, qualityToRewrite, readQuality, toEasy, updatedWeeks, type EditableWorkout } from "./replanScope";
 import { structureText } from "./qualityGuide";
@@ -136,6 +136,33 @@ describe("solo la qualita' (ADR 0081)", () => {
     const long = fitMinutes(w("2027-01-04", intervals(5)), 120, DEFAULT_LOAD_RULES);
     expect(long).toMatchObject({ got: 70, off: true }); // riscaldamento al massimo, 30'
     expect(fitMinutes(w("2027-01-04", intervals(5)), 57, DEFAULT_LOAD_RULES)).toMatchObject({ got: 55, off: false });
+  });
+});
+
+describe("riscaldamento minimo della qualita' (ADR 0080)", () => {
+  // Come nella proposta vera del 30/12/2026: 8' prima degli allunghi e delle ripetute.
+  const short = (): WorkoutBlock[] => [st("warmup", 2, 8), { kind: "repeat", count: 4, steps: [{ ...st("work", 5, 1), duration: { type: "distance", meters: 100 } }, st("recovery", 1, 1)] }, ...intervals(5).slice(1)];
+
+  it("si allunga a 15', o al valore delle Impostazioni; uno gia' lungo e le sedute facili restano", () => {
+    expect(structureText(withMinWarmup(w("2027-01-04", short()), DEFAULT_LOAD_RULES).structure)).toMatch(/^15' Z2 \+ 4x\(100 m Z5/);
+    expect(structureText(withMinWarmup(w("2027-01-04", short()), { ...DEFAULT_LOAD_RULES, warmup_min: 20 }).structure)).toMatch(/^20' Z2/);
+    expect(structureText(withMinWarmup(w("2027-01-04", intervals(5).slice(1)), DEFAULT_LOAD_RULES).structure)).toMatch(/^15' Z2 \+ 5x/);
+    for (const x of [w("2027-01-04", intervals(5)), w("2027-01-04", [st("steady", 2, 10)]), w("2027-01-04", short(), { discipline: "swimming" })]) expect(withMinWarmup(x, DEFAULT_LOAD_RULES)).toBe(x);
+  });
+
+  it("nella proposta i minuti della settimana restano quelli decisi: li cedono le sedute facili", () => {
+    const list = [w("2027-01-04", short()), w("2027-01-06", [st("steady", 2, 50)]), w("2027-01-09", [st("steady", 2, 70)])];
+    const base = setup(list, { total: Math.round(total(list) / 5) * 5, long: 70 });
+    const r = alignProposal({ ...base, fixed: [], minWarmup: true });
+    expect(structureText(r.workouts[0].structure)).toMatch(/^15' Z2/);
+    expect(Math.abs(total(r.workouts) - total(list))).toBeLessThan(5);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("le sedute gia' in piano le ha viste il coach: con i soli minuti un riscaldamento di 8' resta", () => {
+    const list = [w("2027-01-04", short()), ...week().slice(1)];
+    const r = minutesOnly(setup(list, { total: Math.round(total(list) / 5) * 5, long: 70 }));
+    expect(r.changes.find((c) => c.old.id === "2027-01-04")).toBeUndefined();
   });
 });
 

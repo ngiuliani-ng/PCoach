@@ -6,7 +6,7 @@ import { workoutTotals, type Discipline, type WorkoutContent } from "@shared/wor
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import type { LoadProgression } from "@shared/feedback/params.ts";
 import { disciplineLabel, formatDate } from "../constants";
-import { alignStrength, alignWorkouts, ENDURANCE, isEasy } from "./alignMinutes";
+import { alignStrength, alignWorkouts, ENDURANCE, isEasy, withMinWarmup } from "./alignMinutes";
 import type { LoadRules } from "./loadRules";
 import type { PlanWeek } from "./planWeeks";
 import type { TrainingHistory } from "./trainingHistory";
@@ -268,6 +268,8 @@ export interface AlignInput<T extends Planned> {
   /** Corse gia' svolte o previste prima del periodo. */
   runs: { date: string; minutes: number }[];
   pace?: PaceContext | null;
+  /** Sedute scritte da Claude: un riscaldamento troppo corto si allunga. Quelle gia' in piano le ha viste il coach. */
+  minWarmup?: boolean;
 }
 export interface Aligned<T> {
   workouts: T[];
@@ -285,7 +287,7 @@ export function alignProposal<T extends Planned & { title?: string }>(o: AlignIn
   const found: { at: string; text: string }[] = [];
   // Settimane e discipline in cui il motivo dello scarto e' gia' una seduta mancante: non si ripete sotto.
   const missing = new Set<string>();
-  const res = alignWorkouts(o.workouts, {
+  const res = alignWorkouts(o.minWarmup ? o.workouts.map((w) => withMinWarmup(w, o.rules, o.pace)) : o.workouts, {
     weeks: o.weeks, fixed: o.fixed, dayMax: o.dayMax, pace: o.pace, rules: o.rules,
     target: (start, d) => { const c = cell(start, d); return c ? { total: c.total, long: c.long, sessionMax: c.cap ?? null, exactLong: c.capped } : null; },
     sessions: (d, start) => sessionsIn(o.targets, o.weeks.find((w) => w.weekStart === start)!, d, o.table),

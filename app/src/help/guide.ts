@@ -64,7 +64,7 @@ export const GUIDES = {
   ] },
   "impostazioni-minuti": { title: "Minuti e carico", entries: [
     { label: "Tapering, gara e settimana ridotta", help: "settings.load_rules" },
-    { label: "Riscaldamento massimo", help: "settings.warmup_max" }
+    { label: "Riscaldamento minimo e massimo", help: "settings.warmup_max" }
   ] },
   "impostazioni-classificazione": { title: "Classificazione delle sedute", entries: [
     { label: "Sedute e scostamenti", help: "settings.feedback_params" },

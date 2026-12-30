@@ -10,15 +10,17 @@ export interface LoadRules {
   light_pct: number;
   /** Crescita massima da una settimana all'altra nel rientro (in %). */
   comeback_growth_pct: number;
+  /** Riscaldamento minimo di una seduta di qualita' di corsa o bici, prima di allunghi e ripetute. */
+  warmup_min: number;
   /** Riscaldamento massimo di una seduta di qualita' quando PCoach aggiunge minuti. */
   warmup_max_running: number;
   warmup_max_cycling: number;
 }
 
-export const DEFAULT_LOAD_RULES: LoadRules = { taper_pct: 45, race_pct: 55, light_pct: 25, comeback_growth_pct: 10, warmup_max_running: 30, warmup_max_cycling: 40 };
+export const DEFAULT_LOAD_RULES: LoadRules = { taper_pct: 45, race_pct: 55, light_pct: 25, comeback_growth_pct: 10, warmup_min: 15, warmup_max_running: 30, warmup_max_cycling: 40 };
 
 const RANGES: Record<keyof LoadRules, [number, number]> = {
-  taper_pct: [0, 80], race_pct: [0, 90], light_pct: [5, 60], comeback_growth_pct: [1, 30], warmup_max_running: [10, 60], warmup_max_cycling: [10, 90]
+  taper_pct: [0, 80], race_pct: [0, 90], light_pct: [5, 60], comeback_growth_pct: [1, 30], warmup_min: [5, 30], warmup_max_running: [10, 60], warmup_max_cycling: [10, 90]
 };
 export const LOAD_RULE_KEYS = Object.keys(DEFAULT_LOAD_RULES) as (keyof LoadRules)[];
 

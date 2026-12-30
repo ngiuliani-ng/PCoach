@@ -6,7 +6,7 @@ import { weekPlanOf, type PlanWithWeeks, type StoredMinutes, type StoredWeekMeta
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { formatDate } from "../constants";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
-import { ENDURANCE, fitMinutes, isEasy } from "./alignMinutes";
+import { ENDURANCE, fitMinutes, isEasy, withMinWarmup } from "./alignMinutes";
 import { zoneIssue, type ZoneDiscipline } from "./athlete";
 import { availabilityIssues } from "./availability";
 import { alignProposal, type AlignInput, type MinutesTargets } from "./minutesPlan";
@@ -134,7 +134,7 @@ export function readQuality(raw: unknown, requested: RequestedWorkout[], workout
       structure, primary_target: defaultTargetMetric(old.discipline, o.hasFtp)
     };
     const before = minutesOf(old, o.pace);
-    const fit = fitMinutes(written, before, o.rules, o.pace);
+    const fit = fitMinutes(withMinWarmup(written, o.rules, o.pace), before, o.rules, o.pace);
     if (fit.off) warnings.push(`«${written.title}» del ${formatDate(old.planned_date, false)}: ${Math.round(fit.got)}' invece di ${before}', il riscaldamento non basta a pareggiare.`);
     const first = Object.values(validateWorkout(fit.workout))[0];
     if (same(old, fit.workout)) return; // Claude l'ha lasciata com'era

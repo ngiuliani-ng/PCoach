@@ -20,6 +20,7 @@ La qualità segue la metodologia e l'obiettivo dell'atleta, e «Ripianifica» pu
 - «Ripianifica» › «Che cosa rifare»: «Solo i minuti» porta le sedute già in piano ai minuti nuovi senza Claude; «Solo la qualità» fa riscrivere a Claude le sole sedute oltre la Z2, con gli stessi giorni e minuti. Restano le stesse sedute, con la loro cronologia — per cambiare una cosa sola si rifaceva tutto il periodo — docs: integrazioni, backend, architettura, modello-dati, design-ui, decisioni/0081.
 - Anteprima: avviso se nelle settimane di carico l'intensità si allontana dalla metodologia dell'atleta — una proposta «piramidale» poteva avere quasi zero intensità alta senza che si notasse — docs: integrazioni, decisioni/0080.
 - Dialogo del piano: icone Info su minuti, scelta e anteprima, e «Da dove vengono questi minuti» con il conto della prima riga e il motivo di ogni settimana — richiesta del coach — docs: design-ui.
+- Impostazioni › «Minuti e carico»: riscaldamento minimo della qualità di corsa e bici, 15' — una proposta ne aveva 8 prima di allunghi e ripetute — docs: design-ui, integrazioni, decisioni/0080.
 
 ### Modificato
 - Generazione delle sedute (prompt 3.0.0): Claude riceve la metodologia spiegata, la gara con il passo dell'obiettivo rispetto alla soglia di oggi e le ultime sedute di qualità da cui progredire; ogni qualità serve all'obiettivo della scheda; corsi e lezioni restano — le proposte erano quasi solo soglia e ripetevano sedute già svolte — docs: integrazioni, decisioni/0080.

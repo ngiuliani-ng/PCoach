@@ -51,7 +51,9 @@ export interface AlignIssue {
 export interface AlignResult<T> { workouts: T[]; changes: AlignChange[]; issues: AlignIssue[] }
 
 export const EASY_MIN = 20;
-export const WARMUP_MIN = 10;
+/** Sotto quanto PCoach non accorcia il riscaldamento: corsa e bici dalle Impostazioni, nuoto 10'. */
+const SWIM_WARMUP_MIN = 10;
+const warmupMin = (rules: LoadRules, d: Discipline) => (d === "running" || d === "cycling" ? rules.warmup_min : SWIM_WARMUP_MIN);
 export const COOLDOWN_MIN = 5;
 /** Riscaldamento massimo di una seduta di qualita' quando i minuti crescono: corsa e bici dalle Impostazioni. */
 const SWIM_WARMUP_MAX = 30;
@@ -104,10 +106,12 @@ class Session<T extends Planned> {
   readonly index: number;
   private readonly pace: PaceContext | null | undefined;
   private readonly warmupMax: number;
+  private readonly warmupMin: number;
   constructor(index: number, source: T, pace: PaceContext | null | undefined, rules: LoadRules) {
     this.index = index;
     this.pace = pace;
     this.warmupMax = warmupMax(rules, source.discipline);
+    this.warmupMin = warmupMin(rules, source.discipline);
     this.w = structuredClone(source);
     this.easy = isEasy(this.w);
     this.parts = adjustable(this.w);
@@ -118,17 +122,17 @@ class Session<T extends Planned> {
   }
   get minutes(): number { return workoutTotals(this.w, this.pace).seconds / 60; }
   private partMin(p: Part) { return stepSeconds(p.step, this.w.discipline, this.pace) / 60; }
-  /** Minimo di uno step: riscaldamento 10', gli altri 5', mai sopra la durata scritta da Claude. */
+  /** Minimo di uno step: riscaldamento `warmupMin`, gli altri 5', mai sopra la durata scritta da Claude. */
   private stepFloor(i: number): number {
-    return Math.min(this.origPart[i], this.parts[i].step.role === "warmup" ? WARMUP_MIN : COOLDOWN_MIN);
+    return Math.min(this.origPart[i], this.parts[i].step.role === "warmup" ? this.warmupMin : COOLDOWN_MIN);
   }
   private partFloor(i: number): number {
     const p = this.parts[i];
-    // Qualita': in piu', almeno 10' in tutto prima del lavoro e 5' dopo.
+    // Qualita': in piu', almeno `warmupMin` in tutto prima del lavoro e 5' dopo.
     if (this.easy) return this.stepFloor(i);
     const seg = this.parts.map((q, j) => (q.segment === p.segment ? j : -1)).filter((j) => j >= 0);
     const others = seg.filter((j) => j !== i).reduce((t, j) => t + this.partMin(this.parts[j]), 0);
-    const segFloor = Math.min(seg.reduce((t, j) => t + this.origPart[j], 0), p.segment === "pre" ? WARMUP_MIN : COOLDOWN_MIN);
+    const segFloor = Math.min(seg.reduce((t, j) => t + this.origPart[j], 0), p.segment === "pre" ? this.warmupMin : COOLDOWN_MIN);
     return Math.max(this.stepFloor(i), segFloor - others);
   }
   private reducible(): number {
@@ -137,7 +141,7 @@ class Session<T extends Planned> {
     for (const seg of ["pre", "post"] as const) {
       const idx = this.parts.map((q, j) => (q.segment === seg ? j : -1)).filter((j) => j >= 0);
       const tot = idx.reduce((t, j) => t + this.origPart[j], 0);
-      const min = Math.max(Math.min(tot, seg === "pre" ? WARMUP_MIN : COOLDOWN_MIN), idx.reduce((t, j) => t + this.stepFloor(j), 0));
+      const min = Math.max(Math.min(tot, seg === "pre" ? this.warmupMin : COOLDOWN_MIN), idx.reduce((t, j) => t + this.stepFloor(j), 0));
       sum += tot - min;
     }
     return sum;
@@ -215,6 +219,20 @@ function spread<T extends Planned>(pool: Session<T>[], delta: number, max: (s: S
     else left -= done;
   }
   return left;
+}
+
+/** Riscaldamento minimo della qualita' di corsa e bici: se quello scritto da Claude e' piu' corto, si allunga (ADR 0080). */
+export function withMinWarmup<T extends Planned>(w: T, rules: LoadRules, pace?: PaceContext | null): T {
+  if ((w.discipline !== "running" && w.discipline !== "cycling") || !w.structure?.steps.length || isEasy(w)) return w;
+  const parts = adjustable(w).filter((p) => p.segment === "pre");
+  const minutes = (s: WorkoutStep) => stepSeconds(s, w.discipline, pace) / 60;
+  const short = rules.warmup_min - parts.reduce((t, p) => t + minutes(p.step), 0);
+  if (short < 0.5) return w;
+  const out = JSON.parse(JSON.stringify(w)) as T;
+  const step = adjustable(out).filter((p) => p.segment === "pre").sort((a, b) => Number(b.step.role === "warmup") - Number(a.step.role === "warmup"))[0]?.step;
+  if (step) step.duration = { type: "time", seconds: Math.round(minutes(step) + short) * 60 };
+  else out.structure!.steps.unshift({ kind: "step", role: "warmup", duration: { type: "time", seconds: rules.warmup_min * 60 }, target: { zone: 2 } });
+  return out;
 }
 
 /** Riporta una sola seduta ai minuti dati, con riscaldamento e parti facili: il lavoro resta com'e' (ADR 0081). */
