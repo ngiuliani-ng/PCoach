@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.35.0] — 2026-12-30
+
 Le correzioni dell'analisi UI/UX del 30 dicembre: l'app dice com'è davvero e non perde il lavoro del coach.
 
 ### Modificato
