@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDaysISO, blankProfile, DEFAULT_PLAN_PREFERENCES, isLegacyPlanTemplate, todayISO } from "../constants";
 import { parseLoadPattern, planWeeks } from "../domain/planWeeks";
-import { buildAthleteContextForPrompt, buildPlanPrompt, PLAN_PROMPT_VERSION, PLAN_RULES, PLAN_RULES_WITH_MINUTES, promptAsText, reviewFacts, workoutsBeforePeriod, type PromptWorkout, type RecentReview } from "./planPrompt";
+import { buildAthleteContextForPrompt, buildPlanPrompt, buildQualityPrompt, PLAN_PROMPT_VERSION, PLAN_RULES, PLAN_RULES_WITH_MINUTES, promptAsText, reviewFacts, workoutsBeforePeriod, type PromptWorkout, type RecentReview } from "./planPrompt";
 import { buildFeedbackInput } from "@shared/feedback/contract.ts";
 import { DEFAULT_FEEDBACK_PARAMS, loadProgressionOf } from "@shared/feedback/params.ts";
 import { zoneCountsOf } from "@shared/workouts/zones.ts";
@@ -141,14 +141,42 @@ describe("buildPlanPrompt", () => {
     expect(free.user).toContain('"sessions_per_week_target": 5');
     expect(free.user).not.toContain("Minuti decisi dal coach");
     // Le regole comuni ci sono in entrambe.
-    for (const rules of [PLAN_RULES, PLAN_RULES_WITH_MINUTES]) for (const text of ["bassa > media > alta", "sedute_in_programma", '"gara"', "zone_per_disciplina", '"workouts"']) expect(rules).toContain(text);
+    for (const rules of [PLAN_RULES, PLAN_RULES_WITH_MINUTES]) for (const text of ["distribuzione_intensita", "ultime_qualita", "sedute_in_programma", '"gara"', "zone_per_disciplina", '"workouts"']) expect(rules).toContain(text);
   });
 
-  it("da meta' settimana il periodo finisce di domenica; il piramidale e' spiegato (ADR 0072, 0073)", () => {
+  it("qualita': metodologia spiegata, gara, ultime sedute da cui progredire; corsi e lezioni restano (ADR 0080)", () => {
+    const pyramidal = { ...profile, methodology_preferences: { ...profile.methodology_preferences, intensity_distribution_model: "piramidale" as const } };
+    const intervals: PromptWorkout = { ...fixed, planned_date: "2026-10-05", title: "Soglia 4x1000", completed_at: "2026-10-05T18:00:00Z", activity_rpe: 4,
+      structure: { version: 2, steps: [{ kind: "repeat", count: 4, steps: [{ kind: "step", role: "work", duration: { type: "distance", meters: 1000 }, target: { zone: 4 } }, { kind: "step", role: "recovery", duration: { type: "time", seconds: 150 }, target: { zone: 1 } }] }] } };
+    const p = buildPlanPrompt(pyramidal, { weeks: 2, fromDate: "2026-10-12", reason: "", fixed: [], recent: [], quality: [intervals], season: { gara: { nome: "Misano", data: "2027-02-21", priorita: "A", disciplina: "running", settimane_dall_inizio: 19 }, fasi_dopo_il_periodo: [] } }, "");
+    expect(p.user).toContain('"significato": "minuti in intensità bassa > media > alta.');
+    expect(p.user).toContain('"nome": "Misano"');
+    expect(p.user).toContain("4x(1000 m Z4, 2'30\\\" Z1)");
+    expect(p.user).toContain('"rpe": 4');
+    for (const text of ["secondary_objective", "non il ritmo da cui partire", "resta quella attività"]) expect(p.system).toContain(text);
+    expect(buildPlanPrompt(profile, { weeks: 2, fromDate: "2026-10-12", reason: "", fixed: [], recent: [] }, "").user).toContain('"stagione": "nessuna gara in programma"');
+  });
+
+  it("solo la qualita': sedute numerate con giorno, minuti e contenuto di oggi; le altre restano (ADR 0081)", () => {
+    const step = (role: "warmup" | "work", zone: number, seconds: number) => ({ kind: "step" as const, role, duration: { type: "time" as const, seconds }, target: { zone } });
+    const quality: PromptWorkout = { ...fixed, planned_date: "2026-10-13", title: "Soglia", structure: { version: 2, steps: [step("warmup", 2, 1200), step("work", 4, 1200)] } };
+    const long: PromptWorkout = { ...fixed, title: "Lungo progressivo", structure: { version: 2, steps: [step("warmup", 2, 4200), step("work", 3, 1200)] } };
+    const p = buildQualityPrompt(profile, { weeks: 1, fromDate: "2026-10-12", reason: "Più ritmo gara", rewrite: [quality, long], others: [{ ...fixed, planned_date: "2026-10-15", title: "Facile" }], recent: [], planWeeks: planWeeks("2026-10-12", 1, parseLoadPattern("3:1")) }, "Preferenza del coach");
+    expect(p.user).toContain('{"n":1,"data":"2026-10-13","giorno":"martedì","disciplina":"running","minuti":40,"fase":"carico 1 di 3","attuale":{"titolo":"Soglia","struttura":"20\' Z2 + 20\' Z4"}}');
+    expect(p.user).toContain('"n":2,"data":"2026-10-18"');
+    expect(p.user).toContain("Più ritmo gara");
+    expect(p.user).toContain('"title":"Facile"');
+    expect(p.user).toContain('"distribuzione_intensita"');
+    expect(p.system).toContain("Giorno, disciplina e minuti di ogni seduta sono decisi");
+    expect(p.system).toContain("non il ritmo da cui partire");
+    expect(p.system.endsWith("Preferenza del coach")).toBe(true);
+    expect(p.version).toBe(PLAN_PROMPT_VERSION);
+  });
+
+  it("da meta' settimana il periodo finisce di domenica (ADR 0073)", () => {
     const p = buildPlanPrompt(profile, { weeks: 2, fromDate: "2026-10-14", reason: "", fixed: [], recent: [] }, DEFAULT_PLAN_PREFERENCES);
     expect(p.user).toContain("dal 2026-10-14 al 2026-10-25 compresi");
     expect(p.user).not.toContain('"data":"2026-10-26"');
-    expect(PLAN_RULES).toContain("bassa > media > alta");
   });
 
   it("zone per disciplina dal sistema dell'atleta, con la regola nelle istruzioni (D-UX-3)", () => {

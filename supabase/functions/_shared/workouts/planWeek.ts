@@ -41,15 +41,20 @@ export interface PlanWithWeeks {
  * vale l'ultimo creato. Non l'ultimo iniziato: un piano futuro chiuso da una ripianificazione finisce, nel
  * database, nel suo primo giorno, e continuerebbe a contenere una settimana che non gli appartiene piu'.
  */
-export function weekMetaOf(plans: PlanWithWeeks[], weekStart: string): StoredWeekMeta | null {
+export function weekPlanOf<P extends PlanWithWeeks>(plans: P[], weekStart: string): { plan: P; meta: StoredWeekMeta } | null {
   const weekEnd = addDaysISO(weekStart, 6);
-  let best: { created: string; meta: StoredWeekMeta } | null = null;
+  let best: { plan: P; meta: StoredWeekMeta } | null = null;
   for (const p of plans) {
     if (p.status === "archived" || p.start_date > weekEnd || (p.end_date !== null && p.end_date < weekStart)) continue;
     const meta = p.weeks_meta?.find((m) => m.week_start === weekStart);
-    if (meta && (!best || p.created_at >= best.created)) best = { created: p.created_at, meta };
+    if (meta && (!best || p.created_at >= best.plan.created_at)) best = { plan: p, meta };
   }
-  return best?.meta ?? null;
+  return best;
+}
+
+/** Solo la voce della settimana, senza il piano. */
+export function weekMetaOf(plans: PlanWithWeeks[], weekStart: string): StoredWeekMeta | null {
+  return weekPlanOf(plans, weekStart)?.meta ?? null;
 }
 
 /** Tutte le settimane note dei piani, in ordine di data, ognuna una volta sola con la regola di `weekMetaOf`. */

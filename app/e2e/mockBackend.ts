@@ -285,6 +285,24 @@ async function handleRest(state: MockState, route: Route, table: string, params:
   return fulfillJson(route, { message: "metodo non gestito" }, 405);
 }
 
+/** `update_workouts` (ADR 0081): tutte le sedute e le settimane, o nessuna. Null se qualcosa e' cambiato. */
+function updateWorkouts(state: MockState, p: Row): number | null {
+  const items = p.items as Row[];
+  const rows = items.map((i) => state.tables.workouts.find((w) => w.id === i.id && w.revision === i.revision && !w.completed_at && !w.locked));
+  if (rows.some((r) => !r)) return null;
+  items.forEach((i, n) => {
+    const { id: _id, revision, ...content } = i;
+    Object.assign(rows[n]!, content, { revision: Number(revision) + 1, change_note: p.note });
+  });
+  for (const w of p.weeks as { plan_id: string; meta: Row }[]) {
+    const plan = state.tables.training_plans.find((x) => x.id === w.plan_id)!;
+    plan.weeks_meta = (plan.weeks_meta as Row[]).map((m) => (m.week_start === w.meta.week_start ? w.meta : m));
+  }
+  const gen = state.tables.plan_generations.find((g) => g.id === p.generation_id);
+  if (gen) gen.status = "applied";
+  return items.length;
+}
+
 function applyGeneration(state: MockState, p: Row): string {
   const planId = uuid();
   state.tables.training_plans.forEach((pl) => { if (pl.status === "active") pl.status = "ended"; });
@@ -352,6 +370,10 @@ export async function installMockBackend(page: Page, state: MockState) {
         if (missing) return fulfillJson(route, { message: "unclassified_workouts" }, 400);
       }
       if (name === "apply_plan_generation") return fulfillJson(route, applyGeneration(state, body.p));
+      if (name === "update_workouts") {
+        const n = updateWorkouts(state, body.p);
+        return n === null ? fulfillJson(route, { message: "stale_workouts" }, 400) : fulfillJson(route, n);
+      }
       if (name === "claude_key_configured") return fulfillJson(route, true);
       return fulfillJson(route, null);
     }

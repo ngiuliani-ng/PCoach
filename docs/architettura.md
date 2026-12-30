@@ -87,6 +87,7 @@ supabase/
   migrations/0021_ciclo_ripartito.sql  scelta «Riparti da carico 1» salvata con la generazione
   migrations/0022_cronologia_scelta_attivita.sql  scelta delle attività nella cronologia della seduta
   migrations/0023_minuti_decisi_dal_coach.sql  minuti decisi dal coach salvati con la generazione, regole di «Minuti e carico»
+  migrations/0024_ripianifica_mirata.sql  update_workouts: contenuto di sedute esistenti e settimane del piano, tutto o niente
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```
 
@@ -122,6 +123,8 @@ App.vue
      │    │    ├─ domain/RegenerateDialog.vue   (genera o ripianifica: parametri, proposta di Claude, anteprima delle differenze)
      │    │    ├─ domain/WeeksOutlook.vue       (nel dialogo di generazione: ore delle ultime settimane e fasi delle nuove)
      │    │    ├─ domain/MinutesTable.vue       (nel dialogo di generazione: minuti decisi dal coach, per settimana e disciplina)
+     │    │    ├─ domain/MinutesWhy.vue         (sotto la tabella: il conto del livello e il motivo di ogni settimana)
+     │    │    ├─ domain/UpdatePreview.vue      (anteprima di «Ripianifica» solo i minuti o solo la qualità)
      │    │    └─ domain/SyncWeekDialog.vue     (Sincronizza settimana: anteprima, scelte, esito per riga)
      │    ├─ Profilo: ui/PageSection.vue per ogni sezione, ui/SectionNav.vue (indice), ui/GuidePanel.vue (?guida=);
      │    │    l'editor tiene ordine, riepiloghi e stato condiviso, il contenuto di ogni sezione è una componente
@@ -193,6 +196,8 @@ La funzione SQL:
 - inserisce le nuove sedute come bozze.
 
 Rifiuta l'applicazione se nel frattempo una seduta è cambiata, se una seduta dalla data di ripartenza non è classificata, se la proposta è già stata applicata o se la data di ripartenza è ormai passata. Nulla prima della data di ripartenza o dopo la fine del periodo viene toccato, e le sedute svolte restano sempre.
+
+Con «Solo i minuti» e «Solo la qualità» il percorso è diverso: si cambiano le stesse sedute con `update_workouts` ([integrazioni.md](integrazioni.md#ripianifica-mirata)).
 
 Se non è configurata una chiave Claude, il prompt viene copiato negli appunti e la risposta si incolla nel dialogo. Dettagli in [backend.md](backend.md#funzioni-sql-delle-sedute) e [integrazioni.md](integrazioni.md#claude-generazione-delle-sedute).
 

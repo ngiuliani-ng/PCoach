@@ -50,6 +50,8 @@ export interface LevelProposal {
   lastLoad: Partial<Record<Discipline, MinutesValue>>;
   /** Da dove viene il livello, una frase per disciplina. */
   notes: string[];
+  /** Il conto dietro ogni livello, per la spiegazione della tabella: «45 + 49 + 75 = 169, arrotondato a 170». */
+  sums: string[];
 }
 
 export interface LevelInput {
@@ -69,7 +71,7 @@ export interface LevelInput {
 
 /** Livello, sedute e giorno del lungo proposti: dal piano se l'atleta lo sta seguendo, altrimenti da cio' che ha svolto. */
 export function proposeLevel(o: LevelInput): LevelProposal {
-  const out: LevelProposal = { targets: { level: {}, sessions: {}, longDay: {} }, lastLoad: {}, notes: [] };
+  const out: LevelProposal = { targets: { level: {}, sessions: {}, longDay: {} }, lastLoad: {}, notes: [], sums: [] };
   // Discipline con la stessa spiegazione in una frase sola.
   const notes = new Map<string, Discipline[]>();
   const note = (d: Discipline, text: string) => notes.set(text, [...(notes.get(text) ?? []), d]);
@@ -99,7 +101,11 @@ export function proposeLevel(o: LevelInput): LevelProposal {
     if (o.replan) {
       const here = first >= 0 ? o.weeks[first].weekStart : null;
       level = here ? fromSessions(here) : null;
-      if (level) { reference = here; note(d, "i minuti già in piano"); }
+      if (level) {
+        reference = here;
+        note(d, "i minuti già in piano");
+        out.sums.push(`${disciplineLabel(d)}: ${sumText(plannedIn(here!, d).map((w) => minutesOf(w, o.pace)).filter((m) => m >= 1), level.total)}, le sedute in piano nella settimana del ${formatDate(here!, false)}.`);
+      }
     }
     if (!level && past.some((w) => w.kind === "carico")) {
       const share = doneShare(d, known, o.history, o.today);
@@ -123,6 +129,7 @@ export function proposeLevel(o: LevelInput): LevelProposal {
         level = { total: r5(mine.reduce((t, w) => t + w.minutes!, 0) / mine.length), long: hasLong(d) ? r5(Math.max(...mine.map((w) => w.longest!))) : null };
         if (level.long !== null) level.long = Math.min(level.long, level.total);
         note(d, `media di ${valid.length} settimane svolte`);
+        out.sums.push(`${disciplineLabel(d)}: media di ${valid.map((w) => `${Math.round(w.disciplines[d]!.minutes!)}' (${formatDate(w.weekStart, false)})`).join(", ")}.`);
       } else {
         note(d, emptyNote(d, o.history));
       }
@@ -143,6 +150,12 @@ export function proposeLevel(o: LevelInput): LevelProposal {
     return `${names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names.at(-1)}` : names[0]}: ${text}.`;
   });
   return out;
+}
+
+/** «45 + 49 + 75 = 169, arrotondato a 170»; una sola seduta: «80». */
+function sumText(minutes: number[], level: number): string {
+  const total = Math.round(minutes.reduce((t, m) => t + m, 0));
+  return `${minutes.map(Math.round).join(" + ")}${minutes.length > 1 ? ` = ${total}` : ""}${total !== level ? `, arrotondato a ${level}` : ""}`;
 }
 
 /** Quota di minuti svolti su quelli decisi nelle settimane concluse, attivita' fuori piano comprese. Una settimana

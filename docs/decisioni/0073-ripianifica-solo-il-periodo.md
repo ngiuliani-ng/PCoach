@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare «Ripianifica», la durata di un periodo, l'ancora del ciclo, la ripresa di una proposta o il modo in cui si trova la settimana di un piano.
 
-**Stato**: attiva. Completa [0018](0018-generazione-a-finestre-ciclo-ancorato.md) e [0067](0067-fasi-visibili-e-ciclo-che-riparte.md): l'ancora del ciclo viene da tutti i piani non archiviati, non dal solo piano attivo.
+**Stato**: attiva. Completa [0018](0018-generazione-a-finestre-ciclo-ancorato.md) e [0067](0067-fasi-visibili-e-ciclo-che-riparte.md): l'ancora del ciclo viene da tutti i piani non archiviati, non dal solo piano attivo. Completata da [0081](0081-ripianifica-mirata.md).
 
 ## Contesto
 

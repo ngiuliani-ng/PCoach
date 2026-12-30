@@ -164,7 +164,9 @@ Regole del formato:
 export const DEFAULT_PLAN_PREFERENCES = `- Nella settimana di scarico c'è pochissimo lavoro intenso.
 - La settimana di raccordo (fase "raccordo"), se presente, è leggera.
 - Tieni conto del carico recente (CTL, ATL, TSB) e delle sedute senza un'attività registrata.
-- Le ripetute di corsa e nuoto sono di solito a distanza, quelle di bici a tempo. Gli allunghi sono ripetute di circa 100 m.`;
+- Le ripetute di corsa e nuoto sono di solito a distanza, quelle di bici a tempo. Gli allunghi sono ripetute di circa 100 m.
+- Niente palestra gambe il giorno prima di una seduta di qualità o del lungo.
+- Nelle ultime 8 settimane prima di una gara A, ogni settimana di carico ha una qualità specifica nella disciplina della gara.`;
 
 /** true per un template del vecchio formato (prompt intero con i segnaposto dei dati): non si usa
  * piu' come preferenze, perche' ripeterebbe regole e dati. */

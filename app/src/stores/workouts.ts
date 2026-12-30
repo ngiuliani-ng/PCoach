@@ -11,7 +11,7 @@ import { chosenCompletion, completionColumns, completionsIn, RECENT_COMPLETION_D
 import type { FeedbackParams } from "@shared/feedback/params.ts";
 import type { ActivityChoice, RawActivity } from "@shared/feedback/types.ts";
 import { addDaysISO, todayISO } from "@shared/workouts/calendar.ts";
-import type { MinutesTargets } from "../domain/minutesPlan";
+import type { SavedTargets, UpdatePayload } from "../domain/replanScope";
 import { fetchActivities } from "../services/intervals";
 import { manualActivity } from "../services/intervalsSync";
 import { useIntervalsSync } from "../composables/useIntervalsSync";
@@ -75,7 +75,7 @@ export interface GenerationRecord {
   /** Il coach ha fatto ripartire il ciclo da «carico 1» (ADR 0067). */
   cycle_restart: boolean;
   /** Minuti decisi dal coach (ADR 0077); null: li ha decisi Claude. */
-  targets: MinutesTargets | null;
+  targets: SavedTargets | null;
   proposal: unknown;
   status: "proposed" | "applied" | "discarded" | "failed";
   created_at: string;
@@ -445,7 +445,7 @@ export const useWorkoutsStore = defineStore("workouts", {
     // ---------- Generazioni ----------
     /** Registra la richiesta prima di chiamare Claude, con il prompt esatto che verra' inviato (ADR 0020). */
     async createGeneration(g: {
-      athleteId: string; kind: GenerationKind; fromDate: string; weeks: number; reason: string; keptIds: string[]; cycleRestart: boolean; targets: MinutesTargets | null; model: string;
+      athleteId: string; kind: GenerationKind; fromDate: string; weeks: number; reason: string; keptIds: string[]; cycleRestart: boolean; targets: SavedTargets | null; model: string;
       prompt: { system: string; user: string; version: string }; preferencesDefault: boolean; maxTokens: number;
     }): Promise<Result<string>> {
       if (!supabase) return { ok: false, message: "Supabase non configurato." };
@@ -465,7 +465,7 @@ export const useWorkoutsStore = defineStore("workouts", {
     },
 
     async saveGenerationResult(id: string, patch: {
-      raw_response?: string; proposal?: unknown; targets?: MinutesTargets | null; status?: GenerationRecord["status"]; error?: string;
+      raw_response?: string; proposal?: unknown; targets?: SavedTargets | null; status?: GenerationRecord["status"]; error?: string;
       response_model?: string | null; response_id?: string | null; stop_reason?: string | null; usage?: unknown;
     }) {
       if (!supabase) return;
@@ -510,6 +510,18 @@ export const useWorkoutsStore = defineStore("workouts", {
       }
       await this.reload();
       return { ok: true, value: data as string };
+    },
+
+    /** Cambia le stesse sedute, tutte o nessuna, con le settimane del piano che le contengono (ADR 0081). */
+    async applyUpdates(payload: UpdatePayload): Promise<Result<number>> {
+      if (!supabase) return { ok: false, message: "Supabase non configurato." };
+      const { data, error } = await supabase.rpc("update_workouts", { p: payload });
+      await this.reload();
+      if (!error) return { ok: true, value: Number(data) };
+      const msg = error.message || "";
+      if (msg.includes("stale_workouts") || msg.includes("week_not_found")) return { ok: false, message: "Nel frattempo le sedute sono cambiate: ho ricaricato i dati, controlla di nuovo le modifiche." };
+      if (msg.includes("generation_not_proposed")) return { ok: false, message: "Questa proposta è già stata applicata o scartata." };
+      return { ok: false, message: "Non sono riuscito ad applicare le modifiche: nessuna seduta è cambiata." };
     },
 
     async discardGeneration(id: string) {

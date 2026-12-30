@@ -215,6 +215,34 @@ export function buildMinutes(o: MinutesOptions): WeekMinutes[] {
   return out;
 }
 
+/** Da dove vengono i minuti di una settimana, disciplina per disciplina: la spiegazione sotto la tabella. */
+export function explainWeek(o: { table: WeekMinutes[]; weeks: PlanWeek[]; index: number; progression: LoadProgression; rules: LoadRules }): { disciplines: Discipline[]; why: string }[] {
+  const w = o.weeks[o.index];
+  const up = `+${((growth(o.progression) - 1) * 100).toLocaleString("it-IT", { maximumFractionDigits: 1 })}%`;
+  const out: { disciplines: Discipline[]; why: string }[] = [];
+  const cells = o.table[o.index]?.cells ?? {};
+  for (const d of Object.keys(cells) as Discipline[]) {
+    const c = cells[d]!;
+    const before = o.table.slice(0, o.index).map((x) => x.cells[d]?.kind).filter((k) => k === "carico" || k === "rientro").at(-1);
+    const race = w.race && sportsOf(w.race).includes(d);
+    let why = "";
+    if (c.own) why = "l'hai decisa tu";
+    else if (c.kind === "iniziata") why = "le sedute ancora in programma, o la parte che resta della settimana";
+    else if (c.kind === "carico") why = !before || before === "rientro" ? "il livello che hai deciso" : !grows(d) ? "il livello: nuoto e palestra non crescono" : w.cycleWeek !== 1 ? `${up} sul carico prima` : `${up} sul primo carico del ciclo prima${o.table[o.index - 1]?.cells[d]?.kind === "recupero" ? ", mai oltre l'ultimo carico" : ""}`;
+    else if (c.kind === "scarico" || c.kind === "raccordo") why = `−${o.progression.deload_decrease_pct}% sull'ultimo carico`;
+    else if (c.kind === "tapering") why = `−${w.race?.taperDecreasePct ?? o.rules.taper_pct}% sull'ultimo carico`;
+    else if (c.kind === "recupero") why = `−${o.rules.light_pct}% sul carico che verrebbe, senza qualità`;
+    else if (c.kind === "rientro") why = before ? `al massimo +${o.rules.comeback_growth_pct}% sulla settimana prima` : `−${o.rules.light_pct}% sul livello, senza qualità`;
+    else if (c.kind === "gara") why = isRaceA(w) ? `−${o.rules.race_pct}% sull'ultimo carico, gara esclusa` : race ? "l'ultimo carico meno il lungo, che è la gara" : "come l'ultimo carico";
+    if (c.full && !c.own) why += ", meno il lungo, che è la gara";
+    if (c.capped) why += "; lungo fermato al 110% del più lungo dei 30 giorni prima";
+    const same = out.find((x) => x.why === why);
+    if (same) same.disciplines.push(d);
+    else if (why) out.push({ disciplines: [d], why });
+  }
+  return out;
+}
+
 /** Settimana gia' passata, con i minuti salvati nel piano. */
 export interface PastMinutes { kind: MinutesKind; cycleWeek: number | null; value: MinutesValue }
 

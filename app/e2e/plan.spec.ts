@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
 import { openPeriod, planAction } from "./helpers";
+import { QUALITY_RESPONSE } from "./screens";
 
 async function openPlan(page: Page, state: MockState) {
   await installMockBackend(page, state);
@@ -563,6 +564,112 @@ test("tabella dei minuti: il coach decide, PCoach calcola e ci porta le sedute; 
   expect(next.minutes.running.total).toBe(150);
   const applied = state.tables.workouts.filter((w) => w.status === "draft" && w.discipline === "running") as Record<string, any>[];
   expect(applied.reduce((t, w) => t + w.structure.steps[0].duration.seconds, 0)).toBe(180 * 60);
+});
+
+test("Ripianifica, solo i minuti: le stesse sedute, senza Claude, con le settimane del piano (ADR 0081)", async ({ page }) => {
+  const state = createState();
+  await openPlan(page, state);
+  const of = (title: string) => state.tables.workouts.find((w) => w.title === title) as Record<string, any>;
+  const synced = of("Tempo").revision;
+  await planAction(page, /Ripianifica da/);
+  const dialog = page.getByRole("dialog");
+  await openPeriod(dialog);
+  await dialog.getByRole("button", { name: "Solo i minuti" }).click();
+  await dialog.getByRole("group", { name: "Settimane da cambiare" }).getByRole("button", { name: "1", exact: true }).click();
+  await expect(dialog.getByLabel("Cosa è cambiato")).toHaveCount(0);
+  await expect(dialog.locator(".keep-list")).toHaveCount(0);
+  // Il conto dietro la prima riga e il motivo di ogni settimana.
+  await dialog.getByText("Da dove vengono questi minuti").click();
+  await expect(dialog.getByText("Corsa: 45 + 45 + 45 = 135, le sedute in piano nella settimana del 12 ott.")).toBeVisible();
+  const level = dialog.getByLabel("Una settimana di carico, corsa (min)", { exact: true });
+  const long = dialog.getByLabel("Una settimana di carico, lungo corsa (min)");
+  await level.fill("190");
+  await level.blur();
+  await long.fill("75");
+  await long.blur();
+  await dialog.getByRole("button", { name: "Mostra le modifiche" }).click();
+
+  await expect(dialog.getByText("3 sedute cambiano, 1 resta com'è")).toBeVisible();
+  await expect(dialog.locator(".diff-item", { hasText: "Lungo" })).toContainText("1 h 15 min");
+  await expect(dialog.locator(".diff-item", { hasText: "Lungo" }).locator("s")).toHaveText("45 min");
+  // La tabella si cambia anche qui, e le sedute seguono.
+  await dialog.getByText("Modifica i minuti").click();
+  await long.fill("80");
+  await long.blur();
+  await expect(dialog.locator(".diff-item", { hasText: "Lungo" })).toContainText("1 h 20 min");
+  await dialog.getByRole("button", { name: "Applica i minuti" }).click();
+  await expect(page.getByText(/3 sedute aggiornate/)).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  expect(state.tables.plan_generations).toHaveLength(0);
+  expect(state.tables.workouts).toHaveLength(5);
+  expect(of("Lungo").structure.steps[0].duration.seconds).toBe(80 * 60);
+  expect(of("Tempo")).toMatchObject({ status: "approved", revision: synced + 1, planned_date: "2026-10-15" });
+  expect(state.tables.training_plans).toHaveLength(1);
+  const [week] = (state.tables.training_plans[0] as Record<string, any>).weeks_meta;
+  expect(week).toMatchObject({ week_start: "2026-10-12", minutes: { running: { total: 190, long: 80, kind: "carico" } } });
+});
+
+test("Ripianifica, solo la qualità: Claude riscrive le stesse sedute; ripresa e seduta cambiata nel frattempo (ADR 0081)", async ({ page }) => {
+  const state = createState();
+  state.claudeResponse = QUALITY_RESPONSE;
+  await openPlan(page, state);
+  const bike = state.tables.workouts.find((w) => w.discipline === "cycling") as Record<string, any>;
+  await planAction(page, /Ripianifica da/);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Solo la qualità" }).click();
+  await expect(dialog.getByRole("heading", { name: /Sedute che Claude riscrive 1/ })).toBeVisible();
+  await expect(dialog.locator(".minutes-table")).toHaveCount(0);
+  await dialog.getByLabel("Cosa è cambiato").fill("Più soglia");
+  await dialog.getByRole("button", { name: "Genera la proposta" }).click();
+
+  await expect(dialog.getByText("Una seduta cambia, 3 restano come sono")).toBeVisible();
+  // 59 minuti scritti da Claude, 65 come prima: li pareggia il riscaldamento.
+  await expect(dialog.locator(".diff-structure")).toContainText("15' Z2 + 4x(8' Z4, 3' Z1) + 5' Z1");
+  await expect(dialog.locator(".diff-structure")).toContainText("15' Z2 + 5x(4' Z5, 4' Z1) + 10' Z1");
+  const generation = state.tables.plan_generations[0] as Record<string, any>;
+  expect(generation.targets).toMatchObject({ scope: "quality", items: [{ id: bike.id, revision: 1 }] });
+  expect(generation.user_prompt).toContain('"n":1,"data":"2026-10-13"');
+  expect(generation.user_prompt).toContain("Più soglia");
+  expect(generation.system_prompt).toContain("riscrivi solo le sedute di qualità");
+
+  // Dopo un ricaricamento la proposta si ritrova; se intanto la seduta è cambiata resta com'è.
+  await page.reload();
+  await expect(dialog.getByText("Una seduta cambia, 3 restano come sono")).toBeVisible();
+  bike.revision = 2;
+  await page.reload();
+  await expect(dialog.getByText(/è cambiata dopo la richiesta: resta com'è/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Applica la qualità" })).toBeDisabled();
+  bike.revision = 1;
+  await page.reload();
+  await dialog.getByRole("button", { name: "Applica la qualità" }).click();
+  await expect(page.getByText(/Una seduta aggiornata/)).toBeVisible();
+  expect(bike).toMatchObject({ title: "Soglia 4 × 8'", planned_date: "2026-10-13", status: "draft", revision: 2, primary_target: "power" });
+  expect(generation.status).toBe("applied");
+  expect(state.tables.workouts).toHaveLength(5);
+});
+
+test("Ripianifica, solo i minuti: una seduta nel giorno di una gara chiede di rifare tutto; senza qualità non si riscrive nulla (ADR 0081)", async ({ page }) => {
+  const state = createState();
+  const profile = state.tables.athletes[0].data as { goals: { target_events: unknown[] } };
+  profile.goals.target_events = [{ name: "Dieci", date: "2026-10-18", discipline: "running", priority: "B", distance_or_duration: "10Km", target_result: "45m" }];
+  state.tables.workouts = state.tables.workouts.filter((w) => w.discipline !== "cycling");
+  await openPlan(page, state);
+  await planAction(page, /Ripianifica da/);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Solo la qualità" }).click();
+  await expect(dialog.getByText(/non ci sono sedute di qualità da svolgere/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Genera la proposta" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Solo i minuti" }).click();
+  await expect(dialog.getByText(/«Lungo» del 18 ott: quel giorno c'è una gara/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Mostra le modifiche" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Rifai tutto" }).click();
+  await dialog.getByRole("button", { name: "Genera la proposta" }).click();
+  await expect.poll(() => state.tables.plan_generations.length).toBe(1);
+  // La gara arriva a Claude con il passo dell'obiettivo rispetto alla soglia di oggi (4:46/km).
+  const prompt = String(state.tables.plan_generations[0].user_prompt);
+  expect(prompt).toContain('"passo_obiettivo": "4:30/km"');
+  expect(prompt).toContain('"passo_obiettivo_rispetto_a_oggi": "6% più veloce della soglia attuale (4:46/km)"');
 });
 
 test("minuti: rientro prudente, minuti impossibili e disciplina vuota lasciata a Claude (ADR 0077)", async ({ page }) => {

@@ -27,7 +27,7 @@ const entries = Object.entries(FIELD_HELP) as [string, FieldHelp][];
 
 describe("aiuti contestuali", () => {
   it("ogni chiave della scheda esiste nello schema", () => {
-    const missing = entries.map(([k]) => k).filter((k) => !k.startsWith("settings.") && !k.startsWith("workout.") && !k.startsWith("review.") && !schemaHas(k));
+    const missing = entries.map(([k]) => k).filter((k) => !k.startsWith("settings.") && !k.startsWith("workout.") && !k.startsWith("review.") && !k.startsWith("plan.") && !schemaHas(k));
     expect(missing).toEqual([]);
   });
 
@@ -74,7 +74,7 @@ describe("guida dei gruppi di dati (D-04)", () => {
   it("ogni voce della guida ha un testo, e ogni testo e' in una guida o in un'icona Info dei dialoghi del piano", () => {
     const used = new Set<string>(Object.values(GUIDES).flatMap((g) => g.entries.map((e) => e.help)));
     // InfoToggle: pannello della seduta e «Segna come svolta» (ADR 0058).
-    for (const k of ["workout.primary_target", "workout.rpe"]) used.add(k);
+    for (const k of ["workout.primary_target", "workout.rpe", "plan.scope", "plan.minutes", "plan.preview"]) used.add(k);
     expect(entries.map(([k]) => k).filter((k) => !used.has(k))).toEqual([]);
   });
 

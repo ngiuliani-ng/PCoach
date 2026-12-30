@@ -1103,6 +1103,20 @@ button.secondary.danger-text { color: var(--danger); }
 .regen-period[open] .detail-caret { transform: rotate(90deg); }
 .regen-minutes h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-md); font-weight: 600; }
 .regen-minutes .minutes-note { margin: 0 0 var(--sp-1); }
+/* «Che cosa rifare», spiegazione dei minuti e anteprima delle sedute cambiate sul posto (ADR 0081). */
+.segmented.regen-scope { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 420px; }
+.regen-scope button { padding-inline: var(--sp-1); white-space: normal; }
+.label-with-info h3 { margin: 0; }
+.preview-adapted p { margin: 0; }
+.minutes-why p, .minutes-why dl { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); }
+.minutes-why h4 { margin: var(--sp-2) 0 var(--sp-1); font-size: var(--fs-sm); font-weight: 600; }
+.minutes-why dl > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--sp-2); padding-block: 2px; }
+.minutes-why dt, .diff-structure dt { color: var(--text-muted); }
+.minutes-why dd, .diff-structure dd { margin: 0; }
+.minutes-why dd span { display: block; }
+.op-list.scope-list > li { display: block; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
+.diff-structure { flex-basis: 100%; margin: 0; font-size: var(--fs-xs); }
+.diff-structure > div { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--sp-2); }
 /* Tabella dei minuti: colonne della stessa larghezza, numeri a destra; la riga del coach e' tinta. */
 .minutes { margin: var(--sp-2) 0; }
 .minutes-tabs { display: none; margin-bottom: var(--sp-2); }

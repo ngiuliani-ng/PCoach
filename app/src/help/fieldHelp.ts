@@ -120,9 +120,11 @@ export const FIELD_HELP = {
   "methodology_preferences.intensity_distribution_model": {
     text: "Come si divide il tempo fra intensità bassa, media e alta.",
     points: [
-      "Claude la segue nella generazione; l'anteprima non la controlla.",
-      "Piramidale: nella settimana più minuti in intensità bassa che media, e più in media che alta.",
-      "Il feedback mostra quella prevista e quella svolta."
+      "Claude la segue nelle settimane di carico; se la proposta se ne allontana, l'anteprima avvisa.",
+      "Piramidale: soprattutto bassa, poi media, poi alta; l'alta è poca (3-7%) ma non manca.",
+      "Polarizzato: 75-80% bassa, 5% media, 15-20% alta.",
+      "Soglia prevalente: la media è circa metà dei minuti.",
+      "Misto: piramidale lontano da una gara A, polarizzato nelle ultime 8 settimane."
     ],
     claude: "methodology_preferences.intensity_distribution_model"
   },
@@ -159,7 +161,7 @@ export const FIELD_HELP = {
     ]
   },
   "settings.plan_generation_prompt_template": {
-    text: "Come imposti le settimane: scarico, ripartenza del ciclo, uso del carico recente.",
+    text: "Come imposti le settimane: scarico, carico recente, tipo di ripetute, palestra vicino alla qualità.",
     points: [
       "Valgono per tutti gli atleti, dalla prima generazione dopo il salvataggio.",
       "Dati dell'atleta, calendario, disponibilità e zone li aggiunge PCoach: qui non servono.",
@@ -278,6 +280,34 @@ export const FIELD_HELP = {
     points: [
       "Dà il carico stimato su Intervals.icu: minuti × RPE ÷ 6.",
       "Claude la riceve alla prossima generazione."
+    ]
+  },
+  // Dialogo del piano: icone Info (ADR 0081).
+  "plan.scope": {
+    text: "Quanto del piano rifare nel periodo scelto.",
+    points: [
+      "Tutto: Claude riscrive le settimane e le sedute nuove sostituiscono quelle di prima.",
+      "Solo i minuti: PCoach allunga o accorcia le parti facili delle stesse sedute, senza Claude.",
+      "Solo la qualità: Claude riscrive le sedute con lavoro oltre la Z2; giorni e minuti restano.",
+      "Negli ultimi due casi le sedute sono le stesse e quelle approvate restano approvate."
+    ]
+  },
+  "plan.minutes": {
+    text: "Quanti minuti fare ogni settimana, disciplina per disciplina.",
+    points: [
+      "La prima riga è una settimana di carico piena: PCoach la propone, decidi tu.",
+      "«Lungo» è la seduta più lunga ed è già compreso nel totale accanto.",
+      "Le righe sotto le calcola PCoach: crescono nel carico, calano nello scarico e vicino a una gara.",
+      "Una cella che cambi resta fissa, e le settimane di carico dopo ripartono da lì.",
+      "«Rientro prudente» riparte più basso e senza qualità, dopo una pausa o un infortunio."
+    ]
+  },
+  "plan.preview": {
+    text: "PCoach porta le sedute di Claude ai minuti della tabella; il numero barrato è quello di Claude.",
+    points: [
+      "Cambia solo riscaldamento, defaticamento e parti facili: le ripetute restano quelle.",
+      "I punti da controllare sono avvisi: la proposta si può applicare lo stesso.",
+      "Un avviso sui minuti compare se mancano o avanzano più di 10 minuti e più del 10%."
     ]
   },
   "workout.primary_target": {

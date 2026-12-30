@@ -13,6 +13,7 @@ import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { dayName, planningCalendar } from "../domain/availability";
 import { periodEnd, type PlanWeek } from "../domain/planWeeks";
 import type { minutesForPrompt } from "../domain/minutesPlan";
+import { methodForPrompt, structureText, type seasonForPrompt } from "../domain/qualityGuide";
 import { historyForPrompt, type TrainingHistory } from "../domain/trainingHistory";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
@@ -46,6 +47,12 @@ function summarize(w: PromptWorkout, pace?: PaceContext | null) {
     ...(w.activity_minutes != null ? { minuti_svolti: Math.round(w.activity_minutes) } : {}),
     ...(w.activity_rpe != null ? { rpe: w.activity_rpe } : {})
   };
+}
+
+/** Seduta di qualita' con la sua struttura: da qui Claude progredisce (ADR 0080). */
+function qualityDetail(w: PromptWorkout, pace?: PaceContext | null) {
+  const { zones: _zones, ...rest } = summarize(w, pace);
+  return { ...rest, struttura: structureText(w.structure) };
 }
 
 /** Analisi settimanale calcolata da PCoach (feedback_input), anche non ancora approvata (decisione D-09). */
@@ -216,6 +223,10 @@ export interface PlanPromptInput {
   upcoming?: PromptWorkout[];
   /** Minuti decisi dal coach (`minutesForPrompt`); null: li decide Claude. */
   minutes?: ReturnType<typeof minutesForPrompt> | null;
+  /** Gara verso cui va il blocco (`seasonForPrompt`); null se non ce n'e' una. */
+  season?: ReturnType<typeof seasonForPrompt>;
+  /** Ultime sedute di qualita' prima del periodo (`lastQuality`). */
+  quality?: PromptWorkout[];
   /** Ultime settimane di allenamento per disciplina; null se non c'e' nessuna attivita'. */
   history?: TrainingHistory | null;
   /** Ultime analisi settimanali (REVIEW_WEEKS) prima della data di inizio. */
@@ -227,7 +238,7 @@ export interface PlanPromptInput {
 }
 
 /** Versione delle istruzioni fisse e della forma del messaggio: salvata con ogni generazione. */
-export const PLAN_PROMPT_VERSION = "2.11.0";
+export const PLAN_PROMPT_VERSION = "3.0.0";
 
 // Regole e formato fissi nel codice (ADR 0020, decisione del coach D-01): il coach modifica solo le
 // preferenze metodologiche, che non possono togliere a Claude i dati dell'atleta, i vincoli o il formato.
@@ -245,6 +256,14 @@ const MINUTES_RULES = `- I minuti li ha già decisi il coach: in "Minuti decisi 
 - Una settimana con "senza_qualita": true ha solo lavoro in Z1-Z2: nessuna ripetuta, soglia o Sweet Spot.
 - "storico_allenamento" dice com'è andata, non quanto fare. Una settimana con "dati": "mancanti" vuol dire che non ci sono attività registrate, non che l'atleta non si sia allenato.`;
 
+// Come scegliere la qualita' (ADR 0080): valgono per il piano intero e per la sola qualita'.
+const QUALITY_RULES = `- Ogni seduta di qualità serve all'obiettivo dell'atleta (goals.primary_objective, poi secondary_objective) e alla gara in "stagione", se c'è. In "objective" scrivi quale capacità allena e perché serve a quell'obiettivo.
+- La distribuzione dell'intensità è quella spiegata in "distribuzione_intensita", scelta dal coach per l'atleta: decide quanto lavoro sta sotto, attorno e sopra la soglia nelle settimane di carico. Conta le zone come in "intensita_per_disciplina": è così che il feedback settimanale la misura.
+- Si parte dal livello di oggi: "latest_thresholds" e "ultime_qualita", le ultime sedute di qualità come le ha volute il coach, con struttura, esito e RPE. Ogni settimana di carico chiede qualcosa in più dell'ultima qualità riuscita dello stesso tipo: più ripetute, o più lunghe, o più veloci, o con meno recupero, una cosa alla volta. Non riproporre una seduta già riuscita uguale o più facile. Se l'ultima è stata svolta in parte o con RPE da 9 in su, non salire.
+- Alterna i tipi di qualità fra le settimane, dentro la distribuzione scelta: una progressione fatta solo di soglia, o sempre della stessa seduta, allena una cosa sola.
+- Il risultato obiettivo della gara ("passo_obiettivo") dà la direzione, non il ritmo da cui partire. Avvicinandosi alla gara il lavoro le somiglia di più, per distanza e ritmo, fin dove il livello di oggi e le risposte dell'atleta lo permettono. "fasi_dopo_il_periodo" dice che cosa viene dopo: lascia spazio per crescere ancora.
+- Minuti, giorni, scarico e gli altri vincoli valgono più di queste regole sulla qualità.`;
+
 const planRules = (withMinutes: boolean) => `Sei un coach esperto di allenamento endurance (corsa, bici, nuoto, palestra). Ricevi i dati di un atleta e un calendario già calcolati da PCoach e prepari le sedute del periodo indicato.
 
 Regole:
@@ -252,7 +271,8 @@ Regole:
 - La somma delle durate delle sedute di un giorno non deve superare "durata_massima_min" di quel giorno.
 - "attivita_prevista" è l'attività prevista di norma quel giorno della settimana: usala come preferenza per disciplina e tipo di seduta, salvo indicazioni diverse del coach.
 ${withMinutes ? MINUTES_RULES : FREE_VOLUME_RULES}
-- Rispetta la distribuzione dell'intensità scelta per l'atleta (methodology_preferences.intensity_distribution_model), contando le zone come in "intensita_per_disciplina": è così che il feedback settimanale la misura. "piramidale" vuol dire minuti in intensità bassa > media > alta nella settimana.
+- Un corso, una lezione o un'uscita di gruppo in "attivita_prevista" (ad esempio una lezione di nuoto o un running club) resta quella attività: stesso giorno e stessa disciplina, con il suo nome nel titolo, senza inventarne il programma.
+${QUALITY_RULES}
 - Usa in ogni disciplina solo le zone da Z1 al numero indicato in "zone_per_disciplina": è il sistema di zone impostato per l'atleta, lo stesso del suo account Intervals.icu.
 - Sweet Spot: se "sweet_spot_bici" è indicato, uno step di bici in Sweet Spot ha "zone": "SS", senza zone_to, mai Z3, Z4 o Z3-Z4: è la fascia di potenza indicata, a cavallo di Z3 e Z4, e conta metà in ciascuna. Se è null, e in corsa e nuoto, non usare "SS" e non chiamare Sweet Spot una seduta o uno step.
 - Un giorno con il campo "gara" è il giorno di una gara: non pianificare altre sedute quel giorno. Una gara di priorità C è un allenamento: la settimana segue la sua fase e la gara vale come la seduta lunga della sua disciplina.
@@ -274,6 +294,27 @@ export interface PlanPrompt {
   version: string;
 }
 
+/** Regole fisse e, in fondo, le preferenze del coach: possono citare {{nome_atleta}}. */
+function withPreferences(rules: string, profile: AthleteTrainingProfile, preferences: string): string {
+  const prefs = preferences.replaceAll("{{nome_atleta}}", promptName(profile)).trim();
+  return prefs
+    ? `${rules}
+
+Preferenze metodologiche del coach (non possono cambiare le regole e il formato sopra):
+${prefs}`
+    : rules;
+}
+
+/** Dati dell'atleta con cio' che serve a scegliere la qualita': metodologia spiegata, gara, ultime sedute (ADR 0080). */
+function promptContext(profile: AthleteTrainingProfile, input: Omit<PlanPromptInput, "minutes" | "fixed">) {
+  return {
+    ...buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace, input.zoneModels, input.upcoming ?? [], input.history ?? null),
+    distribuzione_intensita: methodForPrompt(profile.methodology_preferences?.intensity_distribution_model),
+    stagione: input.season ?? "nessuna gara in programma",
+    ultime_qualita: (input.quality ?? []).map((w) => qualityDetail(w, input.pace))
+  };
+}
+
 /**
  * Prompt della generazione: istruzioni di sistema (regole fisse, formato, preferenze del coach) e
  * messaggio con i dati calcolati. Le preferenze possono citare {{nome_atleta}}; i dati dell'atleta
@@ -282,22 +323,15 @@ export interface PlanPrompt {
 export function buildPlanPrompt(profile: AthleteTrainingProfile, input: PlanPromptInput, preferences: string): PlanPrompt {
   const toDate = periodEnd(input.fromDate, input.weeks);
   const name = promptName(profile);
-  const prefs = preferences.replaceAll("{{nome_atleta}}", name).trim();
-  const rules = input.minutes ? PLAN_RULES_WITH_MINUTES : PLAN_RULES;
-  const system = prefs
-    ? `${rules}
-
-Preferenze metodologiche del coach (non possono cambiare le regole e il formato sopra):
-${prefs}`
-    : rules;
+  const system = withPreferences(input.minutes ? PLAN_RULES_WITH_MINUTES : PLAN_RULES, profile, preferences);
   // Il giorno della settimana di ogni data e' calcolato qui: Claude lo sbaglia.
   const calendar = planningCalendar(profile.constraints, input.fromDate, toDate, input.planWeeks, input.minutes ? undefined : loadProgressionOf(profile.methodology_preferences));
-  const context = buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace, input.zoneModels, input.upcoming ?? [], input.history ?? null);
+  const context = promptContext(profile, input);
   // Con i minuti decisi il totale delle sedute della scheda direbbe altro: valgono quelle per disciplina.
   if (input.minutes && context.constraints) context.constraints = { ...context.constraints, sessions_per_week_target: undefined };
   const user = `Prepara le sedute di ${input.weeks} ${input.weeks === 1 ? "settimana" : "settimane"} per ${name}, dal ${input.fromDate} al ${toDate} compresi.
 
-Dati dell'atleta (profilo, soglie, storico delle ultime settimane, carico recente, sedute approvate degli ultimi ${RECENT_DAYS} giorni con l'esito, sedute ancora in programma prima dell'inizio, riepilogo delle ultime quattro settimane):
+Dati dell'atleta (profilo, soglie, storico delle ultime settimane, carico recente, sedute approvate degli ultimi ${RECENT_DAYS} giorni con l'esito, sedute ancora in programma prima dell'inizio, riepilogo delle ultime quattro settimane, distribuzione dell'intensità, gara e ultime sedute di qualità):
 ${JSON.stringify(context, null, 2)}
 
 Motivo della pianificazione indicato dal coach:
@@ -312,6 +346,84 @@ ${JSON.stringify(input.minutes)}
 Sedute già fissate nel periodo, da NON ripetere né spostare:
 ${JSON.stringify(input.fixed.map((w) => summarize(w, input.pace)), null, 2)}`;
   return { system, user, version: PLAN_PROMPT_VERSION };
+}
+
+// ---------- Solo la qualita' (ADR 0081) ----------
+
+/** Istruzioni quando Claude riscrive solo le sedute di qualita' gia' in piano. */
+export const QUALITY_ONLY_RULES = `Sei un coach esperto di allenamento endurance (corsa, bici, nuoto). Ricevi i dati di un atleta e un piano già scritto, e riscrivi solo le sedute di qualità indicate in "Sedute da riscrivere".
+
+Regole:
+- Giorno, disciplina e minuti di ogni seduta sono decisi e non cambiano: la durata totale degli step, recuperi compresi, deve fare i "minuti" indicati. Usa riscaldamento e defaticamento per pareggiare.
+- Una seduta con "lunga": true resta la seduta lunga della settimana: la qualità sta dentro il lungo.
+- "attuale" è il contenuto di oggi. Riscrivilo se così serve meglio all'obiettivo; se va già bene restituiscilo uguale.
+- Le altre sedute del periodo restano come sono: tienine conto, non riscriverle.
+- Rispetta la fase di ogni settimana ("fase"): nello scarico pochissimo lavoro intenso, nel tapering e nella settimana di gara una qualità breve.
+- "recent_workouts" e "recent_reviews" descrivono com'è andato il periodo precedente. "nessuna attività registrata" non significa che l'atleta non si sia allenato.
+${QUALITY_RULES}
+- Usa in ogni disciplina solo le zone da Z1 al numero indicato in "zone_per_disciplina".
+- Sweet Spot: solo in bici e solo se "sweet_spot_bici" è indicato, con "zone": "SS" senza zone_to.
+- Il "cue" non ripete la durata o la distanza dello step.
+
+Restituisci SOLO un oggetto JSON valido, con questa struttura esatta:
+{
+  "workouts": [
+    {
+      "n": 1,
+      "title": "nome tecnico breve della seduta",
+      "objective": "obiettivo della seduta in una frase",
+      "notes": "istruzioni per l'atleta",
+      "steps": [
+        { "kind": "step", "role": "warmup|work|recovery|steady|cooldown", "duration_sec": 900, "distance_m": null, "zone": "Z2", "zone_to": null, "cue": "" },
+        { "kind": "repeat", "count": 4, "label": "Serie principale", "steps": [
+          { "kind": "step", "role": "work", "duration_sec": null, "distance_m": 1000, "zone": "Z4", "zone_to": null, "cue": "" },
+          { "kind": "step", "role": "recovery", "duration_sec": 150, "distance_m": null, "zone": "Z1", "zone_to": null, "cue": "" }
+        ] }
+      ]
+    }
+  ]
+}
+Regole del formato:
+- Una voce per ogni seduta da riscrivere, con il suo "n". JSON compatto, una seduta per riga, senza i campi null o vuoti.
+- Ogni step ha duration_sec (secondi) oppure distance_m (metri), mai entrambi. Una ripetuta contiene solo step.
+- Niente percentuali, watt o passi assoluti: solo le zone.`;
+
+export interface QualityPromptInput extends Omit<PlanPromptInput, "minutes" | "fixed"> {
+  /** Sedute da riscrivere: l'ordine da' il loro «n». */
+  rewrite: PromptWorkout[];
+  /** Le altre sedute del periodo, che restano. */
+  others: PromptWorkout[];
+}
+
+/** Richiesta per la sola qualita': giorni, discipline e minuti sono quelli gia' in piano. */
+export function buildQualityPrompt(profile: AthleteTrainingProfile, input: QualityPromptInput, preferences: string): PlanPrompt {
+  const minutes = (w: PromptWorkout) => Math.round(workoutTotals(w, input.pace).seconds / 60);
+  const all = [...input.rewrite, ...input.others];
+  const calendar = planningCalendar(profile.constraints, input.fromDate, periodEnd(input.fromDate, input.weeks), input.planWeeks);
+  const rewrite = input.rewrite.map((w, i) => {
+    const day = calendar.find((d) => d.data === w.planned_date);
+    const week = all.filter((x) => x.discipline === w.discipline && weekStartISO(x.planned_date) === weekStartISO(w.planned_date));
+    return {
+      n: i + 1, data: w.planned_date, giorno: dayName(w.planned_date), disciplina: w.discipline, minuti: minutes(w),
+      ...(day?.fase ? { fase: day.fase } : {}), ...(day?.attivita_prevista ? { attivita_prevista: day.attivita_prevista } : {}),
+      ...(week.length > 1 && w.discipline !== "swimming" && week.every((x) => x === w || minutes(x) < minutes(w)) ? { lunga: true } : {}),
+      attuale: { titolo: w.title, struttura: structureText(w.structure) }
+    };
+  });
+  const user = `Riscrivi ${rewrite.length === 1 ? "la seduta di qualità" : `le ${rewrite.length} sedute di qualità`} di ${promptName(profile)}, dal ${input.fromDate} al ${periodEnd(input.fromDate, input.weeks)}.
+
+Dati dell'atleta:
+${JSON.stringify(promptContext(profile, input), null, 2)}
+
+Motivo indicato dal coach:
+${input.reason.trim() || "Nessun motivo indicato."}
+
+Sedute da riscrivere:
+${JSON.stringify(rewrite)}
+
+Altre sedute del periodo, che restano come sono:
+${JSON.stringify(input.others.map((w) => summarize(w, input.pace)))}`;
+  return { system: withPreferences(QUALITY_ONLY_RULES, profile, preferences), user, version: PLAN_PROMPT_VERSION };
 }
 
 /** Testo unico da incollare a mano in Claude quando la chiave non e' configurata. */

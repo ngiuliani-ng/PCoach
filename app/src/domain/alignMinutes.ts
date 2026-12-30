@@ -217,6 +217,15 @@ function spread<T extends Planned>(pool: Session<T>[], delta: number, max: (s: S
   return left;
 }
 
+/** Riporta una sola seduta ai minuti dati, con riscaldamento e parti facili: il lavoro resta com'e' (ADR 0081). */
+export function fitMinutes<T extends Planned>(w: T, minutes: number, rules: LoadRules, pace?: PaceContext | null): { workout: T; got: number; off: boolean } {
+  const s = new Session(0, w, pace, rules);
+  const delta = minutes - s.minutes;
+  if (Math.abs(delta) >= ROUND - 0.5) s.change(steps5(delta, Infinity, s.minutes - s.floor));
+  const gap = Math.abs(s.minutes - minutes);
+  return { workout: s.w, got: s.minutes, off: gap > WARN_MIN && gap > (minutes * WARN_PCT) / 100 };
+}
+
 export function alignWorkouts<T extends Planned>(workouts: T[], opts: AlignOptions): AlignResult<T> {
   const all = workouts.map((w, i) => new Session(i, w, opts.pace, opts.rules));
   const fixed = opts.fixed ?? [];

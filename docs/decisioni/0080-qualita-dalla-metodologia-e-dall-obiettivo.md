@@ -1,0 +1,44 @@
+# 0080 — La qualità segue la metodologia e l'obiettivo dell'atleta
+
+**Quando leggerlo**: prima di cambiare le regole con cui Claude sceglie la qualità, la descrizione delle metodologie o l'avviso sull'intensità nell'anteprima.
+
+**Stato**: attiva. Completa [0020](0020-generazione-istruzioni-separate-tracciabilita.md) e [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md).
+
+## Contesto
+
+Con il ragionamento acceso ([0079](0079-ragionamento-nella-generazione-del-piano.md)) le proposte rispettano i minuti ma non la qualità: quasi solo soglia, 0,5% di intensità alta, e le stesse ripetute già svolte il mese prima. Il piano corretto dal coach per lo stesso atleta aveva il 3,8% di alta. Nel messaggio c'erano l'obiettivo e la metodologia, ma nessuna regola diceva di usare il primo, e della seconda era spiegato solo «piramidale» come «bassa > media > alta», che è vero anche con zero minuti di alta.
+
+Criterio del coach (30 dicembre 2026): la migliore pianificazione possibile nel rispetto dei vincoli, per migliorare l'atleta il più possibile; ogni allenamento va nella direzione della metodologia e dell'obiettivo. Il risultato obiettivo di una gara non dice quanto sia alla portata dell'atleta.
+
+## Decisione
+
+1. **Metodologia spiegata a Claude** (`distribuzione_intensita`), solo quella dell'atleta, con le descrizioni confermate dal coach. Valgono nelle settimane di carico.
+
+   | Metodologia | Descrizione |
+   |---|---|
+   | Piramidale | Bassa > media > alta, con l'alta mai assente: indicativamente 3-7% |
+   | Polarizzato 80/20 | 75-80% bassa, 5% media, 15-20% alta |
+   | Soglia prevalente | 40-50% bassa, 45-50% media, 5-10% alta |
+   | Misto | Piramidale fino a 8 settimane da una gara A, poi polarizzato |
+
+2. **Obiettivo**: ogni seduta di qualità serve all'obiettivo della scheda e alla gara, e lo dice.
+3. **Progressione dal livello di oggi**: Claude riceve le ultime 6 sedute di qualità per disciplina (`ultime_qualita`), come le ha lasciate il coach, con struttura, esito e RPE. Ogni carico chiede qualcosa in più dell'ultima riuscita; se è stata svolta in parte o con RPE da 9 in su non si sale.
+4. **Gara** (`stagione`): settimane che mancano, passo dell'obiettivo rispetto alla soglia di oggi, fasi dopo il periodo, lungo massimo previsto. Il passo dell'obiettivo dà la direzione, non il ritmo di partenza.
+5. **Corsi e lezioni** scritti in «Attività prevista» restano quella attività.
+6. **Avviso nell'anteprima** (`methodIssue`) se nelle settimane di carico la proposta si allontana dalla metodologia. Decide il coach.
+7. **Preferenze predefinite**: niente palestra gambe il giorno prima di qualità o lungo; una qualità specifica in ogni carico nelle ultime 8 settimane prima di una gara A.
+
+## Fonti
+
+- Treff e altri, 2019, Frontiers in Physiology: definizioni ed esempi (piramidale 70/20/10, polarizzato 80/5/15, soglia 40/50/10).
+- Stöggl e Sperlich, 2015, Frontiers in Physiology: valori degli atleti d'élite, 84-95 / 2-11 / 2-9.
+- Filipas e altri, 2022: 60 corridori, piramidale circa 77/17/6; da piramidale a polarizzato il miglioramento maggiore sui 5 km, di circa 0,5%.
+- Casado e altri, 2022, e Rosenblat e altri, 2025 (solo riassunti): piramidale in preparazione e polarizzato nel periodo di gara; nessuna differenza media fra i due.
+
+Il 3-7% è una sintesi di questi numeri, non il valore di uno studio. «Misto» non ha una definizione riconosciuta: quella scelta è l'unica con uno studio dietro. Le 8 settimane vengono da Filipas e dalla preferenza del coach. Il limite di RPE 9 e la soglia del 35% per l'avviso di «Soglia prevalente» sono scelte di PCoach.
+
+## Alternative considerate
+
+- **Usare il risultato obiettivo come ritmo di allenamento**: scartata, presume che sia alla portata.
+- **Fermarsi al livello attuale**: scartata, non cerca il miglioramento.
+- **Correggere la proposta con una seconda chiamata**: scartata, raddoppia tempi e costi e toglie la decisione al coach.

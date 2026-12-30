@@ -212,8 +212,18 @@ Una sola vista, un pannello e due dialoghi, al posto di schermate separate (moti
 - **In cima la riga che decide il coach**, «Una settimana di carico», tinta in `--accent`; poi «Sedute, giorno del lungo»; sotto una riga per settimana con la data e la fase («Settimana ridotta», «Rientro» e «Settimana iniziata» quando non coincidono con il ciclo).
 - **Ogni cella è un campo**: una cambiata ha il bordo `--accent` ed è in grassetto; «Annulla le modifiche alle settimane» le riporta al calcolo. Una disciplina senza livello ha le celle disattivate.
 - **Sotto i 640px** si vede una disciplina alla volta, scelta con un selettore a segmenti: la tabella non scorre mai di lato.
+- Accanto al titolo l'icona Info spiega come si legge. Sotto la tabella «Da dove vengono questi minuti» (`MinutesWhy.vue`), chiuso, mostra il conto della prima riga e il motivo di ogni settimana.
 - Sotto la tabella: da dove viene il livello, il tetto della corsa, i minuti impossibili con le sedute scelte, la casella «Rientro prudente».
 - **Nell'anteprima** sta dietro «Modifica i minuti»: le sedute si aggiornano subito, senza Claude. Le durate cambiate da PCoach hanno la vecchia barrata; una riga dice quante sono e un'altra l'intensità del periodo con la prossima gara.
+
+#### «Che cosa rifare» in «Ripianifica»
+
+Selettore a tre segmenti uguali in cima al dialogo ([decisioni/0081](decisioni/0081-ripianifica-mirata.md)), con l'icona Info. Ogni scelta mostra solo ciò che le serve:
+- **Tutto**: tabella, indicazioni, sedute da mantenere;
+- **Solo i minuti**: tabella; il pulsante è «Mostra le modifiche»;
+- **Solo la qualità**: indicazioni e sedute che Claude riscrive.
+
+L'anteprima delle ultime due (`UpdatePreview.vue`) ha una riga per giorno, con la durata di prima barrata; per la qualità anche la struttura di prima e di dopo, in una riga ciascuna.
 
 ### Tab Anomalie
 

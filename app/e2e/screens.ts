@@ -14,6 +14,16 @@ const openAllSections = async (page: Page) => {
 const A = `./#/atleta/${ATHLETE_ID}`;
 const idOf = (s: MockState, title: string) => String(s.tables.workouts.find((w) => w.title === title)!.id);
 
+/** Risposta di Claude per la sola qualita': la bici VO2max del 13 ottobre diventa 4 x 8' in soglia. */
+export const QUALITY_RESPONSE = {
+  workouts: [{
+    n: 1, title: "Soglia 4 × 8'", objective: "Alza la soglia per la gara.", notes: "Costante", steps: [
+      { kind: "step", role: "warmup", duration_sec: 600, zone: "Z2" },
+      { kind: "repeat", count: 4, steps: [{ kind: "step", role: "work", duration_sec: 480, zone: "Z4" }, { kind: "step", role: "recovery", duration_sec: 180, zone: "Z1" }] },
+      { kind: "step", role: "cooldown", duration_sec: 300, zone: "Z1" }]
+  }]
+};
+
 export const SCREENS: Screen[] = [
   { name: "Da fare", url: () => "./#/" },
   { name: "Impostazioni, tutto aperto", url: () => "./#/impostazioni", prep: openAllSections },
@@ -53,6 +63,25 @@ export const SCREENS: Screen[] = [
       s.tables.workouts.push({ ...first, id: "nuoto", planned_date: "2026-10-14", discipline: "swimming", title: "Nuoto" }, { ...first, id: "forza", planned_date: "2026-10-16", discipline: "strength", title: "Forza", structure: null, duration_min: 50, primary_target: "none" });
     },
     prep: async (p) => { await openPeriod(p.getByRole("dialog")); await expect(p.locator(".minutes-table input").first()).toBeAttached(); }
+  },
+  {
+    // Solo i minuti: anteprima delle stesse sedute, tabella e spiegazione aperte (ADR 0081).
+    name: "Ripianifica, solo i minuti", url: () => `${A}/piano?dialogo=ripianifica`,
+    prep: async (p) => {
+      await p.getByRole("button", { name: "Solo i minuti" }).click();
+      await p.getByText("Da dove vengono questi minuti").click();
+      await p.getByRole("button", { name: "Informazioni: Minuti a settimana" }).click();
+      await expect(p.getByText("il livello che hai deciso").first()).toBeVisible();
+    }
+  },
+  {
+    // Solo la qualita': struttura di prima e di dopo.
+    name: "Ripianifica, solo la qualità", url: () => `${A}/piano?dialogo=ripianifica`, state: (s) => { s.claudeResponse = QUALITY_RESPONSE; },
+    prep: async (p) => {
+      await p.getByRole("button", { name: "Solo la qualità" }).click();
+      await p.getByRole("button", { name: "Genera la proposta" }).click();
+      await expect(p.getByText("Una seduta cambia")).toBeVisible();
+    }
   },
   { name: "Sincronizza settimana", url: () => `${A}/piano?settimana=2026-10-12&dialogo=sincronizza` },
   { name: "Guida", url: () => `${A}/profilo?guida=profilo-soglie` },
