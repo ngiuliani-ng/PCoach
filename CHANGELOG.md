@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.38.0] — 2026-12-31
+
 La Settimana, la seduta e un riepilogo prima di ogni invio, nella nuova interfaccia (interruttore spento all'inizio).
 
 ### Aggiunto
