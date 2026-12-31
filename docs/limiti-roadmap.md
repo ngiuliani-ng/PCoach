@@ -31,10 +31,10 @@ Le zone delle sedute si riferiscono a quelle dell'account Intervals.icu dell'atl
 ## Sincronizzazione delle sedute con Intervals.icu
 
 - **Identità remota per id**: con le chiavi API personali le operazioni per `external_id` non sono disponibili (vedi [integrazioni.md](integrazioni.md#intervalsicu-sincronizzazione-delle-sedute)). Se un evento viene cancellato su Intervals.icu e ricreato a mano, PCoach lo vede come sparito e propone di ricrearlo.
-- **Due invii nello stesso momento**: la stessa seduta inviata insieme da due finestre può essere creata due volte. Dentro una finestra gli invii vanno uno alla volta, e una risposta persa non crea doppioni ([decisioni/0089](decisioni/0089-una-sola-creazione-e-messaggio-che-resta.md)); un blocco sul server non c'è.
+- **Pagina chiusa durante un invio**: per 3 minuti lo stesso atleta non si può sincronizzare da un'altra finestra, finché il blocco non scade ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)).
 - **Da verificare con un account di prova**:
   - se `external_id` viene conservato per gli eventi creati con chiave API (la riconciliazione dopo un timeout lo usa per primo e, in mancanza, ripiega su nome, testo e tipo nel giorno);
-  - se `POST /events?upsertOnUid=true` evita i doppioni con le chiavi personali: coprirebbe anche due invii nello stesso momento;
+  - se `POST /events?upsertOnUid=true` evita i doppioni con le chiavi personali;
   - come Intervals.icu interpreta il testo per nuoto e palestra.
 
   L'avviso sul numero di step letti segnala i casi anomali.
@@ -57,7 +57,8 @@ Una proposta la salva l'app quando arriva la risposta, non il server: ricaricand
 
 Limiti noti dell'analisi ([decisioni/0019](decisioni/0019-feedback-analisi-deterministica-approvazione.md)), con le fasi successive della roadmap dell'audit ([06](audit/2026-10-feedback/06-target-architecture-and-roadmap.md)):
 - **Feedback solo automatico** ([decisioni/0040](decisioni/0040-feedback-creato-solo-dal-server.md)): una settimana che il server non valuta il lunedì (senza sedute approvate, senza chiave Intervals.icu, fuori dalla finestra oraria) resta senza feedback: dall'app non si può preparare.
-- **Abbinamenti corretti solo dal coach**: PCoach non segnala un abbinamento sbagliato e non lo corregge da solo; il coach lo cambia dal pannello della seduta ([decisioni/0066](decisioni/0066-attivita-della-seduta-scelte-dal-coach.md)), fra le attività del giorno nella stessa disciplina. Un feedback già preparato va rigenerato. Uno spostamento non viene mai ipotizzato: se l'atleta ha fatto una seduta in un altro giorno, il coach sposta la data della seduta e la valutazione va rigenerata.
+- **Abbinamenti corretti da soli solo se certi**: PCoach passa all'attività giusta quando si apre la scheda, si sincronizza la settimana o si prepara il feedback, e solo con un abbinamento certo ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)); negli altri casi non segnala il dubbio, e il coach lo cambia dal pannello della seduta ([decisioni/0066](decisioni/0066-attivita-della-seduta-scelte-dal-coach.md)), fra le attività del giorno nella stessa disciplina. Un feedback già preparato va rigenerato. Uno spostamento non viene mai ipotizzato: se l'atleta ha fatto una seduta in un altro giorno, il coach sposta la data della seduta, senza inviarla di nuovo, e la valutazione va rigenerata.
+- **Seduta in più registrazioni**: riscaldamento, lavoro e defaticamento separati non si uniscono da soli; il coach li sceglie insieme.
 - **Dati soggettivi del benessere**: fatica, dolore, stress e umore inseriti su Intervals.icu non sono usati, perché la direzione delle loro scale non è stata verificata. Si usano RPE, HRV, frequenza a riposo e sonno.
 - **Attività importate da Strava**: via API arrivano senza dati, quindi le sedute di quei giorni risultano «dato non disponibile».
 - **Soglie operative**: le soglie di classificazione sono regole pratiche modificabili in Impostazioni, non valori fisiologici.

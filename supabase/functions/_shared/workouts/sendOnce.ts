@@ -8,7 +8,7 @@ import { addDaysISO } from "./calendar.ts";
 import type { IcuCall, IcuResult } from "./icuClient.ts";
 import { type IcuDocStep, type IntervalsEventPayload, remoteEventHash } from "./intervals.ts";
 import type { ManualActivityPayload } from "./manualActivity.ts";
-import { changedRemotely, type SyncRow } from "./sync.ts";
+import { changedRemotely, isLeftover, type SyncableWorkout, type SyncRow } from "./sync.ts";
 
 export interface IcuEvent {
   id: number;
@@ -144,6 +144,47 @@ export async function sendEvent(icu: IcuCall, i: SendEventInput): Promise<SendEv
     return !res.ok && res.reason === "failed" ? { ...res, reason: "uncertain" } : res;
   }
   return { ok: true, event: made.item, id: made.item?.id ?? null, created: true };
+}
+
+/** Giorni di attivita' guardati prima di togliere un evento: chi l'ha fatta puo' averla abbinata a mano. */
+const PAIRING_DAYS = 28;
+
+/** Attivita' di una seduta: quella registrata e quelle scelte dal coach. */
+export const activitiesOf = (w: { completed_activity_id: string | null; activity_choice?: { included: string[] } | null }): string[] =>
+  [...new Set([...(w.completed_activity_id ? [w.completed_activity_id] : []), ...(w.activity_choice?.included ?? [])])];
+
+/**
+ * Un'attivita' e' abbinata a questo evento? Si guardano le recenti, tutte, e quelle della seduta. null: non si e' potuto
+ * leggere. Un'attivita' che non c'e' piu' non e' abbinata.
+ */
+export async function eventPaired(icu: IcuCall, eventId: number, activityIds: string[], today: string): Promise<boolean | null> {
+  type Ref = { id?: string | number; paired_event_id?: number | null };
+  const recent = await icu("GET", `/activities?oldest=${addDaysISO(today, -PAIRING_DAYS)}&newest=${addDaysISO(today, 1)}`);
+  if (!recent.ok || !Array.isArray(recent.data)) return null;
+  const list = recent.data as Ref[];
+  if (list.some((a) => a.paired_event_id === eventId)) return true;
+  for (const id of activityIds.filter((x) => !list.some((a) => String(a.id) === x))) {
+    const one = await icu("GET", `/activity/${encodeURIComponent(id)}`);
+    if (!one.ok && one.status !== 404) return null;
+    if (one.ok && (one.data as Ref | null)?.paired_event_id === eventId) return true;
+  }
+  return false;
+}
+
+/**
+ * Prima di togliere l'evento rimasto di una seduta svolta o passata (ADR 0090) si rilegge: null se si puo' togliere,
+ * altrimenti il motivo. Un evento che non c'e' piu' si puo' togliere: l'esito e' lo stesso.
+ */
+export async function leftoverProblem(
+  icu: IcuCall, w: Pick<SyncableWorkout, "status" | "planned_date" | "completed_at"> & Parameters<typeof activitiesOf>[0], eventId: number, today: string
+): Promise<{ changed: boolean; error: string } | null> {
+  const res = await icu("GET", `/events/${eventId}`);
+  if (!res.ok) return res.status === 404 ? null : { changed: false, error: res.error };
+  const day = ((res.data as IcuEvent | null)?.start_date_local ?? "").slice(0, 10);
+  if (!isLeftover(w, day, today)) return { changed: true, error: "Nel frattempo è cambiata: rileggi la settimana." };
+  const paired = await eventPaired(icu, eventId, activitiesOf(w), today);
+  if (paired === null) return { changed: false, error: "Non riesco a leggere le attività su Intervals.icu: riprova." };
+  return paired ? { changed: true, error: "Su Intervals.icu è abbinata a un'attività: resta dov'è." } : null;
 }
 
 interface IcuActivityRef { id?: string | number; external_id?: string | null }

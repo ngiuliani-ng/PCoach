@@ -1,7 +1,7 @@
 // Audit UI/UX completo di ottobre 2026 (docs/audit/2026-10-ux-ui-completo): comportamenti verificati
 // dopo le correzioni.
 import { expect, test } from "@playwright/test";
-import { ATHLETE_ID, TODAY, createState, installMockBackend } from "./mockBackend";
+import { ATHLETE_ID, TODAY, createState, installMockBackend, onCalendar } from "./mockBackend";
 import { openSection } from "./helpers";
 
 test("a 320 px la scheda non scorre in orizzontale, anche con il numero delle anomalie (UX-03)", async ({ page }) => {
@@ -445,6 +445,7 @@ test("Panoramica: in cima la forma, le sedute e il tempo svolti nella settimana 
     // Domenica: non ancora dovuta, non conta (come «Svolte» nel Piano, ADR 0062).
     { ...base, id: "00000000-0000-4000-8000-000000000997", planned_date: "2026-10-11", title: "Corsa di domenica" }
   );
+  onCalendar(state, "00000000-0000-4000-8000-000000000996", 796);
   data.goals.target_events = [{ name: "Mezza di Bergamo", date: "2026-11-15", discipline: "running", priority: "A" }];
   await installMockBackend(page, state);
   await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);

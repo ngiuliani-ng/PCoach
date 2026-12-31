@@ -5,6 +5,7 @@ import {
   approveReview, type Deps, finishRegeneration, type FeedbackSettings, type FeedbackStore, type LlmResult, MAX_ATTEMPTS, processReview,
   type Profile, type ReviewRow, type ReviewStatus, runScheduled
 } from "@shared/feedback/pipeline.ts";
+import type { Correction } from "@shared/feedback/completion.ts";
 import { localDayHour } from "@shared/feedback/period.ts";
 import type { Period, PlannedWorkout, RawActivity, RawStream } from "@shared/feedback/types.ts";
 import type { IcuSportSettings } from "@shared/workouts/zoneModels.ts";
@@ -88,6 +89,8 @@ class MemoryStore implements FeedbackStore {
   async coachChanges() { return []; }
   async plans() { return [{ id: "p1", start_date: "2026-10-01", end_date: null, status: "active", created_at: "2026-09-30T10:00:00Z", weeks_meta: [] }]; }
   async markCompleted(c: { workout_id: string }) { this.completed.push(c.workout_id); }
+  corrected: Correction[] = [];
+  async correctCompletion(c: Correction) { this.corrected.push(c); }
 }
 
 const VALID = {
@@ -252,6 +255,51 @@ describe("pipeline del feedback", () => {
     const { d } = deps(store, { llm: [{ ok: false, error: "non doveva essere chiamato", transient: false }] });
     await runScheduled(d);
     expect(store.rows[0]).toMatchObject({ status: "skipped", skip_reason: "no_assigned_workouts" });
+  });
+
+  it("nessuna seduta arrivata all'atleta: skipped; se ne ha avuta una, l'altra resta fuori dai conti (ADR 0090)", async () => {
+    const never = { ...workout(), id: "w2", planned_date: "2026-10-15", remote_event_id: null, not_on_calendar: true };
+    const store = new MemoryStore();
+    store.workouts = [never];
+    await runScheduled(deps(store).d);
+    expect(store.rows[0]).toMatchObject({ status: "skipped", skip_reason: "no_assigned_workouts" });
+    const both = new MemoryStore();
+    both.workouts = [workout(), never];
+    await runScheduled(deps(both).d);
+    expect(both.rows[0].input).toMatchObject({ excluded: { draft: 0, never_sent: 1 }, metrics: { sessions: { assigned: 1, completed: 1, not_recorded: 0 } } });
+  });
+
+  it("la seduta riconosciuta con l'attività sbagliata si corregge (ADR 0090)", async () => {
+    const store = new MemoryStore();
+    store.workouts = [{ ...workout(), completed_at: "2026-10-14T06:00:00Z", completion_source: "intervals", completed_activity_id: "eliminata" }];
+    await runScheduled(deps(store).d);
+    expect(store.completed).toEqual([]);
+    expect(store.corrected).toMatchObject([{ workout_id: "w1", from: "eliminata", completion: { activity_id: "i1" } }]);
+  });
+
+  it("un'attività della settimana prima già registrata su una seduta di questa non è sparita: resta (ADR 0090)", async () => {
+    const store = new MemoryStore();
+    store.workouts = [{ ...workout(), completed_at: "2026-10-11T06:00:00Z", completion_source: "intervals", completed_activity_id: "domenica" }];
+    const { d } = deps(store);
+    const read = d.intervals.activities;
+    d.intervals.activities = async (...args) => {
+      const r = await read(...args);
+      return r.ok ? { ...r, data: [...r.data, { ...r.data[0], id: "domenica", start_date_local: "2026-10-11T08:00:00", start_date: "2026-10-11T06:00:00Z" }] } : r;
+    };
+    await runScheduled(d);
+    expect(store.corrected).toEqual([]);
+  });
+
+  it("le sedute dei giorni intorno non entrano nella settimana, ma si tengono la loro attività (ADR 0090)", async () => {
+    const store = new MemoryStore();
+    // Prevista la domenica prima, fatta mercoledi' e abbinata a mano al suo evento.
+    store.workouts = [workout(), { ...workout(), id: "prima", planned_date: "2026-10-11", remote_event_id: 77 }];
+    const { d } = deps(store);
+    const read = d.intervals.activities;
+    d.intervals.activities = async (...args) => { const r = await read(...args); return r.ok ? { ...r, data: r.data.map((a) => ({ ...a, paired_event_id: 77 })) } : r; };
+    await runScheduled(d);
+    expect(store.rows[0].input).toMatchObject({ metrics: { sessions: { assigned: 1, completed: 0 } } });
+    expect(store.completed).toEqual([]);
   });
 
   it("zone non allineate con Intervals.icu: il feedback non parte finché non si allineano", async () => {

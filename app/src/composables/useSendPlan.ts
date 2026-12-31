@@ -4,8 +4,9 @@
 import { computed, reactive } from "vue";
 import type { RemoteSnapshot } from "@shared/workouts/sync.ts";
 import { buildSend, isApprovable, weeksBetween, type SendHold, type SendStep } from "../domain/sendPlan";
-import { applyOperation, previewWeek } from "../services/intervalsSync";
+import { applyOperation, finishSend, previewWeek } from "../services/intervalsSync";
 import { useWorkoutsStore } from "../stores/workouts";
+import { todayISO } from "../constants";
 
 /** Dopo questi errori di fila ci si ferma: Intervals.icu non risponde, e ogni tentativo puo' durare decine di secondi. */
 const MAX_FAILURES = 3;
@@ -30,6 +31,8 @@ export function useSendPlan() {
     stopped: ""
   });
   let request: SendRequest | null = null;
+  /** Un invio alla volta per atleta (ADR 0090): lo stesso anche quando si riprova. */
+  const sendId = crypto.randomUUID();
   const running = computed(() => state.phase !== "idle" && state.phase !== "done");
   const failed = computed(() => state.steps.filter((s) => state.outcomes[s.workoutId]?.state === "ko"));
   const canRetry = computed(() => state.phase === "done" && (!!state.stopped || failed.value.length > 0));
@@ -62,7 +65,7 @@ export function useSendPlan() {
     await store.reload(); // la lettura puo' aver registrato sedute svolte
     if (store.loadError) return stop(store.loadError);
 
-    const plan = buildSend({ workouts: store.workouts, rows: store.syncRows, remote, sweetSpotReason, from: r.from, to: r.to });
+    const plan = buildSend({ workouts: store.workouts, rows: store.syncRows, remote, sweetSpotReason, from: r.from, to: r.to, today: todayISO() });
     state.steps = plan.steps;
     state.holds = plan.holds;
     state.phase = "sending";
@@ -74,7 +77,13 @@ export function useSendPlan() {
       }
       const w = store.byId(step.workoutId)!;
       state.outcomes[w.id] = { state: "run" };
-      const res = await applyOperation(w.athlete_id, w.id, step.op, w.revision);
+      const res = await applyOperation(w.athlete_id, w.id, step.op, w.revision, sendId);
+      // Se ne e' in corso un altro ci si ferma, senza insistere.
+      if (!res.ok && res.code === "busy") {
+        delete state.outcomes[w.id];
+        state.stopped = res.error;
+        break;
+      }
       state.outcomes[w.id] = res.ok ? { state: "ok", warning: res.data.warning } : { state: "ko", error: res.error };
       inARow = res.ok ? 0 : inARow + 1;
       if (inARow === MAX_FAILURES) {
@@ -82,6 +91,7 @@ export function useSendPlan() {
         break;
       }
     }
+    if (plan.steps.length) await finishSend(r.athleteId, sendId);
     await store.reload();
     state.phase = "done";
   }

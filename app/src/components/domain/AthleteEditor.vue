@@ -245,7 +245,7 @@ const weekWorkouts = computed(() => {
 });
 const weekNow = computed(() => {
   const pace = athletes.currentId ? athletes.paceContexts[athletes.currentId] : null;
-  return weekProgress(weekWorkouts.value, today.value, () => pace);
+  return weekProgress(weekWorkouts.value, today.value, () => pace, workouts.neverSent);
 });
 // Barra mini in scala sulle sedute di oggi (ADR 0055).
 const todayScale = computed(() => miniBarScaleSeconds(todayWorkouts.value, athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));

@@ -11,7 +11,8 @@ const EVENT_LABELS: Record<string, string> = {
   locked: "Bloccata per le rigenerazioni", unlocked: "Sbloccata", completed: "Segnata come svolta",
   uncompleted: "Segnata come non svolta", synced: "Intervals.icu", sync_failed: "Intervals.icu", remote_deleted: "Intervals.icu",
   manual_activity: "Intervals.icu", activity_rpe: "Intervals.icu", activities_chosen: "Attività scelte dal coach",
-  activities_removed: "Nessuna attività, scelta dal coach", activities_automatic: "Tornata all'abbinamento automatico"
+  activities_removed: "Nessuna attività, scelta dal coach", activities_automatic: "Tornata all'abbinamento automatico",
+  activities_corrected: "Attività corretta da PCoach"
 };
 const FIELD_LABELS: Record<string, string> = {
   planned_date: "data", discipline: "disciplina", title: "nome", objective: "obiettivo", notes_for_athlete: "note",

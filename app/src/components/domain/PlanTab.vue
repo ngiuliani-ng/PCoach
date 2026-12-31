@@ -88,8 +88,9 @@ const approvableDrafts = computed(() =>
 );
 const toSyncCount = computed(() =>
   inWeek.value.filter((w) => {
-    const s = localSyncState(w, store.syncRows[w.id]);
-    return (w.status === "approved" && !w.completed_at && (s === "none" || s === "outdated" || s === "error")) || s === "pending_delete";
+    const s = localSyncState(w, store.syncRows[w.id], today);
+    // Un giorno passato non si invia piu' (ADR 0090).
+    return (w.status === "approved" && !w.completed_at && w.planned_date >= today && (s === "none" || s === "outdated" || s === "error")) || s === "pending_delete";
   }).length
 );
 /** Sotto «Sedute»: che cosa manca perche' l'atleta le abbia. Una bozza non e' su Intervals.icu (ADR 0088). */
@@ -97,14 +98,14 @@ const sendDetail = computed(() => {
   if (!activeInWeek.value.length && !toSyncCount.value) return "";
   const drafts = activeInWeek.value.filter((w) => w.status === "draft").length;
   const missing = [toSyncCount.value ? `${toSyncCount.value} da sincronizzare` : "", drafts ? `${drafts} in bozza` : ""].filter(Boolean).join(", ");
-  return missing || (hasKey.value ? "allineata con Intervals.icu" : "");
+  return missing || (hasKey.value && !weekTally.value.unsent ? "allineata con Intervals.icu" : "");
 });
 // Riferimento della barra mini (ADR 0055): la seduta piu' lunga della lista mostrata.
 const pace = computed(() => (athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));
 const weekScale = computed(() => miniBarScaleSeconds(activeInWeek.value, pace.value));
 const weekSeconds = computed(() => activeInWeek.value.reduce((sum, w) => sum + workoutTotals(w, athletes.paceContexts[w.athlete_id]).seconds, 0));
 // Riepilogo della settimana (ADR 0056, 0062): svolte e intensita' prevista nei tre domini.
-const weekTally = computed(() => executionTally(activeInWeek.value, today));
+const weekTally = computed(() => executionTally(activeInWeek.value, today, store.neverSent));
 const limits = computed(() => zoneLimits(athletes.currentId ? athletes.athletes[athletes.currentId] : null));
 const weekShares = computed(() =>
   weekIntensity(activeInWeek.value, (w) => workoutBands(w, settings.settings.zone_models, limits.value), () => pace.value)
@@ -148,18 +149,19 @@ const FILTER_GROUPS: { label: string; filters: Filter[] }[] = [
   { label: "Da sistemare", filters: [
     { key: "review", label: "Bozze", test: (w) => w.status === "draft" },
     { key: "needs_review", label: STATE_LABELS.needsReview, test: (w) => !!w.needs_review && isActiveStatus(w.status) },
-    { key: "outdated", label: "Da aggiornare su Intervals.icu", test: (w) => localSyncState(w, store.syncRows[w.id]) === "outdated" },
-    { key: "error", label: "Invii non riusciti", test: (w) => localSyncState(w, store.syncRows[w.id]) === "error" }
+    { key: "outdated", label: "Da aggiornare su Intervals.icu", test: (w) => localSyncState(w, store.syncRows[w.id], today) === "outdated" },
+    { key: "error", label: "Invii non riusciti", test: (w) => localSyncState(w, store.syncRows[w.id], today) === "error" }
   ] },
   { label: "Approvazione e invio", filters: [
     { key: "approved", label: "Approvate", test: (w) => w.status === "approved" },
-    { key: "synced", label: "Su Intervals.icu", test: (w) => localSyncState(w, store.syncRows[w.id]) === "synced" }
+    { key: "synced", label: "Su Intervals.icu", test: (w) => localSyncState(w, store.syncRows[w.id], today) === "synced" }
   ] },
   { label: "Esecuzione", filters: [
     { key: "planned", label: "In programma", test: (w) => execState(w, today) === "planned" || execState(w, today) === "today" },
     { key: "done", label: "Svolte", test: (w) => execState(w, today) === "done" && !isPartlyDone(w) },
     { key: "partial", label: "Svolte in parte", test: (w) => isPartlyDone(w) },
-    { key: "unrecorded", label: "Non registrate", test: (w) => execState(w, today) === "unrecorded" }
+    { key: "unrecorded", label: "Non registrate", test: (w) => execState(w, today, store.neverSent(w)) === "unrecorded" },
+    { key: "unsent", label: "Mai inviate", test: (w) => w.status === "approved" && execState(w, today, store.neverSent(w)) === "unsent" }
   ] },
   { label: "Chiuse", filters: [{ key: "closed", label: "Annullate o sostituite", test: (w) => !isActiveStatus(w.status) }] }
 ];
@@ -180,7 +182,7 @@ const historyGroups = computed(() => {
       groups.get(ws)!.push(w);
     });
   // Svolte della settimana su tutte le sue sedute del piano scelto, non solo su quelle del filtro (ADR 0056).
-  const tally = (ws: string) => executionTally(historyBase.value.filter((w) => weekStartISO(w.planned_date) === ws), today);
+  const tally = (ws: string) => executionTally(historyBase.value.filter((w) => weekStartISO(w.planned_date) === ws), today, store.neverSent);
   return [...groups.entries()].map(([ws, items]) => ({ ws, items, scale: miniBarScaleSeconds(items, pace.value), tally: tally(ws) }));
 });
 function planLabel(p: (typeof store.plans)[number]) {

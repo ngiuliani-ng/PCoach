@@ -52,11 +52,12 @@ export function weekIntensity(
 export function weekProgress<W extends Content & { status: string; planned_date: string; completed_at: string | null; completion_outcome?: string | null; activity_minutes?: number | null }>(
   workouts: W[],
   today: string,
-  paceOf?: (w: W) => PaceContext | null | undefined
+  paceOf?: (w: W) => PaceContext | null | undefined,
+  neverSent: (w: W) => boolean = () => false
 ): ExecutionTally & { doneSeconds: number; dueSeconds: number } {
-  const out = { ...executionTally(workouts, today), doneSeconds: 0, dueSeconds: 0 };
+  const out = { ...executionTally(workouts, today, neverSent), doneSeconds: 0, dueSeconds: 0 };
   for (const w of workouts) {
-    if (!isDue(w, today)) continue;
+    if (!isDue(w, today, neverSent(w))) continue;
     const planned = workoutTotals(w, paceOf?.(w)).seconds;
     out.dueSeconds += planned;
     if (w.completed_at) out.doneSeconds += w.activity_minutes != null ? w.activity_minutes * 60 : planned;

@@ -18,7 +18,7 @@ export function reviewStatusLabel(r: { status: string }): string {
 // ---------- Widget e riepiloghi della settimana (ADR 0046) ----------
 
 export interface Kpi { label: string; value: string; detail: string }
-type Input = Pick<FeedbackInput, "metrics" | "response" | "limitations"> & { sessions?: FeedbackInput["sessions"] };
+type Input = Pick<FeedbackInput, "metrics" | "response" | "limitations"> & { sessions?: FeedbackInput["sessions"]; excluded?: Partial<FeedbackInput["excluded"]> };
 interface Volume { planned_min: number; matched_min: number; volume_ratio: number | null }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "0");
@@ -34,7 +34,8 @@ export function coachKpis(input: Input | null | undefined): Kpi[] {
   const a = adherenceOf(m);
   const s = m.sessions;
   const done = s.completed + s.moved;
-  const missing = [s.partial && `${s.partial} in parte`, s.not_recorded && `${s.not_recorded} senza attività`, s.unknown && `${s.unknown} non valutabili`, s.pending && `${s.pending} in programma`].filter(Boolean);
+  const unsent = input?.excluded?.never_sent ?? 0;
+  const missing = [s.partial && `${s.partial} in parte`, s.not_recorded && `${s.not_recorded} senza attività`, unsent && `${unsent} mai ${unsent === 1 ? "inviata" : "inviate"}, non ${unsent === 1 ? "contata" : "contate"}`, s.unknown && `${s.unknown} non valutabili`, s.pending && `${s.pending} in programma`].filter(Boolean);
   const kpis: Kpi[] = [
     { label: "Aderenza", value: a.pct !== null ? `${a.pct}%` : "n.c.", detail: a.pct !== null ? `su ${m.completion_rate.denominator} valutabili` : a.reason === "no_past" ? "nessuna seduta passata" : "troppe non valutabili" },
     { label: "Sedute svolte", value: `${done} su ${s.assigned}`, detail: [...missing, s.extra ? `${s.extra} extra` : ""].filter(Boolean).join(", ") || "tutte svolte" }

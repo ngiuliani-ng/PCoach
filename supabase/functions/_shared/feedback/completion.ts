@@ -3,7 +3,8 @@
 // giorno e stessa disciplina con una sola coppia possibile). Regola unica per l'analisi del feedback, l'apertura
 // della scheda e l'anteprima di «Sincronizza settimana». Con la seduta si salvano l'esito rispetto
 // al prescritto (una seduta molto ridotta e' «svolta in parte») e i dati dell'attivita', fra cui
-// l'RPE, che la generazione successiva passa a Claude.
+// l'RPE, che la generazione successiva passa a Claude. Se poi arriva l'attivita' giusta, una seduta riconosciuta da sola
+// si corregge; una scelta del coach non si tocca mai (ADR 0090).
 import { addDaysISO } from "../workouts/calendar.ts";
 import { readRpe } from "../workouts/activityRpe.ts";
 import { matchWeek } from "./match.ts";
@@ -73,13 +74,19 @@ export function completionColumns(c: Completion): Record<string, unknown> {
   };
 }
 
-/** Completamenti certi fra le sedute abbinate; esclude quelle gia' registrate come svolte. */
-export function completionsFrom(sessions: SessionResult[], workouts: PlannedWorkout[], activities: RawActivity[]): Completion[] {
+/** Colonne di workouts di una seduta che torna senza attivita'. */
+export const NO_COMPLETION = {
+  completed_at: null, completed_activity_id: null, completion_source: null, completion_outcome: null, completion_ratio: null,
+  activity_minutes: null, activity_meters: null, activity_load: null, activity_rpe: null
+};
+
+/** Tutti gli abbinamenti certi, anche delle sedute gia' registrate come svolte. */
+function certainFrom(sessions: SessionResult[], workouts: PlannedWorkout[], activities: RawActivity[]): (Completion & { activity_ids: string[] })[] {
   const byId = new Map(workouts.map((w) => [w.id, w]));
-  const out: Completion[] = [];
+  const out: (Completion & { activity_ids: string[] })[] = [];
   for (const s of sessions) {
     const w = byId.get(s.workout_id);
-    if (!w || w.completed_at || !s.activity_ids.length) continue;
+    if (!w || !s.activity_ids.length) continue;
     if (s.confidence !== "confirmed" && s.confidence !== "high") continue;
     if (!DONE_OUTCOMES.has(s.outcome)) continue;
     const raws = activities.filter((a) => s.activity_ids.includes(String(a.id)));
@@ -90,30 +97,77 @@ export function completionsFrom(sessions: SessionResult[], workouts: PlannedWork
       completed_at: starts[0] ?? `${s.date}T12:00:00Z`,
       outcome: s.outcome as CompletionOutcome,
       ratio: s.ratio,
-      snapshot: activitySnapshot(raws)
+      snapshot: activitySnapshot(raws),
+      activity_ids: s.activity_ids
     });
   }
   return out;
 }
 
-/** Completamenti certi delle sedute approvate in un intervallo di giorni (fino a oggi). */
-export function completionsIn(
+const plain = ({ activity_ids: _ids, ...c }: Completion & { activity_ids: string[] }): Completion => c;
+
+/** Completamenti certi fra le sedute abbinate; esclude quelle gia' registrate come svolte. */
+export function completionsFrom(sessions: SessionResult[], workouts: PlannedWorkout[], activities: RawActivity[]): Completion[] {
+  const done = new Set(workouts.filter((w) => w.completed_at).map((w) => w.id));
+  return certainFrom(sessions, workouts, activities).filter((c) => !done.has(c.workout_id)).map(plain);
+}
+
+/** Seduta riconosciuta da sola che ora ha un'altra attivita' (ADR 0090). */
+export interface Correction {
+  workout_id: string;
+  /** Attivita' registrata finora: si corregge solo se e' ancora quella. */
+  from: string;
+  /** null: la sua attivita' e' di un'altra seduta, e questa torna senza. */
+  completion: Completion | null;
+}
+
+/** Riconosciuta da PCoach, senza una scelta del coach. */
+const automatic = (w: PlannedWorkout) => !!w.completed_at && w.completion_source === "intervals" && !!w.completed_activity_id && !w.activity_choice?.included.length;
+
+/**
+ * Correzioni delle sedute riconosciute da sole. Solo con un abbinamento certo: se e' diventato incerto resta quello di
+ * prima. L'attivita' registrata deve essere fra quelle lette, oppure mancare pur cadendo nei giorni letti (`window`): se
+ * e' di un altro giorno non si sa nulla, e non si tocca.
+ */
+export function correctionsFrom(
+  sessions: SessionResult[], workouts: PlannedWorkout[], activities: RawActivity[], window: { start: string; end: string }, today: string
+): Correction[] {
+  const certain = certainFrom(sessions, workouts, activities);
+  const read = new Set(activities.map((a) => String(a.id)));
+  // Il giorno di `completed_at` e' in UTC: ai bordi dei giorni letti puo' essere quello prima o dopo.
+  const inside = (at: string) => { const d = at.slice(0, 10); return d > window.start && (d < window.end || window.end >= today); };
+  return workouts.filter(automatic).flatMap((w): Correction[] => {
+    const from = w.completed_activity_id!;
+    const mine = certain.find((c) => c.workout_id === w.id);
+    if (mine) return mine.activity_id !== from && (read.has(from) || inside(w.completed_at!)) ? [{ workout_id: w.id, from, completion: plain(mine) }] : [];
+    return certain.some((c) => c.workout_id !== w.id && c.activity_ids.includes(from)) ? [{ workout_id: w.id, from, completion: null }] : [];
+  });
+}
+
+/**
+ * Completamenti certi delle sedute approvate in un intervallo di giorni (fino a oggi), e correzioni di quelli gia'
+ * registrati. In `workouts` anche le sedute intorno: chi legge giorni diversi deve arrivare allo stesso risultato.
+ */
+export function matchedIn(
   workouts: PlannedWorkout[], activities: RawActivity[], window: { start: string; end: string }, today: string,
   params: FeedbackParams = DEFAULT_FEEDBACK_PARAMS, pace?: PaceContext | null
-): Completion[] {
+): { completions: Completion[]; corrections: Correction[] } {
   const inWindow = workouts.filter((w) => w.planned_date >= window.start && w.planned_date <= window.end);
   const { sessions } = matchWeek({
-    workouts: inWindow, activities: normalizeActivities(activities, window), today, params, pace, inPlan: () => true
+    workouts: inWindow, others: workouts.filter((w) => !inWindow.includes(w)), activities: normalizeActivities(activities, window), today, params, pace, inPlan: () => true
   });
-  return completionsFrom(sessions, inWindow, activities);
+  return { completions: completionsFrom(sessions, inWindow, activities), corrections: correctionsFrom(sessions, inWindow, activities, window, today) };
 }
+
+/** I soli completamenti nuovi. */
+export const completionsIn = (...args: Parameters<typeof matchedIn>): Completion[] => matchedIn(...args).completions;
 
 /** Seduta con le attivita' scelte dal coach: null se fra quelle lette non ce n'e' nessuna usabile. */
 export function chosenCompletion(
   workout: PlannedWorkout, included: string[], activities: RawActivity[], today: string,
   params: FeedbackParams = DEFAULT_FEEDBACK_PARAMS, pace?: PaceContext | null
 ): Completion | null {
-  const w: PlannedWorkout = { ...workout, completed_at: null, remote_event_id: null, activity_choice: { included, excluded: [] } };
+  const w: PlannedWorkout = { ...workout, completed_at: null, remote_event_id: null, not_on_calendar: false, activity_choice: { included, excluded: [] } };
   const chosen = activities.filter((a) => included.includes(String(a.id)));
   const { sessions } = matchWeek({
     workouts: [w], activities: normalizeActivities(chosen, { start: "0000-01-01", end: "9999-12-31" }), today, params, pace, inPlan: () => true
@@ -124,12 +178,15 @@ export function chosenCompletion(
 /** Giorni riletti all'apertura della scheda. */
 export const RECENT_COMPLETION_DAYS = 14;
 
+/** Gli ultimi giorni, da oggi all'indietro. */
+export const recentWindow = (today: string) => ({ start: addDaysISO(today, -(RECENT_COMPLETION_DAYS - 1)), end: today });
+
 /** Completamenti certi delle sedute approvate degli ultimi giorni, da oggi all'indietro. */
 export function recentCompletions(
   workouts: PlannedWorkout[], activities: RawActivity[], today: string, params: FeedbackParams = DEFAULT_FEEDBACK_PARAMS,
   pace?: PaceContext | null
 ): Completion[] {
-  return completionsIn(workouts, activities, { start: addDaysISO(today, -(RECENT_COMPLETION_DAYS - 1)), end: today }, today, params, pace);
+  return completionsIn(workouts, activities, recentWindow(today), today, params, pace);
 }
 
 /** Seduta gia' registrata come svolta, con i dati dell'attivita' salvati. */

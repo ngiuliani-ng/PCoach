@@ -4,12 +4,13 @@
 // Revisione e cronologia le gestisce il database (trigger in 0004_workouts.sql).
 import { defineStore } from "pinia";
 import { supabase } from "../services/supabase";
-import type { SyncRow, SyncableWorkout } from "@shared/workouts/sync.ts";
+import { neverHad, type SyncRow, type SyncableWorkout } from "@shared/workouts/sync.ts";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
 import { CHANGE_TYPES, type ApplyPayload, type WeekMeta, type WorkoutChange } from "../domain/regeneration";
-import { chosenCompletion, completionColumns, completionsIn, RECENT_COMPLETION_DAYS, recentCompletions, snapshotRefreshes, type ActivitySnapshot, type CompletionOutcome } from "@shared/feedback/completion.ts";
+import { readAssigned, VERSION_COLUMNS, VERSION_EVENTS, type VersionEvent } from "@shared/feedback/assigned.ts";
+import { chosenCompletion, completionColumns, completionsIn, matchedIn, NO_COMPLETION, recentWindow, snapshotRefreshes, type ActivitySnapshot, type CompletionOutcome } from "@shared/feedback/completion.ts";
 import type { FeedbackParams } from "@shared/feedback/params.ts";
-import type { ActivityChoice, RawActivity } from "@shared/feedback/types.ts";
+import type { ActivityChoice, PlannedWorkout, RawActivity } from "@shared/feedback/types.ts";
 import { addDaysISO, todayISO } from "@shared/workouts/calendar.ts";
 import type { SavedTargets, UpdatePayload } from "../domain/replanScope";
 import { fetchActivities } from "../services/intervals";
@@ -136,6 +137,14 @@ export const useWorkoutsStore = defineStore("workouts", {
     },
     byId(state): (id: string) => WorkoutRecord | undefined {
       return (id) => state.workouts.find((w) => w.id === id);
+    },
+    /**
+     * Seduta di un giorno passato che l'atleta non ha mai avuto sul calendario (ADR 0090): non e' mancata e resta fuori
+     * dai conti. Senza chiave Intervals.icu il piano arriva all'atleta per altre vie, e la seduta conta.
+     */
+    neverSent(state): (w: Pick<WorkoutRecord, "id" | "status" | "planned_date" | "completed_at">) => boolean {
+      const hasKey = !!useAthletesStore().athletes[state.athleteId ?? ""]?.integrations?.intervals_icu_api_key?.trim();
+      return (w) => hasKey && neverHad(w, state.syncRows[w.id], todayISO());
     }
   },
   actions: {
@@ -177,19 +186,33 @@ export const useWorkoutsStore = defineStore("workouts", {
     },
 
     /**
+     * Sedute approvate come le aveva l'atleta sul calendario (ADR 0090). null: la versione inviata di una seduta
+     * modificata non si e' potuta leggere, e abbinare quella di adesso sarebbe sbagliato.
+     */
+    async assignedWorkouts(window: { start: string; end: string }): Promise<(WorkoutRecord & PlannedWorkout)[] | null> {
+      const approved = this.workouts.filter((w) => w.status === "approved");
+      return readAssigned(approved, (id) => this.syncRows[id], async (outdated) => {
+        if (!supabase) return null;
+        const { data, error } = await supabase.from("workout_events").select(VERSION_COLUMNS).in("workout_id", outdated).in("type", VERSION_EVENTS);
+        return error ? null : (data ?? []) as unknown as VersionEvent[];
+      }, window, todayISO());
+    },
+
+    /**
      * Registra come svolte le sedute approvate degli ultimi giorni abbinate con certezza a
-     * un'attivita' di Intervals.icu (stessa regola dell'analisi del feedback, ADR 0019). Solo
-     * lettura su Intervals.icu; in caso di errore non cambia nulla. Restituisce quante ne ha segnate.
+     * un'attivita' di Intervals.icu (stessa regola dell'analisi del feedback, ADR 0019), e corregge quelle
+     * riconosciute da sole se poi e' arrivata l'attivita' giusta (ADR 0090). Solo lettura su Intervals.icu; in
+     * caso di errore non cambia nulla. Restituisce quante ne ha segnate.
      */
     async recordCompletions(apiKey: string | null | undefined, params?: FeedbackParams): Promise<number> {
       const athleteId = this.athleteId;
       if (!athleteId || !apiKey?.trim() || !supabase) return 0;
       const today = todayISO();
-      const res = await fetchActivities(apiKey.trim(), addDaysISO(today, -(RECENT_COMPLETION_DAYS - 1)), today);
+      const window = recentWindow(today);
+      const res = await fetchActivities(apiKey.trim(), window.start, today);
       if (!res.ok || this.athleteId !== athleteId) return 0;
-      const approved = this.workouts
-        .filter((w) => w.status === "approved")
-        .map((w) => ({ ...w, remote_event_id: this.syncRows[w.id]?.remote_event_id ?? null }));
+      const approved = await this.assignedWorkouts(window);
+      if (!approved || this.athleteId !== athleteId) return 0;
       let marked = 0;
       const replaceRow = (row: unknown) => {
         const updated = normalize(row as Record<string, unknown>);
@@ -197,7 +220,8 @@ export const useWorkoutsStore = defineStore("workouts", {
         if (i >= 0) this.workouts[i] = updated;
       };
       const pace = useAthletesStore().paceContexts[athleteId] ?? null;
-      for (const c of recentCompletions(approved, res.activities, today, params, pace)) {
+      const { completions, corrections } = matchedIn(approved, res.activities, window, today, params, pace);
+      for (const c of completions) {
         const { data } = await supabase.from("workouts").update(completionColumns(c))
           .eq("id", c.workout_id).is("completed_at", null).select(WORKOUT_COLUMNS);
         const row = data?.[0];
@@ -205,9 +229,14 @@ export const useWorkoutsStore = defineStore("workouts", {
         replaceRow(row);
         marked++;
       }
+      // Si corregge solo se e' ancora com'era e il coach non ha scelto nel frattempo.
+      for (const c of corrections) {
+        const { data } = await supabase.from("workouts").update(c.completion ? completionColumns(c.completion) : NO_COMPLETION)
+          .eq("id", c.workout_id).eq("completion_source", "intervals").eq("completed_activity_id", c.from).is("activity_choice->included->0", null).select(WORKOUT_COLUMNS);
+        if (data?.[0] && this.athleteId === athleteId) replaceRow(data[0]);
+      }
       // Dati dell'attivita' cambiati dopo il riconoscimento (ad esempio l'RPE inserito piu' tardi).
-      const windowStart = addDaysISO(today, -(RECENT_COMPLETION_DAYS - 1));
-      const recorded = this.workouts.filter((w) => w.completed_at && w.planned_date >= windowStart);
+      const recorded = this.workouts.filter((w) => w.completed_at && w.planned_date >= window.start);
       for (const r of snapshotRefreshes(recorded, res.activities)) {
         const { data } = await supabase.from("workouts").update(r.snapshot)
           .eq("id", r.workout_id).eq("completion_source", "intervals").select(WORKOUT_COLUMNS);
@@ -420,14 +449,11 @@ export const useWorkoutsStore = defineStore("workouts", {
     async automaticActivities(id: string, activities: RawActivity[], params?: FeedbackParams): Promise<Result<WorkoutRecord>> {
       const w = this.byId(id);
       if (!w) return { ok: false, message: "Seduta non trovata." };
-      const approved = this.workouts
-        .filter((x) => x.status === "approved")
-        .map((x) => ({
-          ...x, remote_event_id: this.syncRows[x.id]?.remote_event_id ?? null,
-          ...(x.id === id ? { completed_at: null, activity_choice: null } : {})
-        }));
       const window = { start: addDaysISO(w.planned_date, -CHOICE_DAYS), end: addDaysISO(w.planned_date, CHOICE_DAYS) };
       const pace = useAthletesStore().paceContexts[w.athlete_id] ?? null;
+      const assigned = await this.assignedWorkouts(window);
+      if (!assigned) return { ok: false, message: "Non riesco a leggere la versione inviata della seduta: controlla la connessione e riprova." };
+      const approved = assigned.map((x) => (x.id === id ? { ...x, completed_at: null, activity_choice: null } : x));
       const c = completionsIn(approved, activities, window, todayISO(), params, pace).find((x) => x.workout_id === id);
       const execution = c ? (completionColumns(c) as Partial<WorkoutRecord>) : { ...NO_ACTIVITY, completed_at: null, completion_source: null };
       return this.update(id, { ...execution, activity_choice: null });

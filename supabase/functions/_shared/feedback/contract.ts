@@ -42,6 +42,8 @@ export interface AnalysisInput {
   evaluated_at: string;
   timezone: string;
   workouts: PlannedWorkout[];
+  /** Sedute approvate dei giorni intorno: le loro attivita' non sono di questa settimana (ADR 0090). */
+  others?: PlannedWorkout[];
   excluded_drafts: number;
   coach_changes: CoachChange[];
   plans: PlanWindow[];
@@ -145,8 +147,9 @@ export function buildFeedbackInput(a: AnalysisInput) {
 
   const current = normalizeActivities(a.activities, a.period);
   const previous = normalizeActivities(a.activities, { start: prevStart, end: prevEnd });
-  const { sessions: matched, activities } = matchWeek({ workouts: a.workouts, activities: current, today: a.today, params: p, pace: a.pace, inPlan });
+  const { sessions: matched, activities, neverSent } = matchWeek({ workouts: a.workouts, others: a.others, activities: current, today: a.today, params: p, pace: a.pace, inPlan });
   const actById = new Map(current.map((x) => [x.id, x]));
+  const had = a.workouts.filter((w) => !neverSent.includes(w.id));
   // Giudizio di ogni seduta dal suo scopo (ADR 0083), con l'RPE della sua attivita' piu' lunga.
   const models = a.zone_models ?? resolveZoneModels(null);
   const sessions = matched.map((m): SessionResult => {
@@ -207,10 +210,10 @@ export function buildFeedbackInput(a: AnalysisInput) {
   const intensity: Record<string, unknown> = {};
   for (const d of disciplines.filter((x) => x !== "strength")) {
     const acts = observedActs.filter((x) => x.discipline === d);
-    const metric = intensityMetric(d, a.workouts, acts);
+    const metric = intensityMetric(d, had, acts);
     if (!metric || metric === "none") continue;
     const bands = intensityBands(models, modelKeyForMetric(d, metric), a.athlete.zone_counts[d as ZoneDiscipline]);
-    const plannedSteps = a.workouts
+    const plannedSteps = had
       .filter((w) => w.discipline === d && w.primary_target === metric && sessions.find((s) => s.workout_id === w.id)?.outcome !== "pending")
       .flatMap((w) => flattenSteps(w.structure));
     const planned = plannedDomains(plannedSteps, d, bands, a.pace);
@@ -379,7 +382,8 @@ export function buildFeedbackInput(a: AnalysisInput) {
     plan: { plan_ids: a.plans.map((x) => x.id), week_meta: curMeta },
     sessions: sessions as SessionResult[],
     coach_changes: a.coach_changes,
-    excluded: { draft: a.excluded_drafts },
+    /** Non contate: bozze, e sedute approvate che l'atleta non ha mai avuto sul calendario (ADR 0090). */
+    excluded: { draft: a.excluded_drafts, never_sent: neverSent.length },
     activities: activities.map((r) => {
       const x = actById.get(r.activity_id);
       return {

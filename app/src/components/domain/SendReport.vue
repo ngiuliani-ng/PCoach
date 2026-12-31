@@ -18,6 +18,7 @@ const HOLDS: [HoldReason, string, string][] = [
   ["changed", "Cambiate a mano su Intervals.icu", "Non le ho toccate: decidi in «Sincronizza settimana»."],
   ["missing", "Tolte da Intervals.icu", "Non le ho ricreate: decidi in «Sincronizza settimana»."],
   ["waiting", "Sedute vecchie che l'atleta vede ancora", "La sostituta non è ancora partita: si tolgono dopo, con «Sincronizza settimana»."],
+  ["leftover", "Già svolte o passate, ancora sul calendario", "L'atleta le vede in un giorno che deve venire: decidi in «Sincronizza settimana» se toglierle."],
   ["draft", "Bozze che hai mantenuto", "Non le ho approvate: fallo tu dal Piano, se vanno bene."]
 ];
 const outcome = (id: string) => props.send.outcomes[id]?.state;

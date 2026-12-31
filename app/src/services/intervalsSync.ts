@@ -32,10 +32,19 @@ export function previewWeek(athleteId: string, weekStart: string) {
   return call<{ remote: RemoteSnapshot; completed: number; blocked?: string | null; blocked_sweet_spot?: string | null }>({ action: "preview", athlete_id: athleteId, week_start: weekStart });
 }
 
-export function applyOperation(athleteId: string, workoutId: string, op: ApplyOp, expectedRevision: number) {
+/**
+ * `sendId` identifica l'invio: tiene fermi gli altri invii dello stesso atleta finche' non finisce (`finishSend`) o non
+ * scade (ADR 0090). `code: "busy"` se ne e' in corso un altro.
+ */
+export function applyOperation(athleteId: string, workoutId: string, op: ApplyOp, expectedRevision: number, sendId: string) {
   return call<{ ok: boolean; outcome?: string; warning?: string | null; error?: string }>({
-    action: "apply", athlete_id: athleteId, workout_id: workoutId, op, expected_revision: expectedRevision
+    action: "apply", athlete_id: athleteId, workout_id: workoutId, op, expected_revision: expectedRevision, send_id: sendId
   });
+}
+
+/** Invio finito: libera l'atleta per il prossimo. Se non arriva, il blocco scade da solo. */
+export function finishSend(athleteId: string, sendId: string) {
+  return call<{ ok: boolean }>({ action: "send_done", athlete_id: athleteId, send_id: sendId });
 }
 
 /** Zone dell'atleta su Intervals.icu (sola lettura, ADR 0029). */

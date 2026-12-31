@@ -11,7 +11,8 @@ import {
   approveReview, type Deps, finishRegeneration, type FeedbackSettings, type FeedbackStore, type LlmPort, MAX_ATTEMPTS, type IntervalsPort,
   type Profile, type Result, type ReviewRow, type ReviewStatus, runScheduled
 } from "../_shared/feedback/pipeline.ts";
-import { type Completion, completionColumns } from "../_shared/feedback/completion.ts";
+import { type Completion, completionColumns, type Correction, NO_COMPLETION } from "../_shared/feedback/completion.ts";
+import { AROUND_DAYS, readAssigned, SENT_COLUMNS, type SentRow, sentRows, VERSION_COLUMNS, VERSION_EVENTS, type VersionEvent } from "../_shared/feedback/assigned.ts";
 import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawStream, RawWellness } from "../_shared/feedback/types.ts";
 import { addDaysISO } from "../_shared/workouts/calendar.ts";
 import type { IcuSportSettings } from "../_shared/workouts/zoneModels.ts";
@@ -31,7 +32,7 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 const REVIEW_COLUMNS = "id, athlete_id, period_start, period_end, revision, status, skip_reason, attempts, error, input, output, output_text, coach_text, locked_until, created_at";
-const WORKOUT_COLUMNS = "id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, activity_choice, workout_sync(provider, remote_event_id)";
+const WORKOUT_COLUMNS = "id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, completed_activity_id, completion_source, activity_choice, workout_sync(" + SENT_COLUMNS + ")";
 
 // ---------- Database ----------
 class SupabaseStore implements FeedbackStore {
@@ -115,16 +116,20 @@ class SupabaseStore implements FeedbackStore {
     return (data as { data: Profile } | null)?.data ?? null;
   }
 
-  async approvedWorkouts(athleteId: string, period: Period): Promise<PlannedWorkout[]> {
+  async approvedWorkouts(athleteId: string, period: Period, today: string): Promise<PlannedWorkout[]> {
     const { data, error } = await this.db.from("workouts").select(WORKOUT_COLUMNS)
-      .eq("athlete_id", athleteId).eq("status", "approved").gte("planned_date", period.start).lte("planned_date", period.end)
+      .eq("athlete_id", athleteId).eq("status", "approved").gte("planned_date", addDaysISO(period.start, -AROUND_DAYS)).lte("planned_date", addDaysISO(period.end, AROUND_DAYS))
       .order("planned_date").order("slot");
     if (error) throw new Error("Lettura delle sedute non riuscita.");
-    type Row = Omit<PlannedWorkout, "remote_event_id"> & { workout_sync?: { provider: string; remote_event_id: number | null }[] };
-    return ((data ?? []) as Row[]).map((w) => {
-      const { workout_sync, ...rest } = w;
-      return { ...rest, remote_event_id: workout_sync?.find((s) => s.provider === "intervals_icu")?.remote_event_id ?? null };
-    });
+    type Row = Omit<PlannedWorkout, "remote_event_id"> & { workout_sync?: (SentRow & { provider: string })[] };
+    const rows = (data ?? []) as unknown as Row[];
+    // Con una modifica non inviata si giudica la versione che l'atleta aveva sul calendario (ADR 0090).
+    const assigned = await readAssigned(rows.map(({ workout_sync: _sync, ...w }) => w), sentRows(rows), async (outdated) => {
+      const res = await this.db.from("workout_events").select(VERSION_COLUMNS).in("workout_id", outdated).in("type", VERSION_EVENTS);
+      return res.error ? null : (res.data ?? []) as unknown as VersionEvent[];
+    }, period, today);
+    if (!assigned) throw new Error("Lettura delle versioni delle sedute non riuscita.");
+    return assigned;
   }
 
   async draftCount(athleteId: string, period: Period): Promise<number> {
@@ -156,6 +161,11 @@ class SupabaseStore implements FeedbackStore {
 
   async markCompleted(c: Completion): Promise<void> {
     await this.db.from("workouts").update(completionColumns(c)).eq("id", c.workout_id).is("completed_at", null);
+  }
+
+  async correctCompletion(c: Correction): Promise<void> {
+    await this.db.from("workouts").update(c.completion ? completionColumns(c.completion) : NO_COMPLETION)
+      .eq("id", c.workout_id).eq("completion_source", "intervals").eq("completed_activity_id", c.from).is("activity_choice->included->0", null);
   }
 }
 

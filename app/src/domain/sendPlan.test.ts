@@ -15,7 +15,7 @@ const row = (x: SendableWorkout, event: number, over: Partial<SyncRow> = {}): Sy
 });
 const run = (workouts: SendableWorkout[], rows: SyncRow[], over: Partial<Parameters<typeof buildSend>[0]> = {}) => {
   const r = buildSend({
-    workouts, rows: Object.fromEntries(rows.map((x) => [x.workout_id, x])), sweetSpotReason: null, from: "2027-01-04", to: "2027-01-17",
+    workouts, rows: Object.fromEntries(rows.map((x) => [x.workout_id, x])), sweetSpotReason: null, from: "2027-01-04", to: "2027-01-17", today: "2027-01-04",
     remote: { events: rows.filter((x) => x.remote_event_id != null).map((x) => ({ id: x.remote_event_id!, updated: "t1" })), missingIds: [] }, ...over
   });
   return { steps: r.steps.map((s) => `${s.week.slice(5)} ${s.op} ${s.workoutId}`), holds: r.holds.map((h) => `${h.reason} ${h.workoutId}`) };
@@ -87,6 +87,12 @@ describe("«Applica e invia» (ADR 0082)", () => {
     expect(run([w1, old], rows, { remote: remote({ ...sent, description: sent.description + "\r\n" }) }).steps).toEqual(["01-04 update aggiorna", "01-04 delete vecchia"]);
     expect(run([w1, old], rows, { remote: remote({ ...sent, description: "Oggi riposo" }) }).holds).toEqual(["changed aggiorna", "changed vecchia"]);
     expect(run([w1, old], rows, { remote: remote({ ...sent, start_date_local: "2027-01-06T00:00:00" }) }).steps).toEqual([]);
+  });
+
+  it("già svolta, ma ancora sul calendario in un giorno che deve venire: non si toglie da sola (ADR 0090)", () => {
+    const early = w("anticipata", { planned_date: "2027-01-06", completed_at: "2027-01-04T10:00:00Z" });
+    const remote = { events: [{ id: 1, updated: "t1", date: "2027-01-06", paired: false }], missingIds: [] };
+    expect(run([early], [row(early, 1)], { remote })).toEqual({ steps: [], holds: ["leftover anticipata"] });
   });
 
   it("svolte e invariate: nulla da fare", () => {

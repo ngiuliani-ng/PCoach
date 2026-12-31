@@ -17,7 +17,8 @@ export type HoldReason =
   | "blocked" // approvata ma con dati non validi, o Sweet Spot diverso da Intervals.icu
   | "changed" // cambiata a mano su Intervals.icu
   | "missing" // tolta da Intervals.icu
-  | "waiting"; // sostituita, con la sostituta non ancora sul calendario
+  | "waiting" // sostituita, con la sostituta non ancora sul calendario
+  | "leftover"; // gia' svolta o passata, ancora sul calendario in un giorno che deve venire: decide il coach (ADR 0090)
 
 export interface SendHold { workoutId: string; reason: HoldReason; detail: string }
 export interface SendStep {
@@ -80,6 +81,7 @@ export interface SendInput {
   sweetSpotReason: string | null;
   from: string;
   to: string;
+  today: string;
 }
 
 /** Operazioni del periodo, settimana per settimana e con le rimozioni in fondo, e sedute che restano ferme. */
@@ -95,9 +97,10 @@ export function buildSend(i: SendInput): { steps: SendStep[]; holds: SendHold[] 
   const holds: SendHold[] = [];
   const hold = (op: SyncOp, reason: HoldReason, detail = "") => holds.push({ workoutId: op.workoutId, reason, detail });
   const removals: SyncOp[] = [];
-  for (const op of classifyWeek(scope, i.rows, i.remote, null, i.sweetSpotReason)) {
+  for (const op of classifyWeek(scope, i.rows, i.remote, null, i.sweetSpotReason, i.today)) {
     const w = byId.get(op.workoutId)!;
     if (op.kind === "create" || op.kind === "update") steps.push({ workoutId: w.id, op: op.kind, week: weekOf(w), after: null });
+    else if (op.kind === "delete" && w.status === "approved") hold(op, "leftover");
     else if (op.kind === "delete") removals.push(op);
     else if (op.kind === "conflict") hold(op, "changed");
     else if (op.kind === "remote_missing") hold(op, "missing");

@@ -454,8 +454,9 @@ describe("attività scelte dal coach (ADR 0066)", () => {
   it("avvio per sbaglio: la scelta vale più dell'evento abbinato su Intervals.icu", () => {
     const rides = [act("falso", "2026-10-20T10:16:46", "cycling", 4, { paired_event_id: 5 }), act("vero", "2026-10-20T11:30:00", "cycling", 170)];
     const ride = wk("w", today, "cycling", 175, { remote_event_id: 5 });
-    expect(recentCompletions([ride], rides, today)[0]).toMatchObject({ activity_id: "falso", outcome: "short" });
-    expect(recentCompletions([{ ...ride, activity_choice: { included: ["vero"], excluded: ["falso"] } }], rides, today)[0]).toMatchObject({ activity_id: "vero", outcome: "completed" });
+    // Da solo PCoach prende quella con la durata giusta (ADR 0090); il coach puo' sempre decidere altro.
+    expect(recentCompletions([ride], rides, today)[0]).toMatchObject({ activity_id: "vero", outcome: "completed" });
+    expect(recentCompletions([{ ...ride, activity_choice: { included: ["falso"], excluded: ["vero"] } }], rides, today)[0]).toMatchObject({ activity_id: "falso", outcome: "short" });
   });
 
   it("un'attività esclusa non si riabbina, e quella arrivata dopo sì", () => {

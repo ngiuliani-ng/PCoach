@@ -12,6 +12,7 @@ describe("cronologia della seduta", () => {
     expect(text(ev("activities_removed", { before: act(45, "b", "c") }))).toBe("Nessuna attività, scelta dal coach (prima 2 attività, 45 min)");
     expect(text(ev("activities_automatic", { before: act(45, "b", "c"), after: act(4, "a") }))).toBe("Tornata all'abbinamento automatico: 4 min (prima 2 attività, 45 min)");
     expect(text(ev("activities_automatic"))).toBe("Tornata all'abbinamento automatico");
+    expect(text(ev("activities_corrected", { before: act(4, "a"), after: act(45, "b") }))).toBe("Attività corretta da PCoach: 45 min (prima 4 min)");
   });
   it("l'origine dell'esecuzione è nel nome, non come nota", () => {
     expect(text(ev("completed", { note: "intervals" }))).toBe("Svolta su Intervals.icu");

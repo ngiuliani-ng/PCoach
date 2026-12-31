@@ -5,7 +5,7 @@ import type { PlanWithWeeks } from "../workouts/planWeek.ts";
 import type { Verdict } from "./verdict.ts";
 import type { RepsResult } from "./reps.ts";
 
-export const ANALYSIS_VERSION = "1.8.0";
+export const ANALYSIS_VERSION = "1.9.0";
 
 export interface Period {
   start: string; // lunedi'
@@ -38,6 +38,13 @@ export interface PlannedWorkout {
   remote_event_id: number | null;
   /** Scelta del coach; assente o null: abbinamento automatico. */
   activity_choice?: ActivityChoice | null;
+  /** Origine e attivita' di una seduta gia' svolta: servono a correggere un abbinamento automatico (ADR 0090). */
+  completion_source?: string | null;
+  completed_activity_id?: string | null;
+  /** L'atleta non l'aveva sul calendario per quel giorno (assigned.ts): conta solo se ha un'attivita' certa. */
+  not_on_calendar?: boolean;
+  /** Spostata in PCoach senza inviarla: l'altro giorno in cui puo' essere stata fatta (assigned.ts). */
+  other_day?: string;
 }
 
 /** Modifica del coach a una seduta del periodo durante il periodo (da workout_events). */

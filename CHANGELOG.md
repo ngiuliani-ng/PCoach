@@ -12,6 +12,26 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+Il primo passo della riprogettazione: conta ciò che l'atleta aveva davvero sul calendario.
+
+### Modificato
+- Alla conferma di «Sincronizza settimana» PCoach rilegge il calendario, e se è cambiato qualcosa si ferma e lo dice — fra anteprima e invio la seduta poteva cambiare senza che il coach lo vedesse — docs: integrazioni, design-ui, decisioni/0090.
+- Una seduta già svolta, o con il giorno passato, ma ancora sul calendario in un giorno che deve venire si propone da togliere — l'atleta poteva rifarla — docs: integrazioni, sicurezza, decisioni/0090.
+
+### Corretto
+- Una seduta approvata e mai arrivata all'atleta non conta più come non svolta: è «Mai inviata», detta a parte, in Piano, Panoramica, feedback e nelle richieste a Claude — abbassava l'aderenza senza colpa dell'atleta — docs: modello-dati, design-ui, integrazioni, decisioni/0090.
+- Una seduta modificata e non rimandata si giudica sulla versione che l'atleta aveva — si confrontava con una seduta che non aveva visto — docs: integrazioni, decisioni/0090.
+- Una seduta con il giorno passato non si invia più — l'atleta non poteva farci nulla, e risultava saltata — docs: integrazioni, decisioni/0090.
+- Se arriva l'attività giusta dopo quella sbagliata, l'abbinamento si corregge da solo; le scelte del coach non si toccano — un avvio per sbaglio lasciava la seduta «svolta in parte» — docs: integrazioni, limiti-roadmap, decisioni/0090.
+- Un solo invio alla volta per atleta — due finestre insieme potevano creare la stessa seduta due volte — docs: backend, integrazioni, limiti-roadmap, decisioni/0090.
+
+### Sicurezza
+- «Esporta JSON» non contiene più la chiave Intervals.icu dell'atleta — con la chiave si può modificare il suo calendario — docs: sicurezza, decisioni/0090.
+
+### Interno
+- Migrazione `0027`, da eseguire prima di pubblicare `intervals-sync` — blocco dell'invio (`send_locks`) ed evento `activities_corrected` — docs: backend, modello-dati, architettura.
+- `ANALYSIS_VERSION` 1.9.0 — cambia quali sedute conta il feedback — docs: nessuno.
+
 ## [1.35.1] — 2026-12-31
 
 I sei difetti gravi trovati dal censimento delle funzioni del 31 dicembre.

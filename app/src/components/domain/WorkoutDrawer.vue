@@ -93,7 +93,7 @@ const totals = computed(() => workoutTotals(draft, pace.value));
 const syncRow = computed(() => store.syncRows[props.workoutId] ?? null);
 // Una bozza mai inviata si elimina; le altre sedute si annullano.
 const deletesDraft = computed(() => original.value.status === "draft" && !syncRow.value);
-const syncState = computed(() => localSyncState(original.value, syncRow.value));
+const syncState = computed(() => localSyncState(original.value, syncRow.value, todayISO()));
 const intervalsText = computed(() => intervalsDescription(draft));
 const replacement = computed(() => (original.value.superseded_by ? store.byId(original.value.superseded_by) : null));
 const dateClash = computed(
@@ -230,7 +230,7 @@ async function save(approve: boolean) {
     }
     return;
   }
-  const outdated = localSyncState(result.value, store.syncRows[props.workoutId]) === "outdated";
+  const outdated = localSyncState(result.value, store.syncRows[props.workoutId], todayISO()) === "outdated";
   showToast(approve ? (wasApproved ? "Seduta verificata." : "Seduta approvata.") : outdated ? "Modifiche salvate: da aggiornare su Intervals.icu." : "Modifiche salvate.");
   // Approvare chiude il pannello; un salvataggio torna alla visualizzazione della seduta salvata.
   if (approve) {
@@ -301,7 +301,7 @@ const historySummary = computed(() => {
   const count = events.value.length === 1 ? "1 evento" : `${events.value.length} eventi`;
   return `${count}, ultimo: ${eventLabel(last)} il ${formatDate(last.at, false)}`;
 });
-const exec = computed(() => execState(original.value, todayISO()));
+const exec = computed(() => execState(original.value, todayISO(), store.neverSent(original.value)));
 </script>
 
 <template>
@@ -432,6 +432,7 @@ const exec = computed(() => execState(original.value, todayISO()));
                   <button type="button" class="link-btn" :disabled="registering" @click="doneDialog = 'register'">Registra su Intervals.icu</button>
                 </p>
               </template>
+              <p v-else-if="exec === 'unsent'" class="drawer-done">Quel giorno l'atleta non l'aveva sul calendario: non conta. Se l'ha svolta lo stesso, scegli l'attività o segnala come svolta.</p>
               <p v-else class="drawer-done">Non risulta svolta su Intervals.icu.</p>
             </section>
           </template>

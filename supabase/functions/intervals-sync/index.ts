@@ -12,6 +12,7 @@
 // - threshold_apply: porta la soglia di uno sport su Intervals.icu al valore della scheda (ADR 0030).
 // - manual_activity: crea (o rimuove) l'attivita' di una seduta segnata come svolta a mano, cosi'
 //   il carico la conta (ADR 0054).
+// - send_done: libera il blocco dell'invio appena finito (ADR 0090). apply lo prende e lo rinnova a ogni seduta.
 // - activity_rpe: aggiunge l'RPE all'attivita' di una seduta riconosciuta, se non ce l'ha gia' (ADR 0086).
 // Il database e' letto e scritto con il JWT del coach (RLS attiva). La chiave Intervals.icu e'
 // letta dalla scheda dell'atleta e non compare mai nei log ne' nelle risposte.
@@ -23,10 +24,12 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { addDaysISO, isISODate, todayISO } from "../_shared/workouts/calendar.ts";
 import { buildIntervalsEvent, externalIdFor, intervalsPayloadHash, remoteEventHash, workoutDocIssue } from "../_shared/workouts/intervals.ts";
 import { type IcuCall, icuRequest } from "../_shared/workouts/icuClient.ts";
-import { adoptEvents, createManualActivity, type IcuEvent, sendEvent } from "../_shared/workouts/sendOnce.ts";
+import { adoptEvents, createManualActivity, activitiesOf, eventPaired, type IcuEvent, leftoverProblem, sendEvent } from "../_shared/workouts/sendOnce.ts";
+import { isLeftover } from "../_shared/workouts/sync.ts";
 import type { WorkoutContent } from "../_shared/workouts/structure.ts";
 import { usesSweetSpot, validateWorkout } from "../_shared/workouts/structure.ts";
-import { completionColumns, completionsIn } from "../_shared/feedback/completion.ts";
+import { completionColumns, matchedIn, NO_COMPLETION } from "../_shared/feedback/completion.ts";
+import { AROUND_DAYS, readAssigned, SENT_COLUMNS, type SentRow, sentRows, VERSION_COLUMNS, VERSION_EVENTS, type VersionEvent } from "../_shared/feedback/assigned.ts";
 import { resolveFeedbackParams } from "../_shared/feedback/params.ts";
 import type { PlannedWorkout, RawActivity } from "../_shared/feedback/types.ts";
 import { type IcuSportSettings, icuSweetSpotBody, icuZoneCount, icuZonesUpdate, resolveZoneModels, sportSettingsFor, ZONE_MODEL_KEYS, type ZoneModelKey } from "../_shared/workouts/zoneModels.ts";
@@ -61,6 +64,8 @@ interface WorkoutRow extends WorkoutContent {
   revision: number;
   needs_review: string | null;
   completed_at: string | null;
+  completed_activity_id: string | null;
+  activity_choice: { included: string[]; excluded: string[] } | null;
 }
 interface SyncRowDb {
   workout_id: string;
@@ -73,7 +78,7 @@ interface SyncRowDb {
   pending_delete: boolean;
   create_uncertain: boolean;
 }
-const WORKOUT_COLUMNS = "id, athlete_id, status, revision, needs_review, completed_at, planned_date, discipline, title, objective, notes_for_athlete, duration_min, structure, primary_target";
+const WORKOUT_COLUMNS = "id, athlete_id, status, revision, needs_review, completed_at, completed_activity_id, activity_choice, planned_date, discipline, title, objective, notes_for_athlete, duration_min, structure, primary_target";
 
 async function athleteKey(db: SupabaseClient, athleteId: string): Promise<string | null> {
   const { data } = await db.from("athletes").select("data").eq("id", athleteId).maybeSingle();
@@ -110,6 +115,7 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
   const apiKey = await athleteKey(db, athleteId);
   if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu: aggiungila nel Profilo." }, 400);
   const weekEnd = addDaysISO(weekStart, 6);
+  const today = todayISO(timezone);
 
   const { data: inWeek, error: e1 } = await db.from("workouts").select("id, status, completed_at").eq("athlete_id", athleteId).gte("planned_date", weekStart).lte("planned_date", weekEnd);
   if (e1) return jsonResponse({ error: "Lettura delle sedute non riuscita." }, 500);
@@ -157,34 +163,61 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
   // Esecuzione: le sedute approvate abbinate con certezza a un'attivita' risultano svolte, con
   // esito e dati dell'attivita' (regola unica in _shared/feedback/completion.ts, ADR 0021).
   let completed = 0;
-  const today = todayISO(timezone);
   if (weekStart <= today) {
     const until = weekEnd < today ? weekEnd : today;
     const { data: approved } = await db.from("workouts")
-      .select("id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, activity_choice, workout_sync(provider, remote_event_id)")
-      .eq("athlete_id", athleteId).eq("status", "approved").gte("planned_date", weekStart).lte("planned_date", until);
-    type Row = Omit<PlannedWorkout, "remote_event_id"> & { workout_sync?: { provider: string; remote_event_id: number | null }[] };
-    const planned: PlannedWorkout[] = ((approved ?? []) as Row[]).map(({ workout_sync, ...w }) => ({
-      ...w, remote_event_id: workout_sync?.find((x) => x.provider === "intervals_icu")?.remote_event_id ?? null
-    }));
-    if (planned.some((w) => !w.completed_at)) {
+      .select("id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, completed_activity_id, completion_source, activity_choice, workout_sync(" + SENT_COLUMNS + ")")
+      .eq("athlete_id", athleteId).eq("status", "approved").gte("planned_date", addDaysISO(weekStart, -AROUND_DAYS)).lte("planned_date", addDaysISO(weekEnd, AROUND_DAYS));
+    type Row = Omit<PlannedWorkout, "remote_event_id"> & { workout_sync?: (SentRow & { provider: string })[] };
+    const rows = (approved ?? []) as unknown as Row[];
+    // Come le aveva l'atleta: con una modifica non inviata vale la versione che e' sul calendario (ADR 0090).
+    const planned = await readAssigned(rows.map(({ workout_sync: _sync, ...w }) => w), sentRows(rows), async (outdated) => {
+      const { data, error } = await db.from("workout_events").select(VERSION_COLUMNS).in("workout_id", outdated).in("type", VERSION_EVENTS);
+      return error ? null : (data ?? []) as unknown as VersionEvent[];
+    }, { start: weekStart, end: until }, today);
+    // Anche con tutte le sedute svolte: un'attivita' arrivata dopo puo' essere quella giusta.
+    if (planned?.some((w) => w.planned_date >= weekStart && w.planned_date <= until)) {
       const acts = await icu(apiKey, "GET", `/activities?oldest=${weekStart}&newest=${until}`);
       if (acts.ok && Array.isArray(acts.data)) {
         // Durata degli step a distanza dalla soglia dell'atleta, come Intervals.icu (ADR 0030).
         const { data: athlete } = await db.from("athletes").select("data").eq("id", athleteId).maybeSingle();
         const thresholds = (athlete as { data?: { physiological_thresholds?: Parameters<typeof paceContextOf>[0] } } | null)?.data?.physiological_thresholds;
         const pace = paceContextOf(thresholds, resolveZoneModels(zoneModels));
-        for (const c of completionsIn(planned, acts.data as RawActivity[], { start: weekStart, end: until }, today, resolveFeedbackParams(feedbackParams), pace)) {
+        const { completions, corrections } = matchedIn(planned, acts.data as RawActivity[], { start: weekStart, end: until }, today, resolveFeedbackParams(feedbackParams), pace);
+        for (const c of completions) {
           const { data: upd } = await db.from("workouts").update(completionColumns(c)).eq("id", c.workout_id).is("completed_at", null).select("id");
           completed += upd?.length ?? 0;
+        }
+        for (const c of corrections) {
+          await db.from("workouts").update(c.completion ? completionColumns(c.completion) : NO_COMPLETION)
+            .eq("id", c.workout_id).eq("completion_source", "intervals").eq("completed_activity_id", c.from).is("activity_choice->included->0", null);
         }
       }
     }
   }
 
+  // Sedute gia' svolte o passate con l'evento in un giorno che deve venire (ADR 0090): si propone di toglierlo solo se non
+  // e' abbinato a un'attivita'. Si rileggono, perche' possono essere state riconosciute qui sopra.
+  const paired = new Map<number, boolean | null>();
+  const { data: approvedRows } = ids.length
+    ? await db.from("workouts").select("id, status, planned_date, completed_at, completed_activity_id, activity_choice").in("id", ids).eq("status", "approved")
+    : { data: [] };
+  const eventOf = new Map((syncRows ?? []).map((r: { workout_id: string; remote_event_id: number | null }) => [r.workout_id, r.remote_event_id]));
+  for (const w of (approvedRows ?? []) as (Pick<WorkoutRow, "id" | "planned_date" | "completed_at" | "completed_activity_id" | "activity_choice"> & { status: "approved" })[]) {
+    const ev = known.get(eventOf.get(w.id) ?? -1);
+    if (!ev || !isLeftover(w, (ev.start_date_local ?? "").slice(0, 10), today)) continue;
+    paired.set(ev.id, await eventPaired(icuFor(apiKey), ev.id, activitiesOf(w), today));
+  }
+
   const blocked = await alignmentBlock(db, athleteId, apiKey);
   return jsonResponse({
-    remote: { events: [...known.values()].map((e) => ({ id: e.id, updated: e.updated ?? null, hash: remoteEventHash(e) })), missingIds },
+    remote: {
+      events: [...known.values()].map((e) => ({
+        id: e.id, updated: e.updated ?? null, hash: remoteEventHash(e), date: (e.start_date_local ?? "").slice(0, 10) || null,
+        ...(paired.has(e.id) ? { paired: paired.get(e.id) } : {}),
+      })),
+      missingIds,
+    },
     completed,
     blocked: blocked.all,
     blocked_sweet_spot: blocked.sweetSpot,
@@ -194,7 +227,29 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
 // ---------- apply ----------
 type ApplyOp = "create" | "update" | "overwrite" | "recreate" | "delete";
 
-async function apply(db: SupabaseClient, athleteId: string, workoutId: string, op: ApplyOp, expectedRevision: number) {
+/** Durata del blocco: piu' dei 150 secondi dopo i quali la funzione viene chiusa, cosi' due scritture non si sovrappongono mai. */
+const LOCK_SECONDS = 180;
+
+/**
+ * Un invio alla volta per atleta (ADR 0090). `sendId` identifica l'invio di una finestra e il blocco si rinnova a ogni
+ * seduta; senza (un'app aperta da prima dell'aggiornamento) vale per la singola operazione.
+ */
+async function locked(db: SupabaseClient, athleteId: string, sendId: string | null, run: () => Promise<Response>): Promise<Response> {
+  const holder = sendId ?? crypto.randomUUID();
+  const { data, error } = await db.rpc("take_send_lock", { p_athlete: athleteId, p_holder: holder, p_seconds: LOCK_SECONDS });
+  if (error) return jsonResponse({ error: "Non riesco a controllare se c'è un altro invio in corso: riprova." }, 500);
+  if (data !== true) return jsonResponse({ error: "Un altro invio per questo atleta è in corso, forse in un'altra finestra: aspetta che finisca, poi riprova.", code: "busy" }, 409);
+  try {
+    return await run();
+  } finally {
+    if (!sendId) await releaseLock(db, athleteId, holder);
+  }
+}
+async function releaseLock(db: SupabaseClient, athleteId: string, holder: string) {
+  await db.from("send_locks").delete().eq("athlete_id", athleteId).eq("holder", holder);
+}
+
+async function apply(db: SupabaseClient, athleteId: string, workoutId: string, op: ApplyOp, expectedRevision: number, timezone: string) {
   const { data: w } = await db.from("workouts").select(WORKOUT_COLUMNS).eq("id", workoutId).eq("athlete_id", athleteId).maybeSingle();
   if (!w) return jsonResponse({ error: "Seduta non trovata." }, 404);
   const workout = w as WorkoutRow;
@@ -218,22 +273,33 @@ async function apply(db: SupabaseClient, athleteId: string, workoutId: string, o
   };
 
   if (op === "delete") {
-    if (!(workout.status === "cancelled" || workout.status === "superseded") || !row?.pending_delete || row.remote_event_id == null) {
+    const closed = workout.status === "cancelled" || workout.status === "superseded";
+    if (row?.remote_event_id == null || workout.status === "draft" || (closed && !row.pending_delete)) {
       return jsonResponse({ error: "Questa seduta non è da rimuovere da Intervals.icu." }, 400);
     }
-    if (workout.completed_at) return jsonResponse({ error: "Una seduta svolta non si rimuove da Intervals.icu." }, 400);
+    if (closed && workout.completed_at) return jsonResponse({ error: "Una seduta svolta non si rimuove da Intervals.icu." }, 400);
+    if (!closed) {
+      // Gia' svolta o passata, con l'evento in un giorno che deve venire (ADR 0090): si toglie solo se e' ancora cosi'.
+      const problem = await leftoverProblem(icuFor(apiKey), { ...workout, status: "approved" }, row.remote_event_id, todayISO(timezone));
+      if (problem) return jsonResponse({ ok: false, error: problem.error, ...(problem.changed ? { code: "changed" } : {}) });
+    }
     const res = await icu(apiKey, "DELETE", `/events/${row.remote_event_id}`);
     if (!res.ok && res.status !== 404) {
       await saveRow({ last_error: res.error });
       await logEvent(db, workout, "sync_failed", `Rimozione da Intervals.icu non riuscita: ${res.error}`);
       return jsonResponse({ ok: false, error: res.error });
     }
-    await saveRow({ state: "removed", pending_delete: false, remote_event_id: null, last_error: null });
+    // Senza la versione inviata: se poi un nuovo invio non riesce, l'atleta non ce l'ha (ADR 0090).
+    await saveRow({ state: "removed", pending_delete: false, remote_event_id: null, synced_revision: 0, synced_date: null, last_error: null });
     await logEvent(db, workout, "remote_deleted", "Rimossa da Intervals.icu");
     return jsonResponse({ ok: true, outcome: "deleted" });
   }
 
   if (workout.status !== "approved") return jsonResponse({ error: "Solo le sedute approvate si inviano a Intervals.icu." }, 400);
+  // Svolta dopo l'anteprima: il suo evento non si tocca piu'.
+  if (workout.completed_at) return jsonResponse({ ok: false, code: "changed", error: "Nel frattempo risulta svolta: rileggi la settimana." });
+  // Un giorno passato non si invia piu': la seduta risulterebbe saltata senza che l'atleta l'abbia avuta (ADR 0090).
+  if (workout.planned_date < todayISO(timezone)) return jsonResponse({ ok: false, code: "changed", error: "Il suo giorno è passato: non si invia più." });
   if (workout.needs_review) return jsonResponse({ error: workout.needs_review }, 400);
   const errors = validateWorkout(workout);
   if (Object.keys(errors).length) return jsonResponse({ error: Object.values(errors)[0] }, 400);
@@ -294,7 +360,7 @@ interface ManualWorkoutRow extends WorkoutRow {
  */
 async function manualActivity(db: SupabaseClient, athleteId: string, workoutId: string, op: "create" | "delete", zoneModels: unknown) {
   const { data } = await db.from("workouts")
-    .select(`${WORKOUT_COLUMNS}, completion_source, completed_activity_id, activity_rpe, workout_sync(provider, remote_event_id)`)
+    .select(`${WORKOUT_COLUMNS}, completion_source, activity_rpe, workout_sync(provider, remote_event_id)`)
     .eq("id", workoutId).eq("athlete_id", athleteId).maybeSingle();
   if (!data) return jsonResponse({ error: "Seduta non trovata." }, 404);
   const { workout_sync: syncRows, ...rest } = data as ManualWorkoutRow & { workout_sync?: { provider: string; remote_event_id: number | null }[] };
@@ -344,7 +410,7 @@ async function manualActivity(db: SupabaseClient, athleteId: string, workoutId: 
  * seduta. Con piu' attivita' vale la piu' lunga (`completed_activity_id`), la stessa da cui PCoach legge l'RPE.
  */
 async function activityRpe(db: SupabaseClient, athleteId: string, workoutId: string, rpe: number) {
-  const { data } = await db.from("workouts").select(`${WORKOUT_COLUMNS}, completion_source, completed_activity_id`)
+  const { data } = await db.from("workouts").select(`${WORKOUT_COLUMNS}, completion_source`)
     .eq("id", workoutId).eq("athlete_id", athleteId).maybeSingle();
   if (!data) return jsonResponse({ error: "Seduta non trovata." }, 404);
   const workout = data as WorkoutRow & { completion_source: string | null; completed_activity_id: string | null };
@@ -464,6 +530,9 @@ async function thresholdApply(db: SupabaseClient, athleteId: string, discipline:
   return jsonResponse({ ok: true, settings: saved[0] });
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const sendIdOf = (body: Record<string, unknown>) => (typeof body.send_id === "string" && UUID.test(body.send_id) ? body.send_id : null);
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return jsonResponse({ error: "Metodo non supportato." }, 405);
@@ -500,7 +569,15 @@ Deno.serve(async (req: Request) => {
       const op = body.op as ApplyOp;
       if (!["create", "update", "overwrite", "recreate", "delete"].includes(op)) return jsonResponse({ error: "Operazione non valida." }, 400);
       if (typeof body.workout_id !== "string" || typeof body.expected_revision !== "number") return jsonResponse({ error: "Seduta mancante." }, 400);
-      return await apply(db, athleteId, body.workout_id, op, body.expected_revision);
+      const { workout_id: workoutId, expected_revision: revision } = body as { workout_id: string; expected_revision: number };
+      const { data: settings } = await db.from("app_settings").select("weekly_feedback_timezone").eq("id", 1).maybeSingle();
+      const timezone = (settings as { weekly_feedback_timezone?: string } | null)?.weekly_feedback_timezone || "Europe/Rome";
+      return await locked(db, athleteId, sendIdOf(body), () => apply(db, athleteId, workoutId, op, revision, timezone));
+    }
+    if (body.action === "send_done") {
+      const sendId = sendIdOf(body);
+      if (sendId) await releaseLock(db, athleteId, sendId);
+      return jsonResponse({ ok: true });
     }
     if (body.action === "manual_activity") {
       const op = body.op;

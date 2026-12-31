@@ -90,6 +90,7 @@ supabase/
   migrations/0024_ripianifica_mirata.sql  update_workouts: contenuto di sedute esistenti e settimane del piano, tutto o niente
   migrations/0025_impronta_evento_remoto.sql  impronta dell'evento su Intervals.icu dopo l'invio
   migrations/0026_rigenera_non_riuscito.sql  restore_weekly_review: il feedback di prima torna se «Rigenera» non riesce
+  migrations/0027_un_invio_alla_volta.sql  send_locks e take_send_lock: un invio alla volta per atleta; attività corretta nella cronologia
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```
 
@@ -221,7 +222,7 @@ Se nessuna riga viene aggiornata, la seduta è cambiata altrove: lo store ricari
 ```
 PlanTab → SyncWeekDialog → Edge Function intervals-sync (preview): eventi della settimana, eventi spariti, sedute svolte
   → classifyWeek (modulo condiviso): da creare, da aggiornare, conflitti, da rimuovere, escluse
-  → conferma del coach → intervals-sync (apply) una seduta alla volta → workout_sync + workout_events
+  → conferma del coach → nuova lettura: se è cambiato qualcosa si torna all'anteprima → intervals-sync (apply) una seduta alla volta → workout_sync + workout_events
 ```
 Dettagli e regole in [integrazioni.md](integrazioni.md#intervalsicu-sincronizzazione-delle-sedute).
 

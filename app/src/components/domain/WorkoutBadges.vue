@@ -5,7 +5,7 @@
 import { computed } from "vue";
 import type { SyncRow } from "@shared/workouts/sync.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
-import type { WorkoutRecord } from "../../stores/workouts";
+import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { isActiveStatus } from "../../domain/regeneration";
 import { execBadgeText, execState, STATE_LABELS } from "../../domain/workoutState";
 import { todayISO } from "../../constants";
@@ -17,6 +17,7 @@ import { Ban, Check, CircleCheck, CircleDashed, Cloud, CloudOff, Gauge, PencilLi
 // (ADR 0062); una seduta passata non dice piu' «Non su Intervals.icu», e una annullata o sostituita dice
 // «Annullata» o «Sostituita» piu' cio' che chiede un'azione (ADR 0056, 0062). Il pannello mostra tutti i badge.
 const props = defineProps<{ workout: WorkoutRecord; sync?: SyncRow | null; row?: boolean; plannedSeconds?: number }>();
+const store = useWorkoutsStore();
 const ROW_HIDDEN = new Set(["approved", "locked", "synced"]);
 
 type Badge = { key: string; text: string; tone: "warn" | "err" | "neutral" | "plain"; icon: unknown };
@@ -30,17 +31,19 @@ const badges = computed<Badge[]>(() => {
   if (w.status === "superseded") out.push({ key: "superseded", text: STATE_LABELS.superseded, tone: "plain", icon: Replace });
   if (w.needs_review && (w.status === "draft" || w.status === "approved")) out.push({ key: "review", text: STATE_LABELS.needsReview, tone: "warn", icon: TriangleAlert });
   if (w.locked) out.push({ key: "locked", text: "Bloccata", tone: "plain", icon: Lock });
-  const s = localSyncState(w, props.sync);
-  if (s === "none" && w.status === "approved") out.push({ key: "notsynced", text: "Non su Intervals.icu", tone: "plain", icon: CloudOff });
+  const today = todayISO();
+  const s = localSyncState(w, props.sync, today);
+  // Una passata «Mai inviata» lo dice gia' l'esito.
+  const neverSent = store.neverSent(w);
+  if (s === "none" && w.status === "approved" && !neverSent) out.push({ key: "notsynced", text: "Non su Intervals.icu", tone: "plain", icon: CloudOff });
   if (s === "synced") out.push({ key: "synced", text: "Su Intervals.icu", tone: "neutral", icon: Cloud });
   if (s === "outdated") out.push({ key: "s", text: "Da aggiornare su Intervals.icu", tone: "warn", icon: RefreshCw });
   if (s === "error") out.push({ key: "s", text: "Invio non riuscito", tone: "err", icon: TriangleAlert });
   if (s === "pending_delete") out.push({ key: "s", text: "Da rimuovere da Intervals.icu", tone: "warn", icon: CloudOff });
   if (s === "removed") out.push({ key: "s", text: "Rimossa da Intervals.icu", tone: "plain", icon: CloudOff });
   if (s === "unlinked") out.push({ key: "s", text: "Scollegata da Intervals.icu", tone: "plain", icon: CloudOff });
-  const today = todayISO();
-  const e = execState(w, today);
-  const execText = execBadgeText(w, today, props.row ? props.plannedSeconds : undefined);
+  const e = execState(w, today, neverSent);
+  const execText = execBadgeText(w, today, props.row ? props.plannedSeconds : undefined, neverSent);
   if (execText) out.push({ key: "e", text: execText, tone: e === "done" ? "neutral" : "plain", icon: e === "done" ? CircleCheck : CircleDashed });
   if (!props.row) return out;
   if (!isActiveStatus(w.status)) return out.filter((b) => b.key === w.status || b.tone === "warn" || b.tone === "err");

@@ -14,9 +14,13 @@ import type {
 
 /** Rapporto di durata compatibile con un abbinamento non confermato da Intervals.icu. */
 const COMPATIBLE: [number, number] = [0.5, 1.5];
+/** Fra due attivita' dello stesso sport nello stesso giorno, quella con questo rapporto e' la seduta (ADR 0090). */
+const FITS: [number, number] = [0.8, 1.2];
 
 export interface MatchInput {
   workouts: PlannedWorkout[];
+  /** Sedute di altri giorni: le loro attivita' non sono di quelle in `workouts` (ADR 0090). */
+  others?: Pick<PlannedWorkout, "id" | "remote_event_id" | "activity_choice">[];
   activities: NormalizedActivity[];
   /** Data della valutazione (oggi nel fuso del coach): le sedute da oggi in poi sono "in programma". */
   today: string;
@@ -28,8 +32,10 @@ export interface MatchInput {
 }
 
 export interface MatchResult {
+  /** Senza le sedute che l'atleta non ha mai avuto e che non hanno un'attivita': stanno in `neverSent`. */
   sessions: SessionResult[];
   activities: ActivityResult[];
+  neverSent: string[];
 }
 
 function plannedOf(w: PlannedWorkout, pace?: PaceContext | null) {
@@ -109,7 +115,10 @@ export function matchWeek(input: MatchInput): MatchResult {
   const pace = input.pace;
   const workouts = [...input.workouts].sort((a, b) => a.planned_date.localeCompare(b.planned_date) || a.slot - b.slot);
   const usable = input.activities.filter((a) => a.status === "ok" && a.discipline !== "other");
-  const freeActs = new Set(usable.map((a) => a.id));
+  // Un'attivita' abbinata all'evento di una seduta di un altro giorno, o scelta dal coach per quella, e' sua.
+  const elsewhere = (a: NormalizedActivity) => (input.others ?? []).some((o) => o.activity_choice?.included.includes(a.id)
+    || (o.remote_event_id != null && o.remote_event_id === a.paired_event_id && !o.activity_choice?.excluded.includes(a.id)));
+  const freeActs = new Set(usable.filter((a) => !elsewhere(a)).map((a) => a.id));
   const results = new Map<string, SessionResult>();
   const ambiguousActs = new Set<string>();
   const substitutes = new Map<string, string>();
@@ -152,16 +161,33 @@ export function matchWeek(input: MatchInput): MatchResult {
     if (acts.length) assign(w, acts, "coach_choice", "confirmed");
   }
 
-  // R1: evento abbinato su Intervals.icu.
+  // Una seduta che quel giorno l'atleta non aveva sul calendario non si abbina per giorno (ADR 0090): vale se il coach le ha
+  // scelto un'attivita', se l'ha segnata svolta o se l'evento e' abbinato.
+  const hidden = (w: PlannedWorkout) => !!w.not_on_calendar && !w.completed_at;
+  // Due attivita' dello stesso sport nel giorno di una seduta sola: se una sola ha la durata giusta e' quella, l'altra e' in
+  // piu' (ADR 0090). Un avvio per sbaglio, o un tragitto, puo' arrivare prima della seduta vera.
+  const alone = (w: PlannedWorkout) => workouts.filter((x) => !hidden(x) && x.planned_date === w.planned_date && x.discipline === w.discipline).length === 1;
+  const fittingOf = (w: PlannedWorkout, acts: NormalizedActivity[]): NormalizedActivity | null => {
+    if (acts.length !== 2) return null;
+    const fits = acts.filter((a) => { const r = ratioOf(w, [a], pace).ratio; return r !== null && r >= FITS[0] && r <= FITS[1]; });
+    return fits.length === 1 ? fits[0] : null;
+  };
+  const freeFor = (w: PlannedWorkout, day: string) => freeOn(day, w.discipline).filter((a) => !excludes(w, a));
+  const fitting = (w: PlannedWorkout) => (alone(w) && !hidden(w) ? fittingOf(w, freeFor(w, w.planned_date)) : null);
+
+  // R1: evento abbinato su Intervals.icu, che abbina la prima attivita' arrivata.
   for (const w of workouts.filter(isFree)) {
     if (w.remote_event_id == null) continue;
     const a = usable.find((x) => freeActs.has(x.id) && x.paired_event_id === w.remote_event_id && !excludes(w, x));
-    if (a) assign(w, [a], "paired_event", "confirmed");
+    if (!a) continue;
+    const better = a.date === w.planned_date && a.discipline === w.discipline ? fitting(w) : null;
+    if (better && better.id !== a.id && !workouts.some((x) => x.remote_event_id != null && x.remote_event_id === better.paired_event_id)) assign(w, [better], "same_day", "high");
+    else assign(w, [a], "paired_event", "confirmed");
   }
 
   // R2-R4: stesso giorno e stessa disciplina.
   const groups = new Map<string, PlannedWorkout[]>();
-  for (const w of workouts.filter(isFree)) {
+  for (const w of workouts.filter((x) => isFree(x) && !hidden(x))) {
     const key = `${w.planned_date}|${w.discipline}`;
     groups.set(key, [...(groups.get(key) ?? []), w]);
   }
@@ -176,6 +202,8 @@ export function matchWeek(input: MatchInput): MatchResult {
       if (ordered.every((w, i) => !excludes(w, acts[i]) && compatible(ratioOf(w, [acts[i]], pace).ratio))) ordered.forEach((w, i) => assign(w, [acts[i]], "same_day_order", "medium"));
       else markAmbiguous(ws, acts);
     } else if (ws.length === 1) {
+      const only = fitting(ws[0]);
+      if (only) { assign(ws[0], [only], "same_day", "high"); continue; }
       const { ratio } = ratioOf(ws[0], acts, pace);
       if (ratio === null || (ratio >= p.partial_min_pct / 100 && ratio <= p.completed_max_pct / 100)) assign(ws[0], acts, "split", "medium");
       else markAmbiguous(ws, acts);
@@ -188,12 +216,20 @@ export function matchWeek(input: MatchInput): MatchResult {
     acts.forEach((a) => { freeActs.delete(a.id); ambiguousActs.add(a.id); });
   }
 
+  // Spostata in PCoach senza inviarla: se nel primo giorno non c'e' un'attivita' si guarda l'altro (ADR 0090), dopo le
+  // sedute che in quel giorno ci sono davvero.
+  for (const w of workouts.filter((x) => isFree(x) && x.other_day)) {
+    const acts = freeFor(w, w.other_day!);
+    const a = acts.length === 1 ? acts[0] : fittingOf(w, acts);
+    if (a) assign({ ...w, planned_date: w.other_day! }, [a], "same_day", "high");
+  }
+
   // R5 (spostamento a un altro giorno) non si applica (ADR 0043): un'attivita' in un giorno senza
   // seduta della sua disciplina resta "extra", e la seduta senza attivita' "non registrata". Una
   // seduta davvero spostata si sposta di data in PCoach o su Intervals.icu e vale R1 o R2.
 
   // R6: sostituzione con un'altra disciplina nello stesso giorno (non conta come completata).
-  for (const w of workouts.filter((x) => isFree(x) && x.planned_date < today)) {
+  for (const w of workouts.filter((x) => isFree(x) && !hidden(x) && x.planned_date < today)) {
     const a = usable.find((x) => freeActs.has(x.id) && x.date === w.planned_date && x.discipline !== w.discipline);
     if (!a) continue;
     freeActs.delete(a.id);
@@ -201,8 +237,9 @@ export function matchWeek(input: MatchInput): MatchResult {
     results.set(w.id, { ...base(w), outcome: "substituted", activity_ids: [a.id], method: "substitution", confidence: "low" });
   }
 
-  // R7: sedute rimaste senza attivita'.
-  for (const w of workouts.filter(isFree)) {
+  // R7: sedute rimaste senza attivita'. Quella di un giorno passato che l'atleta non ha mai avuto non e' mancata.
+  const neverSent = new Set(workouts.filter((w) => isFree(w) && hidden(w) && w.planned_date < today).map((w) => w.id));
+  for (const w of workouts.filter((x) => isFree(x) && !neverSent.has(x.id))) {
     const unavailableSameDay = input.activities.some(
       (a) => a.status === "unavailable" && a.date === w.planned_date && (a.discipline === w.discipline || a.discipline === "other")
     );
@@ -224,7 +261,7 @@ export function matchWeek(input: MatchInput): MatchResult {
     if (a.discipline === "other") return { ...common, classification: "other" };
     return { ...common, classification: input.inPlan(a.date) ? "extra" : "out_of_plan" };
   });
-  return { sessions: workouts.map((w) => results.get(w.id)!), activities };
+  return { sessions: workouts.filter((w) => !neverSent.has(w.id)).map((w) => results.get(w.id)!), activities, neverSent: [...neverSent] };
 }
 
 /** Lunedi'-domenica come elenco di date, per comodita' dei chiamanti. */

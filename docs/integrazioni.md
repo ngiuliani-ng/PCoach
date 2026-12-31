@@ -23,7 +23,7 @@ Le sedute segnate come svolte a mano entrano nel carico perché PCoach le regist
 
 Il feedback settimanale non usa il log della scheda: legge carico e benessere direttamente da Intervals.icu al momento della valutazione.
 
-**Sedute svolte all'apertura della scheda**: dopo il caricamento delle sedute, l'app legge le attività degli ultimi 14 giorni (`fetchActivities`) e segna come svolte le sedute approvate abbinate con certezza: attività scelte dal coach, evento abbinato su Intervals.icu (`paired_event_id`), oppure stesso giorno e stessa disciplina con una sola coppia possibile (`recentCompletions` in `_shared/feedback/completion.ts`, la stessa regola dell'analisi del feedback). Con la seduta si salvano l'esito rispetto al prescritto (sotto `completed_min_pct` è «Svolta in parte») e i dati dell'attività: minuti, metri, carico e RPE. Per le sedute già svolte nella stessa finestra i dati dell'attività vengono riletti, così un RPE inserito più tardi dall'atleta arriva comunque in PCoach. Una seduta già svolta non si riabbina da sola. Gli abbinamenti incerti (più sedute nello stesso giorno, spostamenti, sostituzioni) restano «Non registrata»: il coach li risolve scegliendo le attività (sotto). Questa lettura non scrive nulla su Intervals.icu, e un errore lascia le sedute come sono.
+<a id="sedute-svolte"></a>**Sedute svolte all'apertura della scheda**: dopo il caricamento delle sedute, l'app legge le attività degli ultimi 14 giorni (`fetchActivities`) e segna come svolte le sedute approvate abbinate con certezza: attività scelte dal coach, evento abbinato su Intervals.icu (`paired_event_id`), oppure stesso giorno e stessa disciplina con una sola coppia possibile (`matchedIn` in `_shared/feedback/completion.ts`, la stessa regola dell'analisi del feedback). Con la seduta si salvano l'esito rispetto al prescritto (sotto `completed_min_pct` è «Svolta in parte») e i dati dell'attività: minuti, metri, carico e RPE. Per le sedute già svolte nella stessa finestra i dati dell'attività vengono riletti, così un RPE inserito più tardi dall'atleta arriva comunque in PCoach. Una seduta riconosciuta da sola si corregge se poi arriva, con un abbinamento certo, un'altra attività, o se la sua è di un'altra seduta (`correctionsFrom`); mai se l'ha scelta il coach, se è segnata a mano, o se l'attività registrata è di un giorno non letto ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)). Le sedute si confrontano come le aveva l'atleta (`asAssigned` in `_shared/feedback/assigned.ts`): con una modifica non inviata vale la versione inviata, presa da `workout_events`, nel giorno in cui era sul calendario o, se lì non c'è un'attività, in quello di PCoach; una mai arrivata non si abbina per giorno. Si leggono anche le sedute dei 28 giorni intorno (`AROUND_DAYS`): un'attività abbinata all'evento di una di quelle, o scelta per lei, resta sua. Gli abbinamenti incerti (più sedute nello stesso giorno, spostamenti, sostituzioni) restano «Non registrata»: il coach li risolve scegliendo le attività (sotto). Questa lettura non scrive nulla su Intervals.icu, e un errore lascia le sedute come sono.
 
 **Attività scelte dal coach** ([decisioni/0066](decisioni/0066-attivita-della-seduta-scelte-dal-coach.md)): «Cambia attività» nel pannello della seduta legge le attività dei 7 giorni prima e dopo e mostra quelle del giorno nella stessa disciplina, più quelle già abbinate (`activityOptions` in `app/src/domain/activityChoice.ts`).
 - Con una o più attività la seduta è svolta con quelle: esito sul totale, dati sommati, RPE della più lunga (`chosenCompletion` in `_shared/feedback/completion.ts`). La rilettura dei dati aggiorna la somma solo se ci sono tutte.
@@ -97,7 +97,9 @@ Le zone si riferiscono a quelle impostate sull'account Intervals.icu dell'atleta
 - **Modificata su Intervals.icu**: `updated` diverso dall'ultimo noto e nome, testo, giorno o sport diversi da quelli dell'evento dopo l'invio (impronta `remote_hash`). `updated` da solo non basta: cambia per tutti gli eventi futuri anche quando su Intervals.icu cambia una soglia. È un conflitto. Il coach sceglie se sovrascrivere o lasciarla com'è; non c'è mai sovrascrittura silenziosa.
 - **Sparita da Intervals.icu**: il coach sceglie se ricrearla.
 - **Annullata o sostituita, ancora su Intervals.icu**: la rimozione è preselezionata, elencata a parte e contata nel pulsante di conferma, e parte dopo gli invii. Non è preselezionata se l'evento è stato cambiato su Intervals.icu dopo l'ultimo invio, o se la sostituta non è sul calendario e non parte in questo invio; se la sostituta doveva partire e non riesce, la vecchia resta.
-- **Svolta**: non si modifica né si rimuove.
+- **Già svolta, o con il giorno passato, ma ancora sul calendario in un giorno che deve venire**: la rimozione è preselezionata, con il motivo ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)). Non si propone se l'evento è abbinato a un'attività (degli ultimi 28 giorni, o della seduta) o se non si è potuto controllare.
+- **Con il giorno passato e non svolta**: non si invia più, né nuova né modificata. È elencata sotto «Giorno passato, non si inviano più», senza scelta ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)).
+- **Svolta**, negli altri casi: non si modifica né si rimuove.
 - **Invariata**: nessuna operazione.
 
 Eliminare o annullare una seduta in PCoach non rimuove mai da solo l'evento remoto.
@@ -107,13 +109,15 @@ Eliminare o annullare una seduta in PCoach non rimuove mai da solo l'evento remo
 - dopo una creazione senza risposta si rilegge una volta, 2 secondi dopo, escludendo ciò che c'era già; se l'evento non c'è, l'esito resta sconosciuto e il coach può riprovare;
 - prima di aggiornare si rilegge l'evento: nello stesso giorno resta l'ora scelta dall'atleta; se l'atleta l'ha cambiato dopo l'anteprima ci si ferma e si rilegge la settimana, salvo che il coach abbia scelto di sovrascrivere.
 
+**Un invio alla volta** ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)): ogni invio ha un identificativo e tiene il blocco dell'atleta finché non finisce; se ne è in corso un altro ci si ferma e si riprova dopo. In «Sincronizza settimana» la conferma rilegge la settimana: se è cambiata un'operazione da eseguire non parte nulla e il coach ricontrolla.
+
 **Esecuzione**: un'operazione per seduta, in sequenza, con timeout e nuovi tentativi (vedi [backend.md](backend.md#intervals-sync-edge-function)). L'esito è mostrato riga per riga, con «Riprova» solo sulle non riuscite, o «Rileggi la settimana» se l'atleta ne ha cambiata una nel frattempo.
 
 <a id="applica-e-invia"></a>**«Applica e invia»** (`domain/sendPlan.ts`, `composables/useSendPlan.ts`, decisione in [decisioni/0082](decisioni/0082-applica-e-invia.md)): dall'anteprima di una proposta manda tutto il periodo, con le stesse operazioni.
 1. Applica la proposta e approva le sedute nuove, o le bozze appena cambiate, senza nulla da verificare. Le bozze mantenute restano bozze.
 2. Legge tutte le settimane (`preview`). Con zone o soglie diverse si ferma: non parte nulla, nemmeno le rimozioni.
 3. Settimana per settimana crea e aggiorna, poi rimuove. Una sostituita si toglie solo se la sostituta finale (`superseded_by` seguito fino all'ultima) è sul calendario o è appena partita; se non c'è o è annullata, si toglie subito. Con la sostituta spostata in una settimana dopo, la rimozione parte con quella.
-4. Non tocca gli eventi cambiati o spariti su Intervals.icu: li elenca, e decide il coach in «Sincronizza settimana».
+4. Non tocca gli eventi cambiati o spariti su Intervals.icu, né quelli rimasti di sedute già svolte o passate: li elenca, e decide il coach in «Sincronizza settimana».
 5. Dopo tre errori di fila si ferma. «Riprova» rifà la lettura e manda solo ciò che manca.
 
 Si lavora solo sulle sedute del periodo: quelle di prima, anche nella stessa settimana, non partono. Se la pagina si chiude a metà, ciò che manca compare in «Da fare» nelle due settimane prima.
@@ -190,7 +194,7 @@ Il coach la vede come anteprima delle differenze prima di applicarla (vedi [arch
 - ultima soglia nota per sport (running/cycling/swimming), con l'origine; il VO2max stimato, se salvato, non si invia;
 - stato di allenamento: `lifestyle_factors`/`lifestyle_factors_note` e `carico_settimanale`, cioè CTL, ATL e TSB degli ultimi 30 giorni, l'ultimo valore di ogni settimana con un decimale, oppure «storico di carico insufficiente» se l'ultimo CTL è sotto 5 o manca;
 - obiettivi (senza il modello di periodizzazione), vincoli, preferenze metodologiche, note libere; le percentuali lasciate vuote non si inviano;
-- `recent_workouts`: le sedute approvate degli ultimi 28 giorni da oggi (`RECENT_DAYS`), con l'esito (svolta, svolta in parte, nessuna attività registrata) e, se riconosciute da Intervals.icu, minuti svolti e RPE;
+- `recent_workouts`: le sedute approvate degli ultimi 28 giorni da oggi (`RECENT_DAYS`), tranne quelle [mai arrivate all'atleta](modello-dati.md#sedute-e-piani), con l'esito (svolta, svolta in parte, nessuna attività registrata) e, se riconosciute da Intervals.icu, minuti svolti e RPE;
 - `sedute_in_programma`: le sedute approvate ancora da svolgere fra oggi e l'inizio del periodo;
 - le ultime quattro analisi settimanali concluse prima della data d'inizio, anche non approvate (`recent_reviews`, `reviewSummaryForPrompt`, `REVIEW_WEEKS`): conteggi delle sedute, tasso di completamento se comunicabile, volume per disciplina con lo scostamento, i minuti delle attività extra (`extra_min`) e il totale svolto (`totale_svolto_min`), variazione di volume se confrontabile, RPE medio e copertura, limitazioni. Solo dati calcolati, mai il testo del feedback; un contratto incompleto viene tralasciato.
 
@@ -249,15 +253,15 @@ Chiamata lato server dentro `weekly-feedback` (contratto in [backend.md](backend
 
 **Cosa calcola PCoach prima di chiamare Claude** (contratto `feedback_input`, salvato in `weekly_reviews.input`):
 - **Periodo**: la settimana di calendario, da lunedì a domenica, con i giorni della settimana già calcolati.
-- **Sedute assegnate**: solo quelle approvate, con revisione. Le bozze sono solo contate.
+- **Sedute assegnate**: solo quelle approvate e arrivate all'atleta, nella versione inviata ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)). Le bozze e quelle mai arrivate sono solo contate (`excluded`), e a Claude non si dicono.
 - **Attività normalizzate** (`normalize.ts`):
   - il tipo di Intervals.icu diventa una disciplina;
   - le attività senza dati via API (ad esempio importate da Strava) sono «non disponibili»;
   - due attività della stessa disciplina iniziate entro 5 minuti e con durate entro il 10% sono un doppione: resta quella con più sensori.
 - **Abbinamento** (`match.ts`), in ordine di priorità:
   - **R0** attività scelte dal coach ([decisioni/0066](decisioni/0066-attivita-della-seduta-scelte-dal-coach.md)), confidenza `confirmed`; quelle escluse non si abbinano alla seduta in R1-R4. Se quelle scelte non ci sono più, valgono le regole seguenti;
-  - **R1** evento abbinato su Intervals.icu (`paired_event_id` = `workout_sync.remote_event_id`), confidenza `confirmed`;
-  - **R2** stesso giorno e stessa disciplina, coppia unica, `high`;
+  - **R1** evento abbinato su Intervals.icu (`paired_event_id` = `workout_sync.remote_event_id`), confidenza `confirmed`, salvo la regola delle due attività di R2;
+  - **R2** stesso giorno e stessa disciplina, coppia unica, `high`; con una seduta e due attività, quella fra l'80 e il 120% del previsto se è una sola;
   - **R3** più sedute e attività nello stesso giorno, abbinate per ordine se le durate sono compatibili, `medium`, altrimenti «ambiguo»;
   - **R4** seduta frazionata in più attività, `medium`;
   - **R5** (spostamento a un altro giorno) non si applica ([decisioni/0043](decisioni/0043-nessuno-spostamento-ipotizzato.md)): un'attività in un giorno senza una seduta della sua disciplina è «extra» e la seduta resta «non registrata»; una seduta davvero spostata si sposta di data e vale R1 o R2;

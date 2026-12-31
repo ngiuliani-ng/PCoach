@@ -12,7 +12,7 @@
 // quello definitivo del messaggio per l'atleta: lo consegna il coach.
 import { addDaysISO } from "../workouts/calendar.ts";
 import { resolveModel } from "../claude/models.ts";
-import { type Completion, completionsFrom } from "./completion.ts";
+import { type Completion, completionsFrom, type Correction, correctionsFrom } from "./completion.ts";
 import { type AnalysisInput, buildFeedbackInput, type FeedbackInput, filesToRead } from "./contract.ts";
 import { buildFeedbackPrompt, buildFeedbackSchema, DEFAULT_FEEDBACK_STYLE, type FeedbackOutput, type FeedbackSchema, validateFeedbackOutput } from "./output.ts";
 import { loadProgressionOf, resolveFeedbackParams } from "./params.ts";
@@ -90,12 +90,15 @@ export interface FeedbackStore {
   /** Righe con lavoro da fare (analisi, testo), non bloccate. */
   workQueue(limit: number): Promise<ReviewRow[]>;
   athleteProfile(id: string): Promise<Profile | null>;
-  approvedWorkouts(athleteId: string, period: Period): Promise<PlannedWorkout[]>;
+  /** Sedute approvate del periodo e dei giorni intorno, come le aveva l'atleta sul calendario (assigned.ts, ADR 0090). */
+  approvedWorkouts(athleteId: string, period: Period, today: string): Promise<PlannedWorkout[]>;
   draftCount(athleteId: string, period: Period): Promise<number>;
   coachChanges(athleteId: string, period: Period): Promise<CoachChange[]>;
   plans(athleteId: string, from: string, to: string): Promise<PlanWindow[]>;
   /** Registra la seduta come svolta, con esito e dati dell'attivita', se non lo e' gia'. */
   markCompleted(c: Completion): Promise<void>;
+  /** Corregge una seduta riconosciuta da sola, se nel frattempo non e' cambiata e il coach non ha scelto (ADR 0090). */
+  correctCompletion(c: Correction): Promise<void>;
 }
 
 export interface IntervalsPort {
@@ -151,8 +154,14 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
   const apiKey: string = profile.integrations?.intervals_icu_api_key?.trim?.() ?? "";
   if (!apiKey) return fail("L'atleta non ha una chiave Intervals.icu.", true);
 
-  const workouts = await store.approvedWorkouts(row.athlete_id, period);
-  if (!workouts.length) {
+  const now = deps.now();
+  const tz = safeTimeZone(settings.weekly_feedback_timezone);
+  const today = localDayHour(now, tz).date;
+  const inPeriod = (day: string | null | undefined) => !!day && day >= period.start && day <= period.end;
+  const approved = await store.approvedWorkouts(row.athlete_id, period, today);
+  const workouts = approved.filter((w) => inPeriod(w.planned_date));
+  // Nessuna seduta, o nessuna arrivata all'atleta: non c'e' niente da valutare.
+  if (!workouts.some((w) => !w.not_on_calendar || w.completed_at || w.activity_choice?.included.length)) {
     await store.update(row.id, "pending", { status: "skipped", skip_reason: "no_assigned_workouts", error: null });
     return "skipped";
   }
@@ -186,8 +195,6 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
     store.coachChanges(row.athlete_id, period),
     store.plans(row.athlete_id, prevStart, period.end)
   ]);
-  const now = deps.now();
-  const tz = safeTimeZone(settings.weekly_feedback_timezone);
   const zoneModels = resolveZoneModels(settings.zone_models);
   const analysis: AnalysisInput = {
     athlete: {
@@ -202,10 +209,11 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
       event_dates: (profile.goals?.target_events ?? []).map((e: { date?: string }) => e.date).filter(Boolean)
     },
     period,
-    today: localDayHour(now, tz).date,
+    today,
     evaluated_at: now.toISOString(),
     timezone: tz,
     workouts,
+    others: approved.filter((w) => !inPeriod(w.planned_date)),
     excluded_drafts: drafts,
     coach_changes: changes,
     plans,
@@ -227,6 +235,9 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
   for (const c of completionsFrom(input.sessions, workouts, acts.data)) {
     await store.markCompleted(c);
   }
+  // `acts` comprende la settimana prima, che qui non si abbina: un'attivita' di allora non e' «sparita».
+  const read = acts.data.filter((a) => inPeriod(a.start_date_local?.slice(0, 10)));
+  for (const c of correctionsFrom(input.sessions, workouts, read, period, today)) await store.correctCompletion(c);
 
   await store.update(row.id, "pending", {
     status: "analyzed", input, metrics: input.metrics, analysis_version: input.analysis_version,
@@ -313,7 +324,7 @@ export async function processReview(deps: Deps, id: string): Promise<ReviewRow |
   return deps.store.get(id);
 }
 
-const SKIPPED = "Nessuna seduta approvata in quella settimana: niente da valutare.";
+const SKIPPED = "In quella settimana nessuna seduta è arrivata all'atleta: niente da valutare.";
 /** Motivo leggibile di una rigenerazione che non ha dato un messaggio. */
 const failureOf = (row: ReviewRow | null) => row?.error ?? (row?.status === "skipped" ? SKIPPED : "Il messaggio non è pronto.");
 

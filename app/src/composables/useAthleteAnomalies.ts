@@ -15,7 +15,7 @@ import { showResultToast, showToast } from "./useToast";
 import { confirmDialog } from "./useConfirmDialog";
 import { hasFtp, type ZoneDiscipline } from "../domain/athlete";
 import { applySweetSpot, applyThreshold, applyZones, readZones } from "../services/intervalsSync";
-import { formatDate } from "../constants";
+import { formatDate, todayISO } from "../constants";
 import { localSyncState } from "@shared/workouts/sync.ts";
 import { missingThresholds, thresholdChecks, type ThresholdCheck } from "@shared/workouts/thresholds.ts";
 import {
@@ -286,7 +286,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
         actions: []
       });
     }
-    const failed = active.filter((w) => localSyncState(w, workouts.syncRows[w.id]) === "error");
+    const failed = active.filter((w) => localSyncState(w, workouts.syncRows[w.id], todayISO()) === "error");
     if (failed.length) {
       out.push({
         key: "sync-error", group: "sync", tone: "err",

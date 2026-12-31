@@ -314,10 +314,12 @@ const history = shallowRef<TrainingHistory | null>(null);
 async function loadHistory() {
   const today = todayISO();
   const apiKey = profile.value.integrations?.intervals_icu_api_key?.trim();
+  // Le sedute mai arrivate all'atleta non sono sedute saltate (ADR 0090).
+  const had = store.workouts.filter((w) => !store.neverSent(w));
   const res = apiKey ? await fetchActivities(apiKey, historyStart(today), today) : null;
-  if (res?.ok) { history.value = trainingHistory("intervals", activitiesFromIntervals(res.activities, today), store.workouts, today); return; }
+  if (res?.ok) { history.value = trainingHistory("intervals", activitiesFromIntervals(res.activities, today), had, today); return; }
   const reviews = await useReviewsStore().analysesBefore(athleteId.value, today, HISTORY_WEEKS);
-  history.value = trainingHistory("feedback", activitiesFromReviews(reviews, today), store.workouts, today);
+  history.value = trainingHistory("feedback", activitiesFromReviews(reviews, today), had, today);
 }
 
 // ---------- Minuti a settimana (ADR 0077) ----------
@@ -481,9 +483,10 @@ async function startGeneration() {
   await useIntervalsSync().syncNow(athleteId.value, profile.value.integrations?.intervals_icu_api_key);
   const preferences = settings.settings.plan_generation_prompt_template;
   const reviews = await useReviewsStore().analysesBefore(athleteId.value, fromDate.value, REVIEW_WEEKS);
+  const had = store.workouts.filter((x) => !store.neverSent(x));
   const common = {
-    weeks: w, fromDate: fromDate.value, reason: reason.value, ...workoutsBeforePeriod(store.workouts, fromDate.value), reviews, history: history.value,
-    planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models, rules: settings.savedLoadRules, season: season.value, cautious: cautiousWeeks(planned.value, store.plans, history.value), quality: lastQuality(store.workouts, fromDate.value, todayISO())
+    weeks: w, fromDate: fromDate.value, reason: reason.value, ...workoutsBeforePeriod(had, fromDate.value), reviews, history: history.value,
+    planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models, rules: settings.savedLoadRules, season: season.value, cautious: cautiousWeeks(planned.value, store.plans, history.value), quality: lastQuality(had, fromDate.value, todayISO())
   };
   const rewrite = scoped.value === "quality" ? rewritable.value : [];
   requested.value = rewrite.map(({ id, revision }) => ({ id, revision }));

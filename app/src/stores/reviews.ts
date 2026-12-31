@@ -230,7 +230,7 @@ const keptMessage = (reason: string) => `Messaggio non riscritto. ${keptReason(r
 function statusMessage(status: string): string {
   if (status === "draft") return "Feedback pronto da approvare.";
   if (status === "approved") return "Questa settimana ha già un feedback approvato: per rifarlo usa «Rigenera».";
-  if (status === "skipped") return "Nessuna seduta approvata in quella settimana: niente da valutare.";
+  if (status === "skipped") return "In quella settimana nessuna seduta è arrivata all'atleta: niente da valutare.";
   if (status === "analysis_failed" || status === "generation_failed") return "Valutazione non riuscita: vedi il dettaglio.";
   return "Feedback in preparazione: compare qui appena è pronto.";
 }

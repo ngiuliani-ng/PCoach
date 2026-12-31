@@ -56,7 +56,7 @@ describe("avanzamento della settimana (ADR 0057, 0088)", () => {
       sess(55, "2026-10-11"),
       sess(40, "2026-10-07", { status: "cancelled", completed_at: "x", activity_minutes: 40 })
     ];
-    expect(weekProgress(list, today)).toEqual({ done: 2, partial: 0, missing: 1, today: 1, due: 3, doneSeconds: (46 + 60) * 60, dueSeconds: (45 + 60 + 30) * 60 });
+    expect(weekProgress(list, today)).toEqual({ done: 2, partial: 0, missing: 1, today: 1, due: 3, unsent: 0, doneSeconds: (46 + 60) * 60, dueSeconds: (45 + 60 + 30) * 60 });
     // Una seduta di oggi si dice a parte finche' non e' svolta.
     expect(weekProgress([sess(50, today)], today)).toMatchObject({ done: 0, due: 0, today: 1, doneSeconds: 0, dueSeconds: 0 });
     expect(weekProgress([sess(50, today, { completed_at: "x" })], today)).toMatchObject({ done: 1, due: 1, today: 0, doneSeconds: 50 * 60, dueSeconds: 50 * 60 });

@@ -37,6 +37,10 @@ export interface RemoteEventState {
   updated: string | null;
   /** Impronta di nome, testo, giorno e sport com'e' ora su Intervals.icu. */
   hash?: string | null;
+  /** Giorno in cui l'evento e' ora sul calendario dell'atleta. */
+  date?: string | null;
+  /** Per un evento rimasto in un giorno che deve venire: e' abbinato a un'attivita'. null: non si e' potuto leggere. */
+  paired?: boolean | null;
 }
 
 export interface RemoteSnapshot {
@@ -50,9 +54,10 @@ export type SyncOpKind =
   | "update" // approvata, modificata o spostata dopo l'ultimo invio, oppure invio precedente fallito
   | "conflict" // modificata su Intervals.icu dopo l'ultimo invio
   | "remote_missing" // l'evento non esiste piu' su Intervals.icu
-  | "delete" // annullata o sostituita, ancora su Intervals.icu
+  | "delete" // annullata o sostituita, ancora su Intervals.icu; oppure gia' svolta o passata, con l'evento in un giorno che deve venire
   | "same" // nulla da fare
   | "skip_draft" // da revisionare: non si invia
+  | "skip_past" // approvata, ma il suo giorno e' passato: non si invia piu'
   | "blocked"; // struttura non valida o da verificare
 
 export interface SyncOp {
@@ -93,11 +98,46 @@ export function changedRemotely(row: Pick<SyncRow, "remote_updated" | "remote_ha
   return !event.hash || !row.remote_hash || event.hash !== row.remote_hash;
 }
 
-/** Stato di sincronizzazione noto senza interrogare Intervals.icu (per badge e filtri). */
-export function localSyncState(w: SyncableWorkout, row: SyncRow | null | undefined): LocalSyncState | null {
+/** La seduta e' arrivata sul calendario dell'atleta, anche se poi l'atleta l'ha tolta. Una creazione rimasta senza risposta non conta. */
+export function wasSent(row: Pick<SyncRow, "remote_event_id" | "synced_revision"> & { state: string } | null | undefined): boolean {
+  return !!row && row.state !== "removed" && (row.remote_event_id != null || row.synced_revision > 0);
+}
+
+/**
+ * L'atleta aveva la seduta sul calendario per quel giorno (ADR 0090). No se non e' mai stata inviata, o se e' stata
+ * anticipata in PCoach senza inviarla e sul calendario sta ancora in un giorno che deve venire.
+ */
+export function onCalendar(row: Parameters<typeof wasSent>[0] & { synced_date?: string | null } | null | undefined, plannedDate: string, today: string): boolean {
+  return wasSent(row) && !(row!.synced_date && row!.synced_date > plannedDate && row!.synced_date >= today);
+}
+
+/** Seduta di un giorno passato che l'atleta non ha mai avuto: senza attivita' non e' una seduta mancata (ADR 0090). */
+export function neverHad(w: Pick<SyncableWorkout, "status" | "planned_date" | "completed_at">, row: Parameters<typeof onCalendar>[0], today: string): boolean {
+  return w.status === "approved" && !w.completed_at && w.planned_date < today && !onCalendar(row, w.planned_date, today);
+}
+
+/**
+ * Evento rimasto in un giorno che deve venire per una seduta gia' svolta, o il cui giorno in PCoach e' passato: se resta,
+ * l'atleta la rifa' (ADR 0090). Lo si propone da togliere, decide il coach.
+ */
+export function isLeftover(w: Pick<SyncableWorkout, "status" | "planned_date" | "completed_at">, eventDate: string | null | undefined, today: string): boolean {
+  if (w.status !== "approved" || !eventDate || eventDate < today) return false;
+  if (!w.completed_at) return w.planned_date < today;
+  return eventDate > today || (w.planned_date < today && w.completed_at.slice(0, 10) < today);
+}
+
+/**
+ * Stato di sincronizzazione noto senza interrogare Intervals.icu (per badge e filtri). Con `today`, una seduta passata e
+ * non svolta non e' piu' da aggiornare ne' da riprovare, ma da togliere se e' rimasta in un giorno che deve venire (ADR 0090).
+ */
+export function localSyncState(w: SyncableWorkout, row: SyncRow | null | undefined, today: string | null = null): LocalSyncState | null {
   const active = w.status === "draft" || w.status === "approved";
   if (!row) return active ? "none" : null;
   if (row.pending_delete) return "pending_delete";
+  if (today && w.status === "approved" && !w.completed_at && w.planned_date < today && row.state !== "unlinked") {
+    if (row.remote_event_id == null || row.state === "removed") return "none";
+    return isLeftover(w, row.synced_date, today) ? "pending_delete" : "synced";
+  }
   // Tolta dal calendario e poi ripristinata: non c'e' piu' nessun evento, quindi e' da inviare come una mai inviata (ADR 0089).
   if (row.state === "removed") return active ? "none" : "removed";
   if (row.state === "unlinked") return active ? "unlinked" : null;
@@ -115,14 +155,16 @@ export function localSyncState(w: SyncableWorkout, row: SyncRow | null | undefin
 /**
  * `blockReason`: zone o soglie non allineate con Intervals.icu (ADR 0033). Le sedute da creare o
  * aggiornare restano bloccate con il motivo; le rimozioni restano possibili. `sweetSpotReason`: SS
- * diversa da Intervals.icu, ferma solo le sedute che la usano (ADR 0063).
+ * diversa da Intervals.icu, ferma solo le sedute che la usano (ADR 0063). `today`: serve per i giorni passati e per gli
+ * eventi rimasti in un giorno che deve venire (ADR 0090); senza, non si guardano.
  */
 export function classifySyncOp(
   w: SyncableWorkout,
   row: SyncRow | null | undefined,
   remote: RemoteSnapshot | null,
   blockReason: string | null = null,
-  sweetSpotReason: string | null = null
+  sweetSpotReason: string | null = null,
+  today: string | null = null
 ): SyncOp | null {
   const op = (kind: SyncOpKind, detail = "", selected = true): SyncOp => ({ workoutId: w.id, kind, detail, selected });
   const remoteId = row?.remote_event_id ?? null;
@@ -134,6 +176,15 @@ export function classifySyncOp(
     return null;
   }
   if (w.status === "draft") return op("skip_draft", w.needs_review || "draft", false);
+
+  // Gia' svolta o passata, ma sul calendario e' ancora in un giorno che deve venire. Un evento abbinato a un'attivita' non si tocca.
+  if (today && row?.state !== "unlinked" && !missing && isLeftover(w, remoteEvent?.date, today) && remoteEvent?.paired === false) {
+    return op("delete", w.completed_at ? "done" : "past");
+  }
+  // Un giorno passato non si invia piu': l'atleta non puo' farci nulla, e la seduta risulterebbe saltata.
+  if (today && row?.state !== "unlinked" && !w.completed_at && w.planned_date < today) {
+    return remoteId != null && classifyApproved().kind === "same" ? op("same", "", false) : op("skip_past", "", false);
+  }
 
   // Approvata.
   const errors = validateWorkout(w);
@@ -151,7 +202,8 @@ export function classifySyncOp(
   function classifyApproved(): SyncOp {
     if (remoteId == null) return op("create", row?.create_uncertain ? "uncertain" : row?.state === "error" ? "retry" : "");
     if (missing) return op("remote_missing", "", true);
-    if (changedRemotely(row, remoteEvent)) return op("conflict", "", true);
+    // Con l'impronta, un'altra modifica dell'atleta fra anteprima e conferma si nota.
+    if (changedRemotely(row, remoteEvent)) return op("conflict", remoteEvent?.hash ?? "", true);
     if (row?.state === "error") return op("update", "retry");
     if (w.revision > (row?.synced_revision ?? 0)) return op("update", `${row?.synced_revision ?? 0}:${w.revision}`);
     if (row?.synced_date && row.synced_date !== w.planned_date) return op("update", "moved");
@@ -165,10 +217,11 @@ export function classifyWeek(
   rows: Record<string, SyncRow | undefined>,
   remote: RemoteSnapshot | null,
   blockReason: string | null = null,
-  sweetSpotReason: string | null = null
+  sweetSpotReason: string | null = null,
+  today: string | null = null
 ): SyncOp[] {
   return workouts
-    .map((w) => classifySyncOp(w, rows[w.id], remote, blockReason, sweetSpotReason))
+    .map((w) => classifySyncOp(w, rows[w.id], remote, blockReason, sweetSpotReason, today))
     .filter((o): o is SyncOp => o !== null);
 }
 

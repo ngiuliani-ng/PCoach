@@ -46,6 +46,15 @@ export interface MockState {
   remoteEvents: Map<number, string>;
   /** Settimane lette da intervals-sync (preview), nell'ordine. */
   previewCalls: string[];
+  /** Eventi abbinati a un'attivita' su Intervals.icu: una seduta svolta con l'evento abbinato non si toglie (ADR 0090). */
+  pairedEvents: Set<number>;
+  /** Un altro invio e' in corso per lo stesso atleta: il server rifiuta (ADR 0090). */
+  sendBusy: boolean;
+  /** `send_id` di ogni invio, e quelli liberati alla fine. */
+  sendIds: string[];
+  sendDone: string[];
+  /** Cambia qualcosa nel database subito prima della prossima lettura del calendario. */
+  beforePreview: (() => void) | null;
   /** Sedute che l'atleta cambia fra l'anteprima e l'invio: il primo invio si ferma (ADR 0089). */
   changedOnceIds: Set<string>;
   /** Errore restituito da «Rigenera» del feedback (null: la rigenerazione riesce). */
@@ -70,6 +79,16 @@ function workout(over: Row): Row {
     completion_source: null, activity_choice: null, revision: 1, created_at: "2026-09-27T10:00:00Z", updated_at: "2026-09-27T10:00:00Z",
     ...over
   };
+}
+
+/** Mette la seduta sul calendario dell'atleta: senza, una passata e' «mai inviata» e non conta (ADR 0090). */
+export function onCalendar(state: MockState, id: string, eventId: number, date?: string) {
+  const w = state.tables.workouts.find((x) => x.id === id)!;
+  state.tables.workout_sync.push({
+    workout_id: id, provider: "intervals_icu", remote_event_id: eventId, external_id: `pcoach:${id}`, synced_revision: 1, synced_date: date ?? w.planned_date,
+    remote_updated: "t1", state: "synced", pending_delete: false, create_uncertain: false, last_error: null, last_warning: null
+  });
+  state.remoteEvents.set(eventId, "t1");
 }
 
 export function createState(): MockState {
@@ -182,6 +201,11 @@ export function createState(): MockState {
     previewBlockedSweetSpot: null,
     sweetSpotApplyCalls: [],
     changedOnceIds: new Set(),
+    pairedEvents: new Set(),
+    sendBusy: false,
+    sendIds: [],
+    sendDone: [],
+    beforePreview: null,
     regenerateError: null,
     regenerateFails: null,
     rpcCalls: []
@@ -196,7 +220,8 @@ function matches(row: Row, key: string, raw: string): boolean {
   const dot = expr.indexOf(".");
   const op = expr.slice(0, dot);
   const val = decodeURIComponent(expr.slice(dot + 1));
-  const v = row[key];
+  // Percorso in un campo json, come `activity_choice->included->0`.
+  const v = key.split("->").reduce<unknown>((x, k) => (x as Record<string, unknown> | null | undefined)?.[k], row);
   let ok: boolean;
   switch (op) {
     case "eq": ok = String(v) === val; break;
@@ -465,9 +490,21 @@ export async function installMockBackend(page: Page, state: MockState) {
       }
       if (body.action === "preview") {
         state.previewCalls.push(String(body.week_start));
-        return fulfillJson(route, { remote: { events: [...state.remoteEvents].map(([eventId, updated]) => ({ id: eventId, updated })), missingIds: [] }, completed: 0, blocked: state.previewBlocked, blocked_sweet_spot: state.previewBlockedSweetSpot });
+        state.beforePreview?.();
+        state.beforePreview = null;
+        const events = [...state.remoteEvents].map(([eventId, updated]) => {
+          const s = state.tables.workout_sync.find((x) => x.remote_event_id === eventId);
+          return { id: eventId, updated, date: s?.synced_date ?? null, paired: state.pairedEvents.has(eventId) };
+        });
+        return fulfillJson(route, { remote: { events, missingIds: [] }, completed: 0, blocked: state.previewBlocked, blocked_sweet_spot: state.previewBlockedSweetSpot });
+      }
+      if (body.action === "send_done") {
+        state.sendDone.push(String(body.send_id));
+        return fulfillJson(route, { ok: true });
       }
       const id = String(body.workout_id);
+      if (state.sendBusy) return fulfillJson(route, { error: "Un altro invio per questo atleta è in corso, forse in un'altra finestra: aspetta che finisca, poi riprova.", code: "busy" }, 409);
+      state.sendIds.push(String(body.send_id));
       state.applyCalls.push({ workout_id: id, op: String(body.op) });
       if (state.failOnceIds.has(id)) {
         state.failOnceIds.delete(id);

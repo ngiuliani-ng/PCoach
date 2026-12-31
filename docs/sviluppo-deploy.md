@@ -38,6 +38,7 @@ Esegue Vitest (`vitest run`) sui file `src/**/*.test.ts`: 509 test in 49 file al
 - giudizio delle sedute, ripetute lette da tracce simulate e «Riduci la settimana»;
 - «Applica e invia»: ordine degli invii, rimozioni che aspettano la sostituta, sedute che restano ferme;
 - invii a Intervals.icu con risposte perse: una sola creazione, ora dell'atleta mantenuta (`sendOnce.test.ts`);
+- che cosa aveva l'atleta sul calendario: sedute mai inviate, versione inviata, attività corretta da sola, eventi rimasti (`calendarTruth.test.ts`);
 - storico di allenamento, gare cambiate, sedute che non stanno più nei giorni dell'atleta e soglie vecchie;
 - prompt della generazione e testi d'aiuto: cosa va a Claude, voci della guida ed etichette citate;
 - glossario degli stati, numeri chiave e riepiloghi della pagina Feedback, riepiloghi delle sezioni del Profilo, pagina «Da fare», controllo periodico su Intervals.icu e unione del carico;
@@ -64,11 +65,12 @@ Playwright (`playwright.config.ts`, cartella `app/e2e/`) avvia Vite sulla porta 
 
 Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata al 10 ottobre 2026 con `page.clock`.
 
-Duecentodiciassette test, ognuno su un progetto desktop e uno mobile (434 in tutto al 30 dicembre 2026), in dieci file:
+Duecentoquarantacinque test, ognuno su un progetto desktop e uno mobile (490 in tutto al 31 dicembre 2026), in dodici file:
 - `plan.spec.ts`: modifica e approvazione di una seduta, rigenerazione con anteprima delle differenze, dialoghi di generazione riaperti da un ricaricamento o da un link (sedute in caricamento, lette, non lette, proposta in sospeso), conferma prima di scartare una proposta o una risposta incollata, settimane fuori dai limiti, sedute dopo il periodo conservate, sedute cambiate dopo la richiesta, fase della settimana dopo «Prosegui», tabella dei minuti, «Ripianifica» solo i minuti e solo la qualità, «Applica e invia» (tutto il periodo, blocco, errore e nuovo tentativo, evento cambiato a mano, senza chiave), «Sincronizza settimana» con un errore parziale e il nuovo tentativo;
 - `feedback.spec.ts`: revisione e approvazione di un feedback settimanale dalla tab Feedback;
 - `navigation.spec.ts`: barra laterale su telefono chiusa (Tab e albero accessibile di Chromium) e aperta (focus intrappolato, Esc), bozza di un nuovo atleta con «Resta», «indietro», uscita confermata o salvata, nome mancante in una scheda nuova, messaggi e focus del login, modifiche non salvate al cambio di atleta e all'uscita dalle Impostazioni, salvataggi falliti, vista e seduta nell'URL, errore di rete al salvataggio di una seduta;
 - `trust.spec.ts`: stati veri e lavoro che non si perde ([decisioni/0088](decisioni/0088-stati-veri-e-niente-lavoro-perso.md)): «Rigenera» e «Approva» senza salti, conferme, letture fallite, primo giorno di «Ripianifica».
+- `calendar-truth.spec.ts`: ciò che l'atleta aveva sul calendario ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)): sedute mai inviate, giorni passati, eventi rimasti da togliere, attività corretta, «ricontrolla» alla conferma, un invio alla volta, chiave fuori dal file esportato;
 - `coherence.spec.ts`: doppio clic su «Genera la proposta», schema di carico non riconosciuto, generazione con modifiche non salvate, approvazione di un feedback senza alcun invio, fuso non valido, valutazione in preparazione, sistema di zone nell'editor;
 - `profile.spec.ts`: gare passate in sola lettura, rilevazioni delle soglie, campi tolti dalla scheda che un salvataggio conserva;
 - `zones.spec.ts`: zone e soglie diverse da Intervals.icu, modelli di zone in Impostazioni, sedute da verificare dalla tab Anomalie, modello di zone non valido al salvataggio, azione bloccata dalle modifiche non salvate come errore che resta;

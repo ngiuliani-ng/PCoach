@@ -1,7 +1,7 @@
 // Flussi principali della tab Piano (ADR 0017), su backend finto: modifica e approvazione,
 // rigenerazione con anteprima, sincronizzazione con errore parziale e nuovo tentativo.
 import { expect, test, type Page } from "@playwright/test";
-import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
+import { ATHLETE_ID, createState, installMockBackend, onCalendar, type MockState } from "./mockBackend";
 import { openPeriod, planAction } from "./helpers";
 import { QUALITY_RESPONSE, withoutRpe } from "./screens";
 
@@ -113,6 +113,7 @@ test("«Segna come svolta» chiede l'RPE obbligatorio, registra l'attività su I
   const state = createState();
   const base = state.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
   state.tables.workouts.push({ ...base, id: "00000000-0000-4000-8000-000000000999", planned_date: "2026-10-09", title: "Corsa facile" });
+  onCalendar(state, "00000000-0000-4000-8000-000000000999", 799);
   await installMockBackend(page, state);
   await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
 
@@ -1178,6 +1179,7 @@ test("le sedute passate dicono l'esito con i minuti e l'RPE; lo storico conta le
       completion_ratio: 1.02, activity_minutes: 46, activity_meters: 8100, activity_load: 52, activity_rpe: 6 },
     { ...base, id: "00000000-0000-4000-8000-000000000992", planned_date: "2026-10-08", title: "Corsa saltata" }
   );
+  onCalendar(state, "00000000-0000-4000-8000-000000000992", 792);
   await installMockBackend(page, state);
   await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
 
@@ -1218,6 +1220,7 @@ test("riepilogo della settimana: piano, cifre in colonne fisse, svolte e intensi
     { ...base, id: "00000000-0000-4000-8000-000000000994", planned_date: "2026-10-08", title: "Corsa saltata" },
     { ...base, id: "00000000-0000-4000-8000-000000000995", planned_date: "2026-10-10", title: "Corsa di oggi" }
   );
+  onCalendar(state, "00000000-0000-4000-8000-000000000994", 794);
   await openPlan(page, state);
   const summary = page.locator(".week-summary");
   await expect(summary.locator(".week-meta")).toHaveText("Base autunnale, Carico");
