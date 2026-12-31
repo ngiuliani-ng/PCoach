@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.36.0] — 2026-12-31
+
 Il primo passo della riprogettazione: conta ciò che l'atleta aveva davvero sul calendario.
 
 ### Modificato
