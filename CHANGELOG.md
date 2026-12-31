@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.39.0] — 2026-12-31
+
 Feedback, Percorso e Storico nella nuova interfaccia (interruttore spento all'inizio).
 
 ### Aggiunto
