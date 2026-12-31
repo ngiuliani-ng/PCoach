@@ -5,25 +5,31 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { createState, installMockBackend } from "./mockBackend";
-import { SCREENS } from "./screens";
+import { ALL_SCREENS } from "./screens";
+import { withNextUi } from "./squadState";
+
+// Ogni schermata ha la sua pagina e il suo backend finto: si provano insieme.
+test.describe.configure({ mode: "parallel" });
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 for (const scheme of ["light", "dark"] as const) {
   test.describe(`axe, tema ${scheme === "light" ? "chiaro" : "scuro"}`, () => {
     test.use({ colorScheme: scheme });
-    for (const screen of SCREENS) {
+    for (const screen of ALL_SCREENS) {
       test(screen.name, async ({ page }) => {
         const state = createState();
         screen.state?.(state);
         await installMockBackend(page, state);
+        if (screen.next) await withNextUi(page);
         if (screen.noSession) await page.addInitScript(() => localStorage.clear());
         await page.goto(screen.url(state));
         await expect(page.locator("h1").first()).toBeVisible();
         await page.waitForTimeout(400);
         if (screen.prep) { await screen.prep(page); await page.waitForTimeout(300); }
         if (screen.name.includes("carico")) await expect(page.locator(".load-chart")).toBeVisible();
-        const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+        const axe = new AxeBuilder({ page }).withTags(WCAG_TAGS);
+        const results = await (screen.only ? axe.include(screen.only) : axe).analyze();
         const found = results.violations.map((v) => ({
           rule: v.id, impact: v.impact, help: v.help,
           nodes: v.nodes.slice(0, 5).map((n) => `${n.target.join(" ")} — ${n.failureSummary?.split("\n").slice(1, 3).join(" ")}`)

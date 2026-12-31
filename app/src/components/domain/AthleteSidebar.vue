@@ -6,18 +6,16 @@
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useAthletesStore } from "../../stores/athletes";
-import { useAuthStore } from "../../stores/auth";
 import { useTodoStore } from "../../stores/todo";
 import { CONNECTION_STATUS_LABELS, useConnectionStatus } from "../../composables/useConnectionStatus";
 import { disciplineLabel, formatDate, fullName, formatSigned, todayISO } from "../../constants";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { latestLoad } from "../../domain/loadChart";
-import { confirmLeaveProfile, confirmLeaveSettings } from "../../router";
+import { signOut } from "../../composables/useSignOut";
 import IconButton from "../ui/IconButton.vue";
 import { Settings, LogOut, UserPlus, ListTodo } from "lucide-vue-next";
 
 const athletes = useAthletesStore();
-const auth = useAuthStore();
 const todo = useTodoStore();
 const route = useRoute();
 const router = useRouter();
@@ -58,10 +56,6 @@ function go(location: Parameters<typeof router.push>[0], alreadyThere: boolean) 
   else void router.push(location);
 }
 
-async function onSignOut() {
-  if (!(await confirmLeaveProfile()) || !(await confirmLeaveSettings())) return;
-  await auth.signOut();
-}
 </script>
 
 <template>
@@ -125,7 +119,7 @@ async function onSignOut() {
         <IconButton label="Impostazioni" @click="go({ name: 'settings' }, route.name === 'settings')">
           <Settings :size="18" aria-hidden="true" />
         </IconButton>
-        <IconButton label="Esci" @click="onSignOut">
+        <IconButton label="Esci" @click="signOut">
           <LogOut :size="18" aria-hidden="true" />
         </IconButton>
       </div>

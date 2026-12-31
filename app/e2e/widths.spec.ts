@@ -2,7 +2,10 @@
 // né della pagina né di una sua parte, anche quando la barra di scorrimento è nascosta.
 import { expect, test, type Page } from "@playwright/test";
 import { createState, installMockBackend } from "./mockBackend";
-import { SCREENS } from "./screens";
+import { ALL_SCREENS } from "./screens";
+import { withNextUi } from "./squadState";
+
+test.describe.configure({ mode: "parallel" });
 
 const WIDTHS = [280, 320, 360, 390, 412, 480, 600, 768, 1024, 1440];
 
@@ -23,13 +26,14 @@ function scrollable(page: Page): Promise<string[]> {
   });
 }
 
-for (const screen of SCREENS) {
+for (const screen of ALL_SCREENS) {
   test(`nessuno scorrimento orizzontale: ${screen.name}`, async ({ page }) => {
     const state = createState();
     // I numeri su «Feedback» e «Anomalie» allargano le tab: il caso peggiore.
     (state.tables.workouts[0] as Record<string, unknown>).needs_review = "Durata oltre il massimo del giorno.";
     screen.state?.(state);
     await installMockBackend(page, state);
+    if (screen.next) await withNextUi(page);
     if (screen.noSession) await page.addInitScript(() => localStorage.clear());
     await page.goto(screen.url(state));
     await expect(page.locator("h1").first()).toBeVisible();

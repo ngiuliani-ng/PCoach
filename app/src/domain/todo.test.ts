@@ -64,6 +64,24 @@ describe("pagina «Da fare» (D-01)", () => {
   });
 });
 
+describe("voci corrette con la nuova interfaccia (ADR 0091)", () => {
+  it("una bozza di un giorno passato non è più da approvare", () => {
+    const draft = (planned_date: string) => ({ id: planned_date, athlete_id: "A", planned_date, title: "Corsa", status: "draft", needs_review: null });
+    expect(buildTodo(base({ workouts: [draft("2026-10-09")] }))).toEqual([]);
+    expect(buildTodo(base({ workouts: [draft("2026-10-10")] }))[0].items[0].key).toBe("drafts");
+  });
+
+  it("il solo Sweet Spot diverso ha il suo titolo; la CSS mancante apre il nuoto", () => {
+    const check = (zone_problems: string[]) => [{ athlete_id: "A", checked_at: "2026-10-10T08:20:00Z", key_status: "valid", zone_problems, threshold_problems: [] }];
+    const ss = "Bici, SS: 84-97% in PCoach, 88-94% su Intervals.icu";
+    expect(buildTodo(base({ checks: check([ss]) }))[0].items[0].title).toBe("Sweet Spot diverso da Intervals.icu");
+    expect(buildTodo(base({ checks: check([ss, "Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu"]) }))[0].items[0].title).toBe("Zone diverse da Intervals.icu");
+    const swim = base();
+    Object.assign(swim.athletes[0].profile as object, { disciplines: [{ sport: "swimming" }], physiological_thresholds: {} });
+    expect(buildTodo(swim)[0].items[0].links[0].to).toMatchObject({ query: { sezione: "sec-soglie", disciplina: "swimming" } });
+  });
+});
+
 describe("piani e gare in «Da fare» (ADR 0076)", () => {
   const plan = (end_date: string | null, weeks_meta: unknown[] = []) => [{ athlete_id: "A", end_date, weeks_meta: weeks_meta as never }];
   const only = (over: Partial<TodoInput>) => buildTodo(base({ athletes: [base().athletes[0]], ...over }))[0]?.items ?? [];

@@ -4,7 +4,7 @@
 // Cronologia con hash: GitHub Pages non riscrive i percorsi, un ricaricamento su /PCoach/atleta/...
 // darebbe 404.
 import { createRouter, createWebHashHistory, type RouteLocationNormalized, type Router } from "vue-router";
-import TodoPage from "./components/domain/TodoPage.vue";
+import HomePage from "./components/shell/HomePage.vue";
 import AthleteEditor from "./components/domain/AthleteEditor.vue";
 import SettingsPanel from "./components/domain/SettingsPanel.vue";
 import { useAthletesStore } from "./stores/athletes";
@@ -14,14 +14,22 @@ import { choiceDialog } from "./composables/useConfirmDialog";
 import { showResultToast } from "./composables/useToast";
 import { useZoneChange } from "./composables/useZoneChange";
 import { saveSettings } from "./composables/useSettingsSave";
+import { nextUi } from "./composables/useNextUi";
 import { fullName } from "./constants";
 
 export type AthleteTab = "panoramica" | "piano" | "feedback" | "profilo" | "anomalie";
 
 export const router = createRouter({
   history: createWebHashHistory(),
+  // Nuova interfaccia: una pagina nuova si apre dall'inizio, «indietro» torna dov'era. I link a una sezione o a un
+  // feedback portano da soli al loro punto; le viste dello stesso atleta le sposta AthleteEditor.
+  scrollBehavior(to, from, saved) {
+    if (!nextUi.value || to.query.sezione || to.query.feedback) return false;
+    if (to.name === from.name && to.params.id === from.params.id) return false;
+    return saved ?? { top: 0 };
+  },
   routes: [
-    { path: "/", name: "home", component: TodoPage },
+    { path: "/", name: "home", component: HomePage },
     { path: "/impostazioni", name: "settings", component: SettingsPanel },
     { path: "/atleta/nuovo", name: "new-athlete", component: AthleteEditor },
     { path: "/atleta/:id/:tab(panoramica|piano|feedback|profilo|anomalie)?", name: "athlete", component: AthleteEditor },

@@ -100,6 +100,9 @@ export const TODO_PLAN_DAYS = 7;
 /** Le sedute non inviate contano se cadono entro questi giorni (ADR 0082). */
 export const TODO_SEND_DAYS = 14;
 
+/** Il controllo salva la SS insieme alle zone («Bici, SS: …»), ma ferma solo le sedute che la usano (ADR 0063). */
+export const isSweetSpotProblem = (problem: string) => /, SS:/.test(problem);
+
 const athleteRoute = (id: string, tab: string, query?: Record<string, string>): RouteLocationRaw => ({ name: "athlete", params: { id, tab }, query });
 const workoutText = (w: TodoWorkout) => `${formatDate(w.planned_date, false)}, ${w.title || "Seduta senza nome"}`;
 const ORDER = { err: 0, warn: 1, info: 2 } as const;
@@ -134,7 +137,7 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
         links: [{ text: "Cambia la chiave nel Profilo", to: athleteRoute(a.id, "profilo", { sezione: "sec-intervals" }) }] });
     } else if (check?.key_status === "valid") {
       if (check.zone_problems.length) {
-        items.push({ key: "icu-zones", tone: "warn", title: "Zone diverse da Intervals.icu", detail: check.zone_problems.join("; "),
+        items.push({ key: "icu-zones", tone: "warn", title: check.zone_problems.every(isSweetSpotProblem) ? "Sweet Spot diverso da Intervals.icu" : "Zone diverse da Intervals.icu", detail: check.zone_problems.join("; "),
           links: [{ text: "Sistemale nelle Anomalie", to: athleteRoute(a.id, "anomalie") }] });
       }
       if (check.threshold_problems.length) {
@@ -145,7 +148,7 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
 
     // Scheda: soglie mancanti.
     for (const m of missingThresholds(a.profile)) {
-      items.push({ key: `missing-${m}`, tone: "warn", title: `Manca ${m}`, links: [{ text: "Aggiungila nel Profilo", to: athleteRoute(a.id, "profilo", { sezione: "sec-soglie" }) }] });
+      items.push({ key: `missing-${m}`, tone: "warn", title: `Manca ${m}`, links: [{ text: "Aggiungila nel Profilo", to: athleteRoute(a.id, "profilo", { sezione: "sec-soglie", disciplina: m.includes("nuoto") ? "swimming" : "running" }) }] });
     }
 
     // Piano da fare e gare cambiate (ADR 0076): aprono il dialogo giusto, non generano nulla.
@@ -200,7 +203,8 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
         links: toVerify.map((w) => ({ text: workoutText(w), to: athleteRoute(a.id, "piano", { seduta: w.id }) }))
       });
     }
-    const drafts = mine.filter((w) => w.status === "draft" && !w.needs_review && w.planned_date <= addDaysISO(today, TODO_DRAFT_DAYS)).sort((x, y) => x.planned_date.localeCompare(y.planned_date));
+    // Una bozza di un giorno passato non si può più approvare per tempo: non è una cosa da fare.
+    const drafts = mine.filter((w) => w.status === "draft" && !w.needs_review && w.planned_date >= today && w.planned_date <= addDaysISO(today, TODO_DRAFT_DAYS)).sort((x, y) => x.planned_date.localeCompare(y.planned_date));
     if (drafts.length) {
       items.push({
         key: "drafts", tone: "info",

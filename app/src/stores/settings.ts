@@ -89,6 +89,8 @@ export const useSettingsStore = defineStore("settings", {
         supabase.rpc("claude_key_configured")
       ]);
       if (error) return;
+      // Nuovo accesso dopo una sessione scaduta: le modifiche in corso restano.
+      if (this.loaded && this.isDirty) return;
       const fallback = defaults();
       const row = (data ?? {}) as Record<string, unknown> & Partial<AppSettings>;
       const planPrefs = row.plan_generation_prompt_template;

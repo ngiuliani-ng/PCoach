@@ -32,7 +32,8 @@ export const useAuthStore = defineStore("auth", {
     },
     async signIn(email: string, password: string): Promise<{ ok: boolean; message: string }> {
       if (!configured || !supabase) {
-        return { ok: false, message: "Impossibile accedere: Supabase non configurato." };
+        this.error = "Impossibile accedere: Supabase non configurato.";
+        return { ok: false, message: this.error };
       }
       this.error = null;
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });

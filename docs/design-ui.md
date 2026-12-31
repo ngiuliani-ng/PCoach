@@ -11,6 +11,8 @@ PCoach è uno strumento di lavoro per un coach di endurance, non una vetrina. Le
 - **Ogni colore ha un solo significato**: l'accento indica l'azione primaria e la selezione; i colori di zona indicano solo le zone; i colori semantici solo errori e avvisi; le serie del grafico non riusano nessuno di questi.
 - **Struttura, non decorazione**: niente stringhe di metadati unite da punti mediani, niente etichette in maiuscolo, niente numerazioni ("Disciplina 1") per elementi che non sono una sequenza. Le unità si intitolano con il loro contenuto (la disciplina, il nome dell'evento, la data della rilevazione).
 
+Con l'interruttore «Nuova interfaccia» acceso valgono le regole di [Nuova interfaccia](#nuova-interfaccia), che per la parte già rifatta sostituiscono queste.
+
 ## Design token
 
 Variabili CSS definite in `app/src/styles/tokens.css`, con tema chiaro in `:root` e tema scuro quando il sistema lo chiede (`@media (prefers-color-scheme: dark)` su `:root:not([data-theme="light"])`); `data-theme="light"` o `data-theme="dark"` sul root forzano un tema. Ogni blocco dichiara `color-scheme` (`light` o `dark`), così date, menu, caselle e barre di scorrimento native seguono il tema della pagina.
@@ -363,7 +365,29 @@ Tab «Feedback» della scheda (`WeeklyReviews.vue`, con una settimana per `Feedb
   - «Modelli di zone»: un selettore a segmenti sceglie la misura («Potenza bici», «FC bici», «Passo corsa», «Passo nuoto»; sotto i 480px su due righe) e si vede una misura alla volta, con l'unità dei limiti («Bici, potenza: limiti in % dell'FTP»). Per ogni sistema (5 e 7 zone, il nuoto solo 7) un preset o limiti propri. Sotto i limiti, la riga «Intensità: bassa Z1-Z2, media Z3-Z4, alta Z5-Z7», calcolata dal vivo dai limiti ([decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)). Con la potenza della bici, sotto i due modelli, i limiti dello Sweet Spot («SS da», «SS fino a»), unici per 5 e 7 zone. Le fonti dei modelli sono nella guida della sezione. Le intensità non si impostano a parte. Salvare modelli cambiati chiede conferma, perché cambiano la durata stimata delle sedute a distanza per tutti gli atleti; la conferma arriva solo se i limiti sono validi. Un limite non valido apre la sezione e seleziona la misura che lo contiene, e a sezione chiusa il riepilogo dice «Un limite non è valido» in `--warning`.
 
   Ogni sezione ha il suo «Ripristina…», che chiede conferma solo se ci sono valori personalizzati.
+- **«Nuova interfaccia»**, in cima, prima delle sezioni: una casella che vale subito e solo su questo dispositivo ([decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md)). Con l'interruttore acceso «Esci» è in fondo alla pagina.
 - **Informazioni**: versione, build e data, versione del server; nessun pulsante e nessuna nota di rilascio ([decisioni/0036](decisioni/0036-versione-dell-app-e-rilasci.md)).
 
 Nel Profilo, la sezione Metodologia ha lo schema di carico e scarico come due selettori («Settimane di carico» 1-8, «Settimane di scarico» 1-4; un valore salvato non riconosciuto è segnalato) e i tre campi della progressione del carico.
 
+## Nuova interfaccia
+
+Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui` sulla pagina; stile in `app/src/styles/next.css`, decisione in [decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md). Sono rifatte la cornice e la pagina iniziale. Le altre pagine conservano la loro struttura e prendono colori e caratteri nuovi, perché i nomi di `tokens.css` puntano a quelli di `next.css`.
+
+**Colori.** Inchiostro (`--ink`), grigio (`--gray`), due fondi (`--paper`, `--panel`), filetti (`--line`) e bordi dei controlli (`--edge`). `--red` solo per ciò che non funziona, sempre con `TriangleAlert` e il testo. Le zone sono l'unico altro colore. Tema chiaro e scuro come in [Design token](#design-token).
+
+**Caratteri.** Sofia Sans per il testo (`--font-text`), Sofia Sans Semi Condensed per titoli, nomi e numeri grandi (`--font-title`), dai pacchetti `@fontsource-variable` e serviti dall'app. Cinque misure: 14, 15, 17, 20 e 28 px. Zona da toccare di almeno 44 px, raggio 4 px.
+
+**Cornice** (`AppShell.vue`):
+- testata di 80 px: il segno e «Squadra» nella pagina iniziale, «‹ Squadra» e il nome altrove. Il nome apre il menu degli atleti, in ordine alfabetico e senza numeri, con «Nuovo atleta» e «Impostazioni»; cambiando atleta si resta sulla stessa vista, che riparte dall'inizio. Le discipline restano sotto la testata anche sul telefono;
+- a destra un solo pulsante principale, pieno in Squadra e contornato sulle pagine di un atleta. Con modifiche da salvare c'è «Salva» al suo posto. Porta dove si agisce e non esegue nulla. Salta la cosa già aperta: per questo nel Piano la settimana scelta a mano resta nell'indirizzo;
+- sotto i 1001 px le viste «Tutti» e «Da fare» sono una barra in basso; sotto i 760 px anche il pulsante è in basso, sopra la barra, e la testata scorre via con la pagina;
+- senza rete, o se il server non risponde, una riga sotto la testata lo dice e restano gli ultimi dati letti.
+
+**Squadra** (`SquadPage.vue`, regole in `domain/squad.ts`): una tabella con una riga per atleta.
+- Colonne: Svolte, In parte e Senza attività della settimana conclusa, scritta sopra; Forma, con la data se il dato ha più di due giorni; Giorni alla gara A, o «B dom» nei sette giorni prima di una gara B che viene prima della A; Da fare. Una cella vuota vuol dire zero o niente. La (i) accanto ad «Atleta» spiega colonne e ordine.
+- «Da fare» mostra una sola etichetta di due o tre parole. «+2» apre l'elenco con le frasi intere e i link; «tutte» c'è quando una sola voce raccoglie più sedute.
+- La riga è un solo link verso la prima cosa da fare, o verso la scheda se non c'è niente. Uno spazio separa i gruppi: oggi e domani, feedback, il resto, chi è a posto (con il nome più leggero).
+- Sul telefono la riga ha nome e numeri, e sotto l'etichetta e «gara 48 g».
+
+**Elenchi e spiegazioni accanto al pulsante** (`PopMenu.vue`): usano il popover del browser, si chiudono con Esc, con un tocco fuori, cambiando pagina o uscendo con Tab; con le frecce si passa da una voce all'altra.

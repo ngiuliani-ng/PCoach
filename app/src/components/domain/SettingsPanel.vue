@@ -13,6 +13,9 @@ import { confirmDialog } from "../../composables/useConfirmDialog";
 import { saveSettings } from "../../composables/useSettingsSave";
 import { useSections, scrollToSection } from "../../composables/useSections";
 import { useQueryLayer } from "../../composables/useQueryLayer";
+import { nextUi, setNextUi } from "../../composables/useNextUi";
+import { signOut } from "../../composables/useSignOut";
+import { LogOut } from "lucide-vue-next";
 import { DEFAULT_PLAN_PREFERENCES, formatDate } from "../../constants";
 import { SUPPORTED_MODELS } from "@shared/claude/models.ts";
 import { DEFAULT_LOAD_RULES, LOAD_RULE_KEYS, validateLoadRules, type LoadRules } from "../../domain/loadRules";
@@ -85,6 +88,12 @@ const SECTIONS = [
 ];
 // Sezioni sempre chiuse all'arrivo (scelta del coach): i riepiloghi dicono cosa c'e' dentro.
 const sections = useSections();
+/** Cambia la cornice e la pagina si rimonta: il fuoco torna sulla casella. */
+async function onSwitch(on: boolean) {
+  setNextUi(on);
+  await nextTick();
+  document.getElementById("next-ui-switch")?.focus();
+}
 const go = (id: string) => scrollToSection(id, sections.reveal, nextTick);
 // Link a una sezione (?sezione=…): apre la sezione indicata e la porta in vista.
 const route = useRoute();
@@ -180,7 +189,12 @@ async function onSave() {
 
 <template>
   <div class="form-wrap">
-    <header class="page-header">
+    <!-- Nuova interfaccia (ADR 0091): titolo e «Salva» stanno nella testata comune. -->
+    <template v-if="nextUi">
+      <Teleport defer to="#shell-status"><SaveStatus :state="settings.isDirty ? 'unsaved' : 'saved'" :text="settings.isDirty ? 'Modifiche non salvate' : 'Impostazioni salvate'" /></Teleport>
+      <Teleport v-if="settings.isDirty" defer to="#shell-actions"><button type="button" class="primary" @click="onSave">Salva</button></Teleport>
+    </template>
+    <header v-else class="page-header">
       <h1>Impostazioni</h1>
       <div class="page-header-actions">
         <!-- «Salva», come nel Profilo: il titolo della pagina dice gia' che cosa si salva. -->
@@ -191,6 +205,11 @@ async function onSave() {
         <SaveStatus v-else state="saved" text="Impostazioni salvate" />
       </div>
     </header>
+    <!-- Vale subito e solo su questo dispositivo: non fa parte delle impostazioni da salvare. -->
+    <div class="next-ui-switch">
+      <label class="checkbox-line"><input id="next-ui-switch" type="checkbox" :checked="nextUi" @change="onSwitch(($event.target as HTMLInputElement).checked)" aria-describedby="next-ui-note" /> Nuova interfaccia</label>
+      <p id="next-ui-note" class="helper-text">Solo su questo dispositivo. Per ora: aspetto, navigazione e pagina iniziale.</p>
+    </div>
     <SectionNav :sections="SECTIONS" @go="go" />
 
     <PageSection id="imp-claude" title="Claude e generazione" :open="sections.isOpen('imp-claude')" :summary="claudeSummary"
@@ -294,6 +313,8 @@ async function onSave() {
         </dd>
       </dl>
     </PageSection>
+
+    <button v-if="nextUi" type="button" class="secondary sign-out" @click="signOut"><LogOut :size="18" aria-hidden="true" />Esci</button>
 
     <GuidePanel v-if="guideKey" :key="guideKey" :guide-key="guideKey" @close="guideLayer.close()" />
   </div>

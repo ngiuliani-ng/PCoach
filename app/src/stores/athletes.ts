@@ -25,6 +25,9 @@ function generateAthleteId(existingIds: string[]): string {
   return id;
 }
 
+/** Cambia a ogni «Esci»: una lettura di prima non vale piu'. */
+let session = 0;
+
 export const useAthletesStore = defineStore("athletes", {
   state: () => ({
     athletes: {} as Record<string, AthleteTrainingProfile>,
@@ -77,7 +80,9 @@ export const useAthletesStore = defineStore("athletes", {
   actions: {
     async loadAthletesFromSupabase() {
       if (!supabase) return;
+      const mine = session;
       const { data, error } = await supabase.from("athletes").select("id, data, updated_at");
+      if (mine !== session) return; // nel frattempo si e' usciti: i dati non tornano in memoria
       if (error) {
         if (!this.loaded) this.loadError = "Non riesco a leggere gli atleti: controlla la connessione e riprova.";
         return;
@@ -105,6 +110,16 @@ export const useAthletesStore = defineStore("athletes", {
         this.loadAthletesFromSupabase().catch(() => {});
       }, 15000);
     },
+    stopPolling() {
+      if (this.pollHandle) clearInterval(this.pollHandle);
+      this.pollHandle = null;
+    },
+    /** «Esci»: via i dati dalla memoria, anche quelli di una lettura gia' partita. */
+    forget() {
+      session++;
+      this.stopPolling();
+      this.$reset();
+    },
     async init() {
       this.dbAvailable = false;
       if (!configured || !supabase) {
@@ -112,7 +127,9 @@ export const useAthletesStore = defineStore("athletes", {
         return;
       }
       try {
+        const mine = session;
         await this.loadAthletesFromSupabase();
+        if (mine !== session) return;
         this.dbAvailable = true;
         this.startPolling();
       } catch {

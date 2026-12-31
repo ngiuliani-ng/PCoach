@@ -8,6 +8,8 @@ import { useReviewsStore } from "./stores/reviews";
 import { useAuthStore } from "./stores/auth";
 import { useTodoStore } from "./stores/todo";
 import { useMobileSidebar } from "./composables/useMobileSidebar";
+import { nextUi } from "./composables/useNextUi";
+import AppShell from "./components/shell/AppShell.vue";
 import AthleteSidebar from "./components/domain/AthleteSidebar.vue";
 import LoginView from "./components/domain/LoginView.vue";
 import ToastHost from "./components/ui/ToastHost.vue";
@@ -48,7 +50,7 @@ watch(
       athletes.init();
       settings.load();
       void todo.refresh();
-    }
+    } else athletes.stopPolling();
   },
   { immediate: true }
 );
@@ -59,7 +61,7 @@ const TAB_TITLES: Record<string, string> = { panoramica: "Panoramica", piano: "P
 watchEffect(() => {
   const parts: string[] = [];
   if (!auth.loading && !auth.isAuthenticated) parts.push("Accesso");
-  else if (route.name === "home") parts.push("Da fare");
+  else if (route.name === "home") parts.push(nextUi.value ? "Squadra" : "Da fare");
   else if (route.name === "settings") parts.push("Impostazioni");
   else if (route.name === "new-athlete") parts.push("Nuovo atleta");
   else if (route.name === "athlete") {
@@ -106,6 +108,11 @@ onBeforeUnmount(() => {
     <p>Caricamento…</p>
   </div>
   <LoginView v-else-if="!auth.isAuthenticated" />
+  <template v-else-if="nextUi">
+    <AppShell><RouterView /></AppShell>
+    <ToastHost />
+    <ConfirmDialog />
+  </template>
   <div v-else class="app">
     <button
       v-show="!mobileSidebarOpen"

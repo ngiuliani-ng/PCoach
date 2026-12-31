@@ -79,7 +79,14 @@ Il nuoto non ha un sistema di zone proprio nella scheda: le sue sedute e il suo 
 
 ## Pagina «Da fare»
 
-Chiave, zone e soglie rispetto a Intervals.icu arrivano dall'ultimo controllo, ogni 30 minuti o all'apertura della scheda ([decisioni/0037](decisioni/0037-controllo-periodico-degli-atleti.md)): una modifica fatta direttamente su Intervals.icu compare nella pagina iniziale entro mezz'ora. Se il coach salva una scheda aperta da prima di un giro, il carico torna a quello di poco prima fino al giro successivo.
+Chiave, zone e soglie rispetto a Intervals.icu arrivano dall'ultimo controllo, ogni 30 minuti o all'apertura della scheda ([decisioni/0037](decisioni/0037-controllo-periodico-degli-atleti.md)): una modifica fatta direttamente su Intervals.icu compare nella pagina iniziale entro mezz'ora; una fatta in PCoach, subito. Se il coach salva una scheda aperta da prima di un giro, il carico torna a quello di poco prima fino al giro successivo.
+
+## Nuova interfaccia
+
+Finché è dietro l'interruttore ([decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md)):
+- si accende su ogni dispositivo, e con la memoria del browser non disponibile vale fino alla chiusura della pagina;
+- sono nuove solo la cornice e la pagina iniziale: le pagine di un atleta, «Nuovo atleta» e le Impostazioni hanno ancora la struttura di prima;
+- le cose da fare hanno due insiemi di regole, uno per pagina iniziale.
 
 ## Versione del server
 

@@ -12,6 +12,27 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+La base della nuova interfaccia e la pagina «Squadra», dietro un interruttore spento.
+
+### Aggiunto
+- Impostazioni › «Nuova interfaccia», spenta all'inizio e solo per il dispositivo in uso: aspetto, navigazione e pagina iniziale nuovi, e dentro le pagine di prima — il coach la prova quando vuole, e l'app di tutti i giorni non cambia — docs: design-ui, architettura, decisioni/0091.
+- «Squadra», la pagina iniziale della nuova interfaccia: per ogni atleta la settimana conclusa, la forma, la gara e una sola etichetta su che cosa fare, le altre dietro «+2» — si capisce a colpo d'occhio chi aspetta il coach — docs: design-ui, decisioni/0091.
+- Nella nuova interfaccia un solo pulsante principale porta alla prossima cosa da fare, un atleta dopo l'altro, senza eseguire nulla — meno passaggi il lunedì — docs: design-ui, decisioni/0091.
+
+### Corretto
+- Una bozza con il giorno passato non resta più in «Da fare» — non c'era modo di toglierla se non eliminandola — docs: decisioni/0091.
+- «Manca la CSS» apre le soglie del nuoto — apriva quelle della corsa — docs: nessuno.
+- Se è diverso solo lo Sweet Spot, «Da fare» lo dice — parlava di zone diverse — docs: nessuno.
+- Dopo una correzione di soglie o zone «Da fare» si aggiorna subito — restava com'era fino a 30 minuti — docs: limiti-roadmap.
+- Il link a un feedback appena preparato lo apre anche se la scheda era già aperta — non succedeva nulla — docs: nessuno.
+- «Esci» toglie i dati dalla memoria e ferma la rilettura periodica — restavano nella pagina di accesso — docs: sicurezza, decisioni/0091.
+- Con la sessione scaduta, le modifiche non salvate nelle Impostazioni restano dopo il nuovo accesso — si perdevano — docs: decisioni/0091.
+- L'accesso senza un database configurato dice il motivo — il pulsante sembrava non funzionare — docs: nessuno.
+
+### Interno
+- Caratteri `@fontsource-variable/sofia-sans` e `sofia-sans-semi-condensed` 6.0.1 (licenza OFL), serviti dall'app — nessuna richiesta ad altri siti — docs: design-ui.
+- Prove di Squadra e cornice (`squad.spec.ts`, `squad.test.ts`); accessibilità e larghezze ripetute con la nuova interfaccia — docs: sviluppo-deploy.
+
 ## [1.36.0] — 2026-12-31
 
 Il primo passo della riprogettazione: conta ciò che l'atleta aveva davvero sul calendario.

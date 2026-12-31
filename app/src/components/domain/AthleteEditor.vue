@@ -35,6 +35,7 @@ import SectionNav from "../ui/SectionNav.vue";
 import GuidePanel from "../ui/GuidePanel.vue";
 import { useSections, scrollToSection } from "../../composables/useSections";
 import { useQueryLayer } from "../../composables/useQueryLayer";
+import { nextUi } from "../../composables/useNextUi";
 import { closeMobileSidebarFor } from "../../composables/useMobileSidebar";
 import { isGuideKey, type GuideKey } from "../../help/guide";
 import {
@@ -108,9 +109,10 @@ function selectTab(key: Tab) {
   tab.value = key;
   void nextTick(() => {
     const bar = tabsBar.value;
-    const header = document.querySelector<HTMLElement>(".page-header");
+    const header = document.querySelector<HTMLElement>(".page-header, .nx-top");
     if (!bar || !header) return;
-    if (bar.getBoundingClientRect().top < header.getBoundingClientRect().bottom) bar.scrollIntoView({ block: "start", behavior: "auto" });
+    // Sul telefono la testata nuova scorre via con la pagina: conta il bordo dello schermo.
+    if (bar.getBoundingClientRect().top < Math.max(0, header.getBoundingClientRect().bottom)) bar.scrollIntoView({ block: "start", behavior: "auto" });
   });
 }
 function onTabKeydown(event: KeyboardEvent) {
@@ -134,14 +136,20 @@ const sections = useSections();
 const { isOpen, toggle, reveal } = sections;
 watch(() => route.params.id ?? route.name, () => sections.closeAll());
 async function goToSection(sectionId: string) {
-  tab.value = "profilo";
+  // Dal Profilo già aperto l'indirizzo resta com'è: con ?sezione= il pulsante della testata sa che si è già qui.
+  if (tab.value !== "profilo") tab.value = "profilo";
   await scrollToSection(sectionId, reveal, nextTick);
 }
+/** Soglie: la disciplina mostrata. La scelgono anche le anomalie e i link di «Da fare». */
+const thresholdSport = ref<ThresholdSport>("running");
 // Link a una sezione del Profilo (?sezione=…, dalla pagina «Da fare»): la apre e la porta in vista.
 watch(
-  [ready, () => route.query.sezione],
+  [ready, () => route.query.sezione, () => route.query.disciplina, () => route.params.id],
   async ([ok, id]) => {
     if (!ok || typeof id !== "string" || !PROFILE_SECTIONS.some((s) => s.id === id)) return;
+    // «Manca la CSS» apre le soglie del nuoto, non quelle della corsa.
+    const sport = route.query.disciplina;
+    if (sport === "running" || sport === "cycling" || sport === "swimming") thresholdSport.value = sport;
     await goToSection(id);
   },
   { immediate: true }
@@ -169,8 +177,6 @@ const nextEvent = computed(() => {
   return e ? { ...e, days: daysBetween(today, e.date!) } : null;
 });
 
-// ---------- Soglie: la disciplina mostrata (la scelgono anche le anomalie) ----------
-const thresholdSport = ref<ThresholdSport>("running");
 // Schema di carico e scarico non riconosciuto: la sezione Metodologia lo segnala e si apre da sola.
 const loadPatternInvalid = computed(() => !parseLoadPattern(profile.value.methodology_preferences.load_deload_pattern));
 
@@ -321,7 +327,14 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
     <p v-else>Caricamento…</p>
   </div>
   <div class="form-wrap" v-else>
-    <header class="page-header">
+    <!-- Nuova interfaccia (ADR 0091): nome e azioni stanno nella testata comune. -->
+    <template v-if="nextUi">
+      <Teleport defer to="#shell-status"><SaveStatus :state="saveStatus.state" :text="saveStatus.text" /></Teleport>
+      <Teleport v-if="athletes.isDirty" defer to="#shell-actions">
+        <button type="button" class="primary" :aria-label="tab === 'profilo' ? undefined : 'Salva il profilo'" @click="onSave">Salva</button>
+      </Teleport>
+    </template>
+    <header v-else class="page-header">
       <h1>{{ fullName(profile.identity) || "Nuovo atleta" }}</h1>
       <div class="page-header-actions">
         <!-- Salva i dati del Profilo: fuori da quella vista compare solo se ci sono modifiche da salvare. -->
@@ -341,8 +354,9 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
       Questa scheda è stata modificata altrove.
       <button type="button" class="link-btn" @click="onReloadRemote">Ricarica i dati più recenti</button>
     </p>
-    <!-- Su telefono niente riga: le tab restano in alto (audit UX-05), le discipline sono nella sidebar. -->
-    <p v-if="disciplinesText" class="page-sub wide-only">{{ disciplinesText }}</p>
+    <!-- Su telefono niente riga: le tab restano in alto (audit UX-05), le discipline sono nella sidebar. Nella nuova
+         interfaccia la sidebar non c'e', e la riga resta. -->
+    <p v-if="disciplinesText" class="page-sub" :class="{ 'wide-only': !nextUi }">{{ disciplinesText }}</p>
 
     <div
       ref="tabsBar"
@@ -422,12 +436,12 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
 
     <!-- ===================== Feedback ===================== -->
     <div v-if="tab === 'feedback'" id="panel-feedback" role="tabpanel" aria-labelledby="tab-feedback">
-      <FeedbackTab v-if="athletes.currentId" :athlete-id="athletes.currentId" />
+      <FeedbackTab v-if="athletes.currentId" :key="athletes.currentId" :athlete-id="athletes.currentId" />
     </div>
 
     <!-- ===================== Piano ===================== -->
     <div v-if="tab === 'piano'" id="panel-piano" role="tabpanel" aria-labelledby="tab-piano">
-      <PlanTab v-if="athletes.currentId" @go-profile="goToSection" />
+      <PlanTab v-if="athletes.currentId" :key="athletes.currentId" @go-profile="goToSection" />
       <p v-else class="helper-text">Salva la scheda per pianificare le sedute.</p>
     </div>
 

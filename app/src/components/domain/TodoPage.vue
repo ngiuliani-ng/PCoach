@@ -1,15 +1,14 @@
 <script setup lang="ts">
 // Pagina iniziale «Da fare» (decisione del coach D-01): per ogni atleta cio' che chiede un'azione, con
 // il link al punto esatto. Prima cio' che e' fallito, poi cio' che va sistemato, poi le approvazioni.
-import { onMounted } from "vue";
 import { useAthletesStore } from "../../stores/athletes";
 import { useTodoStore } from "../../stores/todo";
 import LoadError from "../ui/LoadError.vue";
 import { CircleAlert, CircleCheck, Clock, TriangleAlert } from "lucide-vue-next";
 
 const athletes = useAthletesStore();
+// Si legge all'accesso e a ogni cambio di pagina (App.vue).
 const todo = useTodoStore();
-onMounted(() => void todo.refresh());
 
 const ICONS = { err: CircleAlert, warn: TriangleAlert, info: Clock };
 

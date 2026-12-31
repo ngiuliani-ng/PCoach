@@ -41,6 +41,7 @@ app/
     components/
       ui/        Componenti generici riutilizzabili (toast, dialog di conferma, IconButton, sezioni comprimibili, indice, guida, stato del salvataggio, ...)
       domain/    Componenti specifici del dominio PCoach (scheda atleta, sidebar, grafico carico, ...)
+      shell/     Cornice della nuova interfaccia (AppShell.vue) e scelta della pagina iniziale (HomePage.vue)
     composables/ Logica riutilizzabile con stato reattivo (toast, dialog di conferma, stato mobile sidebar, invio del piano, livelli nella query dell'URL, ...)
     constants.ts Opzioni condivise tra componenti (discipline, obiettivi, ...), prompt predefiniti e helper di presentazione (formatDate, formatSigned, icone ed etichette delle discipline)
     domain/      Funzioni pure delle sedute (e test dei moduli condivisi del feedback): calendario e vincoli di disponibilità, settimane e ciclo di carico, minuti di ogni settimana e riallineamento delle sedute, storico di allenamento, avvisi sul piano, invio di un periodo a Intervals.icu, lettura della proposta di Claude e differenze di una rigenerazione, stati derivati
@@ -49,7 +50,7 @@ app/
     help/        fieldHelp.ts: testi d'aiuto dei campi, con cosa va a Claude; guide.ts: la guida di ogni gruppo di dati e «Come si fa un piano» (verificati da fieldHelp.test.ts)
     version.ts   Versione, commit e data della build (iniettati da vite.config.ts, ADR 0036)
     schema/      athlete_profile.schema.json (sorgente di verità, vedi modello-dati.md), types.generated.ts (generato, non modificare a mano)
-    styles/      tokens.css (variabili di design), base.css (stili globali)
+    styles/      tokens.css (variabili di design), base.css (stili globali), next.css (nuova interfaccia, solo con la classe `next-ui`)
   public/
     favicon.png             Favicon del browser (PNG circolare 32×32)
     icons/                  Icone PNG per la PWA (circolari 192×192 e 512×512)
@@ -101,6 +102,10 @@ Nessuna chiamata di rete viene fatta direttamente nei componenti `.vue`: ogni ac
 ```
 App.vue
   ├─ LoginView.vue              (form email+password, mostrato se non autenticato)
+  ├─ (autenticato, «Nuova interfaccia» accesa: composables/useNextUi.ts)
+  │  └─ shell/AppShell.vue        (testata con il menu degli atleti, pulsante principale, viste di Squadra, avviso di rete;
+  │       │                        riceve «Salva» e lo stato del salvataggio in #shell-actions e #shell-status)
+  │       └─ <RouterView>         (le stesse pagine di sotto; la rotta «/» mostra domain/SquadPage.vue)
   └─ (autenticato)
      ├─ domain/AthleteSidebar.vue
      │    ├─ «Da fare» con il contatore globale, "Nuovo atleta" + lista atleti (nome, discipline e ultimo TSB)
@@ -141,7 +146,8 @@ App.vue
      │    │    ├─ domain/ProfileTrainingStatus.vue, ProfileGoals.vue, ProfileConstraints.vue, ProfileMethodology.vue
      │    │    └─ note libere ed esporta/elimina, direttamente nell'editor
      │    └─ Anomalie: domain/AnomaliesTab.vue  (elenco da useAthleteAnomalies)
-     ├─ domain/TodoPage.vue       (/: «Da fare» per tutti gli atleti, da stores/todo.ts e domain/todo.ts)
+     ├─ shell/HomePage.vue        (/: domain/TodoPage.vue, da stores/todo.ts e domain/todo.ts; con la nuova interfaccia
+     │                             domain/SquadPage.vue, da stores/todo.ts e domain/squad.ts)
      └─ domain/SettingsPanel.vue  (/impostazioni: Claude e generazione, feedback settimanale, Avanzate, Informazioni)
   ui/ConfirmDialog.vue + ui/ToastHost.vue  (montati una volta in App.vue, pilotati da composables condivisi)
 ```
@@ -156,7 +162,7 @@ Il drawer della sidebar su mobile (backdrop cliccabile, Esc, scroll-lock, gestio
 
 | Rotta | Pagina |
 |---|---|
-| `#/` | «Da fare» per tutti gli atleti |
+| `#/` | «Da fare» per tutti gli atleti; con la nuova interfaccia «Squadra», con `?filtro=da-fare` per vedere solo chi ha qualcosa da fare |
 | `#/impostazioni` | Impostazioni |
 | `#/atleta/nuovo` | bozza di un nuovo atleta |
 | `#/atleta/:id/:tab` | scheda, con `tab` fra `panoramica`, `piano`, `feedback`, `profilo` e `anomalie`; `panoramica?feedback=<id>`, dei link salvati prima, apre la tab Feedback |

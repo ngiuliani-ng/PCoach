@@ -9,6 +9,7 @@ import { useAthletesStore } from "../stores/athletes";
 import { useSettingsStore } from "../stores/settings";
 import { useWorkoutsStore } from "../stores/workouts";
 import { useReviewsStore } from "../stores/reviews";
+import { useTodoStore } from "../stores/todo";
 import { useIntervalsSync } from "./useIntervalsSync";
 import { useZoneChange } from "./useZoneChange";
 import { showResultToast, showToast } from "./useToast";
@@ -77,6 +78,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
   const settings = useSettingsStore();
   const workouts = useWorkoutsStore();
   const reviews = useReviewsStore();
+  const todo = useTodoStore();
   const intervalsSync = useIntervalsSync();
   const zoneChange = useZoneChange();
 
@@ -93,6 +95,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
     const id = athletes.currentId;
     const mine = ++request;
     icu.value = null;
+    checking.value = false;
     if (!id || !apiKey.value) return;
     checking.value = true;
     const res = await readZones(id);
@@ -100,8 +103,16 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
     checking.value = false;
     // Una lettura non riuscita non aggiunge anomalie: la chiave non valida ha la sua.
     if (res.ok) icu.value = res.data.settings;
+    // Il server ha appena rifatto il controllo salvato: «Da fare» lo rilegge.
+    void todo.refresh();
   }
   watch([() => athletes.currentId, apiKey], load, { immediate: true });
+  // Soglie o zone corrette nella scheda: il controllo si rifa' subito, senza aspettare quello ogni 30 minuti.
+  // Il database rimette le chiavi nel suo ordine: si confrontano ordinate, o una rilettura sembrerebbe una correzione.
+  const sorted = (_: string, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v);
+  watch(() => [athletes.currentId, JSON.stringify(saved.value?.physiological_thresholds ?? null, sorted)], ([id, now], [before, old]) => {
+    if (id && id === before && now !== old) void load();
+  });
 
   const zoneMismatches = computed<ZoneCheck[]>(() =>
     icu.value && saved.value ? zoneChecks(saved.value, hasFtp(saved.value), icu.value).filter((c) => !c.aligned) : []

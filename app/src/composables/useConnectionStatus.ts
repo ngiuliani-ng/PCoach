@@ -29,6 +29,8 @@ const HEALTH_CHECK_TIMEOUT_MS = 5000;
 
 const navigatorOnline = ref(typeof navigator === "undefined" ? true : navigator.onLine);
 const dbReachable = ref(false);
+/** Il database e' stato interrogato almeno una volta: prima, «Error» vuol dire solo che non si sa ancora. */
+const checked = ref(false);
 const status = computed(() => computeConnectionStatus(configured, navigatorOnline.value, dbReachable.value));
 
 let started = false;
@@ -49,6 +51,7 @@ async function checkDb() {
   } catch {
     dbReachable.value = false;
   } finally {
+    checked.value = true;
     clearTimeout(timeout);
   }
 }
@@ -60,6 +63,7 @@ function handleOnline() {
 function handleOffline() {
   navigatorOnline.value = false;
   dbReachable.value = false;
+  checked.value = false;
 }
 function handleVisibility() {
   if (document.visibilityState === "visible") checkDb();
@@ -77,5 +81,5 @@ function startHealthCheck() {
 
 export function useConnectionStatus() {
   onMounted(startHealthCheck);
-  return { status };
+  return { status, checked };
 }

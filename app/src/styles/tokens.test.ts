@@ -118,3 +118,24 @@ describe("color-scheme", () => {
     expect(declared(':root[data-theme="dark"]')).toBe("dark");
   });
 });
+
+// Nuova interfaccia (ADR 0091): i colori di next.css nei due temi.
+describe("next.css", () => {
+  const next = readFileSync(fileURLToPath(new URL("./next.css", import.meta.url)), "utf8");
+  const tokens = (selector: string) => {
+    const start = next.indexOf(`${selector} {`);
+    return Object.fromEntries([...next.slice(start, next.indexOf("}", start)).matchAll(/--([\w-]+):\s*(#[0-9A-Fa-f]{6})/g)].map((m) => [m[1], m[2]]));
+  };
+  const day = tokens(":root.next-ui");
+  const night = tokens(':root.next-ui[data-theme="dark"]');
+
+  it("i due blocchi del tema scuro hanno gli stessi colori", () => {
+    expect(Object.keys(night)).toHaveLength(10);
+    expect(tokens(':root.next-ui:not([data-theme="light"])')).toEqual(night);
+  });
+  it.each([["chiaro", day], ["scuro", night]])("tema %s: testo 4,5:1, confini dei controlli 3:1", (_, t) => {
+    for (const fg of ["ink", "gray", "red"]) for (const bg of ["paper", "panel"]) expect(contrast(t[fg], t[bg]), `${fg} su ${bg}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t["on-ink"], t.ink)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.edge, t.paper)).toBeGreaterThanOrEqual(3);
+  });
+});

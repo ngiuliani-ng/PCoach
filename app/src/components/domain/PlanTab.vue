@@ -2,8 +2,8 @@
 // Tab "Piano" della scheda atleta (ADR 0017): settimana con una riga per giorno e le sedute,
 // oppure storico filtrabile; da qui si aprono il pannello della seduta e i dialoghi
 // "Ripianifica" e "Sincronizza settimana".
-import { computed, ref } from "vue";
-import { useRoute } from "vue-router";
+import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { addDaysISO, isISODate, weekStartISO } from "@shared/workouts/calendar.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
 import { validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
@@ -13,6 +13,7 @@ import { showResultToast, showToast } from "../../composables/useToast";
 import { choiceDialog } from "../../composables/useConfirmDialog";
 import { DAY_LABELS, formatDate, todayISO } from "../../constants";
 import { useQueryLayer } from "../../composables/useQueryLayer";
+import { nextUi } from "../../composables/useNextUi";
 import { useZoneChange } from "../../composables/useZoneChange";
 import { execState, executionTally, formatMinutes, isPartlyDone, miniBarScaleSeconds, STATE_LABELS, tallyDetail } from "../../domain/workoutState";
 import { isActiveStatus } from "../../domain/regeneration";
@@ -37,8 +38,20 @@ const today = todayISO();
 const mode = ref<"week" | "history">("week");
 // Settimana iniziale dal link (?settimana=AAAA-MM-GG, dalla pagina «Da fare»), altrimenti quella di oggi.
 const route = useRoute();
-const linkedWeek = typeof route.query.settimana === "string" && /^\d{4}-\d{2}-\d{2}$/.test(route.query.settimana) ? route.query.settimana : null;
-const weekStart = ref(weekStartISO(linkedWeek ?? today));
+const router = useRouter();
+const linkedWeek = computed(() => (typeof route.query.settimana === "string" && isISODate(route.query.settimana) ? weekStartISO(route.query.settimana) : null));
+const weekStart = ref(linkedWeek.value ?? weekStartISO(today));
+// Con la nuova interfaccia un link porta a un'altra settimana anche dal Piano già aperto (pulsante della testata).
+watch(linkedWeek, (week) => {
+  if (!week) return;
+  weekStart.value = week;
+  mode.value = "week";
+});
+/** Settimana scelta a mano. Nella nuova interfaccia resta nell'indirizzo, così il pulsante della testata sa dove si è. */
+function showWeek(week: string) {
+  weekStart.value = week;
+  if (nextUi.value) void router.replace({ query: { ...route.query, settimana: week } });
+}
 // Pannello della seduta e dialoghi nell'URL (?seduta=…, ?dialogo=…): «indietro» li chiude.
 const workoutLayer = useQueryLayer("seduta");
 // `da`: primo giorno di «Ripianifica» quando un link lo indica (ADR 0088).
@@ -124,7 +137,7 @@ const days = computed(() =>
 );
 
 function shiftWeek(delta: number) {
-  weekStart.value = addDaysISO(weekStart.value, delta * 7);
+  showWeek(addDaysISO(weekStart.value, delta * 7));
 }
 async function approve(id: string) {
   const r = await store.approve([id]);
@@ -209,7 +222,7 @@ function rangeText(ws: string) {
         <span class="week-title" aria-live="polite">{{ rangeText(weekStart) }}</span>
         <button type="button" class="icon-btn" aria-label="Settimana successiva" @click="shiftWeek(1)"><ChevronRight :size="18" aria-hidden="true" /></button>
         <!-- Sempre presente, disattivato nella settimana di oggi (ADR 0056). -->
-        <button type="button" class="ghost" :disabled="isThisWeek" @click="weekStart = weekStartISO(today)">Oggi</button>
+        <button type="button" class="ghost" :disabled="isThisWeek" @click="showWeek(weekStartISO(today))">Oggi</button>
       </div>
       <div class="toolbar-actions">
         <!-- Sempre presente, anche senza sedute attive: la guida si trova in un posto solo (ADR 0085). -->

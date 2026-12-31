@@ -12,7 +12,7 @@ import LoadError from "../ui/LoadError.vue";
 import { useReviewsStore } from "../../stores/reviews";
 import { ChevronRight, Info } from "lucide-vue-next";
 
-defineProps<{ athleteId: string | null }>();
+const props = defineProps<{ athleteId: string | null }>();
 const reviews = useReviewsStore();
 
 // I feedback li legge la scheda (AthleteEditor, ADR 0046): servono anche al numero sulla tab e alle anomalie.
@@ -45,13 +45,19 @@ function openWeek(id: string) {
   void router.replace({ query: { ...route.query, feedback: id } });
 }
 const guideLayer = useQueryLayer("guida");
+/** Settimana di un link gia' cercata rileggendo l'elenco. */
+let asked: string | null = null;
 const focusedId = computed(() => (typeof route.query.feedback === "string" ? route.query.feedback : null));
 watch(
-  [focusedId, () => reviews.current.length],
+  [focusedId, () => reviews.current.map((r) => r.id).join(), () => reviews.loading],
   async ([id]) => {
-    if (!id || !reviews.current.length) return;
+    if (!id || reviews.loading || reviews.athleteId !== props.athleteId) return;
     const i = reviews.current.findIndex((r) => r.id === id);
-    if (i < 0) return;
+    // Una settimana arrivata dopo l'apertura della scheda non e' ancora nell'elenco: si rilegge una volta.
+    if (i < 0) {
+      if (asked !== id) { asked = id; void reviews.refresh(); }
+      return;
+    }
     if (i > 0) historyOpen.value = true;
     if (i > VISIBLE) showAll.value = true;
     await nextTick();

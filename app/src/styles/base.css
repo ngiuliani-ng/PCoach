@@ -1760,3 +1760,9 @@ body:has(.drawer-foot) .toast, body:has(.dialog-foot) .toast { bottom: calc(var(
   .sessions-table td { border: 0; padding: 0; }
   .sessions-table td[data-label="Giorno"] { font-weight: 600; color: var(--text); }
 }
+
+/* ---------- Interruttore «Nuova interfaccia» (ADR 0091) ---------- */
+.next-ui-switch { padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
+.next-ui-switch .helper-text { margin: 0; }
+.next-ui-switch + .section-nav + section.block { border-top: none; }
+.sign-out { display: inline-flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-5); }

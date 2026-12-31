@@ -2,8 +2,11 @@
 import { expect, type Page } from "@playwright/test";
 import { openPeriod } from "./helpers";
 import { ATHLETE_ID, type MockState } from "./mockBackend";
+import { squadState } from "./squadState";
 
-export type Screen = { name: string; url: (s: MockState) => string; prep?: (page: Page) => Promise<void>; state?: (s: MockState) => void; noSession?: boolean };
+export type Screen = { name: string; url: (s: MockState) => string; prep?: (page: Page) => Promise<void>; state?: (s: MockState) => void; noSession?: boolean; next?: boolean;
+  /** axe guarda solo questa parte: non sa che un popover copre ciò che ha sotto, e ne misura il contrasto con il fondo sbagliato. */
+  only?: string };
 
 const openAllSections = async (page: Page) => {
   await page.evaluate(() => {
@@ -135,4 +138,18 @@ export const SCREENS: Screen[] = [
   },
   { name: "Conferma di eliminazione", url: () => `${A}/profilo?sezione=sec-gestione`, prep: async (p) => { await p.getByRole("button", { name: "Elimina scheda" }).click(); } },
   { name: "Accesso", url: () => "./", noSession: true }
+];
+
+/** Dieci atleti con qualcosa da fare: la pagina Squadra della nuova interfaccia. */
+const squad = (s: MockState) => { s.tables = squadState().tables; };
+
+/** Le stesse schermate dentro la nuova interfaccia, con Squadra al posto di «Da fare» (ADR 0091). */
+export const ALL_SCREENS: Screen[] = [
+  ...SCREENS,
+  { name: "Squadra", url: () => "./#/", state: squad, next: true },
+  { name: "Squadra, tutte le cose di un atleta", url: () => "./#/", state: squad, next: true, prep: async (p) => { await p.locator(".nx-more").first().click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
+  { name: "Squadra, spiegazione delle colonne", url: () => "./#/", state: squad, next: true, only: ".nx-pop.info", prep: async (p) => { await p.locator(".nx-info").click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
+  { name: "Squadra senza atleti", url: () => "./#/", state: (s) => { s.tables.athletes = []; }, next: true },
+  { name: "Menu degli atleti", url: () => `${A}/panoramica`, state: squad, next: true, prep: async (p) => { await p.locator(".nx-person-button").click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
+  ...SCREENS.filter((s) => !s.noSession && s.name !== "Da fare").map((s) => ({ ...s, name: `${s.name} (nuova interfaccia)`, next: true }))
 ];
