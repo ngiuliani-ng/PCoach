@@ -12,6 +12,22 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+I sei difetti gravi trovati dal censimento delle funzioni del 31 dicembre.
+
+### Corretto
+- Dopo «Salva» non compare più «Questa scheda è stata modificata altrove» se nessuno l'ha toccata — la stessa ora scritta in due forme sembrava una modifica — docs: decisioni/0089.
+- «Rigenera» non riuscito lascia il messaggio di prima, con le correzioni del coach e il motivo — il messaggio approvato spariva — docs: backend, design-ui, decisioni/0089.
+- Quando Claude non risponde si legge «Claude non ha risposto: riprova fra qualche minuto» — compariva «Claude: API non raggiungibile» — docs: nessuno.
+- Svuotando la durata di uno step l'unità resta quella scelta — 45 secondi diventavano 45 minuti — docs: nessuno.
+- Una seduta annullata, tolta da Intervals.icu, ripristinata e riapprovata torna fra quelle da sincronizzare — sembrava a posto, ma l'atleta non la riceveva — docs: integrazioni, decisioni/0089.
+- Se Intervals.icu non risponde, la seduta (o l'attività segnata a mano) non viene creata due volte — il nuovo tentativo partiva senza controllare — docs: integrazioni, backend, limiti-roadmap, decisioni/0089.
+- Aggiornando una seduta resta l'ora scelta dall'atleta, e se l'atleta l'ha cambiata dopo l'anteprima l'invio si ferma e si rilegge la settimana — ogni aggiornamento la riportava a mezzanotte — docs: integrazioni, decisioni/0089.
+- Una lettura che si interrompe durante la preparazione del feedback conta come tentativo — bloccava anche gli atleti dopo — docs: backend.
+
+### Interno
+- Migrazione `0026`, da eseguire prima di pubblicare `weekly-feedback` — `restore_weekly_review` rimette la versione precedente del feedback — docs: backend, architettura.
+- Invio a Intervals.icu in due moduli puri, `icuClient.ts` e `sendOnce.ts`, provati con un calendario finto che perde le risposte — prima quella parte non aveva test — docs: backend, sviluppo-deploy.
+
 ## [1.35.0] — 2026-12-30
 
 Le correzioni dell'analisi UI/UX del 30 dicembre: l'app dice com'è davvero e non perde il lavoro del coach.

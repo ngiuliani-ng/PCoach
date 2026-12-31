@@ -60,4 +60,10 @@ describe("hasNewerRemoteVersion", () => {
   it("e' true se la versione remota e' diversa da quella caricata", () => {
     expect(hasNewerRemoteVersion("A", { A: "v2" }, "v1")).toBe(true);
   });
+
+  it("la stessa data scritta dall'app e dal database è la stessa versione (ADR 0089)", () => {
+    expect(hasNewerRemoteVersion("A", { A: "2026-12-30T20:30:52.465+00:00" }, "2026-12-30T20:30:52.465Z")).toBe(false);
+    expect(hasNewerRemoteVersion("A", { A: "2026-12-30T20:30:52.4+00:00" }, "2026-12-30T20:30:52.400Z")).toBe(false);
+    expect(hasNewerRemoteVersion("A", { A: "2026-12-30T20:30:53.465+00:00" }, "2026-12-30T20:30:52.465Z")).toBe(true);
+  });
 });

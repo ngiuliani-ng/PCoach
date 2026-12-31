@@ -224,6 +224,13 @@ describe("classificazione della sincronizzazione", () => {
   });
   const remote = { events: [{ id: 100, updated: "t1" }], missingIds: [] };
 
+  it("tolta da Intervals.icu, ripristinata e riapprovata: è da inviare di nuovo (ADR 0089)", () => {
+    const gone = row({ state: "removed", remote_event_id: null });
+    expect(localSyncState(base(), gone)).toBe("none");
+    expect(localSyncState(base({ status: "draft" }), gone)).toBe("none");
+    expect(localSyncState(base({ status: "cancelled" }), gone)).toBe("removed");
+    expect(classifySyncOp(base(), gone, remote)?.kind).toBe("create");
+  });
   it("bozza: non si invia", () => {
     expect(classifySyncOp(base({ status: "draft" }), null, remote)?.kind).toBe("skip_draft");
   });

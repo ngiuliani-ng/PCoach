@@ -5,6 +5,7 @@ import { defineStore } from "pinia";
 import { supabase } from "../services/supabase";
 import * as api from "../services/feedback";
 import { showToast } from "../composables/useToast";
+import { keptReason } from "../domain/claudeErrors";
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
 import type { FeedbackOutput } from "@shared/feedback/output.ts";
 import type { ReviewStatus } from "@shared/feedback/pipeline.ts";
@@ -187,7 +188,7 @@ export const useReviewsStore = defineStore("reviews", {
         const res = await action();
         // Senza svuotare l'elenco: la pagina resta dov'e' e l'esito si vede dove si e' premuto (ADR 0088).
         if (!(await this.refresh())) this.loadError = NOT_READ;
-        return res.ok ? { ok: true, message: success(res.data.status) } : { ok: false, message: res.error };
+        return res.ok ? { ok: true, message: success(res.data.status) } : { ok: false, message: res.code === "kept" ? keptMessage(res.error) : res.error };
       } finally {
         this.busy = null;
       }
@@ -222,6 +223,9 @@ export const useReviewsStore = defineStore("reviews", {
     }
   }
 });
+
+/** «Rigenera» non riuscito: perche', e che il messaggio c'e' ancora (ADR 0089). */
+const keptMessage = (reason: string) => `Messaggio non riscritto. ${keptReason(reason)} Resta quello di prima.`;
 
 function statusMessage(status: string): string {
   if (status === "draft") return "Feedback pronto da approvare.";

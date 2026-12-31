@@ -1,7 +1,7 @@
 // L'app dice la verita' e non perde il lavoro del coach (ADR 0088): correzioni dell'analisi UI/UX di dicembre 2026.
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, SUPABASE_URL, type MockState } from "./mockBackend";
-import { openPeriod } from "./helpers";
+import { openPeriod, openSection } from "./helpers";
 
 const A = `./#/atleta/${ATHLETE_ID}`;
 const draftText = (page: Page) => page.locator(".review-text textarea");
@@ -280,4 +280,100 @@ test("cambiando atleta mentre Claude rigenera, il messaggio dell'altro atleta no
   await expect(page.getByText("Feedback pronto da approvare.")).toBeVisible();
   await expect(draftText(page)).toHaveValue("Ciao Bruno.");
   expect(state.tables.weekly_reviews.find((r) => r.id === "review-b")!.coach_text ?? null).toBeNull();
+});
+
+// ---------- Bachi del censimento di dicembre 2026 (ADR 0089) ----------
+
+test("dopo «Salva» la scheda non risulta modificata altrove; se lo è davvero, sì", async ({ page }) => {
+  const state = createState();
+  await installMockBackend(page, state);
+  // L'elenco degli atleti si rilegge ogni 15 secondi: qui ogni secondo.
+  await page.addInitScript(() => {
+    const every = window.setInterval.bind(window);
+    window.setInterval = ((f: TimerHandler, ms?: number, ...a: unknown[]) => every(f, ms === 15000 ? 1000 : ms, ...a)) as typeof window.setInterval;
+  });
+  await page.goto(`${A}/profilo`);
+  await openSection(page, "Identità");
+  await page.getByLabel("Cognome", { exact: true }).fill("Rinominato");
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.getByText("Scheda salvata.", { exact: true })).toBeVisible();
+  const reread = async () => { for (let i = 0; i < 2; i++) await page.waitForResponse((r) => r.url().includes("/rest/v1/athletes") && r.request().method() === "GET"); };
+  await reread();
+  await expect(page.getByText("Questa scheda è stata modificata altrove.")).toHaveCount(0);
+  state.tables.athletes[0].updated_at = "2026-10-09T09:00:00.123456+00:00";
+  await reread();
+  await expect(page.getByText("Questa scheda è stata modificata altrove.")).toBeVisible();
+});
+
+test("«Rigenera» senza risposta di Claude: il messaggio approvato resta, e la pagina dice che cosa è successo", async ({ page }) => {
+  const state = createState();
+  Object.assign(state.tables.weekly_reviews[0], { status: "approved", output_text: "Il mio messaggio.", approved_at: "2026-10-12T08:00:00Z" });
+  state.regenerateFails = "Claude: nessuna risposta entro 100 s";
+  await installMockBackend(page, state);
+  await page.goto(`${A}/feedback`);
+  await page.getByRole("button", { name: "Rigenera" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Sostituisci il messaggio" }).click();
+  await expect(page.getByRole("alert")).toContainText("Resta quello di prima");
+  await expect(page.getByText("Il mio messaggio.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Il mio messaggio.")).toBeVisible();
+  await expect(page.getByText(/L'ultimo «Rigenera» non è riuscito/)).toBeVisible();
+});
+
+test("durata di uno step: svuotando il campo e riscrivendo il numero l'unità non cambia", async ({ page }) => {
+  const state = createState();
+  const w = state.tables.workouts.find((x) => x.title === "Corsa rigenerativa")!;
+  w.planned_date = "2026-10-10";
+  w.structure = { version: 2, steps: [
+    { kind: "step", role: "warmup", duration: { type: "time", seconds: 45 }, target: { zone: 2 } },
+    { kind: "step", role: "steady", duration: { type: "distance", meters: 5000 }, target: { zone: 2 } }
+  ] };
+  await installMockBackend(page, state);
+  await page.goto(`${A}/piano`);
+  await page.getByRole("button", { name: /Apri Corsa rigenerativa/ }).click();
+  await page.getByRole("button", { name: /^Modifica/ }).first().click();
+  for (const [i, unit, value] of [[0, "s", "45"], [1, "km", "5"]] as const) {
+    const field = page.getByLabel("Durata", { exact: true }).nth(i);
+    await expect(page.getByLabel("Unità").nth(i)).toHaveValue(unit);
+    await field.click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.press("Delete");
+    await expect(page.getByLabel("Unità").nth(i)).toHaveValue(unit);
+    await page.keyboard.type(value);
+    await expect(page.getByLabel("Unità").nth(i)).toHaveValue(unit);
+    await expect(field).toHaveValue(value);
+  }
+});
+
+test("una seduta tolta da Intervals.icu, ripristinata e riapprovata risulta da sincronizzare", async ({ page }) => {
+  const state = createState();
+  const sync = state.tables.workout_sync[0];
+  const w = state.tables.workouts.find((x) => x.id === sync.workout_id)!;
+  Object.assign(w, { status: "approved", completed_at: null, planned_date: "2026-10-10" });
+  Object.assign(sync, { state: "removed", remote_event_id: null, pending_delete: false });
+  await installMockBackend(page, state);
+  await page.goto(`${A}/piano`);
+  const row = page.getByRole("button", { name: new RegExp(`Apri ${w.title as string}`) });
+  await expect(row).toBeVisible();
+  await expect(page.getByText("Rimossa da Intervals.icu")).toHaveCount(0);
+  await page.getByRole("button", { name: /Sincronizza/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Conferma|^Sincronizza/ }).click();
+  await expect.poll(() => state.applyCalls.filter((c) => c.workout_id === w.id)).toEqual([{ workout_id: w.id, op: "create" }]);
+});
+
+test("seduta cambiata dall'atleta durante l'invio: si rilegge la settimana e il coach sceglie quale tenere", async ({ page }) => {
+  const state = createState();
+  const sync = state.tables.workout_sync[0];
+  const w = state.tables.workouts.find((x) => x.id === sync.workout_id)!;
+  Object.assign(w, { status: "approved", completed_at: null, planned_date: "2026-10-10", revision: Number(sync.synced_revision) + 1 });
+  state.changedOnceIds.add(String(w.id));
+  await installMockBackend(page, state);
+  await page.goto(`${A}/piano`);
+  await page.getByRole("button", { name: /Sincronizza/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Conferma|^Sincronizza/ }).click();
+  await expect(dialog.getByText(/L'atleta l'ha cambiata su Intervals.icu nel frattempo/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Riprova/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Rileggi la settimana" }).click();
+  await expect(dialog.getByText("Modificate su Intervals.icu")).toBeVisible();
 });

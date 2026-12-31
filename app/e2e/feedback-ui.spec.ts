@@ -131,7 +131,7 @@ test("le settimane chiuse sono una riga che si apre con un clic; l'errore resta 
   // Valutazione non riuscita: motivo e «Riprova» con la riga chiusa.
   const failed = page.locator("#feedback-r-28set");
   await expect(failed.getByRole("button", { name: /28 set – 4 ott 2026/ })).toHaveAttribute("aria-expanded", "false");
-  await expect(failed).toContainText("Claude: API non raggiungibile");
+  await expect(failed).toContainText("Claude non ha risposto: riprova fra qualche minuto.");
   await expect(failed.getByRole("button", { name: "Riprova" })).toBeVisible();
   // Settimana senza sedute: solo lo stato, una volta.
   const skipped = page.locator("#feedback-r-14set");

@@ -21,12 +21,15 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - `0015`: modello di Claude salvato allineato al nuovo predefinito ([decisioni/0041](decisioni/0041-migrazione-a-claude-sonnet-5-5.md));
 - `0016`: commento di `workouts.activity_rpe`, scritto anche dal coach quando segna una seduta svolta ([decisioni/0049](decisioni/0049-vista-della-seduta-cifre-esecuzione-e-rpe.md));
 - `0017`: pulizia dei dati del sistema a 3 zone e delle soglie d'intensità tolte ([decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md));
+- `0018`: rimozione dell'invio email del feedback ([decisioni/0052](decisioni/0052-niente-email-del-feedback.md));
+- `0019`: commento di `workouts.completed_activity_id`, anche per le attività create da PCoach ([decisioni/0054](decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md));
 - `0020`: colonna `workouts.activity_choice`, le attività scelte dal coach per una seduta ([decisioni/0066](decisioni/0066-attivita-della-seduta-scelte-dal-coach.md));
 - `0021`: colonna `plan_generations.cycle_restart`, la scelta «Riparti da carico 1» ([decisioni/0067](decisioni/0067-fasi-visibili-e-ciclo-che-riparte.md));
 - `0022`: la scelta delle attività nella cronologia della seduta, funzione `private.workout_execution` ([decisioni/0069](decisioni/0069-scelta-delle-attivita-nella-cronologia.md));
 - `0023`: colonne `plan_generations.targets`, i minuti decisi dal coach ([decisioni/0077](decisioni/0077-minuti-decisi-dal-coach.md)), e `app_settings.load_rules`, le regole di «Minuti e carico» ([decisioni/0078](decisioni/0078-minuti-e-carico-nelle-impostazioni.md));
 - `0024`: funzione `update_workouts`, per «Ripianifica» solo i minuti o solo la qualità ([decisioni/0081](decisioni/0081-ripianifica-mirata.md)).
-- `0025`: colonna `workout_sync.remote_hash`, per riconoscere gli eventi cambiati a mano ([decisioni/0082](decisioni/0082-applica-e-invia.md)).
+- `0025`: colonna `workout_sync.remote_hash`, per riconoscere gli eventi cambiati a mano ([decisioni/0082](decisioni/0082-applica-e-invia.md));
+- `0026`: funzione `restore_weekly_review`, che rimette il feedback di prima se «Rigenera» non riesce ([decisioni/0089](decisioni/0089-una-sola-creazione-e-messaggio-che-resta.md)).
 
 - **`athletes`**: `id` (text, chiave primaria: l'identificativo di 8 caratteri generato dall'app), `data` (jsonb, l'intero `AthleteTrainingProfile` — vedi [modello-dati.md](modello-dati.md)), `updated_at` (timestamptz, usato per il controllo di concorrenza ottimistico).
 - **`app_settings`**: riga singola (`id = 1`), contiene configurazione globale del coach: `claude_api_key` (scritta dall'app solo quando il coach ne inserisce una nuova, mai riletta: l'app sa solo se c'è, con `claude_key_configured()`), `claude_model` (uno dei modelli ammessi), preferenze del piano e tono del feedback (vuoti = predefiniti nel codice), `weekly_feedback_*` (timezone, giorno, ora), `load_rules` (regole di «Minuti e carico», jsonb; i valori assenti o non validi prendono il predefinito), `feedback_params` (soglie dell'analisi del feedback, jsonb; i valori assenti prendono i predefiniti di `_shared/feedback/params.ts`, le chiavi sconosciute si ignorano), `zone_models` (modelli di zone a 5 e 7 zone per allineare Intervals.icu a PCoach, da cui vengono anche i domini d'intensità, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md); jsonb; i valori assenti o non validi prendono i predefiniti di `_shared/workouts/zoneModels.ts`; la chiave `sweet_spot`, `{min, max}` in % intere dell'FTP, sono i limiti dello Sweet Spot, [decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md)).
@@ -37,6 +40,7 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 ## Funzioni SQL del feedback
 
 - `regenerate_weekly_review(p_id)`: nella stessa transazione rende `superseded` la valutazione e ne crea una `pending` con `revision + 1`. Rifiuta (`review_busy`) se la riga è bloccata da un'elaborazione in corso. `security invoker`, eseguibile da `authenticated` e `service_role`.
+- `restore_weekly_review(p_failed, p_reason)`: se la rigenerazione non ha dato un messaggio, nella stessa transazione la cancella (con le altre prove non riuscite della stessa settimana) e rimette l'ultima versione che ne ha uno, `approved` se era approvata e `draft` altrimenti, con il motivo in `error`. Restituisce il suo id; null, senza toccare nulla, se la rigenerazione è riuscita o è in lavorazione, o se non c'è un messaggio da rimettere (una versione preparata a settimana in corso, nel fuso di `weekly_feedback_timezone`, e mai toccata dal coach non torna). Stessi permessi ([decisioni/0089](decisioni/0089-una-sola-creazione-e-messaggio-che-resta.md)).
 
 ## Trigger delle sedute
 
@@ -125,6 +129,7 @@ Scrive le sedute sul calendario Intervals.icu dell'atleta, registra come attivit
   - legge gli eventi `WORKOUT` della settimana e, uno per uno, quelli memorizzati che non compaiono (404 = spariti);
   - registra come svolte, con esito e dati dell'attività, le sedute approvate abbinate con certezza a un'attività (regola unica `completionsIn` in `_shared/feedback/completion.ts`: attività scelte dal coach, evento abbinato, oppure stesso giorno e disciplina con una sola coppia).
 
+  - collega le sedute la cui creazione era rimasta senza risposta (`create_uncertain`) all'evento con il loro `external_id`, e se sono annullate o sostituite le segna da rimuovere (`adoptEvents`);
   - salva l'impronta dell'evento (`remote_hash`) nelle righe che non l'hanno, se l'evento è ancora quello inviato;
   - confronta zone e soglie della scheda con le impostazioni su Intervals.icu (`alignmentProblems`, `syncBlockReason` in `_shared/workouts/thresholds.ts`).
 
@@ -132,6 +137,7 @@ Scrive le sedute sul calendario Intervals.icu dell'atleta, registra come attivit
 - **Richiesta `{ action: "apply", athlete_id, workout_id, op, expected_revision }`**, con `op` tra `create`, `update`, `overwrite`, `recreate` e `delete`. Esegue una sola operazione:
   - rifiuta con 409 (`code: "stale"`) se la revisione è cambiata dall'anteprima;
   - invia solo sedute approvate e valide, e solo con zone e soglie allineate, e per le sedute con la SS con lo Sweet Spot allineato (se non lo sono risponde `{ ok: false, error }` con il motivo); rimuove solo sedute annullate o sostituite con `pending_delete`, mai se svolte;
+  - scrive con `sendEvent` (`_shared/workouts/sendOnce.ts`, regole in [integrazioni.md](integrazioni.md#una-sola-creazione)): `code: "changed"` se l'atleta ha cambiato l'evento dopo l'anteprima, senza scrivere nulla; `create_uncertain` se non si sa se la creazione è avvenuta;
   - dopo l'invio confronta il `workout_doc` con la struttura (`workoutDocIssue`) e salva l'impronta del contenuto (`synced_hash`) e quella dell'evento restituito (`remote_hash`), [decisioni/0032](decisioni/0032-indicazioni-separate-e-verifica-di-ritorno.md);
   - salva subito l'esito in `workout_sync` e in `workout_events`.
 
@@ -141,12 +147,12 @@ Scrive le sedute sul calendario Intervals.icu dell'atleta, registra come attivit
 - **Richiesta `{ action: "zones_apply", athlete_id, discipline, key, zones }`**, con `key` della stessa disciplina (`cycling_power`, `cycling_hr`, `running_pace`, `swimming_pace`) e `zones` pari a 5 o 7. Legge i modelli salvati in `app_settings.zone_models`, calcola le zone (`icuZonesUpdate` in `_shared/workouts/zoneModels.ts`), le scrive con `PUT /sport-settings/{id}?recalcHrZones=false` e controlla il numero di zone salvato. Con `cycling_power` scrive e controlla anche lo Sweet Spot. Risponde `{ ok: true, settings }` oppure `{ ok: false, error }`.
 - **Richiesta `{ action: "sweet_spot_apply", athlete_id }`**: scrive sulle impostazioni della bici `sweet_spot_min` e `sweet_spot_max` dai limiti salvati in `app_settings.zone_models.sweet_spot`, senza inviare le zone, e controlla i valori salvati. Risponde `{ ok: true, settings }` oppure `{ ok: false, error }`.
 - **Richiesta `{ action: "manual_activity", athlete_id, workout_id, op }`**, con `op` `create` o `delete`, per le sedute segnate come svolte a mano (`completion_source = "manual"`), [decisioni/0054](decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md):
-  - `create`: solo per sedute approvate con `activity_rpe`. Se `completed_activity_id` è già valorizzato non fa nulla. Altrimenti cerca fra le attività del giorno quella con `external_id` `pcoach-manual:<id>` e, se non c'è, la crea (`POST /activities/manual`, campi in [integrazioni.md](integrazioni.md#intervalsicu-sedute-svolte-a-mano)). Salva l'id in `workouts.completed_activity_id` e registra un evento `manual_activity` in `workout_events`;
+  - `create`: solo per sedute approvate con `activity_rpe`. Se `completed_activity_id` è già valorizzato non fa nulla. Altrimenti cerca fra le attività del giorno quella con `external_id` `pcoach-manual:<id>` e, se non c'è, la crea una volta sola, con la stessa regola delle sedute (`POST /activities/manual`, campi in [integrazioni.md](integrazioni.md#intervalsicu-sedute-svolte-a-mano)). Salva l'id in `workouts.completed_activity_id` e registra un evento `manual_activity` in `workout_events`;
   - `delete`: rimuove l'attività (`DELETE /activity/{id}`; un 404 vale come rimossa) e azzera `completed_activity_id`.
 
   Risponde `{ ok: true, activity_id? }` oppure `{ ok: false, error }`. Senza chiave risponde `{ ok: false, code: "no_key", error }`.
 - **Richiesta `{ action: "activity_rpe", athlete_id, workout_id, rpe }`**, con `rpe` intero da 1 a 10, per le sedute riconosciute da Intervals.icu (`completion_source = "intervals"`), [decisioni/0086](decisioni/0086-rpe-aggiunto-dal-coach.md): legge l'attività `completed_activity_id` (`GET /activity/{id}`); se ha già un RPE lo tiene, altrimenti lo scrive (`PUT /activity/{id}` con il solo `icu_rpe`) e controlla il valore restituito. Poi aggiorna `workouts.activity_rpe` e, se ha scritto, registra un evento `activity_rpe`. Un'attività di Strava non si modifica. Risponde `{ ok: true, rpe, kept }` oppure `{ ok: false, error }`.
-- **Trasporto**: gli indirizzi li compone `icuUrl` (`_shared/workouts/activityRpe.ts`): quelli di un'attività esistente stanno in `/api/v1/activity/{id}`, gli altri sotto `/api/v1/athlete/0`. Timeout di 10 s e fino a 2 nuovi tentativi su 429, 5xx ed errori di rete (attesa di 1 s, poi 3 s, oppure `Retry-After`, al massimo 10 s). I messaggi d'errore sono riformulati senza header né chiavi.
+- **Trasporto** (`_shared/workouts/icuClient.ts`): gli indirizzi li compone `icuUrl` (`_shared/workouts/activityRpe.ts`): quelli di un'attività esistente stanno in `/api/v1/activity/{id}`, gli altri sotto `/api/v1/athlete/0`. Timeout di 10 s e fino a 2 nuovi tentativi su 429, 5xx ed errori di rete (attesa di 1 s, poi 3 s, oppure `Retry-After`, al massimo 10 s). Una creazione (`POST`) si ripete solo dopo un 429: dopo un 5xx o senza risposta può essere già avvenuta. I messaggi d'errore sono riformulati senza header né chiavi.
 
 ## `weekly-feedback` (Edge Function)
 
@@ -157,8 +163,8 @@ Adattatore della pipeline in `supabase/functions/_shared/feedback/pipeline.ts`, 
   1. Il lunedì, dall'ora di `weekly_feedback_time` (contano solo le ore) fino a fine giornata, nel fuso `weekly_feedback_timezone` (se non è un fuso valido vale `Europe/Rome`, `safeTimeZone` in `_shared/feedback/period.ts`), crea una valutazione `pending` per la settimana appena conclusa, per ogni atleta con chiave Intervals.icu e almeno una seduta approvata in quella settimana. La creazione è un `upsert … ignoreDuplicates` sull'indice unico della revisione: due esecuzioni non creano due righe. Se esiste già una valutazione creata durante la settimana e non ancora approvata, viene sostituita da una nuova revisione (`regenerate_weekly_review`). Restano una valutazione approvata e una bozza di cui il coach ha corretto il testo (`coach_text`, [decisioni/0038](decisioni/0038-bozza-del-feedback-salvata-e-storico-compatto.md)). `weekly_feedback_day` non è più usato: vale sempre `lunedi`.
   2. Elabora la coda (al massimo 20 righe, entro 100 s): righe `pending` o `analyzed` con meno di 3 tentativi. Ogni riga viene prima bloccata per 180 s (`locked_until`).
 - **Il coach**, con il JWT di sessione: il database è letto e scritto con RLS. Dopo l'autenticazione la funzione verifica che il chiamante possa leggere `app_settings`, cioè che sia il coach. Agisce solo su valutazioni esistenti: crearle spetta a `pg_cron`. Azioni `POST { action, … }`:
-  - `regenerate` (`review_id`): `regenerate_weekly_review`, poi elaborazione;
-  - `retry` (`review_id`): riparte da `analysis_failed` o `generation_failed`;
+  - `regenerate` (`review_id`): `regenerate_weekly_review`, poi elaborazione; senza un messaggio nuovo rimette quello di prima (`restore_weekly_review`) e risponde 502 `{ id, error, code: "kept" }`. Il giro automatico fa lo stesso con una rigenerazione rimasta a metà, al primo tentativo che non riesce;
+  - `retry` (`review_id`): riparte da `analysis_failed` o `generation_failed`; se era una rigenerazione e non riesce, rimette il messaggio di prima come `regenerate`;
   - `approve` (`review_id`, `text`): da `draft` ad `approved` con il testo del coach, che è il messaggio definitivo per l'atleta. PCoach non lo invia: lo consegna il coach ([decisioni/0052](decisioni/0052-niente-email-del-feedback.md)).
 
   Risposta `{ id, status }` oppure `{ error }`.
@@ -180,7 +186,8 @@ Adattatore della pipeline in `supabase/functions/_shared/feedback/pipeline.ts`, 
 
 **Trasporto**:
 - letture di Intervals.icu con timeout di 15 s e fino a 2 nuovi tentativi su 429, 5xx ed errori di rete;
-- Claude con timeout di 100 s.
+- Claude con timeout di 100 s, e 140 s in tutto dall'inizio dell'invocazione;
+- un'eccezione durante l'elaborazione conta come tentativo non riuscito e non ferma le altre righe della coda.
 
 **Risposta all'invocazione schedulata**: `{ ranAt, planned, processed: [{ id, status }] }`.
 

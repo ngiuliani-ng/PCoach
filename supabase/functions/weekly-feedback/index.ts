@@ -8,8 +8,8 @@
 // Il messaggio approvato e' quello definitivo per l'atleta: lo consegna il coach.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
-  approveReview, type Deps, type FeedbackSettings, type FeedbackStore, type LlmPort, MAX_ATTEMPTS, type IntervalsPort,
-  processReview, type Profile, type Result, type ReviewRow, type ReviewStatus, runScheduled
+  approveReview, type Deps, finishRegeneration, type FeedbackSettings, type FeedbackStore, type LlmPort, MAX_ATTEMPTS, type IntervalsPort,
+  type Profile, type Result, type ReviewRow, type ReviewStatus, runScheduled
 } from "../_shared/feedback/pipeline.ts";
 import { type Completion, completionColumns } from "../_shared/feedback/completion.ts";
 import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawStream, RawWellness } from "../_shared/feedback/types.ts";
@@ -64,6 +64,12 @@ class SupabaseStore implements FeedbackStore {
   async regenerate(id: string): Promise<string | null> {
     const { data, error } = await this.db.rpc("regenerate_weekly_review", { p_id: id });
     return error ? null : (data as string);
+  }
+
+  async restorePrevious(failedId: string, reason: string): Promise<string | null> {
+    const { data, error } = await this.db.rpc("restore_weekly_review", { p_failed: failedId, p_reason: reason });
+    if (error) console.error("weekly-feedback", "restore_weekly_review", error.message);
+    return error ? null : (data as string | null);
   }
 
   async current(athleteId: string, periodStart: string): Promise<ReviewRow | null> {
@@ -186,10 +192,16 @@ const intervals: IntervalsPort = {
 };
 
 // ---------- Claude ----------
-const llm: LlmPort = {
+// La funzione viene chiusa dopo 150 s: le attese di Claude stanno tutte dentro 140 s dall'inizio, cosi' resta il tempo di
+// salvare l'esito e di rimettere il messaggio di prima (ADR 0089).
+const LLM_TIMEOUT_MS = 100_000;
+const LLM_TOTAL_MS = 140_000;
+
+const makeLlm = (started = Date.now()): LlmPort => ({
   async generate({ apiKey, model, system, user, schema, maxTokens }) {
+    const limit = Math.max(1_000, Math.min(LLM_TIMEOUT_MS, LLM_TOTAL_MS - (Date.now() - started)));
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 100_000);
+    const timer = setTimeout(() => controller.abort(), limit);
     try {
       const res = await fetch(ANTHROPIC_MESSAGES_URL, {
         method: "POST",
@@ -216,16 +228,21 @@ const llm: LlmPort = {
     } catch (err) {
       clearTimeout(timer);
       const timeout = err instanceof DOMException && err.name === "AbortError";
-      return { ok: false, error: timeout ? "nessuna risposta entro 100 s" : "API non raggiungibile", transient: true };
+      return { ok: false, error: timeout ? `nessuna risposta entro ${Math.round(limit / 1000)} s` : "API non raggiungibile", transient: true };
     }
   },
-};
+});
 
 function makeDeps(db: SupabaseClient): Deps {
-  return { store: new SupabaseStore(db), intervals, llm, now: () => new Date() };
+  return { store: new SupabaseStore(db), intervals, llm: makeLlm(), now: () => new Date() };
 }
 
 // ---------- Azioni del coach ----------
+/** Non riuscita: il messaggio di prima e' tornato, e l'app non butta le correzioni del coach (ADR 0089). */
+function finished(res: Awaited<ReturnType<typeof finishRegeneration>>) {
+  return res.ok ? jsonResponse({ id: res.id, status: res.status ?? "pending" }) : jsonResponse({ id: res.id, error: res.error, code: "kept" }, 502);
+}
+
 async function coachAction(db: SupabaseClient, body: Record<string, unknown>) {
   const deps = makeDeps(db);
   const store = deps.store;
@@ -242,8 +259,7 @@ async function coachAction(db: SupabaseClient, body: Record<string, unknown>) {
       const busy = error.message.includes("review_busy");
       return jsonResponse({ error: busy ? "La valutazione è in elaborazione: riprova tra poco." : "Rigenerazione non riuscita." }, busy ? 409 : 500);
     }
-    const after = await processReview(deps, data as string);
-    return jsonResponse({ id: data, status: after?.status ?? "pending" });
+    return finished(await finishRegeneration(deps, data as string));
   }
 
   if (body.action === "retry") {
@@ -252,8 +268,7 @@ async function coachAction(db: SupabaseClient, body: Record<string, unknown>) {
     else if (row.status === "pending" || row.status === "analyzed") {
       await store.update(row.id, row.status, { attempts: 0 });
     } else return jsonResponse({ error: "Niente da riprovare per questa valutazione." }, 400);
-    const after = await processReview(deps, row.id);
-    return jsonResponse({ id: row.id, status: after?.status ?? row.status });
+    return finished(await finishRegeneration(deps, row.id));
   }
 
   if (body.action === "approve") {

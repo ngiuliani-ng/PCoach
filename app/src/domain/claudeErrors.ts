@@ -8,9 +8,16 @@ const KNOWN: [RegExp, string][] = [
   [/API key non configurata/i, "Manca la chiave Claude: aggiungila in Impostazioni."],
   [/invalid x-api-key|invalid api key|authentication_error/i, "La chiave Claude non è valida: cambiala in Impostazioni, poi riprova."],
   [/prompt is too long|maximum context/i, "La richiesta è troppo lunga per Claude: riduci le settimane e riprova."],
+  [/^Claude: (nessuna risposta entro|API non raggiungibile)/, "Claude non ha risposto: riprova fra qualche minuto."],
   [/internal server error|api_error/i, "Claude ha avuto un errore: riprova fra qualche minuto."]
 ];
 
 export function claudeErrorText(message: string): string {
   return KNOWN.find(([pattern]) => pattern.test(message))?.[1] ?? message;
+}
+
+/** Perche' «Rigenera» non e' riuscito, accanto al messaggio di prima: li' il pulsante e' «Rigenera», non «Riprova» (ADR 0089). */
+export function keptReason(message: string): string {
+  const text = claudeErrorText(message).replace("«Riprova»", "«Rigenera»").trim();
+  return /[.!?]$/.test(text) ? text : text + ".";
 }

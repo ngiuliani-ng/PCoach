@@ -16,7 +16,7 @@ import { reducedNote, withNote, withoutNote } from "../../domain/reduceWeek";
 import { weekMetaOf } from "@shared/workouts/planWeek.ts";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { copyToClipboardFallback } from "../../services/claude";
-import { claudeErrorText } from "../../domain/claudeErrors";
+import { claudeErrorText, keptReason } from "../../domain/claudeErrors";
 import FeedbackWeekData from "./FeedbackWeekData.vue";
 import NextWeek from "./NextWeek.vue";
 import AddRpe from "./AddRpe.vue";
@@ -315,6 +315,8 @@ async function onRetry() {
         <div v-if="isDraft || review.status === 'approved'" class="fw-message">
           <!-- Accanto ai pulsanti che blocca, non in cima alla pagina. -->
           <LoadError v-if="latest && reviews.loadError" :text="reviews.loadError" @retry="reviews.refresh()" />
+          <!-- Il messaggio di prima e' tornato (ADR 0089): si dice perche' non e' quello nuovo, finche' la settimana e' la piu' recente. -->
+          <p v-if="latest && review.error && !busy" class="attention fw-rpe" role="note">L'ultimo «Rigenera» non è riuscito, questo è il messaggio di prima. {{ keptReason(review.error) }}</p>
           <p v-if="lateRpe" class="attention fw-rpe" role="note">{{ lateRpe === 1 ? "Ora c'è l'RPE di una seduta che non lo aveva" : `Ora c'è l'RPE di ${lateRpe} sedute che non lo avevano` }}: premi «Rigenera» per avere il giudizio.</p>
           <p v-if="lateDone" class="attention fw-rpe" role="note">{{ lateDone === 1 ? "Ora risulta svolta una seduta che mancava" : `Ora risultano svolte ${lateDone} sedute che mancavano` }}: premi «Rigenera» per aggiornare il feedback.</p>
           <template v-if="isDraft">

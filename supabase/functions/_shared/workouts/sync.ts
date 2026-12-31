@@ -88,7 +88,7 @@ export function contentChanged(w: SyncableWorkout, row: SyncRow | null | undefin
  * Intervals.icu ricalcola gli eventi (ad esempio per una soglia nuova): se nome, testo, giorno e sport sono quelli
  * inviati, non e' una modifica. Senza le due impronte vale il solo `updated`.
  */
-export function changedRemotely(row: SyncRow | null | undefined, event: RemoteEventState | undefined): boolean {
+export function changedRemotely(row: Pick<SyncRow, "remote_updated" | "remote_hash"> | null | undefined, event: RemoteEventState | undefined): boolean {
   if (!event?.updated || !row?.remote_updated || event.updated === row.remote_updated) return false;
   return !event.hash || !row.remote_hash || event.hash !== row.remote_hash;
 }
@@ -98,7 +98,8 @@ export function localSyncState(w: SyncableWorkout, row: SyncRow | null | undefin
   const active = w.status === "draft" || w.status === "approved";
   if (!row) return active ? "none" : null;
   if (row.pending_delete) return "pending_delete";
-  if (row.state === "removed") return "removed";
+  // Tolta dal calendario e poi ripristinata: non c'e' piu' nessun evento, quindi e' da inviare come una mai inviata (ADR 0089).
+  if (row.state === "removed") return active ? "none" : "removed";
   if (row.state === "unlinked") return active ? "unlinked" : null;
   // Una seduta svolta gia' su Intervals.icu non si tocca piu' (classifySyncOp): spostata o modificata
   // dopo l'invio non e' "da aggiornare" ne' da riprovare, perche' nessuna operazione partirebbe.

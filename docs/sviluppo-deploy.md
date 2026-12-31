@@ -31,12 +31,13 @@ Rigenera `app/src/schema/types.generated.ts` da `app/src/schema/athlete_profile.
 npm run test
 ```
 
-Esegue Vitest (`vitest run`) sui file `src/**/*.test.ts`: 430 test in 42 file al 30 dicembre 2026. Il dettaglio per file lo dà `npx vitest run --reporter=verbose`. Coprono:
+Esegue Vitest (`vitest run`) sui file `src/**/*.test.ts`: 509 test in 49 file al 31 dicembre 2026. Il dettaglio per file lo dà `npx vitest run --reporter=verbose`. Coprono:
 - domini puri delle sedute e del feedback, compresi i moduli condivisi con le Edge Function: calendario, struttura, conversione per Intervals.icu, zone e soglie, pipeline del feedback;
 - minuti di ogni settimana, livello proposto e riallineamento delle sedute;
 - scelta della qualità (metodologia, gara, ultime sedute) e «Ripianifica» solo i minuti o solo la qualità;
 - giudizio delle sedute, ripetute lette da tracce simulate e «Riduci la settimana»;
 - «Applica e invia»: ordine degli invii, rimozioni che aspettano la sostituta, sedute che restano ferme;
+- invii a Intervals.icu con risposte perse: una sola creazione, ora dell'atleta mantenuta (`sendOnce.test.ts`);
 - storico di allenamento, gare cambiate, sedute che non stanno più nei giorni dell'atleta e soglie vecchie;
 - prompt della generazione e testi d'aiuto: cosa va a Claude, voci della guida ed etichette citate;
 - glossario degli stati, numeri chiave e riepiloghi della pagina Feedback, riepiloghi delle sezioni del Profilo, pagina «Da fare», controllo periodico su Intervals.icu e unione del carico;

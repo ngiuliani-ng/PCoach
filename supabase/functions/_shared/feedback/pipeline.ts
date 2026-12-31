@@ -7,7 +7,8 @@
 //      ├─▶ skipped           └─▶ generation_failed
 //      └─▶ analysis_failed
 //
-// Una nuova revisione (rigenerazione) rende "superseded" la precedente. Il testo approvato e'
+// Una nuova revisione (rigenerazione) rende "superseded" la precedente; se non riesce, la precedente torna com'era
+// (ADR 0089). Il testo approvato e'
 // quello definitivo del messaggio per l'atleta: lo consegna il coach.
 import { addDaysISO } from "../workouts/calendar.ts";
 import { resolveModel } from "../claude/models.ts";
@@ -74,6 +75,11 @@ export interface FeedbackStore {
   claim(athleteId: string, period: Period): Promise<ReviewRow | null>;
   /** Nuova revisione "pending" al posto della valutazione (regenerate_weekly_review); null se bloccata. */
   regenerate(id: string): Promise<string | null>;
+  /**
+   * Rigenerazione non riuscita (restore_weekly_review): toglie la prova e rimette la versione di prima, con il motivo in
+   * `error`. Id della versione tornata; null se non c'era un messaggio da rimettere.
+   */
+  restorePrevious(failedId: string, reason: string): Promise<string | null>;
   current(athleteId: string, periodStart: string): Promise<ReviewRow | null>;
   get(id: string): Promise<ReviewRow | null>;
   /** Blocca la riga se libera (o con blocco scaduto); null se la sta elaborando un altro. */
@@ -273,6 +279,8 @@ export async function generate(deps: Deps, row: ReviewRow, settings: FeedbackSet
 }
 
 /** Porta una riga avanti finche' c'e' lavoro automatico da fare (analisi, testo). */
+const UNREAD = "Non riesco a leggere i dati della settimana: riprova fra qualche minuto.";
+
 export async function processReview(deps: Deps, id: string): Promise<ReviewRow | null> {
   const settings = await deps.store.settings();
   if (!settings) return deps.store.get(id);
@@ -282,9 +290,16 @@ export async function processReview(deps: Deps, id: string): Promise<ReviewRow |
   try {
     for (let step = 0; step < 4; step++) {
       const before = row.status;
-      if (row.status === "pending") await analyze(deps, row, settings);
-      else if (row.status === "analyzed") await generate(deps, row, settings);
-      else break;
+      if (before !== "pending" && before !== "analyzed") break;
+      try {
+        await (before === "pending" ? analyze(deps, row, settings) : generate(deps, row, settings));
+      } catch (err) {
+        // Un errore imprevisto conta come tentativo: altrimenti la riga resterebbe in coda per sempre.
+        console.error("feedback", id, err);
+        const attempts = row.attempts + 1;
+        const failed: ReviewStatus = before === "pending" ? "analysis_failed" : "generation_failed";
+        await deps.store.update(id, before, { status: attempts >= MAX_ATTEMPTS ? failed : before, attempts, error: UNREAD });
+      }
       const next = await deps.store.get(id);
       if (!next) break;
       // Stesso stato dopo un passo: errore transitorio, si riprova al giro successivo.
@@ -296,6 +311,24 @@ export async function processReview(deps: Deps, id: string): Promise<ReviewRow |
     await deps.store.release(id);
   }
   return deps.store.get(id);
+}
+
+const SKIPPED = "Nessuna seduta approvata in quella settimana: niente da valutare.";
+/** Motivo leggibile di una rigenerazione che non ha dato un messaggio. */
+const failureOf = (row: ReviewRow | null) => row?.error ?? (row?.status === "skipped" ? SKIPPED : "Il messaggio non è pronto.");
+
+/**
+ * «Rigenera» del coach, con la nuova versione gia' creata, o «Riprova» su una rigenerazione fallita. Senza un messaggio
+ * nuovo torna subito quello di prima, anche per un errore passeggero: il coach ha davanti la pagina e puo' ripremere,
+ * invece di restare senza (ADR 0089).
+ */
+export async function finishRegeneration(deps: Deps, newId: string): Promise<{ ok: true; id: string; status: ReviewStatus | null } | { ok: false; id: string; error: string }> {
+  let after: ReviewRow | null = null;
+  try { after = await processReview(deps, newId); } catch (err) { console.error("feedback", newId, err); }
+  if (after?.status === "draft") return { ok: true, id: newId, status: after.status };
+  const reason = failureOf(after);
+  const previous = await deps.store.restorePrevious(newId, reason);
+  return previous ? { ok: false, id: previous, error: reason } : { ok: true, id: newId, status: after?.status ?? null };
 }
 
 /** Invocazione schedulata: nella finestra configurata crea le valutazioni della settimana, poi
@@ -324,8 +357,19 @@ export async function runScheduled(deps: Deps, budgetMs = 100_000): Promise<{ pl
   const processed: { id: string; status: string }[] = [];
   for (const row of await deps.store.workQueue(20)) {
     if (Date.now() - started > budgetMs) break;
-    const after = await processReview(deps, row.id);
-    processed.push({ id: row.id, status: after?.status ?? "unknown" });
+    try {
+      const after = await processReview(deps, row.id);
+      processed.push({ id: row.id, status: after?.status ?? "unknown" });
+      // Una rigenerazione rimasta a meta' (pagina chiusa, funzione interrotta): se non riesce nemmeno ora torna il messaggio
+      // di prima, senza aspettare gli altri tentativi. Una versione preparata a settimana in corso non torna (0026).
+      if (after && after.revision > 1 && !["draft", "approved", "superseded"].includes(after.status)) {
+        await deps.store.restorePrevious(row.id, failureOf(after));
+      }
+    } catch (err) {
+      // Una riga che non si elabora non ferma le altre.
+      console.error("feedback", row.id, err);
+      processed.push({ id: row.id, status: "error" });
+    }
   }
   return { planned, processed };
 }
@@ -344,7 +388,7 @@ export function isEarly(row: ReviewRow, period: Period, timeZone: string): boole
 export async function approveReview(deps: Deps, id: string, text: string): Promise<{ ok: boolean; error?: string; row?: ReviewRow | null }> {
   const clean = text.trim();
   if (!clean) return { ok: false, error: "Il testo del feedback è vuoto." };
-  const ok = await deps.store.update(id, "draft", { status: "approved", output_text: clean, approved_at: deps.now().toISOString() });
+  const ok = await deps.store.update(id, "draft", { status: "approved", output_text: clean, approved_at: deps.now().toISOString(), error: null });
   if (!ok) return { ok: false, error: "La valutazione non è più in bozza: ricarica." };
   return { ok: true, row: await deps.store.get(id) };
 }

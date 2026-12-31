@@ -31,8 +31,10 @@ Le zone delle sedute si riferiscono a quelle dell'account Intervals.icu dell'atl
 ## Sincronizzazione delle sedute con Intervals.icu
 
 - **Identità remota per id**: con le chiavi API personali le operazioni per `external_id` non sono disponibili (vedi [integrazioni.md](integrazioni.md#intervalsicu-sincronizzazione-delle-sedute)). Se un evento viene cancellato su Intervals.icu e ricreato a mano, PCoach lo vede come sparito e propone di ricrearlo.
+- **Due invii nello stesso momento**: la stessa seduta inviata insieme da due finestre può essere creata due volte. Dentro una finestra gli invii vanno uno alla volta, e una risposta persa non crea doppioni ([decisioni/0089](decisioni/0089-una-sola-creazione-e-messaggio-che-resta.md)); un blocco sul server non c'è.
 - **Da verificare con un account di prova**:
-  - se `external_id` viene conservato per gli eventi creati con chiave API (la riconciliazione dopo un timeout lo usa per primo e, in mancanza, ripiega su nome e tipo nel giorno);
+  - se `external_id` viene conservato per gli eventi creati con chiave API (la riconciliazione dopo un timeout lo usa per primo e, in mancanza, ripiega su nome, testo e tipo nel giorno);
+  - se `POST /events?upsertOnUid=true` evita i doppioni con le chiavi personali: coprirebbe anche due invii nello stesso momento;
   - come Intervals.icu interpreta il testo per nuoto e palestra.
 
   L'avviso sul numero di step letti segnala i casi anomali.
@@ -41,7 +43,7 @@ Le zone delle sedute si riferiscono a quelle dell'account Intervals.icu dell'atl
 
 ## Rate limit Intervals.icu
 
-La lettura del carico (wellness e attività) non ha retry/backoff: l'errore compare come stato accanto alla chiave nel Profilo e la sincronizzazione si ripete alla prossima apertura della scheda o al giro successivo del server, entro 30 minuti. La scrittura delle sedute invece riprova da sola su 429 e 5xx (vedi [backend.md](backend.md#intervals-sync-edge-function)). Vedi [integrazioni.md](integrazioni.md) per i trigger di sincronizzazione.
+La lettura del carico (wellness e attività) non ha retry/backoff: l'errore compare come stato accanto alla chiave nel Profilo e la sincronizzazione si ripete alla prossima apertura della scheda o al giro successivo del server, entro 30 minuti. La scrittura delle sedute invece riprova da sola su 429 e, se non è una creazione, su 5xx (vedi [backend.md](backend.md#intervals-sync-edge-function)). Vedi [integrazioni.md](integrazioni.md) per i trigger di sincronizzazione.
 
 ## Rischio di sovrascrittura su blob `jsonb`
 

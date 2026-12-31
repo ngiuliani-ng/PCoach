@@ -27,7 +27,8 @@ onBeforeRouteUpdate((to) => to.query.dialogo !== undefined || phase.value !== "r
 onBeforeRouteLeave(() => phase.value !== "running");
 
 type Phase = "loading" | "error" | "preview" | "running" | "done";
-type Outcome = { state: "run" | "ok" | "ko"; text: string; warning?: string | null };
+/** `changed`: l'atleta l'ha cambiata dopo l'anteprima. Riprovare non serve: si rilegge e si sceglie (ADR 0089). */
+type Outcome = { state: "run" | "ok" | "ko"; text: string; warning?: string | null; changed?: boolean };
 const phase = ref<Phase>("loading");
 const loadError = ref("");
 const ops = ref<SyncOp[]>([]);
@@ -85,6 +86,7 @@ const groups = computed(() => GROUPS.map(([kind, label]) => ({ kind, label, item
 const runnable = computed(() => ops.value.filter(isRunnable));
 const deletions = computed(() => runnable.value.filter((o) => o.kind === "delete").length);
 const failed = computed(() => ops.value.filter((o) => outcomes.value[o.workoutId]?.state === "ko"));
+const mustReread = computed(() => failed.value.some((o) => outcomes.value[o.workoutId]?.changed));
 const succeeded = computed(() => ops.value.filter((o) => outcomes.value[o.workoutId]?.state === "ok"));
 
 function workout(id: string) {
@@ -136,7 +138,7 @@ async function run(only?: SyncOp[]) {
     const res = await applyOperation(w.athlete_id, w.id, kind, w.revision);
     outcomes.value[op.workoutId] = res.ok
       ? { state: "ok", text: DONE_TEXT[kind], warning: res.data.warning }
-      : { state: "ko", text: res.error };
+      : { state: "ko", text: res.error, changed: res.code === "changed" };
   }
   await store.reload();
   phase.value = "done";
@@ -217,7 +219,8 @@ const title = computed(() => `Sincronizza la settimana ${formatDate(props.weekSt
         </template>
         <button v-else-if="phase === 'running'" type="button" class="secondary" disabled>Sincronizzazione in corso…</button>
         <template v-else>
-          <button v-if="failed.length" type="button" class="secondary" @click="run(failed)">
+          <button v-if="mustReread" type="button" class="secondary" @click="load"><RotateCcw :size="16" aria-hidden="true" />Rileggi la settimana</button>
+          <button v-else-if="failed.length" type="button" class="secondary" @click="run(failed)">
             <RotateCcw :size="16" aria-hidden="true" />Riprova {{ failed.length === 1 ? "la non riuscita" : `le ${failed.length} non riuscite` }}
           </button>
           <button type="button" class="primary" @click="emit('close')">Chiudi</button>

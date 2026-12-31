@@ -2,9 +2,10 @@
 // finte in memoria: nessuna rete. Casi 16-20 di docs/audit/2026-10-feedback/05-test-strategy.md.
 import { describe, expect, it } from "vitest";
 import {
-  approveReview, type Deps, type FeedbackSettings, type FeedbackStore, type LlmResult, MAX_ATTEMPTS, processReview,
+  approveReview, type Deps, finishRegeneration, type FeedbackSettings, type FeedbackStore, type LlmResult, MAX_ATTEMPTS, processReview,
   type Profile, type ReviewRow, type ReviewStatus, runScheduled
 } from "@shared/feedback/pipeline.ts";
+import { localDayHour } from "@shared/feedback/period.ts";
 import type { Period, PlannedWorkout, RawActivity, RawStream } from "@shared/feedback/types.ts";
 import type { IcuSportSettings } from "@shared/workouts/zoneModels.ts";
 
@@ -55,6 +56,17 @@ class MemoryStore implements FeedbackStore {
     if (!r || r.status === "superseded" || this.locks.has(id)) return null;
     r.status = "superseded";
     return this.newRow(r.athlete_id, { start: r.period_start, end: r.period_end }, r.revision + 1).id;
+  }
+  /** Come restore_weekly_review (migrazione 0026), provata a parte su Postgres. */
+  async restorePrevious(failedId: string, reason: string) {
+    const f = this.rows.find((x) => x.id === failedId);
+    if (!f || f.status === "draft" || f.status === "approved" || f.status === "superseded" || this.locks.has(failedId)) return null;
+    const prev = this.rows.filter((r) => r.athlete_id === f.athlete_id && r.period_start === f.period_start && r.revision < f.revision && r.output_text != null).sort((a, b) => b.revision - a.revision)[0];
+    if (!prev) return null;
+    if (!prev.approved_at && prev.coach_text == null && localDayHour(new Date(prev.created_at), "Europe/Rome").date <= prev.period_end) return null;
+    this.rows = this.rows.filter((r) => r.period_start !== f.period_start || r.revision <= prev.revision);
+    Object.assign(prev, { status: prev.approved_at ? "approved" : "draft", error: reason });
+    return prev.id;
   }
   async current(athleteId: string, start: string) { return this.rows.find((r) => r.athlete_id === athleteId && r.period_start === start && r.status !== "superseded") ?? null; }
   async get(id: string) { const r = this.rows.find((x) => x.id === id); return r ? { ...r } : null; }
@@ -319,5 +331,86 @@ describe("pipeline del feedback", () => {
     await store.claim("A1", PERIOD);
     store.locks.set("r1", 1);
     expect((await processReview(d, "r1"))?.status).toBe("pending");
+  });
+
+  describe("«Rigenera» non riuscito: il messaggio di prima resta (ADR 0089)", () => {
+    const down: LlmResult = { ok: false, error: "nessuna risposta entro 100 s", transient: true };
+    async function withMessage(llm: LlmResult[], patch: Record<string, unknown> = {}) {
+      const store = new MemoryStore();
+      const { d } = deps(store, { llm: [{ ok: true, output: VALID, stopReason: "end_turn", model: "m" }, ...llm] });
+      await runScheduled(d);
+      Object.assign(store.rows[0], patch);
+      return { store, d };
+    }
+
+    it("approvato: torna approvato, con lo stesso testo e il motivo", async () => {
+      const { store, d } = await withMessage([down], { status: "approved", approved_at: "x", output_text: "Il messaggio del coach." });
+      const res = await finishRegeneration(d, (await store.regenerate("r1"))!);
+      expect(res).toEqual({ ok: false, id: "r1", error: "Claude: nessuna risposta entro 100 s" });
+      expect(store.rows).toHaveLength(1);
+      expect(store.rows[0]).toMatchObject({ status: "approved", output_text: "Il messaggio del coach.", error: "Claude: nessuna risposta entro 100 s" });
+    });
+
+    it("bozza corretta dal coach: tornano la bozza e le sue correzioni; al secondo tentativo riesce", async () => {
+      const { store, d } = await withMessage([down], { coach_text: "Le mie correzioni." });
+      expect((await finishRegeneration(d, (await store.regenerate("r1"))!)).ok).toBe(false);
+      expect(store.rows[0]).toMatchObject({ status: "draft", coach_text: "Le mie correzioni." });
+      const again = (await store.regenerate("r1"))!;
+      expect(await finishRegeneration(d, again)).toMatchObject({ ok: true, id: again, status: "draft" });
+    });
+
+    it("sedute tolte nel frattempo: niente da valutare, e il messaggio resta", async () => {
+      const { store, d } = await withMessage([], { status: "approved", approved_at: "x" });
+      store.workouts = [];
+      expect(await finishRegeneration(d, (await store.regenerate("r1"))!)).toMatchObject({ ok: false, error: expect.stringContaining("niente da valutare") });
+      expect(store.rows[0].status).toBe("approved");
+    });
+
+    it("pagina chiusa a metà: se poi fallisce anche il giro automatico, il messaggio torna", async () => {
+      const refusal: LlmResult = { ok: true, output: null, stopReason: "refusal", model: "m" };
+      const { store, d } = await withMessage([refusal], { status: "approved", approved_at: "x", output_text: "Il messaggio del coach." });
+      await store.regenerate("r1");
+      await runScheduled(d);
+      expect(store.rows).toHaveLength(1);
+      expect(store.rows[0]).toMatchObject({ status: "approved", output_text: "Il messaggio del coach." });
+    });
+
+    it("dati che non si leggono: conta come tentativo, il messaggio torna e gli altri atleti vanno avanti", async () => {
+      const { store, d } = await withMessage([], { status: "approved", approved_at: "x", output_text: "Il messaggio del coach." });
+      store.approvedWorkouts = async () => { throw new Error("rete"); };
+      expect(await finishRegeneration(d, (await store.regenerate("r1"))!)).toMatchObject({ ok: false, id: "r1", error: expect.stringContaining("Non riesco a leggere") });
+      expect(store.rows).toHaveLength(1);
+      await store.regenerate("r1");
+      expect((await runScheduled(d)).processed).toHaveLength(1);
+      expect(store.rows).toHaveLength(1);
+      expect(store.rows[0]).toMatchObject({ status: "approved", output_text: "Il messaggio del coach." });
+    });
+
+    it("rimasta a metà: al primo giro automatico che non riesce il messaggio torna, anche senza più sedute", async () => {
+      const { store, d } = await withMessage([down], { status: "approved", approved_at: "x" });
+      await store.regenerate("r1");
+      await runScheduled(d);
+      expect(store.rows.map((r) => r.status)).toEqual(["approved"]);
+      await store.regenerate("r1");
+      store.workouts = [];
+      await runScheduled(d);
+      expect(store.rows.map((r) => r.status)).toEqual(["approved"]);
+    });
+
+    it("una versione preparata a settimana in corso e mai toccata non torna: si ritenta quella della settimana conclusa", async () => {
+      const { store, d } = await withMessage([down], { created_at: "2026-10-16T10:00:00Z" });
+      await runScheduled(d);
+      expect(store.rows.map((r) => r.status)).toEqual(["superseded", "analyzed"]);
+      await runScheduled(d);
+      expect(store.rows.map((r) => r.status)).toEqual(["superseded", "draft"]);
+    });
+
+    it("senza un messaggio di prima resta l'errore, come oggi", async () => {
+      const store = new MemoryStore();
+      const { d } = deps(store, { llm: [{ ok: false, error: "x", transient: false }, { ok: false, error: "x", transient: false }] });
+      await runScheduled(d);
+      expect(store.rows[0].status).toBe("generation_failed");
+      expect(await finishRegeneration(d, (await store.regenerate("r1"))!)).toMatchObject({ ok: true, status: "generation_failed" });
+    });
   });
 });

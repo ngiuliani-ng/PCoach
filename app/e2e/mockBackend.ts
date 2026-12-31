@@ -46,8 +46,12 @@ export interface MockState {
   remoteEvents: Map<number, string>;
   /** Settimane lette da intervals-sync (preview), nell'ordine. */
   previewCalls: string[];
+  /** Sedute che l'atleta cambia fra l'anteprima e l'invio: il primo invio si ferma (ADR 0089). */
+  changedOnceIds: Set<string>;
   /** Errore restituito da «Rigenera» del feedback (null: la rigenerazione riesce). */
   regenerateError: string | null;
+  /** Claude non risponde durante «Rigenera»: la versione nuova si toglie e resta quella di prima (ADR 0089). */
+  regenerateFails: string | null;
 }
 
 let seq = 1;
@@ -177,7 +181,9 @@ export function createState(): MockState {
     previewBlocked: null,
     previewBlockedSweetSpot: null,
     sweetSpotApplyCalls: [],
+    changedOnceIds: new Set(),
     regenerateError: null,
+    regenerateFails: null,
     rpcCalls: []
   };
 }
@@ -281,6 +287,8 @@ async function handleRest(state: MockState, route: Route, table: string, params:
       const contentChanged = table === "workouts" && CONTENT.some((k) => k in patch && JSON.stringify(patch[k]) !== JSON.stringify(r[k]));
       const before = { ...r };
       Object.assign(r, patch);
+      // PostgREST restituisce le date con il fuso scritto per esteso, non con la «Z» di JavaScript.
+      if (typeof r.updated_at === "string") r.updated_at = r.updated_at.replace(/Z$/, "+00:00");
       if (table === "workouts") recordChoice(state, before, r);
       if (contentChanged) r.revision = Number(r.revision) + 1;
       if (table === "workouts" && (patch.status === "cancelled" || patch.status === "superseded")) {
@@ -405,6 +413,10 @@ export async function installMockBackend(page: Page, state: MockState) {
       // Come regenerate_weekly_review e processReview: la corrente diventa superseded, la nuova e' una bozza.
       if (body.action === "regenerate" && review) {
         if (state.regenerateError) return fulfillJson(route, { error: state.regenerateError }, 409);
+        if (state.regenerateFails) {
+          review.error = state.regenerateFails;
+          return fulfillJson(route, { error: state.regenerateFails, id: review.id, code: "kept" }, 502);
+        }
         review.status = "superseded";
         const next = { ...review, id: uuid(), revision: Number(review.revision) + 1, status: "draft", output_text: "Testo riscritto da Claude.", coach_text: null, coach_text_at: null, approved_at: null };
         state.tables.weekly_reviews.unshift(next);
@@ -463,6 +475,11 @@ export async function installMockBackend(page: Page, state: MockState) {
       }
       const w = state.tables.workouts.find((x) => x.id === id)!;
       const existing = state.tables.workout_sync.find((x) => x.workout_id === id);
+      if (state.changedOnceIds.has(id)) {
+        state.changedOnceIds.delete(id);
+        state.remoteEvents.set(Number(existing!.remote_event_id), "cambiata");
+        return fulfillJson(route, { ok: false, code: "changed", error: "L'atleta l'ha cambiata su Intervals.icu nel frattempo: rileggi la settimana e scegli quale tenere." });
+      }
       if (body.op === "delete") {
         state.remoteEvents.delete(Number(existing!.remote_event_id));
         Object.assign(existing!, { state: "removed", pending_delete: false, remote_event_id: null });

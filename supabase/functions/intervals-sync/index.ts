@@ -21,7 +21,9 @@
 // l'id dell'evento e opera per id. external_id resta valorizzato per la riconciliazione.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { addDaysISO, isISODate, todayISO } from "../_shared/workouts/calendar.ts";
-import { buildIntervalsEvent, externalIdFor, type IcuDocStep, INTERVALS_TYPES, intervalsPayloadHash, remoteEventHash, workoutDocIssue } from "../_shared/workouts/intervals.ts";
+import { buildIntervalsEvent, externalIdFor, intervalsPayloadHash, remoteEventHash, workoutDocIssue } from "../_shared/workouts/intervals.ts";
+import { type IcuCall, icuRequest } from "../_shared/workouts/icuClient.ts";
+import { adoptEvents, createManualActivity, type IcuEvent, sendEvent } from "../_shared/workouts/sendOnce.ts";
 import type { WorkoutContent } from "../_shared/workouts/structure.ts";
 import { usesSweetSpot, validateWorkout } from "../_shared/workouts/structure.ts";
 import { completionColumns, completionsIn } from "../_shared/feedback/completion.ts";
@@ -31,7 +33,7 @@ import { type IcuSportSettings, icuSweetSpotBody, icuZoneCount, icuZonesUpdate, 
 import { ZONE_COUNTS, type ZoneCount, type ZoneDiscipline } from "../_shared/workouts/zones.ts";
 import { alignmentProblems, paceContextOf, sweetSpotBlockReason, syncBlockReason, thresholdChecks } from "../_shared/workouts/thresholds.ts";
 import { manualActivityPayload } from "../_shared/workouts/manualActivity.ts";
-import { icuUrl, isRpe, rpeDecision } from "../_shared/workouts/activityRpe.ts";
+import { isRpe, rpeDecision } from "../_shared/workouts/activityRpe.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
 import { athleteCheck, pickZones } from "../_shared/workouts/athleteChecks.ts";
 import type { ProfileLike } from "../_shared/workouts/thresholds.ts";
@@ -43,61 +45,13 @@ const CORS_HEADERS = {
   "Access-Control-Expose-Headers": "x-pcoach-version",
   "x-pcoach-version": PCOACH_VERSION,
 };
-const TIMEOUT_MS = 10_000;
-const RETRIES = 2;
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
 }
 
-// ---------- Trasporto verso Intervals.icu: timeout, nuovi tentativi, messaggi leggibili ----------
-type IcuResult = { ok: true; status: number; data: unknown } | { ok: false; status: number; error: string; uncertain: boolean };
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function icu(apiKey: string, method: string, path: string, body?: unknown): Promise<IcuResult> {
-  const auth = "Basic " + btoa("API_KEY:" + apiKey);
-  let last: IcuResult = { ok: false, status: 0, error: "Nessun tentativo eseguito.", uncertain: false };
-  for (let attempt = 0; attempt <= RETRIES; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    try {
-      const res = await fetch(icuUrl(path), {
-        method,
-        headers: { Authorization: auth, "Content-Type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-      const text = await res.text();
-      let data: unknown = null;
-      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-      if (res.ok) return { ok: true, status: res.status, data };
-      if (res.status === 401 || res.status === 403) {
-        return { ok: false, status: res.status, error: "Chiave Intervals.icu non valida o senza permesso di scrittura sul calendario.", uncertain: false };
-      }
-      if (res.status === 404) return { ok: false, status: 404, error: "Evento non trovato su Intervals.icu.", uncertain: false };
-      if (res.status === 429 || res.status >= 500) {
-        last = { ok: false, status: res.status, error: res.status === 429 ? "Intervals.icu ha risposto 429 (troppe richieste)." : `Intervals.icu ha risposto ${res.status}.`, uncertain: false };
-        const retryAfter = Number(res.headers.get("Retry-After"));
-        if (attempt < RETRIES) await sleep(Math.min(10, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : attempt ? 3 : 1) * 1000);
-        continue;
-      }
-      const detail = typeof data === "object" && data && "error" in data ? String((data as { error: unknown }).error) : "";
-      return { ok: false, status: res.status, error: `Intervals.icu ha rifiutato la richiesta (${res.status})${detail ? ": " + detail.slice(0, 200) : ""}.`, uncertain: false };
-    } catch (err) {
-      clearTimeout(timer);
-      const timeout = err instanceof DOMException && err.name === "AbortError";
-      // Dopo un timeout o un errore di rete non sappiamo se la scrittura e' avvenuta.
-      last = {
-        ok: false, status: 0, uncertain: method !== "GET",
-        error: timeout ? `Intervals.icu non ha risposto entro ${TIMEOUT_MS / 1000} secondi.` : "Impossibile contattare Intervals.icu.",
-      };
-      if (attempt < RETRIES) await sleep((attempt ? 3 : 1) * 1000);
-    }
-  }
-  return last;
-}
+const icu = (apiKey: string, method: string, path: string, body?: unknown) => icuRequest(apiKey, method, path, body);
+const icuFor = (apiKey: string): IcuCall => (method, path, body) => icuRequest(apiKey, method, path, body);
 
 // ---------- Tipi delle righe lette dal database ----------
 interface WorkoutRow extends WorkoutContent {
@@ -119,17 +73,6 @@ interface SyncRowDb {
   pending_delete: boolean;
   create_uncertain: boolean;
 }
-interface IcuEvent {
-  id: number;
-  updated?: string | null;
-  external_id?: string | null;
-  description?: string | null;
-  start_date_local?: string;
-  name?: string;
-  type?: string;
-  workout_doc?: { steps?: IcuDocStep[] } | null;
-}
-
 const WORKOUT_COLUMNS = "id, athlete_id, status, revision, needs_review, completed_at, planned_date, discipline, title, objective, notes_for_athlete, duration_min, structure, primary_target";
 
 async function athleteKey(db: SupabaseClient, athleteId: string): Promise<string | null> {
@@ -168,7 +111,7 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
   if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu: aggiungila nel Profilo." }, 400);
   const weekEnd = addDaysISO(weekStart, 6);
 
-  const { data: inWeek, error: e1 } = await db.from("workouts").select("id").eq("athlete_id", athleteId).gte("planned_date", weekStart).lte("planned_date", weekEnd);
+  const { data: inWeek, error: e1 } = await db.from("workouts").select("id, status, completed_at").eq("athlete_id", athleteId).gte("planned_date", weekStart).lte("planned_date", weekEnd);
   if (e1) return jsonResponse({ error: "Lettura delle sedute non riuscita." }, 500);
   const ids = (inWeek ?? []).map((w: { id: string }) => w.id);
   // Anche le sedute spostate fuori dalla settimana il cui evento e' ancora qui.
@@ -177,7 +120,7 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
   (movedOwned ?? []).forEach((w: { id: string }) => { if (!ids.includes(w.id)) ids.push(w.id); });
 
   const { data: syncRows } = ids.length
-    ? await db.from("workout_sync").select("workout_id, remote_event_id, remote_updated, remote_hash").in("workout_id", ids)
+    ? await db.from("workout_sync").select("workout_id, external_id, remote_event_id, remote_updated, remote_hash, create_uncertain").in("workout_id", ids)
     : { data: [] as SyncRowDb[] };
   const remoteIds = new Set((syncRows ?? []).map((r: { remote_event_id: number | null }) => r.remote_event_id).filter((x): x is number => x != null));
 
@@ -191,6 +134,17 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
     const one = await icu(apiKey, "GET", `/events/${id}`);
     if (one.ok) known.set(id, one.data as IcuEvent);
     else if (one.status === 404) missingIds.push(id);
+  }
+
+  // Creazioni rimaste senza risposta che sul calendario ci sono (ADR 0089). Una annullata o sostituita diventa da rimuovere.
+  type UncertainRow = Pick<SyncRowDb, "workout_id" | "remote_event_id" | "create_uncertain"> & { external_id: string };
+  for (const { row, event } of adoptEvents((syncRows ?? []) as UncertainRow[], events)) {
+    const w = (inWeek ?? []).find((x: { id: string }) => x.id === row.workout_id) as { status: string; completed_at: string | null } | undefined;
+    await db.from("workout_sync").update({
+      remote_event_id: event.id, remote_updated: event.updated ?? null, remote_hash: remoteEventHash(event), create_uncertain: false,
+      synced_date: (event.start_date_local ?? "").slice(0, 10) || null,
+      pending_delete: !!w && (w.status === "cancelled" || w.status === "superseded") && !w.completed_at,
+    }).eq("workout_id", row.workout_id).eq("provider", "intervals_icu").is("remote_event_id", null);
   }
 
   // Invii precedenti all'impronta dell'evento: si salva ora, finche' l'evento risulta quello inviato (ADR 0082).
@@ -288,54 +242,42 @@ async function apply(db: SupabaseClient, athleteId: string, workoutId: string, o
   if (blocked) return jsonResponse({ ok: false, error: blocked });
   const payload = buildIntervalsEvent(workoutId, workout);
 
-  let targetId: number | null = op === "recreate" ? null : row?.remote_event_id ?? null;
-  // Riconciliazione prima di creare: se un tentativo precedente e' andato a buon fine ma la
-  // risposta e' andata persa, l'evento esiste gia' e non va duplicato.
-  if (targetId == null) {
-    const day = workout.planned_date;
-    const found = await icu(apiKey, "GET", `/events?oldest=${day}&newest=${day}&category=WORKOUT`);
-    if (found.ok && Array.isArray(found.data)) {
-      const events = found.data as IcuEvent[];
-      const byExternal = events.find((e) => e.external_id === payload.external_id);
-      const byFingerprint = row?.create_uncertain
-        ? events.find((e) => e.name === payload.name && e.type === INTERVALS_TYPES[workout.discipline])
-        : undefined;
-      targetId = (byExternal ?? byFingerprint)?.id ?? null;
-    }
-  }
-
-  let res: IcuResult;
-  if (targetId == null) {
-    await saveRow({ create_uncertain: true });
-    res = await icu(apiKey, "POST", "/events", payload);
-  } else {
-    res = await icu(apiKey, "PUT", `/events/${targetId}`, payload);
-  }
+  // Una creazione non si ripete alla cieca e un aggiornamento rilegge l'evento prima di scriverlo (sendOnce.ts, ADR 0089).
+  const res = await sendEvent(icuFor(apiKey), {
+    payload,
+    targetId: op === "recreate" ? null : row?.remote_event_id ?? null,
+    uncertainBefore: row?.create_uncertain ?? false,
+    sent: op === "update" && row ? { remote_updated: row.remote_updated, remote_hash: row.remote_hash } : null,
+    beforeCreate: () => saveRow({ create_uncertain: true }),
+  });
 
   if (!res.ok) {
-    const missing = res.status === 404;
+    // Cambiata dall'atleta: non e' un invio fallito, decide il coach alla prossima anteprima.
+    if (res.reason === "changed") return jsonResponse({ ok: false, code: "changed", error: res.error });
+    const missing = res.reason === "missing";
     await saveRow({
       state: "error",
       last_error: missing ? "L'evento non esiste più su Intervals.icu." : res.error,
-      create_uncertain: targetId == null && res.uncertain,
+      create_uncertain: res.reason === "uncertain",
       ...(missing ? { remote_event_id: null } : {}),
     });
     await logEvent(db, workout, "sync_failed", `Invio a Intervals.icu non riuscito: ${missing ? "evento non trovato" : res.error}`);
-    return jsonResponse({ ok: false, error: missing ? "L'evento non esiste più su Intervals.icu: riapri l'anteprima per ricrearlo." : res.error });
+    return jsonResponse({ ok: false, error: res.error });
   }
 
-  const ev = res.data as IcuEvent;
+  const ev = res.event;
   // Verifica di ritorno: Intervals.icu restituisce la struttura che ha letto dal testo (ADR 0032).
   const warning = workoutDocIssue(workout, ev?.workout_doc?.steps);
   await saveRow({
-    remote_event_id: ev?.id ?? targetId, synced_revision: workout.revision, synced_date: workout.planned_date,
+    remote_event_id: res.id, synced_revision: workout.revision, synced_date: workout.planned_date,
+    // Senza l'ora dell'atleta: altrimenti la seduta risulterebbe sempre da aggiornare.
     synced_hash: intervalsPayloadHash(payload),
     remote_updated: ev?.updated ?? null, remote_hash: ev?.name === undefined ? null : remoteEventHash(ev), state: "synced", pending_delete: false, create_uncertain: false,
     last_error: null, last_warning: warning, synced_at: now,
   });
-  const verb = targetId == null ? "Inviata a Intervals.icu" : op === "overwrite" ? "Versione di Intervals.icu sovrascritta" : "Aggiornata su Intervals.icu";
+  const verb = res.created ? "Inviata a Intervals.icu" : op === "overwrite" ? "Versione di Intervals.icu sovrascritta" : "Aggiornata su Intervals.icu";
   await logEvent(db, workout, "synced", `${verb} (revisione ${workout.revision})${warning ? ". " + warning : ""}`);
-  return jsonResponse({ ok: true, outcome: targetId == null ? "created" : "updated", warning });
+  return jsonResponse({ ok: true, outcome: res.created ? "created" : "updated", warning });
 }
 
 // ---------- attivita' delle sedute segnate a mano (ADR 0054) ----------
@@ -383,31 +325,14 @@ async function manualActivity(db: SupabaseClient, athleteId: string, workoutId: 
   const remoteEventId = syncRows?.find((x) => x.provider === "intervals_icu")?.remote_event_id ?? null;
   const payload = manualActivityPayload(workout, workout.activity_rpe, remoteEventId, pace);
 
-  // Riconciliazione prima di creare: se un tentativo precedente e' andato a buon fine ma la
-  // risposta e' andata persa, l'attivita' esiste gia' e non va duplicata.
-  let activityId: string | null = null;
-  const day = workout.planned_date;
-  const found = await icu(apiKey, "GET", `/activities?oldest=${day}&newest=${day}`);
-  if (found.ok && Array.isArray(found.data)) {
-    const existing = (found.data as { id?: string | number; external_id?: string | null }[]).find((a) => a.external_id === payload.external_id);
-    if (existing?.id != null) activityId = String(existing.id);
+  // Una volta sola: se una risposta si e' persa si ritrova l'attivita', non se ne crea un'altra (ADR 0089).
+  const made = await createManualActivity(icuFor(apiKey), payload);
+  if (!made.ok) {
+    await logEvent(db, workout, "manual_activity", `Registrazione su Intervals.icu non riuscita: ${made.error}`);
+    return jsonResponse({ ok: false, error: made.error });
   }
-  if (!activityId) {
-    let res = await icu(apiKey, "POST", "/activities/manual", payload);
-    // Un evento non abbinabile non deve impedire la registrazione: si riprova senza abbinamento.
-    if (!res.ok && !res.uncertain && res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 403 && payload.paired_event_id != null) {
-      const { paired_event_id: _paired, ...unpaired } = payload;
-      res = await icu(apiKey, "POST", "/activities/manual", unpaired);
-    }
-    if (!res.ok) {
-      const error = res.uncertain ? `${res.error} Riprova: se l'attività è stata creata non verrà duplicata.` : res.error;
-      await logEvent(db, workout, "manual_activity", `Registrazione su Intervals.icu non riuscita: ${res.error}`);
-      return jsonResponse({ ok: false, error });
-    }
-    const created = res.data as { id?: string | number } | null;
-    if (created?.id == null) return jsonResponse({ ok: false, error: "Intervals.icu non ha restituito l'attività creata." });
-    activityId = String(created.id);
-  }
+  if (made.item?.id == null) return jsonResponse({ ok: false, error: "Intervals.icu non ha restituito l'attività creata." });
+  const activityId = String(made.item.id);
   await db.from("workouts").update({ completed_activity_id: activityId }).eq("id", workoutId).eq("completion_source", "manual");
   await logEvent(db, workout, "manual_activity", `Registrata su Intervals.icu, carico ${payload.icu_training_load}`);
   return jsonResponse({ ok: true, activity_id: activityId });

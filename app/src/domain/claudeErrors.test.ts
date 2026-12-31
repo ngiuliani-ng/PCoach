@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claudeErrorText } from "./claudeErrors";
+import { claudeErrorText, keptReason } from "./claudeErrors";
 
 describe("errori di Claude in italiano (ADR 0088)", () => {
   it("traduce i casi noti, anche con il prefisso del feedback del lunedì", () => {
@@ -11,5 +11,9 @@ describe("errori di Claude in italiano (ADR 0088)", () => {
   });
   it("un messaggio già in italiano o sconosciuto resta com'è", () => {
     expect(claudeErrorText("Claude non ha risposto in tempo: riprova con «Rigenera».")).toBe("Claude non ha risposto in tempo: riprova con «Rigenera».");
+  });
+  it("accanto al messaggio rimasto il motivo parla di «Rigenera» e finisce con il punto (ADR 0089)", () => {
+    expect(keptReason("Zone non allineate. Allineale, poi premi «Riprova».")).toBe("Zone non allineate. Allineale, poi premi «Rigenera».");
+    expect(keptReason("Intervals.icu (zone): nessuna risposta entro 15 s")).toBe("Intervals.icu (zone): nessuna risposta entro 15 s.");
   });
 });

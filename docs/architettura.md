@@ -89,6 +89,7 @@ supabase/
   migrations/0023_minuti_decisi_dal_coach.sql  minuti decisi dal coach salvati con la generazione, regole di «Minuti e carico»
   migrations/0024_ripianifica_mirata.sql  update_workouts: contenuto di sedute esistenti e settimane del piano, tutto o niente
   migrations/0025_impronta_evento_remoto.sql  impronta dell'evento su Intervals.icu dopo l'invio
+  migrations/0026_rigenera_non_riuscito.sql  restore_weekly_review: il feedback di prima torna se «Rigenera» non riesce
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```
 

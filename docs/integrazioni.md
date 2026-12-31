@@ -72,7 +72,7 @@ Il pulsante «Sincronizza settimana» della tab Piano invia le sedute approvate 
 | PCoach | Evento Intervals.icu |
 |---|---|
 | `discipline` | `type`: `Run`, `Ride`, `Swim`, `WeightTraining` |
-| `planned_date` | `start_date_local` = data + `T00:00:00` |
+| `planned_date` | `start_date_local` = data + `T00:00:00`; in un aggiornamento nello stesso giorno resta l'ora dell'evento |
 | `title` | `name` |
 | note e struttura | `description`: note, riga vuota, testo del workout |
 | durata e distanza | `moving_time` solo se tutti gli step sono a tempo; `distance` solo se tutti sono a distanza; altrimenti le calcola Intervals.icu |
@@ -90,7 +90,7 @@ Le zone si riferiscono a quelle impostate sull'account Intervals.icu dell'atleta
 **Regole della settimana** (classificazione in `_shared/workouts/sync.ts`):
 - **Bozza**: non si invia ed è elencata come esclusa.
 - **Bloccata**: struttura non valida o da verificare; si indica il motivo.
-- **Approvata mai inviata**: si crea. Prima si cercano tra gli eventi del giorno l'`external_id` e, se un tentativo precedente non ha avuto risposta (`create_uncertain`), nome e tipo, per non duplicare.
+- **Approvata mai inviata**, oppure tolta da Intervals.icu e poi riapprovata: si crea, [una volta sola](#una-sola-creazione).
 - **Modificata o spostata dopo l'invio**, oppure **invio precedente fallito**: si aggiorna per id.
 - **Zone o soglie non allineate** con Intervals.icu, o soglia mancante nella scheda: le sedute da creare o aggiornare sono bloccate con il motivo; le rimozioni restano possibili ([decisioni/0033](decisioni/0033-zone-e-soglie-bloccano-l-invio.md)). Con il solo Sweet Spot diverso sono bloccate soltanto le sedute che lo usano.
 - **Contenuto da inviare diverso da quello inviato** (impronta `synced_hash`, per esempio dopo una correzione della conversione o per un invio precedente all'impronta): si aggiorna per id. Le sedute svolte non si confrontano.
@@ -102,7 +102,12 @@ Le zone si riferiscono a quelle impostate sull'account Intervals.icu dell'atleta
 
 Eliminare o annullare una seduta in PCoach non rimuove mai da solo l'evento remoto.
 
-**Esecuzione**: un'operazione per seduta, in sequenza, con timeout e nuovi tentativi (vedi [backend.md](backend.md#intervals-sync-edge-function)). L'esito è mostrato riga per riga, con «Riprova» solo sulle non riuscite.
+<a id="una-sola-creazione"></a>**Una sola creazione** (`_shared/workouts/sendOnce.ts`, [decisioni/0089](decisioni/0089-una-sola-creazione-e-messaggio-che-resta.md)):
+- prima di creare si cerca fra gli eventi del giorno l'`external_id`; se un tentativo precedente è rimasto senza risposta (`create_uncertain`) si cerca nei 14 giorni prima e dopo, e in mancanza si accetta un evento senza `external_id` con lo stesso nome, testo, sport e giorno. Se la lettura non riesce, non si crea nulla;
+- dopo una creazione senza risposta si rilegge una volta, 2 secondi dopo, escludendo ciò che c'era già; se l'evento non c'è, l'esito resta sconosciuto e il coach può riprovare;
+- prima di aggiornare si rilegge l'evento: nello stesso giorno resta l'ora scelta dall'atleta; se l'atleta l'ha cambiato dopo l'anteprima ci si ferma e si rilegge la settimana, salvo che il coach abbia scelto di sovrascrivere.
+
+**Esecuzione**: un'operazione per seduta, in sequenza, con timeout e nuovi tentativi (vedi [backend.md](backend.md#intervals-sync-edge-function)). L'esito è mostrato riga per riga, con «Riprova» solo sulle non riuscite, o «Rileggi la settimana» se l'atleta ne ha cambiata una nel frattempo.
 
 <a id="applica-e-invia"></a>**«Applica e invia»** (`domain/sendPlan.ts`, `composables/useSendPlan.ts`, decisione in [decisioni/0082](decisioni/0082-applica-e-invia.md)): dall'anteprima di una proposta manda tutto il periodo, con le stesse operazioni.
 1. Applica la proposta e approva le sedute nuove, o le bozze appena cambiate, senza nulla da verificare. Le bozze mantenute restano bozze.
@@ -119,7 +124,7 @@ Una seduta segnata come svolta a mano ([design-ui.md](design-ui.md), RPE obbliga
 
 **API usate** (verificate nella specifica OpenAPI ufficiale, `https://intervals.icu/api/v1/docs`, il 2026-11-30):
 - `POST /athlete/0/activities/manual`: creazione, con il corpo `Activity`;
-- `GET /athlete/0/activities?oldest&newest`: riconciliazione per `external_id` prima di creare;
+- `GET /athlete/0/activities?oldest&newest`: ricerca per `external_id` prima di creare e dopo una creazione senza risposta;
 - `DELETE /activity/{id}`: rimozione.
 
 L'upsert `POST activities/manual/bulk` per `external_id` vale solo per le attività create dalla stessa applicazione OAuth: come per gli eventi, PCoach memorizza l'id (`workouts.completed_activity_id`) e opera per id.

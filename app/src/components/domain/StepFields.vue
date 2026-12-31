@@ -44,6 +44,8 @@ function unitOf(step: WorkoutStep): Unit {
   return step.duration.meters >= 1000 && step.duration.meters % 100 === 0 ? "km" : "m";
 }
 function setValue(step: WorkoutStep, raw: string, unit: Unit) {
+  // Mentre si scrive l'unita' resta quella del campo: ricalcolata dal valore, un campo svuotato passava a minuti (ADR 0089).
+  unitOverrides.set(step, unit);
   const v = Math.max(0, Number(raw.replace(",", ".")) || 0);
   step.duration = unit === "min" ? { type: "time", seconds: Math.round(v * 60) }
     : unit === "s" ? { type: "time", seconds: Math.round(v) }

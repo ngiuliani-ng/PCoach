@@ -3,7 +3,8 @@
 // ogni lunedi'. Stesso schema di autenticazione di intervalsSync.ts (token di sessione).
 import { supabase, supabaseUrl, supabaseAnonKey } from "./supabase";
 
-type Response<T> = { ok: true; data: T } | { ok: false; error: string };
+/** `code: "kept"`: «Rigenera» non e' riuscito e il messaggio di prima e' rimasto (ADR 0089). */
+type Response<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
 type Outcome = { id: string; status: string };
 
 async function call(body: Record<string, unknown>): Promise<Response<Outcome>> {
@@ -16,7 +17,7 @@ async function call(body: Record<string, unknown>): Promise<Response<Outcome>> {
       body: JSON.stringify(body)
     });
     const data = await res.json().catch(() => null);
-    if (!res.ok || !data || data.error) return { ok: false, error: (data && data.error) || `Il server non ha risposto come previsto (errore ${res.status}). Riprova fra qualche minuto.` };
+    if (!res.ok || !data || data.error) return { ok: false, error: (data && data.error) || `Il server non ha risposto come previsto (errore ${res.status}). Riprova fra qualche minuto.`, code: data?.code };
     return { ok: true, data: data as Outcome };
   } catch {
     return { ok: false, error: "Non riesco a raggiungere il server: controlla la connessione e riprova." };
