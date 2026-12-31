@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.37.0] — 2026-12-31
+
 La base della nuova interfaccia e la pagina «Squadra», dietro un interruttore spento.
 
 ### Aggiunto
