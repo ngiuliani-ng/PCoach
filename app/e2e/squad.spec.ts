@@ -113,9 +113,14 @@ test("ciò che si sistema sparisce dal pulsante senza cambiare pagina", async ({
   await open(page, state, `./#/atleta/${athleteId(6)}/panoramica`);
   await page.getByRole("link", { name: "Approva le bozze" }).click();
   await expect(page).toHaveURL(/piano\?settimana=2026-10-12/);
-  await page.getByRole("button", { name: "Approva le 2" }).click();
+  // Nella Settimana il pulsante e' quello della pagina, con il numero di sedute (ADR 0092).
+  const button = page.locator("#shell-actions button");
+  await expect(button).toHaveText("Approva e invia 2 sedute");
+  await page.getByRole("button", { name: "Piano", exact: true }).click();
+  await page.getByRole("button", { name: "Approva le 2 bozze senza inviare" }).click();
   // Approvate, le due sedute sono da inviare: lo stesso pulsante lo dice.
-  await expect(page.getByRole("link", { name: "Invia le sedute" })).toBeVisible();
+  await expect(button).toHaveText("Invia 2 sedute");
+  expect(state.applyCalls).toEqual([]);
 });
 
 test("dal Piano già aperto il pulsante porta alla settimana giusta", async ({ page }) => {
@@ -123,16 +128,16 @@ test("dal Piano già aperto il pulsante porta alla settimana giusta", async ({ p
   state.tables.weekly_reviews = [];
   state.tables.athlete_checks = [];
   await open(page, state, `./#/atleta/${athleteId(6)}/piano`);
-  const week = page.locator(".week-title");
-  await expect(week).toHaveText("5 ott – 11 ott");
+  const week = page.locator(".nx-week-head h2");
+  await expect(week).toHaveText("5–11 ottobre");
   await page.getByRole("link", { name: "Approva le bozze" }).click();
-  await expect(week).toHaveText("12 ott – 18 ott");
+  await expect(week).toHaveText("12–18 ottobre");
   await expect(page.getByRole("link", { name: "Approva le bozze" })).toHaveCount(0);
   // Cambiando settimana a mano la cosa da fare torna sul pulsante.
-  await page.getByRole("button", { name: "Settimana successiva" }).click();
-  await expect(week).toHaveText("19 ott – 25 ott");
+  await page.getByRole("button", { name: "Settimana dopo" }).click();
+  await expect(week).toHaveText("19–25 ottobre");
   await page.getByRole("link", { name: "Approva le bozze" }).click();
-  await expect(week).toHaveText("12 ott – 18 ott");
+  await expect(week).toHaveText("12–18 ottobre");
 });
 
 test("da un atleta all'altro la sezione del Profilo si apre anche se il link è lo stesso", async ({ page }) => {

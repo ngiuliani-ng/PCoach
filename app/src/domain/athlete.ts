@@ -64,6 +64,8 @@ export function zoneLimits(profile: AthleteTrainingProfile | null | undefined): 
 const DISCIPLINE_PHRASE: Record<ZoneDiscipline, string> = { running: "la corsa", cycling: "la bici", swimming: "il nuoto" };
 
 /** Motivo per cui una seduta usa zone oltre il sistema dell'atleta, oppure null. */
+/** Un motivo scritto da `zoneIssue`. */
+export const isZoneIssue = (reason: string) => /^Usa la zona Z\d+, oltre le /.test(reason);
 export function zoneIssue(w: Pick<WorkoutContent, "discipline" | "structure">, limits: Record<ZoneDiscipline, number>): string | null {
   const max = limits[w.discipline as ZoneDiscipline];
   if (!max) return null;

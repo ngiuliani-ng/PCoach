@@ -9,6 +9,7 @@ import { useSettingsStore } from "../../stores/settings";
 import { useModalFocus } from "../../composables/useModalFocus";
 import { useSendPlan } from "../../composables/useSendPlan";
 import { showToast } from "../../composables/useToast";
+import { nextUi } from "../../composables/useNextUi";
 import { reducePayload, reduceWeek, weekAhead, type Reduction } from "../../domain/reduceWeek";
 import { formatMinutes } from "../../domain/workoutState";
 import { formatDate, todayISO } from "../../constants";
@@ -52,7 +53,7 @@ async function apply(andSend: boolean) {
   applied.value = mine;
   emit("reduced", keepQuality.value);
   if (!andSend) {
-    showToast("Settimana ridotta. Le sedute si inviano con «Sincronizza settimana» nel Piano.");
+    showToast(nextUi.value ? "Settimana ridotta. Le sedute si inviano dalla Settimana." : "Settimana ridotta. Le sedute si inviano con «Sincronizza settimana» nel Piano.");
     emit("close");
     return;
   }

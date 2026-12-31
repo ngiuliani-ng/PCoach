@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { openPeriod } from "./helpers";
 import { ATHLETE_ID, type MockState } from "./mockBackend";
 import { squadState } from "./squadState";
+import { livedWeek } from "./weekState";
 
 export type Screen = { name: string; url: (s: MockState) => string; prep?: (page: Page) => Promise<void>; state?: (s: MockState) => void; noSession?: boolean; next?: boolean;
   /** axe guarda solo questa parte: non sa che un popover copre ciò che ha sotto, e ne misura il contrasto con il fondo sbagliato. */
@@ -15,6 +16,7 @@ const openAllSections = async (page: Page) => {
   });
 };
 const A = `./#/atleta/${ATHLETE_ID}`;
+const lived = (s: MockState) => { Object.assign(s, livedWeek()); };
 const idOf = (s: MockState, title: string) => String(s.tables.workouts.find((w) => w.title === title)!.id);
 
 /** Risposta di Claude per la sola qualita': la bici VO2max del 13 ottobre diventa 4 x 5' in soglia. */
@@ -74,7 +76,7 @@ export const SCREENS: Screen[] = [
     }
   },
   { name: "Piano, settimana con sedute", url: () => `${A}/piano?settimana=2026-10-12` },
-  { name: "Piano, storico", url: () => `${A}/piano?settimana=2026-10-12`, prep: async (p) => { await p.getByRole("button", { name: "Storico" }).click(); } },
+  { name: "Piano, storico", url: () => `${A}/piano?settimana=2026-10-12`, prep: async (p) => { if (await p.locator(".nx-week").count()) await p.getByRole("button", { name: "Piano", exact: true }).click(); await p.getByRole("button", { name: "Storico" }).click(); } },
   { name: "Profilo, tutto aperto", url: () => `${A}/profilo`, prep: openAllSections },
   {
     name: "Anomalie", url: () => `${A}/anomalie`,
@@ -150,6 +152,22 @@ export const ALL_SCREENS: Screen[] = [
   { name: "Squadra, tutte le cose di un atleta", url: () => "./#/", state: squad, next: true, prep: async (p) => { await p.locator(".nx-more").first().click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
   { name: "Squadra, spiegazione delle colonne", url: () => "./#/", state: squad, next: true, only: ".nx-pop.info", prep: async (p) => { await p.locator(".nx-info").click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
   { name: "Squadra senza atleti", url: () => "./#/", state: (s) => { s.tables.athletes = []; }, next: true },
+  { name: "Settimana, seduta con ripetute", url: (s) => `${A}/piano?settimana=2026-10-12&seduta=${idOf(s, "VO2max 5 × 4'")}`, next: true },
+  { name: "Settimana vissuta", url: () => `${A}/piano?settimana=2026-10-05`, next: true, state: lived },
+  { name: "Seduta svolta in parte", url: (s) => `${A}/piano?settimana=2026-10-05&seduta=${idOf(s, "Soglia 3 × 10'")}`, next: true, state: lived, prep: async (p) => { await p.getByText("Minuti in zona").click(); await p.getByText("Cronologia", { exact: true }).click(); } },
+  { name: "Seduta da verificare", url: (s) => `${A}/piano?settimana=2026-10-05&seduta=${idOf(s, "Lungo collinare")}`, next: true, state: lived },
+  { name: "Modifica della seduta", url: (s) => `${A}/piano?settimana=2026-10-12&seduta=${idOf(s, "VO2max 5 × 4'")}&modifica=1`, next: true, prep: async (p) => { await p.getByText("Indicazione e tipo").click(); await p.getByText("Testo per Intervals.icu").click(); } },
+  {
+    name: "Modifica con errori", url: (s) => `${A}/piano?settimana=2026-10-12&seduta=${idOf(s, "VO2max 5 × 4'")}&modifica=1`, next: true,
+    prep: async (p) => { await p.getByLabel("Durata", { exact: true }).fill(""); await p.getByLabel("Nome della seduta").fill(""); await expect(p.locator(".nx-wrong")).toHaveCount(2); }
+  },
+  { name: "Modifica della palestra", url: (s) => `${A}/piano?settimana=2026-10-05&seduta=${idOf(s, "Forza generale")}&modifica=1`, next: true, state: lived },
+  {
+    // Una scelta da fare, una seduta che non parte e il motivo aperto (ADR 0092).
+    name: "Riepilogo con cose da decidere", url: () => `${A}/piano?settimana=2026-10-12&dialogo=sincronizza`, next: true,
+    state: (s) => { s.remoteEvents.set(503, "cambiato"); s.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!.needs_review = "Supera i 60 minuti del martedì."; },
+    prep: async (p) => { await expect(p.locator(".nx-decide")).toBeVisible(); await p.getByText("Non partono:").click(); }
+  },
   { name: "Menu degli atleti", url: () => `${A}/panoramica`, state: squad, next: true, prep: async (p) => { await p.locator(".nx-person-button").click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
   ...SCREENS.filter((s) => !s.noSession && s.name !== "Da fare").map((s) => ({ ...s, name: `${s.name} (nuova interfaccia)`, next: true }))
 ];

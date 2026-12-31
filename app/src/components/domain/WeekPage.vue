@@ -1,0 +1,140 @@
+<script setup lang="ts">
+// La Settimana della nuova interfaccia (ADR 0092): a sinistra le sedute giorno per giorno, a destra quella scelta; sul
+// telefono una alla volta. Un pulsante solo per bozze, modifiche e sedute tolte, con il numero di righe del riepilogo.
+import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
+import { ChevronLeft, ChevronRight, Info } from "lucide-vue-next";
+import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
+import { pendingReview, sendLabel } from "../../domain/sendReview";
+import { dayText, hoursText, mainWork, minutesOf } from "../../domain/sessionText";
+import { weekScale } from "../../domain/sessionShape";
+import { weekSpan } from "../../domain/squad";
+import { rowWord } from "../../domain/weekRow";
+import { intensityText, weekIntensity, workoutBands } from "../../domain/weekSummary";
+import { executionTally, tallyDetail } from "../../domain/workoutState";
+import { isActiveStatus, type WeekMeta } from "../../domain/regeneration";
+import { zoneLimits } from "../../domain/athlete";
+import { disciplineIcon, disciplineLabel } from "../../constants";
+import { useAthletesStore } from "../../stores/athletes";
+import { useSettingsStore } from "../../stores/settings";
+import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
+import { useShellAction } from "../../composables/useShellAction";
+import { useToday } from "../../composables/useToday";
+import PopMenu from "../ui/PopMenu.vue";
+import SessionPanel from "./SessionPanel.vue";
+import SessionShape from "./SessionShape.vue";
+
+const props = defineProps<{ weekStart: string; meta: WeekMeta | null; plan: string | null; selected: string | null }>();
+const emit = defineEmits<{
+  (e: "show-week", week: string): void; (e: "open", id: string): void; (e: "back"): void; (e: "edit", id: string): void; (e: "send", only?: string): void; (e: "approve", ids: string[]): void;
+}>();
+const store = useWorkoutsStore();
+const athletes = useAthletesStore();
+const settings = useSettingsStore();
+
+const today = useToday();
+/** La seduta mostrata senza che il coach l'abbia scelta: resta quella, anche se la sposta, la toglie o la segna svolta. */
+const held = ref<string | null>(null);
+const from = toRef(props, "weekStart");
+const to = computed(() => addDaysISO(from.value, 6));
+const pace = computed(() => (athletes.currentId ? athletes.paceContexts[athletes.currentId] : null) ?? null);
+const profile = computed(() => athletes.athletes[athletes.currentId ?? ""]);
+const inWeek = computed(() => store.workouts.filter((w) => w.planned_date >= from.value && w.planned_date <= to.value));
+const active = computed(() => inWeek.value.filter((w) => isActiveStatus(w.status)));
+/** Anche le tolte che l'atleta vede ancora sul calendario: spariscono dalla settimana quando sono inviate. */
+const listed = computed(() => inWeek.value
+  .filter((w) => isActiveStatus(w.status) || (w.status === "cancelled" && store.syncRows[w.id]?.pending_delete) || w.id === props.selected || (w.id === held.value && w.status !== "superseded"))
+  .sort((a, b) => a.planned_date.localeCompare(b.planned_date) || a.slot - b.slot));
+const days = computed(() => Array.from({ length: 7 }, (_, i) => {
+  const date = addDaysISO(from.value, i);
+  return { date, items: listed.value.filter((w) => w.planned_date === date) };
+}));
+const scale = computed(() => weekScale(listed.value.flatMap((w) => [minutesOf(w, pace.value), w.activity_minutes ?? 0])));
+
+const word = (w: WorkoutRecord) => rowWord(w, store.syncRows[w.id], today.value, store.neverSent(w));
+/** «Svolta» la dicono gia' la barra e i minuti: si legge solo dal lettore di schermo. */
+const quiet = (w: WorkoutRecord) => word(w)?.text === "svolta";
+
+// ---------- Riassunto ----------
+const tally = computed(() => executionTally(active.value, today.value, store.neverSent));
+const total = computed(() => active.value.reduce((t, w) => t + minutesOf(w, pace.value), 0));
+const shares = computed(() => weekIntensity(active.value, (w) => workoutBands(w, settings.settings.zone_models, zoneLimits(profile.value)), () => pace.value));
+const isNow = computed(() => from.value === weekStartISO(today.value));
+const phase = computed(() => [props.meta?.label, props.meta?.is_deload && !/scarico/i.test(props.meta.label ?? "") ? "scarico" : "", props.meta?.reduced ? "ridotta" : ""].filter(Boolean).join(", "));
+
+// ---------- Seduta aperta: quella dell'indirizzo, o la prossima da fare ----------
+const chosen = computed(() => listed.value.find((w) => w.id === props.selected) ?? null);
+const shown = computed(() => chosen.value ?? listed.value.find((w) => w.id === held.value) ?? listed.value.find((w) => w.planned_date >= today.value && !w.completed_at && isActiveStatus(w.status)) ?? listed.value.at(-1) ?? null);
+watch(from, () => { held.value = null; }, { flush: "sync" });
+watch(() => shown.value?.id ?? null, (id) => { held.value = id; }, { immediate: true });
+const near = (step: number) => (shown.value ? listed.value[listed.value.indexOf(shown.value) + step]?.id ?? null : null);
+
+/** Frecce della tastiera: seduta prima e dopo, fuori dai campi e senza finestre aperte. */
+function onKey(e: KeyboardEvent) {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!step || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if ((e.target as HTMLElement).closest?.("input, select, textarea, [popover]") || document.querySelector('[aria-modal="true"]')) return;
+  const id = near(step);
+  if (id) emit("open", id);
+}
+onMounted(() => window.addEventListener("keydown", onKey));
+onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
+
+// ---------- Pulsante ----------
+const hasKey = computed(() => !!profile.value?.integrations?.intervals_icu_api_key?.trim());
+const pending = computed(() => pendingReview(store.workouts, store.syncRows, from.value, to.value, today.value).rows);
+/** Senza chiave non si invia nulla: le bozze si approvano e basta. */
+const toApprove = computed(() => pending.value.filter((r) => r.approve).map((r) => r.workoutId));
+const label = computed(() => {
+  if (hasKey.value) return sendLabel(pending.value);
+  const drafts = toApprove.value.length;
+  return drafts ? (drafts === 1 ? "Approva la seduta" : `Approva ${drafts} sedute`) : null;
+});
+useShellAction(computed(() => !!label.value));
+</script>
+
+<template>
+  <section class="nx-week" :class="{ chosen }">
+    <Teleport v-if="label" defer to="#shell-actions"><button type="button" class="nx-button solid" @click="hasKey ? emit('send') : emit('approve', toApprove)">{{ label }}</button></Teleport>
+    <div class="nx-week-list">
+      <header class="nx-week-head">
+        <button type="button" class="nx-arrow" aria-label="Settimana prima" @click="emit('show-week', addDaysISO(from, -7))"><ChevronLeft :size="20" aria-hidden="true" /></button>
+        <h2 aria-live="polite">{{ weekSpan(from, true) }}</h2>
+        <button type="button" class="nx-arrow" aria-label="Settimana dopo" @click="emit('show-week', addDaysISO(from, 7))"><ChevronRight :size="20" aria-hidden="true" /></button>
+        <span v-if="phase" class="nx-phase">{{ phase }}</span>
+        <button v-if="!isNow" type="button" class="nx-link" @click="emit('show-week', weekStartISO(today))">Oggi</button>
+      </header>
+      <div class="nx-week-sum">
+        <span v-if="active.length && tally.due"><b>{{ tally.done }} di {{ tally.due }} svolte</b><template v-if="tallyDetail(tally)">, {{ tallyDetail(tally) }}</template></span>
+        <span v-if="active.length">{{ active.length === 1 ? "1 seduta" : `${active.length} sedute` }}, {{ hoursText(total) }}
+          <PopMenu kind="info" trigger-class="nx-info" label="Come si legge la settimana">
+            <template #trigger><Info :size="16" aria-hidden="true" /></template>
+            <p v-if="plan">Piano: {{ plan }}.</p>
+            <p v-if="shares">Intensità prevista: {{ intensityText(shares, true) }}.</p>
+            <p>Il disegno è largo quanto dura la seduta e alto quanto la zona. La barra scura sotto dice i minuti svolti.</p>
+          </PopMenu>
+        </span>
+        <div class="nx-week-menu"><slot name="menu" /></div>
+      </div>
+      <slot name="note" />
+      <p v-if="!listed.length" class="nx-empty">Nessuna seduta in questa settimana.</p>
+      <ol v-else class="nx-days-list">
+        <li v-for="d in days" :key="d.date" :class="{ today: d.date === today, empty: !d.items.length }">
+          <p class="nx-day"><template v-if="d.date === today">oggi</template><template v-else>{{ dayText(d.date).split(" ")[0] }}</template><b>{{ dayText(d.date).split(" ")[1] }}</b></p>
+          <div class="nx-day-items">
+            <button v-for="w in d.items" :key="w.id" type="button" class="nx-row" :class="{ removed: !isActiveStatus(w.status) }" :aria-current="shown?.id === w.id ? 'true' : undefined" @click="emit('open', w.id)">
+              <SessionShape :workout="w" :scale="scale" :pace="pace" :height="30" :done="w.activity_minutes" :hollow="!isActiveStatus(w.status) || word(w)?.text === 'senza attività' || word(w)?.text === 'mai inviata'" />
+              <span class="nx-row-text">
+                <span class="nx-row-title"><component :is="disciplineIcon(w.discipline)" :size="19" aria-hidden="true" /><span class="visually-hidden">{{ disciplineLabel(w.discipline) }}: </span>{{ w.title }}</span>
+                <span class="nx-row-sub"><b v-if="word(w)" :class="[word(w)!.tone, { 'visually-hidden': quiet(w) }]">{{ word(w)!.text }}</b><span v-if="mainWork(w, pace)">{{ mainWork(w, pace) }}</span></span>
+              </span>
+              <span class="nx-row-time">{{ hoursText(w.activity_minutes ?? minutesOf(w, pace)) }}<small v-if="w.activity_minutes != null && Math.abs(w.activity_minutes - minutesOf(w, pace)) >= 1">di {{ hoursText(minutesOf(w, pace)) }}</small></span>
+            </button>
+          </div>
+        </li>
+      </ol>
+    </div>
+    <div v-if="shown" class="nx-week-side">
+      <SessionPanel :key="shown.id" :workout-id="shown.id" :previous="near(-1)" :next="near(1)" :back="weekSpan(from, true)" @open="emit('open', $event)" @back="emit('back')" @edit="emit('edit', shown.id)" @send="emit('send', $event)" />
+    </div>
+  </section>
+</template>

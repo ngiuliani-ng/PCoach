@@ -85,7 +85,8 @@ Chiave, zone e soglie rispetto a Intervals.icu arrivano dall'ultimo controllo, o
 
 Finché è dietro l'interruttore ([decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md)):
 - si accende su ogni dispositivo, e con la memoria del browser non disponibile vale fino alla chiusura della pagina;
-- sono nuove solo la cornice e la pagina iniziale: le pagine di un atleta, «Nuovo atleta» e le Impostazioni hanno ancora la struttura di prima;
+- sono nuove la cornice, la pagina iniziale e, nel Piano, la Settimana con la seduta e l'invio: lo Storico, «Ripianifica», le altre pagine di un atleta, «Nuovo atleta» e le Impostazioni hanno ancora la struttura di prima;
+- con «Lascia la sua» PCoach non tiene la versione dell'atleta: il riepilogo la chiede di nuovo la volta dopo ([decisioni/0092](decisioni/0092-settimana-seduta-e-riepilogo.md));
 - le cose da fare hanno due insiemi di regole, uno per pagina iniziale.
 
 ## Versione del server

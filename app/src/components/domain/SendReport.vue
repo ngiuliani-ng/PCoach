@@ -14,11 +14,11 @@ const store = useWorkoutsStore();
 
 const HOLDS: [HoldReason, string, string][] = [
   ["review", "Da verificare, restano in bozza", "Aprile dal Piano, correggile e approvale."],
-  ["blocked", "Bloccate", "Correggi il motivo, poi usa «Sincronizza settimana»."],
-  ["changed", "Cambiate a mano su Intervals.icu", "Non le ho toccate: decidi in «Sincronizza settimana»."],
-  ["missing", "Tolte da Intervals.icu", "Non le ho ricreate: decidi in «Sincronizza settimana»."],
-  ["waiting", "Sedute vecchie che l'atleta vede ancora", "La sostituta non è ancora partita: si tolgono dopo, con «Sincronizza settimana»."],
-  ["leftover", "Già svolte o passate, ancora sul calendario", "L'atleta le vede in un giorno che deve venire: decidi in «Sincronizza settimana» se toglierle."],
+  ["blocked", "Bloccate", "Correggi il motivo, poi invia dal Piano."],
+  ["changed", "Cambiate a mano su Intervals.icu", "Non le ho toccate: decidi dal Piano, prima dell'invio."],
+  ["missing", "Tolte da Intervals.icu", "Non le ho ricreate: decidi dal Piano, prima dell'invio."],
+  ["waiting", "Sedute vecchie che l'atleta vede ancora", "La sostituta non è ancora partita: si tolgono dopo, con un altro invio dal Piano."],
+  ["leftover", "Già svolte o passate, ancora sul calendario", "L'atleta le vede in un giorno che deve venire: decidi dal Piano, prima dell'invio, se toglierle."],
   ["draft", "Bozze che hai mantenuto", "Non le ho approvate: fallo tu dal Piano, se vanno bene."]
 ];
 const outcome = (id: string) => props.send.outcomes[id]?.state;
@@ -59,7 +59,7 @@ const summary = computed(() => {
     <p v-else class="summary-line">{{ summary }}</p>
     <div v-if="send.stopped" class="drawer-note error proposal-warnings" role="alert">
       <p>{{ send.stopped }}</p>
-      <p>{{ done ? "" : "L'atleta tiene le sedute di prima. " }}Premi «Riprova» quando il problema è risolto, oppure chiudi e usa «Sincronizza settimana» nel Piano: «Da fare» ti ricorda le sedute delle prossime due settimane.</p>
+      <p>{{ done ? "" : "L'atleta tiene le sedute di prima. " }}Premi «Riprova» quando il problema è risolto, oppure chiudi e invia dal Piano: «Da fare» ti ricorda le sedute delle prossime due settimane.</p>
     </div>
     <ul v-if="weeks.length" class="op-list send-weeks" aria-label="Settimane">
       <li v-for="w in weeks" :key="w.week">

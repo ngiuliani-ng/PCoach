@@ -4,8 +4,8 @@
 // Revisione e cronologia le gestisce il database (trigger in 0004_workouts.sql).
 import { defineStore } from "pinia";
 import { supabase } from "../services/supabase";
-import { neverHad, type SyncRow, type SyncableWorkout } from "@shared/workouts/sync.ts";
-import type { WorkoutContent } from "@shared/workouts/structure.ts";
+import { contentChanged, neverHad, type SyncRow, type SyncableWorkout } from "@shared/workouts/sync.ts";
+import { contentOf, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { CHANGE_TYPES, type ApplyPayload, type WeekMeta, type WorkoutChange } from "../domain/regeneration";
 import { readAssigned, VERSION_COLUMNS, VERSION_EVENTS, type VersionEvent } from "@shared/feedback/assigned.ts";
 import { chosenCompletion, completionColumns, completionsIn, matchedIn, NO_COMPLETION, recentWindow, snapshotRefreshes, type ActivitySnapshot, type CompletionOutcome } from "@shared/feedback/completion.ts";
@@ -199,6 +199,23 @@ export const useWorkoutsStore = defineStore("workouts", {
     },
 
     /**
+     * Le sedute com'erano all'ultimo invio, dalla cronologia (ADR 0092): il «prima» del riepilogo. Manca chi non e' mai
+     * partito o la cui versione non si trova. null: la cronologia non si e' potuta leggere.
+     */
+    async sentVersions(ids: string[]): Promise<Record<string, WorkoutContent> | null> {
+      const sent = ids.filter((id) => (this.syncRows[id]?.synced_revision ?? 0) > 0);
+      if (!sent.length) return {};
+      if (!supabase) return null;
+      const { data, error } = await supabase.from("workout_events").select(VERSION_COLUMNS).in("workout_id", sent).in("type", VERSION_EVENTS);
+      if (error) return null;
+      const out: Record<string, WorkoutContent> = {};
+      for (const v of (data ?? []) as unknown as VersionEvent[]) {
+        if (v.after && v.revision === this.syncRows[v.workout_id]?.synced_revision) out[v.workout_id] = v.after as WorkoutContent;
+      }
+      return out;
+    },
+
+    /**
      * Registra come svolte le sedute approvate degli ultimi giorni abbinate con certezza a
      * un'attivita' di Intervals.icu (stessa regola dell'analisi del feedback, ADR 0019), e corregge quelle
      * riconosciute da sole se poi e' arrivata l'attivita' giusta (ADR 0090). Solo lettura su Intervals.icu; in
@@ -245,15 +262,18 @@ export const useWorkoutsStore = defineStore("workouts", {
       return marked;
     },
 
-    /** Aggiorna una seduta solo se e' ancora alla revisione nota. */
-    async update(id: string, patch: Partial<WorkoutRecord>, note: string | null = null): Promise<Result<WorkoutRecord>> {
+    /**
+     * Aggiorna una seduta solo se e' ancora alla revisione nota. `revision`: quella da cui e' partita la modifica, se la
+     * seduta puo' essere stata riletta nel frattempo.
+     */
+    async update(id: string, patch: Partial<WorkoutRecord>, note: string | null = null, revision?: number): Promise<Result<WorkoutRecord>> {
       const current = this.byId(id);
       if (!current || !supabase) return { ok: false, message: "Seduta non trovata." };
       const { data, error } = await supabase
         .from("workouts")
         .update({ ...patch, change_note: note })
         .eq("id", id)
-        .eq("revision", current.revision)
+        .eq("revision", revision ?? current.revision)
         .select(WORKOUT_COLUMNS);
       if (error) {
         const duplicate = error.code === "23505";
@@ -266,12 +286,33 @@ export const useWorkoutsStore = defineStore("workouts", {
       const updated = normalize(data[0] as Record<string, unknown>);
       this.workouts = this.workouts.map((w) => (w.id === id ? updated : w));
       await this.refreshSyncRow(id);
+      await this.settleSync(updated);
       return { ok: true, value: updated };
+    },
+    /**
+     * Cambiata e riportata com'era: l'atleta ha gia' questa seduta, quindi non c'e' nulla da inviare (ADR 0092). Lo dice
+     * l'impronta di cio' che e' stato inviato; se la riga cambia nel frattempo non si tocca.
+     */
+    async settleSync(w: WorkoutRecord) {
+      const row = this.syncRows[w.id];
+      if (!supabase || !row?.synced_hash || row.state !== "synced" || row.pending_delete || row.remote_event_id == null) return;
+      if (w.status !== "approved" || w.completed_at || w.revision <= row.synced_revision || row.synced_date !== w.planned_date || contentChanged(w, row)) return;
+      const { data, error } = await supabase.from("workout_sync").update({ synced_revision: w.revision })
+        .eq("workout_id", w.id).eq("synced_revision", row.synced_revision).eq("synced_hash", row.synced_hash).select("workout_id");
+      if (!error && data?.length) this.syncRows = { ...this.syncRows, [w.id]: { ...row, synced_revision: w.revision } };
+    },
+    /** «Torna a quella inviata»: la seduta com'e' adesso sul calendario dell'atleta. */
+    async backToSent(id: string): Promise<Result<WorkoutRecord>> {
+      const sent = (await this.sentVersions([id]))?.[id];
+      if (!sent) return { ok: false, message: "Non riesco a leggere la versione inviata: riprova." };
+      const slot = sent.planned_date === this.byId(id)?.planned_date ? {} : { slot: this.freeSlot(sent.planned_date, id) };
+      return this.update(id, { ...contentOf(sent), ...slot, needs_review: null }, "Tornata alla versione inviata");
     },
 
     async refreshSyncRow(id: string) {
       if (!supabase) return;
-      const { data } = await supabase.from("workout_sync").select("*").eq("workout_id", id).maybeSingle();
+      const { data, error } = await supabase.from("workout_sync").select("*").eq("workout_id", id).maybeSingle();
+      if (error) return; // non letta: resta cio' che si sapeva
       const rows = { ...this.syncRows };
       if (data) rows[id] = data as SyncRow;
       else delete rows[id];
@@ -405,19 +446,22 @@ export const useWorkoutsStore = defineStore("workouts", {
     },
 
     /** Non svolta: prima toglie da Intervals.icu l'attivita' creata da PCoach, poi i dati dell'esecuzione. */
-    async markUndone(id: string): Promise<Result<WorkoutRecord>> {
+    /** `left`: senza chiave l'attivita' creata da PCoach e' rimasta su Intervals.icu. */
+    async markUndone(id: string): Promise<Result<WorkoutRecord & { left?: boolean }>> {
       const w = this.byId(id);
       if (!w) return { ok: false, message: "Seduta non trovata." };
       const remote = w.completion_source === "manual" && !!w.completed_activity_id;
+      let left = false;
       if (remote) {
         const res = await manualActivity(w.athlete_id, id, "delete");
         // Senza chiave l'attivita' non si puo' togliere: la seduta torna comunque non svolta.
         if (!res.ok && res.code !== "no_key") return { ok: false, message: res.error };
+        left = !res.ok;
         await this.reloadOne(id);
       }
       const r = await this.update(id, { ...NO_ACTIVITY, completed_at: null, completion_source: null });
       if (r.ok && remote) void this.refreshLoad(w.athlete_id);
-      return r;
+      return r.ok && left ? { ok: true, value: { ...r.value, left } } : r;
     },
 
     // ---------- Attivita' scelte dal coach (ADR 0066) ----------
@@ -473,10 +517,11 @@ export const useWorkoutsStore = defineStore("workouts", {
       await useIntervalsSync().syncNow(athleteId, apiKey);
     },
 
-    async events(id: string): Promise<WorkoutEventRecord[]> {
-      if (!supabase) return [];
-      const { data } = await supabase.from("workout_events").select("*").eq("workout_id", id).order("at", { ascending: false }).order("id", { ascending: false });
-      return (data ?? []) as WorkoutEventRecord[];
+    /** null se non si e' potuta leggere: non e' «nessun evento». */
+    async events(id: string): Promise<WorkoutEventRecord[] | null> {
+      if (!supabase) return null;
+      const { data, error } = await supabase.from("workout_events").select("*").eq("workout_id", id).order("at", { ascending: false }).order("id", { ascending: false });
+      return error ? null : ((data ?? []) as WorkoutEventRecord[]);
     },
 
     // ---------- Generazioni ----------

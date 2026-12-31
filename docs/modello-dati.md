@@ -72,10 +72,10 @@ Le sedute vivono in tabelle Postgres proprie, separate dalla scheda (definizione
   - non registrata se la data è passata senza esecuzione: PCoach sa solo che non c'è un'attività abbinata, non che l'allenamento non sia stato fatto;
   - mai inviata se la data è passata senza esecuzione e quel giorno l'atleta non l'aveva sul calendario (`neverHad` in `_shared/workouts/sync.ts`): non conta fra le sedute da fare. Vale solo con la chiave Intervals.icu ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md));
   - altrimenti in programma.
-- **Sincronizzazione** (da `workout_sync`): non inviata, su Intervals.icu, da aggiornare (revisione o data cambiate dopo l'invio; mai per una seduta svolta, che su Intervals.icu non si tocca), invio non riuscito, da rimuovere, rimossa, scollegata. La logica è in `localSyncState` (`_shared/workouts/sync.ts`).
+- **Sincronizzazione** (da `workout_sync`): non inviata, su Intervals.icu, da aggiornare (revisione o data cambiate dopo l'invio; mai per una seduta svolta, che su Intervals.icu non si tocca), invio non riuscito, da rimuovere, rimossa, scollegata. La logica è in `localSyncState` (`_shared/workouts/sync.ts`). Se dopo un salvataggio il contenuto è di nuovo quello inviato (stessa impronta `synced_hash`, stesso giorno) l'app porta `synced_revision` alla revisione attuale: non c'è nulla da aggiornare ([decisioni/0092](decisioni/0092-settimana-seduta-e-riepilogo.md)).
 
 **Regole di aggiornamento e cancellazione**
-- Dall'interfaccia si elimina fisicamente solo una bozza mai approvata e mai inviata. Tutto il resto si annulla e resta nello storico.
+- Dall'interfaccia si elimina fisicamente solo una bozza mai inviata. Tutto il resto si annulla e resta nello storico.
 - Annullare o sostituire una seduta già su Intervals.icu (e non svolta) imposta `pending_delete`, tramite trigger. La rimozione remota avviene solo con «Sincronizza settimana» o «Applica e invia».
 - Eliminare l'atleta elimina a cascata piani, generazioni, sedute e cronologia.
 

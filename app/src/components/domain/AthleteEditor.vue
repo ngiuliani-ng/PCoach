@@ -35,6 +35,7 @@ import SectionNav from "../ui/SectionNav.vue";
 import GuidePanel from "../ui/GuidePanel.vue";
 import { useSections, scrollToSection } from "../../composables/useSections";
 import { useQueryLayer } from "../../composables/useQueryLayer";
+import { useToday } from "../../composables/useToday";
 import { nextUi } from "../../composables/useNextUi";
 import { closeMobileSidebarFor } from "../../composables/useMobileSidebar";
 import { isGuideKey, type GuideKey } from "../../help/guide";
@@ -239,7 +240,7 @@ watch(
   { immediate: true }
 );
 // Panoramica: solo le sedute di oggi (ADR 0046); la settimana intera e' nel Piano.
-const today = computed(() => todayISO());
+const today = useToday();
 const todayWorkouts = computed(() =>
   workouts.workouts.filter((w) => w.planned_date === today.value && (w.status === "draft" || w.status === "approved")));
 // Cifre in cima alla Panoramica (ADR 0057, 0062): l'ultima forma nota e le sedute svolte nella settimana di

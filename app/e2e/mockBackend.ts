@@ -252,6 +252,15 @@ function recordChoice(state: MockState, before: Row, after: Row) {
   });
 }
 
+const contentOf = (w: Row) => Object.fromEntries(CONTENT.map((k) => [k, w[k] ?? null]));
+/** Versione della seduta nella cronologia, come il trigger workouts_audit (migrazione 0004). */
+export function recordVersion(state: MockState, after: Row, type: "created" | "edited" | "moved", before: Row | null = null) {
+  state.tables.workout_events.unshift({
+    id: state.tables.workout_events.length + 1, workout_id: after.id, athlete_id: after.athlete_id, at: new Date().toISOString(), revision: after.revision, note: null,
+    type, before: before && contentOf(before), after: contentOf(after)
+  });
+}
+
 function filterRows(state: MockState, table: string, params: URLSearchParams): Row[] {
   let rows = state.tables[table] ?? [];
   const embedWorkouts = (params.get("select") ?? "").includes("workouts!inner");
@@ -315,7 +324,16 @@ async function handleRest(state: MockState, route: Route, table: string, params:
       // PostgREST restituisce le date con il fuso scritto per esteso, non con la «Z» di JavaScript.
       if (typeof r.updated_at === "string") r.updated_at = r.updated_at.replace(/Z$/, "+00:00");
       if (table === "workouts") recordChoice(state, before, r);
-      if (contentChanged) r.revision = Number(r.revision) + 1;
+      if (contentChanged) {
+        r.revision = Number(r.revision) + 1;
+        const moved = CONTENT.every((k) => k === "planned_date" || JSON.stringify(before[k]) === JSON.stringify(r[k]));
+        recordVersion(state, r, moved ? "moved" : "edited", before);
+      }
+      // Come il trigger workouts_audit: rimessa, non e' piu' da togliere dal calendario.
+      if (table === "workouts" && ["cancelled", "superseded"].includes(String(before.status)) && (patch.status === "draft" || patch.status === "approved")) {
+        const s = state.tables.workout_sync.find((x) => x.workout_id === r.id);
+        if (s) s.pending_delete = false;
+      }
       if (table === "workouts" && (patch.status === "cancelled" || patch.status === "superseded")) {
         const s = state.tables.workout_sync.find((x) => x.workout_id === r.id);
         if (s && s.remote_event_id != null) s.pending_delete = true;

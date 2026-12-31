@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignToDay, availabilityIssues, planningCalendar } from "./availability";
+import { alignToDay, availabilityIssues, isDayIssue, planningCalendar } from "./availability";
 import { parseProposal } from "./regeneration";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 
@@ -47,10 +47,13 @@ describe("controllo della disponibilita'", () => {
       structure: { version: 2 as const, steps: [{ kind: "step" as const, role: "steady" as const, duration: { type: "time" as const, seconds: min * 60 }, target: { zone: 2 } }] }
     });
     const issues = availabilityIssues([content("2026-10-18", 60), content("2026-10-15", 30), content("2026-10-15", 30), content("2026-10-17", 90)], constraints);
-    expect(issues.get(0)).toMatch(/domenica non è un giorno disponibile/);
+    expect(issues.get(0)).toBe("La domenica non è un giorno disponibile per l'atleta.");
     expect(issues.get(1)).toMatch(/al massimo 40 minuti: le sedute del giorno ne fanno 60/);
     expect(issues.get(2)).toBeDefined();
     expect(issues.has(3)).toBe(false);
+    // Si riconoscono anche quelli già scritti, con minuti o articolo di prima; gli altri motivi no.
+    expect([...issues.values(), "Il domenica non è un giorno disponibile per l'atleta."].every(isDayIssue)).toBe(true);
+    expect(isDayIssue("Il sistema di zone è cambiato.")).toBe(false);
   });
 });
 

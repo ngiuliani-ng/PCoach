@@ -372,7 +372,7 @@ Nel Profilo, la sezione Metodologia ha lo schema di carico e scarico come due se
 
 ## Nuova interfaccia
 
-Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui` sulla pagina; stile in `app/src/styles/next.css`, decisione in [decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md). Sono rifatte la cornice e la pagina iniziale. Le altre pagine conservano la loro struttura e prendono colori e caratteri nuovi, perché i nomi di `tokens.css` puntano a quelli di `next.css`.
+Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui` sulla pagina; stile in `app/src/styles/next.css`, decisione in [decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md). Sono rifatte la cornice, la pagina iniziale e, nel Piano, la Settimana con la seduta e il riepilogo prima di ogni invio. Le altre pagine conservano la loro struttura e prendono colori e caratteri nuovi, perché i nomi di `tokens.css` puntano a quelli di `next.css`.
 
 **Colori.** Inchiostro (`--ink`), grigio (`--gray`), due fondi (`--paper`, `--panel`), filetti (`--line`) e bordi dei controlli (`--edge`). `--red` solo per ciò che non funziona, sempre con `TriangleAlert` e il testo. Le zone sono l'unico altro colore. Tema chiaro e scuro come in [Design token](#design-token).
 
@@ -389,5 +389,21 @@ Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui`
 - «Da fare» mostra una sola etichetta di due o tre parole. «+2» apre l'elenco con le frasi intere e i link; «tutte» c'è quando una sola voce raccoglie più sedute.
 - La riga è un solo link verso la prima cosa da fare, o verso la scheda se non c'è niente. Uno spazio separa i gruppi: oggi e domani, feedback, il resto, chi è a posto (con il nome più leggero).
 - Sul telefono la riga ha nome e numeri, e sotto l'etichetta e «gara 48 g».
+
+**Settimana** (`WeekPage.vue`, [decisioni/0092](decisioni/0092-settimana-seduta-e-riepilogo.md)): le sedute giorno per giorno a sinistra, quella scelta a destra; sul telefono una vista alla volta.
+- Una riga per seduta: il disegno (`SessionShape.vue`, largo quanto dura e alto quanto la zona, con la stessa scala per tutta la settimana), il nome, una sola parola di stato, il lavoro principale e i minuti. Sotto il disegno la barra scura dice i minuti svolti; una seduta tolta, mai inviata o senza attività è solo un contorno. Le parole e il loro ordine sono in `domain/weekRow.ts`; se va tutto bene non c'è nessuna parola.
+- In cima quante sono svolte, sedute e ore; la (i) dice il piano, l'intensità prevista e come si legge il disegno. Il menu «Piano» ha «Prosegui», «Ripianifica da…» o «Genera», «Riduci la settimana», «Approva le bozze senza inviare», «Controlla il calendario» (il riepilogo, anche senza nulla da inviare), «Storico» e la guida. Lo Storico ha la struttura di prima.
+- Il pulsante principale è della pagina: «Approva e invia 4 sedute», «Invia 2 modifiche». Senza nulla da inviare torna quello della cornice. Senza chiave approva e basta.
+- Un link a una seduta apre la sua settimana. Sul computer, senza averne scelta una, a destra c'è la prossima da fare, e resta quella finché non si cambia settimana. Le frecce ← → della tastiera passano da una seduta all'altra.
+
+**Seduta** (`SessionPanel.vue`): disegno grande, parti con zona e watt o passo, nota, e i comandi di tutti i giorni.
+- Giorno (i sette della settimana) e durata (− e + di 5 minuti) si salvano da soli. «Togli la seduta» si annulla con «Rimetti la seduta»; una bozza che l'atleta non ha mai avuto si elimina, con conferma. «Torna a quella che ha l'atleta» toglie le modifiche non inviate. «Va bene così» accetta una seduta da verificare; «Approva senza inviare» approva solo quella. Se manca qualcosa per inviarla, un avviso lo dice.
+- Per una seduta passata o svolta: «Segna come svolta», «Scegli l'attività» o «Cambia attività», «Aggiungi RPE», «Non l'ha svolta». «Minuti in zona» (con distanza, zone alte e la soglia da cui vengono i valori, quella di quel giorno) e «Cronologia» sono chiusi in fondo; una cronologia non letta lo dice e si può riprovare.
+
+**Modifica della seduta** (`SessionEditor.vue`, `domain/blockEdit.ts`): a tutta pagina, con `modifica=1` nell'indirizzo.
+- Si tocca un blocco del disegno e nel riquadro si cambiano ripetizioni, durata, zona e ordine. Un blocco non è mai più stretto di un dito, finché ci sta. Da tastiera: frecce per passare a un altro, Alt con le frecce per spostarlo, 1–7 per la zona, + e − per la durata, Canc per toglierlo.
+- Ogni modifica si salva dopo circa un secondo e la pagina lo scrive accanto a «Seduta». Un errore è scritto sotto il suo campo e sul blocco, e ferma il salvataggio. «Annulla» torna indietro di una modifica alla volta, «Annulla tutto» a com'era aprendo la pagina. La durata si può scrivere anche «1:30».
+
+**Riepilogo prima di ogni invio** (`SendReviewDialog.vue`, regole in `domain/sendReview.ts`): una riga per seduta con prima e dopo, e perché riparte se un invio non era riuscito; in cima ciò che è da decidere, senza una scelta già fatta; chiuse in fondo quelle che non partono, con il motivo, e quelle già uguali sul calendario. Durante l'invio ogni riga, scelte comprese, ha il suo esito, e «Riprova» manda solo ciò che manca. Sul telefono sale dal basso.
 
 **Elenchi e spiegazioni accanto al pulsante** (`PopMenu.vue`): usano il popover del browser, si chiudono con Esc, con un tocco fuori, cambiando pagina o uscendo con Tab; con le frecce si passa da una voce all'altra.

@@ -138,7 +138,11 @@ App.vue
      │    │    ├─ domain/UpdatePreview.vue      (anteprima di «Ripianifica» solo i minuti o solo la qualità, con la scelta delle sedute)
      │    │    ├─ domain/HardWeeks.vue          (nell'anteprima: minuti da Z4 in su di ogni settimana, prima e dopo)
      │    │    ├─ domain/SendReport.vue         (nel dialogo di generazione: avanzamento ed esito di «Applica e invia»)
-     │    │    └─ domain/SyncWeekDialog.vue     (Sincronizza settimana: anteprima, scelte, esito per riga)
+     │    │    ├─ domain/SyncWeekDialog.vue     (Sincronizza settimana: anteprima, scelte, esito per riga)
+     │    │    └─ con la nuova interfaccia, al posto di settimana, pannello e «Sincronizza»:
+     │    │         ├─ domain/WeekPage.vue       (la settimana; domain/SessionPanel.vue per la seduta scelta, domain/SessionShape.vue per i disegni)
+     │    │         ├─ domain/SessionEditor.vue  (modifica completa a blocchi, con salvataggio automatico; domain/SessionHistory.vue per la cronologia)
+     │    │         └─ domain/SendReviewDialog.vue (riepilogo prima di ogni invio, da composables/useSendReview.ts e domain/sendReview.ts)
      │    ├─ Profilo: ui/PageSection.vue per ogni sezione, ui/SectionNav.vue (indice), ui/GuidePanel.vue (?guida=);
      │    │    l'editor tiene ordine, riepiloghi e stato condiviso, il contenuto di ogni sezione è una componente
      │    │    ├─ domain/ProfileIdentity.vue, ProfileIntervals.vue (ui/PasswordField.vue), ProfileDisciplines.vue

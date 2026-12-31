@@ -89,7 +89,7 @@ Le zone si riferiscono a quelle impostate sull'account Intervals.icu dell'atleta
 
 **Regole della settimana** (classificazione in `_shared/workouts/sync.ts`):
 - **Bozza**: non si invia ed è elencata come esclusa.
-- **Bloccata**: struttura non valida o da verificare; si indica il motivo.
+- **Bloccata**: non ancora svolta, con la struttura non valida o da verificare; si indica il motivo.
 - **Approvata mai inviata**, oppure tolta da Intervals.icu e poi riapprovata: si crea, [una volta sola](#una-sola-creazione).
 - **Modificata o spostata dopo l'invio**, oppure **invio precedente fallito**: si aggiorna per id.
 - **Zone o soglie non allineate** con Intervals.icu, o soglia mancante nella scheda: le sedute da creare o aggiornare sono bloccate con il motivo; le rimozioni restano possibili ([decisioni/0033](decisioni/0033-zone-e-soglie-bloccano-l-invio.md)). Con il solo Sweet Spot diverso sono bloccate soltanto le sedute che lo usano.
@@ -103,6 +103,13 @@ Le zone si riferiscono a quelle impostate sull'account Intervals.icu dell'atleta
 - **Invariata**: nessuna operazione.
 
 Eliminare o annullare una seduta in PCoach non rimuove mai da solo l'evento remoto.
+
+<a id="riepilogo-invio"></a>**Con la nuova interfaccia** ([decisioni/0092](decisioni/0092-settimana-seduta-e-riepilogo.md)) le regole sono le stesse, ma il riepilogo (`domain/sendReview.ts`) le presenta in un altro modo:
+- le bozze senza nulla da verificare sono in elenco, e la conferma le approva;
+- una seduta cambiata o tolta dall'atleta, già svolta e ancora sul calendario, o sostituita da una che non parte ancora, non ha una scelta preselezionata e senza scelta resta com'è. Se l'atleta ha cambiato solo il giorno si può tenere il suo: PCoach sposta la seduta e la reinvia;
+- partono prima le tolte senza sostituta, poi nuove e cambiate, per ultime le sostituite la cui nuova è arrivata;
+- una seduta porta con sé quella che sostituisce, anche se è in un'altra settimana: si leggono anche le settimane in cui era;
+- dopo tre errori di fila l'invio si ferma. Una seduta cambiata nel frattempo non conta come errore.
 
 <a id="una-sola-creazione"></a>**Una sola creazione** (`_shared/workouts/sendOnce.ts`, [decisioni/0089](decisioni/0089-una-sola-creazione-e-messaggio-che-resta.md)):
 - prima di creare si cerca fra gli eventi del giorno l'`external_id`; se un tentativo precedente è rimasto senza risposta (`create_uncertain`) si cerca nei 14 giorni prima e dopo, e in mancanza si accetta un evento senza `external_id` con lo stesso nome, testo, sport e giorno. Se la lettura non riesce, non si crea nulla;

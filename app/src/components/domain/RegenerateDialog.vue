@@ -565,8 +565,8 @@ const hasKey = computed(() => !!profile.value.integrations?.intervals_icu_api_ke
 /** Che cosa fanno i due pulsanti con questa proposta. */
 const sendText = computed(() => {
   if (!hasKey.value) return "Per inviare le sedute serve la chiave Intervals.icu dell'atleta, nel Profilo.";
-  if (!proposal.value) return "«Applica e invia» approva le sedute cambiate e manda tutto il periodo a Intervals.icu. «Applica senza inviare» si ferma prima: invii tu con «Sincronizza settimana».";
-  const rest = "Con «Applica senza inviare» le sedute nuove restano in bozza: le approvi tu, poi invii con «Sincronizza settimana».";
+  if (!proposal.value) return "«Applica e invia» approva le sedute cambiate e manda tutto il periodo a Intervals.icu. «Applica senza inviare» si ferma prima: invii tu dal Piano.";
+  const rest = "Con «Applica senza inviare» le sedute nuove restano in bozza: le approvi tu, poi invii dal Piano.";
   const all = proposal.value.workouts.length;
   const review = proposal.value.workouts.filter((w) => w.needs_review).length;
   const n = all - review;
@@ -617,7 +617,7 @@ async function applyUpdates(andSend: boolean) {
   applied = true;
   if (andSend) return send(changedIds);
   const n = result.value;
-  showToast(!n ? "Minuti delle settimane aggiornati: nessuna seduta è cambiata." : `${n === 1 ? "Una seduta aggiornata" : `${n} sedute aggiornate`}. Quelle già su Intervals.icu si inviano di nuovo con «Sincronizza settimana».`);
+  showToast(!n ? "Minuti delle settimane aggiornati: nessuna seduta è cambiata." : `${n === 1 ? "Una seduta aggiornata" : `${n} sedute aggiornate`}. Quelle già su Intervals.icu si inviano di nuovo dal Piano.`);
   emit("applied", fromDate.value);
 }
 
@@ -822,7 +822,7 @@ function dayLabel(date: string) {
           </details>
           <div v-if="remoteRemovals" class="drawer-note warn">
             {{ remoteRemovals === 1 ? "Una seduta sostituita o tolta è" : `${remoteRemovals} sedute sostituite o tolte sono` }} già su Intervals.icu.
-            Con «Applica e invia» {{ remoteRemovals === 1 ? "si toglie quando è arrivata la sua sostituta" : "si tolgono quando sono arrivate le sostitute" }}; con «Applica senza inviare» {{ remoteRemovals === 1 ? "la togli" : "le togli" }} da «Sincronizza settimana».
+            Con «Applica e invia» {{ remoteRemovals === 1 ? "si toglie quando è arrivata la sua sostituta" : "si tolgono quando sono arrivate le sostitute" }}; con «Applica senza inviare» {{ remoteRemovals === 1 ? "la togli" : "le togli" }} dal Piano.
           </div>
           <div class="op-list">
             <div v-for="d in diff" :key="d.date" class="diff-day">

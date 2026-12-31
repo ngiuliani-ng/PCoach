@@ -80,6 +80,9 @@ export function planningCalendar(constraints: Constraints, fromDate: string, toD
   });
 }
 
+/** Un motivo scritto da `availabilityIssues`, anche se nel frattempo i minuti del giorno sono cambiati. */
+export const isDayIssue = (reason: string) => /^(Il|La) \S+ (non è un giorno disponibile per l'atleta\.|l'atleta ha al massimo \d+ minuti: )/.test(reason);
+
 /** Per ogni seduta (per indice), il motivo per cui non rispetta la disponibilita' dell'atleta:
  * giorno non disponibile, oppure durata complessiva del giorno oltre il massimo. */
 export function availabilityIssues(
@@ -96,13 +99,14 @@ export function availabilityIssues(
   workouts.forEach((w, i) => {
     const rule = rules[DAY_KEYS[dayIndex(w.planned_date)]];
     const day = dayName(w.planned_date);
+    const theDay = `${day === "domenica" ? "La" : "Il"} ${day}`;
     if (rule && !rule.available) {
-      issues.set(i, `Il ${day} non è un giorno disponibile per l'atleta.`);
+      issues.set(i, `${theDay} non è un giorno disponibile per l'atleta.`);
       return;
     }
     const total = minutesByDate.get(w.planned_date) ?? 0;
     if (rule?.maxMinutes && total > rule.maxMinutes) {
-      issues.set(i, `Il ${day} l'atleta ha al massimo ${rule.maxMinutes} minuti: le sedute del giorno ne fanno ${total}.`);
+      issues.set(i, `${theDay} l'atleta ha al massimo ${rule.maxMinutes} minuti: le sedute del giorno ne fanno ${total}.`);
     }
   });
   return issues;

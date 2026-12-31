@@ -39,7 +39,7 @@ export const FIELD_HELP = {
     text: "Collega l'account dell'atleta: PCoach ne legge il carico e le attività e vi invia le sedute.",
     points: [
       "Il carico si aggiorna da solo ogni 30 minuti, e quando apri la scheda o generi un piano.",
-      "Le sedute partono solo quando premi «Applica e invia» o «Sincronizza settimana».",
+      "Le sedute partono solo quando confermi un invio.",
       "Senza una chiave valida si fermano carico, invio e feedback settimanale.",
       "La chiave non va a Claude, che riceve solo CTL, ATL e TSB: un valore a settimana, ultimi 30 giorni."
     ],
@@ -380,9 +380,9 @@ export const FIELD_HELP = {
   "plan.how.send": {
     text: "«Applica e invia» approva le sedute nuove e manda tutto il periodo a Intervals.icu.",
     points: [
-      "Con «Applica senza inviare» le nuove restano in bozza: approvale, poi premi «Sincronizza settimana» in ogni settimana.",
-      "Una seduta cambiata a mano su Intervals.icu resta com'è. «Sincronizza settimana» la sovrascrive, se non scegli di lasciarla.",
-      "Se zone o soglie sono diverse non parte nulla: allineale nella scheda, poi usa «Sincronizza settimana»."
+      "Con «Applica senza inviare» le nuove restano in bozza: approvale e inviale dal Piano, una settimana alla volta.",
+      "Una seduta cambiata a mano su Intervals.icu resta com'è. Dal Piano, prima dell'invio, decidi tu se sovrascriverla.",
+      "Se zone o soglie sono diverse non parte nulla: allineale nella scheda, poi invia dal Piano."
     ]
   },
   "plan.how.monday": {

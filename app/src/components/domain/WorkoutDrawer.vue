@@ -18,6 +18,7 @@ import { useSettingsStore } from "../../stores/settings";
 import { useModalFocus } from "../../composables/useModalFocus";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { showToast } from "../../composables/useToast";
+import { useUnsaved } from "../../composables/useUnsaved";
 import { disciplineIcon, disciplineLabel, formatDate, formatLongDate, todayISO } from "../../constants";
 import { TARGET_LABELS, activitySummary, formatMinutes, formatMeters, execState, isPartlyDone, lacksRpe, versionLabel } from "../../domain/workoutState";
 import { hasFtp, zoneIssue, zoneLimits, type ZoneDiscipline } from "../../domain/athlete";
@@ -241,6 +242,8 @@ async function save(approve: boolean) {
   mode.value = "view";
 }
 
+useUnsaved(computed(() => changed.value && editing.value));
+
 // La chiusura passa dalla rotta (?seduta=…): la conferma per le modifiche non salvate la chiedono
 // le guardie qui sotto, sia per «Chiudi» ed Esc sia per «indietro».
 function requestClose() {
@@ -258,7 +261,7 @@ onBeforeRouteLeave(confirmLeave);
 async function onCancelWorkout() {
   const remote = syncRow.value?.remote_event_id != null && !original.value.completed_at;
   const ok = await confirmDialog(
-    `Annullare «${original.value.title}» del ${formatDate(original.value.planned_date, false)}? Resta nello storico.${remote ? " È già su Intervals.icu: la rimozione ti verrà proposta in «Sincronizza settimana»." : ""}`,
+    `Annullare «${original.value.title}» del ${formatDate(original.value.planned_date, false)}? Resta nello storico.${remote ? " È già su Intervals.icu: la rimozione ti verrà proposta prima del prossimo invio, dal Piano." : ""}`,
     { confirmLabel: "Annulla seduta", cancelLabel: "Mantieni" }
   );
   if (!ok) return;
@@ -268,7 +271,7 @@ async function onCancelWorkout() {
 }
 
 async function onDeleteDraft() {
-  const ok = await confirmDialog("Eliminare questa bozza? Non è mai stata approvata né inviata, quindi non resta nello storico.", { confirmLabel: "Elimina bozza", cancelLabel: "Mantieni" });
+  const ok = await confirmDialog("Eliminare questa bozza? L'atleta non l'ha mai avuta, e non resta nello storico.", { confirmLabel: "Elimina bozza", cancelLabel: "Mantieni" });
   if (!ok) return;
   const r = await store.deleteDraft(props.workoutId);
   showToast(r.ok ? "Bozza eliminata." : r.message, r.ok ? "info" : "error");
@@ -284,19 +287,25 @@ async function onRestore() {
 async function onUndone() {
   const r = await store.markUndone(props.workoutId);
   if (!r.ok) showToast(r.message, "error");
+  else if (r.value.left) showToast("Seduta non svolta. Senza chiave l'attività resta su Intervals.icu: toglila da lì.", "error");
 }
 
 // ---------- Cronologia ----------
 const events = ref<WorkoutEventRecord[]>([]);
+const unread = ref(false);
 // Lo store sostituisce la seduta a ogni salvataggio: la cronologia si rilegge, anche a pannello aperto.
 watch(() => store.byId(props.workoutId), async (w) => {
-  if (w) events.value = await store.events(props.workoutId);
+  if (!w) return;
+  const read = await store.events(props.workoutId);
+  unread.value = !read;
+  if (read) events.value = read;
 }, { immediate: true });
 function when(at: string): string {
   return new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at));
 }
 const historySummary = computed(() => {
   const last = events.value[0];
+  if (unread.value) return "Non letta: controlla la connessione";
   if (!last) return "Nessun evento";
   const count = events.value.length === 1 ? "1 evento" : `${events.value.length} eventi`;
   return `${count}, ultimo: ${eventLabel(last)} il ${formatDate(last.at, false)}`;
@@ -453,7 +462,7 @@ const exec = computed(() => execState(original.value, todayISO(), store.neverSen
             <span class="detail-sum">{{ historySummary }}</span>
           </summary>
           <div class="detail-body">
-            <p v-if="!events.length" class="helper-text">Nessun evento registrato.</p>
+            <p v-if="!events.length" class="helper-text">{{ unread ? "Non riesco a leggere la cronologia." : "Nessun evento registrato." }}</p>
             <ul v-else class="timeline">
               <li v-for="e in events" :key="e.id">
                 <time :datetime="e.at">{{ when(e.at) }}</time>

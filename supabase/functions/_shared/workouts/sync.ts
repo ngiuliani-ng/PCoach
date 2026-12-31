@@ -187,11 +187,11 @@ export function classifySyncOp(
   }
 
   // Approvata.
+  // Una seduta gia' svolta non si tocca su Intervals.icu, nemmeno se e' da verificare: l'evento e' abbinato all'attivita'.
+  if (w.completed_at) return op("same", "completed", false);
   const errors = validateWorkout(w);
   if (w.needs_review) return op("blocked", w.needs_review, false);
   if (Object.keys(errors).length) return op("blocked", Object.values(errors)[0], false);
-  // Una seduta gia' svolta non si tocca su Intervals.icu: l'evento e' abbinato all'attivita'.
-  if (w.completed_at) return op("same", "completed", false);
   if (row?.state === "unlinked") return op("same", "unlinked", false);
   // Zone o soglie non allineate (ADR 0033): nulla da creare o aggiornare parte verso Intervals.icu.
   const result = classifyApproved();

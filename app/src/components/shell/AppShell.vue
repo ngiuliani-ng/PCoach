@@ -13,6 +13,7 @@ import { useSettingsStore } from "../../stores/settings";
 import { useTodoStore } from "../../stores/todo";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useConnectionStatus } from "../../composables/useConnectionStatus";
+import { pageHasAction } from "../../composables/useShellAction";
 import PopMenu from "../ui/PopMenu.vue";
 
 const athletes = useAthletesStore();
@@ -48,12 +49,13 @@ function isOpen(item: SquadItem): boolean {
 }
 const action = computed<SquadAction | null>(() => {
   if (isSquad.value && athletes.loaded && !athletes.sortedList.length) return { text: "Nuovo atleta", to: { name: "new-athlete" } };
-  if (!todo.loaded || dirty.value) return null;
+  // Un pulsante solo: se la pagina ha il suo, quello viene prima.
+  if (!todo.loaded || dirty.value || pageHasAction.value) return null;
   if (isSquad.value) return squadAction(todo.squad);
   return athleteId.value ? nextAction(todo.squad, athleteId.value, isOpen) : null;
 });
 const nothingToDo = computed(() => isSquad.value && todo.loaded && !todo.error && todo.squad.length > 0 && !action.value);
-const hasBar = computed(() => dirty.value || !!action.value || nothingToDo.value);
+const hasBar = computed(() => dirty.value || pageHasAction.value || !!action.value || nothingToDo.value);
 
 // ---------- Dati sempre aggiornati ----------
 // «Da fare» si legge all'accesso e a ogni cambio di pagina (App.vue). Accendendo l'interruttore manca la settimana conclusa.

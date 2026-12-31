@@ -302,7 +302,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
       out.push({
         key: "sync-error", group: "sync", tone: "err",
         title: failed.length === 1 ? "Un invio a Intervals.icu non riuscito" : `${failed.length} invii a Intervals.icu non riusciti`,
-        detail: "Riprova da «Sincronizza settimana» nel Piano, dopo aver letto il motivo.",
+        detail: "Riprova dal Piano, dopo aver letto il motivo.",
         items: failed.map((w) => ({ id: w.id, text: workoutText(w), reason: workouts.syncRows[w.id]?.last_error ?? null, open: () => nav.openWorkout(w.id) })),
         actions: []
       });

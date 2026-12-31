@@ -8,7 +8,7 @@ import { formatDate } from "../constants";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { ENDURANCE, fitMinutes, isEasy, withMinWarmup } from "./alignMinutes";
 import { zoneIssue, type ZoneDiscipline } from "./athlete";
-import { availabilityIssues } from "./availability";
+import { availabilityIssues, isDayIssue } from "./availability";
 import { alignProposal, type AlignInput, type MinutesTargets } from "./minutesPlan";
 import { withPhases, type PlanWeek, type RaceEvent } from "./planWeeks";
 import { isQuality } from "./qualityGuide";
@@ -81,13 +81,12 @@ export function minutesOnly(o: MinutesOnlyInput): UpdatePreview {
   const aligned = alignProposal({ workouts: start, fixed, targets: o.targets, weeks: o.weeks, table: o.table, rules: o.rules, dayMax: o.dayMax, runs: o.runs, pace: o.pace });
   // Il motivo «da verificare» cambia solo se riguarda la durata del giorno: gli altri li ha visti il coach.
   const issuesOf = (list: WorkoutContent[]) => (o.constraints ? availabilityIssues([...fixed, ...list], o.constraints, o.pace) : new Map<number, string>());
-  const was = issuesOf(editable);
   const now = issuesOf(aligned.workouts);
   const changes = editable.flatMap((old, i): WorkoutUpdate[] => {
     const neu = aligned.workouts[i];
     if (same(old, neu)) return [];
     const issue = now.get(fixed.length + i) ?? null;
-    const review = issue ?? (old.needs_review && old.needs_review === was.get(fixed.length + i) ? null : old.needs_review);
+    const review = issue ?? (isDayIssue(old.needs_review ?? "") ? null : old.needs_review);
     return [{ old, neu: { ...neu, needs_review: review }, before: minutesOf(old, o.pace), after: minutesOf(neu, o.pace) }];
   });
   return { changes, warnings: aligned.warnings };

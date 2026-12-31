@@ -12,6 +12,31 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+La Settimana, la seduta e un riepilogo prima di ogni invio, nella nuova interfaccia (interruttore spento all'inizio).
+
+### Aggiunto
+- Nella nuova interfaccia il Piano apre la Settimana: ogni seduta è un disegno, con una sola parola su come sta — si capisce a colpo d'occhio che cosa è fatto e che cosa manca — docs: design-ui, architettura, decisioni/0092.
+- Un pulsante solo approva e invia bozze, modifiche e sedute tolte, dopo un riepilogo con prima e dopo — servivano tre passaggi, e non si leggeva che cosa cambiava per l'atleta — docs: design-ui, decisioni/0092.
+- Giorno e durata (− e +, 5 minuti alla volta) si cambiano accanto alla settimana e si salvano da soli — per spostare o accorciare serviva l'editor completo — docs: design-ui, decisioni/0092.
+- Modifica della seduta a blocchi: si tocca un blocco del disegno e si cambia quello, con salvataggio automatico e «Annulla» — meno campi e niente lavoro perso — docs: design-ui, decisioni/0092.
+- «Torna a quella che ha l'atleta», «Va bene così» per una seduta da verificare, e «Riduci la settimana» anche dal Piano, nella nuova interfaccia — si facevano solo rifacendo la modifica o da un'altra pagina — docs: design-ui.
+
+### Corretto
+- Una seduta cambiata e riportata com'era non risulta più da aggiornare — l'atleta l'aveva già così — docs: decisioni/0092, modello-dati.
+- «Oggi» cambia anche a pagina aperta dopo mezzanotte, nel Piano e nella Panoramica — restava al giorno prima — docs: nessuno.
+- Chiudere la scheda del browser con una seduta in modifica chiede conferma — la modifica si perdeva — docs: nessuno.
+- Una cronologia non letta lo dice — sembrava senza eventi — docs: nessuno.
+- Una seduta già svolta e da verificare non è più fra le «Bloccate» prima dell'invio — non c'era nulla da correggere — docs: integrazioni.
+- Una settimana senza sedute dice il piano che la copre — diceva «Nessun piano in questa settimana» — docs: nessuno.
+- «Segna come non svolta» avvisa se, senza la chiave, l'attività creata da PCoach resta su Intervals.icu — non si sapeva — docs: nessuno.
+- Dopo «Elimina bozza» l'indirizzo non resta sulla seduta eliminata, e la conferma non dice più che non è mai stata approvata — poteva non essere vero — docs: nessuno.
+- «La domenica non è un giorno disponibile» al posto di «Il domenica» — testo sbagliato — docs: nessuno.
+- «Ripianifica» toglie il motivo «da verificare» sui minuti del giorno quando non vale più, anche se era scritto con minuti di prima — restava e fermava l'invio — docs: nessuno.
+- «Sincronizza settimana» si attiva solo con la chiave salvata — con una chiave scritta e non salvata l'invio non partiva — docs: nessuno.
+
+### Interno
+- Prove `week.spec.ts` e delle regole nuove (`sendReview`, `sessionMinutes`, `sessionShape`, `weekRow`, `blockEdit`); il finto server tiene la cronologia dei contenuti — docs: sviluppo-deploy.
+
 ## [1.37.0] — 2026-12-31
 
 La base della nuova interfaccia e la pagina «Squadra», dietro un interruttore spento.

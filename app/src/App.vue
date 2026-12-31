@@ -16,6 +16,7 @@ import ToastHost from "./components/ui/ToastHost.vue";
 import ConfirmDialog from "./components/ui/ConfirmDialog.vue";
 import { Menu } from "lucide-vue-next";
 import { fullName } from "./constants";
+import { hasUnsaved } from "./composables/useUnsaved";
 
 const athletes = useAthletesStore();
 const settings = useSettingsStore();
@@ -33,7 +34,7 @@ const {
 // Chiudere o ricaricare la pagina con modifiche non salvate: avviso del browser (decisione D-UX-1).
 const reviews = useReviewsStore();
 function onBeforeUnload(event: BeforeUnloadEvent) {
-  if (!athletes.isDirty && !settings.isDirty && !reviews.hasUnsavedText) return;
+  if (!athletes.isDirty && !settings.isDirty && !reviews.hasUnsavedText && !hasUnsaved()) return;
   event.preventDefault();
   event.returnValue = "";
 }
