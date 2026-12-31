@@ -59,6 +59,8 @@ watch(
 // Titolo del documento (scheda del browser, cronologia, annuncio del cambio pagina): dice dove si è
 // (audit A-11). Formato «Pagina – Atleta – PCoach».
 const TAB_TITLES: Record<string, string> = { panoramica: "Panoramica", piano: "Piano", feedback: "Feedback", profilo: "Profilo", anomalie: "Anomalie" };
+const NEXT_TITLES: Record<string, string> = { ...TAB_TITLES, panoramica: "Percorso", piano: "Settimana" };
+const pageTitle = (tab: string) => (!nextUi.value ? TAB_TITLES[tab] : tab === "panoramica" && route.query.vista === "storico" ? "Storico" : NEXT_TITLES[tab]);
 watchEffect(() => {
   const parts: string[] = [];
   if (!auth.loading && !auth.isAuthenticated) parts.push("Accesso");
@@ -66,7 +68,7 @@ watchEffect(() => {
   else if (route.name === "settings") parts.push("Impostazioni");
   else if (route.name === "new-athlete") parts.push("Nuovo atleta");
   else if (route.name === "athlete") {
-    parts.push(TAB_TITLES[String(route.params.tab || "panoramica")] ?? "Scheda");
+    parts.push(pageTitle(String(route.params.tab || "panoramica")) ?? "Scheda");
     const name = fullName(athletes.athletes[String(route.params.id)]?.identity);
     if (name) parts.push(name);
   }

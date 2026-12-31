@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
 import { ChevronLeft, ChevronRight, Info } from "lucide-vue-next";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { pendingReview, sendLabel } from "../../domain/sendReview";
-import { dayText, hoursText, mainWork, minutesOf } from "../../domain/sessionText";
+import { dayText, hoursText, mainWork, minutesOf, offPlan } from "../../domain/sessionText";
 import { weekScale } from "../../domain/sessionShape";
 import { weekSpan } from "../../domain/squad";
 import { rowWord } from "../../domain/weekRow";
@@ -15,10 +15,12 @@ import { isActiveStatus, type WeekMeta } from "../../domain/regeneration";
 import { zoneLimits } from "../../domain/athlete";
 import { disciplineIcon, disciplineLabel } from "../../constants";
 import { useAthletesStore } from "../../stores/athletes";
+import { useReviewsStore } from "../../stores/reviews";
 import { useSettingsStore } from "../../stores/settings";
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { useShellAction } from "../../composables/useShellAction";
 import { useToday } from "../../composables/useToday";
+import { useWeekResults } from "../../composables/useWeekResults";
 import PopMenu from "../ui/PopMenu.vue";
 import SessionPanel from "./SessionPanel.vue";
 import SessionShape from "./SessionShape.vue";
@@ -48,18 +50,30 @@ const days = computed(() => Array.from({ length: 7 }, (_, i) => {
   const date = addDaysISO(from.value, i);
   return { date, items: listed.value.filter((w) => w.planned_date === date) };
 }));
-const scale = computed(() => weekScale(listed.value.flatMap((w) => [minutesOf(w, pace.value), w.activity_minutes ?? 0])));
+const scale = computed(() => weekScale(listed.value.flatMap((w) => [minutesOf(w, pace.value), doneOf(w) ?? 0])));
 
-const word = (w: WorkoutRecord) => rowWord(w, store.syncRows[w.id], today.value, store.neverSent(w));
+/** Le sedute come contano nel Feedback e nel Percorso (ADR 0093). */
+const { resultOf } = useWeekResults();
+const result = computed(() => resultOf(from.value));
+const nowOf = computed(() => new Map(result.value?.sessions.map((s) => [s.id, s])));
+const word = (w: WorkoutRecord) => rowWord(w, store.syncRows[w.id], today.value, store.neverSent(w), nowOf.value.get(w.id)?.group);
+/** Minuti svolti: quelli scritti sulla seduta, o quelli che sa il feedback. */
+const doneOf = (w: WorkoutRecord) => w.activity_minutes ?? nowOf.value.get(w.id)?.minutes ?? null;
+/** Disegno vuoto: niente di svolto, o non si sa. */
+const HOLLOW = new Set(["senza attività", "mai inviata", "senza dati"]);
 /** «Svolta» la dicono gia' la barra e i minuti: si legge solo dal lettore di schermo. */
 const quiet = (w: WorkoutRecord) => word(w)?.text === "svolta";
 
 // ---------- Riassunto ----------
-const tally = computed(() => executionTally(active.value, today.value, store.neverSent));
+const tally = computed(() => ({ ...executionTally(active.value, today.value, store.neverSent), ...result.value?.counts, ...(result.value ? { due: result.value.due } : {}) }));
 const total = computed(() => active.value.reduce((t, w) => t + minutesOf(w, pace.value), 0));
 const shares = computed(() => weekIntensity(active.value, (w) => workoutBands(w, settings.settings.zone_models, zoneLimits(profile.value)), () => pace.value));
 const isNow = computed(() => from.value === weekStartISO(today.value));
 const phase = computed(() => [props.meta?.label, props.meta?.is_deload && !/scarico/i.test(props.meta.label ?? "") ? "scarico" : "", props.meta?.reduced ? "ridotta" : ""].filter(Boolean).join(", "));
+
+/** Il feedback di questa settimana, se c'e' (ADR 0093). */
+const reviews = useReviewsStore();
+const review = computed(() => (reviews.athleteId === athletes.currentId ? reviews.current.find((r) => r.period_start === from.value && r.status !== "skipped") : undefined) ?? null);
 
 // ---------- Seduta aperta: quella dell'indirizzo, o la prossima da fare ----------
 const chosen = computed(() => listed.value.find((w) => w.id === props.selected) ?? null);
@@ -102,6 +116,7 @@ useShellAction(computed(() => !!label.value));
         <button type="button" class="nx-arrow" aria-label="Settimana dopo" @click="emit('show-week', addDaysISO(from, 7))"><ChevronRight :size="20" aria-hidden="true" /></button>
         <span v-if="phase" class="nx-phase">{{ phase }}</span>
         <button v-if="!isNow" type="button" class="nx-link" @click="emit('show-week', weekStartISO(today))">Oggi</button>
+        <RouterLink v-if="review" class="nx-link" :to="{ name: 'athlete', params: { id: review.athlete_id, tab: 'feedback' }, query: { feedback: review.id } }">Feedback</RouterLink>
       </header>
       <div class="nx-week-sum">
         <span v-if="active.length && tally.due"><b>{{ tally.done }} di {{ tally.due }} svolte</b><template v-if="tallyDetail(tally)">, {{ tallyDetail(tally) }}</template></span>
@@ -122,12 +137,12 @@ useShellAction(computed(() => !!label.value));
           <p class="nx-day"><template v-if="d.date === today">oggi</template><template v-else>{{ dayText(d.date).split(" ")[0] }}</template><b>{{ dayText(d.date).split(" ")[1] }}</b></p>
           <div class="nx-day-items">
             <button v-for="w in d.items" :key="w.id" type="button" class="nx-row" :class="{ removed: !isActiveStatus(w.status) }" :aria-current="shown?.id === w.id ? 'true' : undefined" @click="emit('open', w.id)">
-              <SessionShape :workout="w" :scale="scale" :pace="pace" :height="30" :done="w.activity_minutes" :hollow="!isActiveStatus(w.status) || word(w)?.text === 'senza attività' || word(w)?.text === 'mai inviata'" />
+              <SessionShape :workout="w" :scale="scale" :pace="pace" :height="30" :done="doneOf(w)" :hollow="!isActiveStatus(w.status) || HOLLOW.has(word(w)?.text ?? '')" />
               <span class="nx-row-text">
                 <span class="nx-row-title"><component :is="disciplineIcon(w.discipline)" :size="19" aria-hidden="true" /><span class="visually-hidden">{{ disciplineLabel(w.discipline) }}: </span>{{ w.title }}</span>
                 <span class="nx-row-sub"><b v-if="word(w)" :class="[word(w)!.tone, { 'visually-hidden': quiet(w) }]">{{ word(w)!.text }}</b><span v-if="mainWork(w, pace)">{{ mainWork(w, pace) }}</span></span>
               </span>
-              <span class="nx-row-time">{{ hoursText(w.activity_minutes ?? minutesOf(w, pace)) }}<small v-if="w.activity_minutes != null && Math.abs(w.activity_minutes - minutesOf(w, pace)) >= 1">di {{ hoursText(minutesOf(w, pace)) }}</small></span>
+              <span class="nx-row-time">{{ hoursText(doneOf(w) ?? minutesOf(w, pace)) }}<small v-if="doneOf(w) !== null && offPlan(doneOf(w)!, minutesOf(w, pace))">di {{ hoursText(minutesOf(w, pace)) }}</small></span>
             </button>
           </div>
         </li>

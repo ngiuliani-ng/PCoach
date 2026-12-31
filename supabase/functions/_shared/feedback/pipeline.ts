@@ -47,6 +47,7 @@ export interface ReviewRow {
   output_text: string | null;
   /** Testo della bozza corretto dal coach e salvato in automatico (ADR 0038); null se non l'ha toccato. */
   coach_text?: string | null;
+  approved_at?: string | null;
   created_at: string;
 }
 
@@ -247,7 +248,7 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
   return "analyzed";
 }
 
-export async function generate(deps: Deps, row: ReviewRow, settings: FeedbackSettings): Promise<ReviewStatus> {
+export async function generate(deps: Deps, row: ReviewRow, settings: FeedbackSettings, note = ""): Promise<ReviewStatus> {
   const { store } = deps;
   const input = row.input!;
   if (!settings.claude_api_key) {
@@ -257,7 +258,7 @@ export async function generate(deps: Deps, row: ReviewRow, settings: FeedbackSet
   const template = settings.weekly_feedback_prompt_template ?? DEFAULT_FEEDBACK_STYLE;
   // Solo modelli ammessi (D-06): un valore sconosciuto torna al predefinito invece di far fallire la chiamata.
   const model = resolveModel(settings.claude_model);
-  const prompt = buildFeedbackPrompt(input, template);
+  const prompt = buildFeedbackPrompt(input, template, note);
   const schema = buildFeedbackSchema(input.allowed_topics);
   let user = prompt.user;
   let lastErrors: string[] = [];
@@ -292,7 +293,7 @@ export async function generate(deps: Deps, row: ReviewRow, settings: FeedbackSet
 /** Porta una riga avanti finche' c'e' lavoro automatico da fare (analisi, testo). */
 const UNREAD = "Non riesco a leggere i dati della settimana: riprova fra qualche minuto.";
 
-export async function processReview(deps: Deps, id: string): Promise<ReviewRow | null> {
+export async function processReview(deps: Deps, id: string, note = ""): Promise<ReviewRow | null> {
   const settings = await deps.store.settings();
   if (!settings) return deps.store.get(id);
   const leased = await deps.store.lease(id, LEASE_SECONDS);
@@ -303,7 +304,7 @@ export async function processReview(deps: Deps, id: string): Promise<ReviewRow |
       const before = row.status;
       if (before !== "pending" && before !== "analyzed") break;
       try {
-        await (before === "pending" ? analyze(deps, row, settings) : generate(deps, row, settings));
+        await (before === "pending" ? analyze(deps, row, settings) : generate(deps, row, settings, note));
       } catch (err) {
         // Un errore imprevisto conta come tentativo: altrimenti la riga resterebbe in coda per sempre.
         console.error("feedback", id, err);
@@ -333,9 +334,9 @@ const failureOf = (row: ReviewRow | null) => row?.error ?? (row?.status === "ski
  * nuovo torna subito quello di prima, anche per un errore passeggero: il coach ha davanti la pagina e puo' ripremere,
  * invece di restare senza (ADR 0089).
  */
-export async function finishRegeneration(deps: Deps, newId: string): Promise<{ ok: true; id: string; status: ReviewStatus | null } | { ok: false; id: string; error: string }> {
+export async function finishRegeneration(deps: Deps, newId: string, note = ""): Promise<{ ok: true; id: string; status: ReviewStatus | null } | { ok: false; id: string; error: string }> {
   let after: ReviewRow | null = null;
-  try { after = await processReview(deps, newId); } catch (err) { console.error("feedback", newId, err); }
+  try { after = await processReview(deps, newId, note); } catch (err) { console.error("feedback", newId, err); }
   if (after?.status === "draft") return { ok: true, id: newId, status: after.status };
   const reason = failureOf(after);
   const previous = await deps.store.restorePrevious(newId, reason);
@@ -395,11 +396,19 @@ export function isEarly(row: ReviewRow, period: Period, timeZone: string): boole
   return localDayHour(new Date(row.created_at), timeZone).date <= period.end;
 }
 
-/** Approvazione del coach: il testo approvato e' quello definitivo del messaggio per l'atleta. */
-export async function approveReview(deps: Deps, id: string, text: string): Promise<{ ok: boolean; error?: string; row?: ReviewRow | null }> {
+/**
+ * Approvazione del coach: il testo approvato e' quello definitivo del messaggio per l'atleta. Vale anche su un messaggio
+ * gia' approvato che il coach ha corretto (ADR 0093): fino a qui la correzione sta in `coach_text`, poi non serve piu'.
+ * `seen` e' l'ora di approvazione del messaggio che il coach aveva davanti: se non e' piu' quella, un altro dispositivo ne ha
+ * approvato uno diverso, e non si sovrascrive.
+ */
+export async function approveReview(deps: Deps, id: string, text: string, seen: string | null = null): Promise<{ ok: boolean; error?: string; row?: ReviewRow | null }> {
   const clean = text.trim();
   if (!clean) return { ok: false, error: "Il testo del feedback è vuoto." };
-  const ok = await deps.store.update(id, "draft", { status: "approved", output_text: clean, approved_at: deps.now().toISOString(), error: null });
+  const row = await deps.store.get(id);
+  if (row?.status === "approved" && !(seen && row.approved_at && Date.parse(seen) === Date.parse(row.approved_at))) return { ok: false, error: "Questo messaggio è già stato approvato, forse da un altro dispositivo: rileggilo prima di cambiarlo." };
+  const from = row?.status === "approved" ? "approved" : "draft";
+  const ok = await deps.store.update(id, from, { status: "approved", output_text: clean, approved_at: deps.now().toISOString(), coach_text: null, coach_text_at: null, error: null });
   if (!ok) return { ok: false, error: "La valutazione non è più in bozza: ricarica." };
   return { ok: true, row: await deps.store.get(id) };
 }

@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createState, installMockBackend } from "./mockBackend";
 import { ALL_SCREENS } from "./screens";
+import { onMonday } from "./seasonState";
 import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
@@ -33,6 +34,7 @@ for (const screen of ALL_SCREENS) {
     (state.tables.workouts[0] as Record<string, unknown>).needs_review = "Durata oltre il massimo del giorno.";
     screen.state?.(state);
     await installMockBackend(page, state);
+    if (screen.monday) await onMonday(page);
     if (screen.next) await withNextUi(page);
     if (screen.noSession) await page.addInitScript(() => localStorage.clear());
     await page.goto(screen.url(state));

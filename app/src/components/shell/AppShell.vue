@@ -4,7 +4,7 @@
 // stato del salvataggio (#shell-actions, #shell-status).
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ChevronDown, ChevronLeft, CircleAlert, Settings2, UserPlus } from "lucide-vue-next";
+import { CalendarDays, ChevronDown, ChevronLeft, CircleAlert, Flag, Settings2, TriangleAlert, UserPlus, UserRound } from "lucide-vue-next";
 import { nextAction, squadAction, type SquadAction, type SquadItem } from "../../domain/squad";
 import { fullName } from "../../constants";
 import { useAthletesStore } from "../../stores/athletes";
@@ -13,7 +13,7 @@ import { useSettingsStore } from "../../stores/settings";
 import { useTodoStore } from "../../stores/todo";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useConnectionStatus } from "../../composables/useConnectionStatus";
-import { pageHasAction } from "../../composables/useShellAction";
+import { anomalyCount, pageHasAction } from "../../composables/useShellAction";
 import PopMenu from "../ui/PopMenu.vue";
 
 const athletes = useAthletesStore();
@@ -38,13 +38,25 @@ const views = computed(() => [
 ]);
 const hasViews = computed(() => isSquad.value && todo.loaded && todo.squad.length > 0);
 
+// ---------- Pagine di un atleta (ADR 0093) ----------
+// Il Feedback non ha una voce sua: e' la settimana conclusa, e si apre dal pulsante o dalla sua settimana.
+const PAGES = [
+  { tab: "piano", label: "Settimana", icon: CalendarDays }, { tab: "panoramica", label: "Percorso", icon: Flag },
+  { tab: "profilo", label: "Profilo", icon: UserRound }, { tab: "anomalie", label: "Anomalie", icon: TriangleAlert }
+];
+const page = computed(() => String(route.params.tab || "panoramica"));
+const pages = computed(() => (athleteName.value ? PAGES.map((p) => ({ ...p, on: page.value === p.tab || (p.tab === "piano" && page.value === "feedback"), count: p.tab === "anomalie" ? anomalyCount.value : 0 })) : []));
+const toPage = (tab: string) => ({ name: "athlete", params: { id: athleteId.value, tab } });
+
 // ---------- Pulsante principale ----------
 const dirty = computed(() => athletes.isDirty || settings.isDirty);
 /** La voce porta dove si è già: si propone quella dopo. */
 function isOpen(item: SquadItem): boolean {
   const to = router.resolve(item.act);
-  if (to.params.tab !== (route.params.tab || "panoramica")) return false;
-  if (item.kind === "feedback") return to.query.feedback === (route.query.feedback ?? reviews.current[0]?.id);
+  if (to.params.tab !== page.value) return false;
+  // Dopo «Rigenera» l'indirizzo ha ancora la versione di prima: conta la settimana.
+  const weekOf = (id: unknown) => reviews.reviews.find((r) => r.id === id)?.period_start ?? id;
+  if (item.kind === "feedback") return weekOf(to.query.feedback) === weekOf(route.query.feedback ?? reviews.current[0]?.id);
   return Object.entries(to.query).every(([k, v]) => route.query[k] === v);
 }
 const action = computed<SquadAction | null>(() => {
@@ -88,7 +100,7 @@ const sameTab = (id: string) => ({ name: "athlete", params: { id, tab: route.par
 </script>
 
 <template>
-  <div class="nx-shell" :class="{ squad: isSquad, 'has-nav': hasViews, 'has-bar': hasBar }">
+  <div class="nx-shell" :class="{ squad: isSquad, 'has-nav': hasViews || pages.length, 'has-bar': hasBar }">
     <header class="nx-top">
       <div class="nx-where">
         <RouterLink class="nx-home" :class="{ back: !isSquad }" :to="{ name: 'home' }" :aria-current="isSquad ? 'page' : undefined">
@@ -110,6 +122,9 @@ const sameTab = (id: string) => ({ name: "athlete", params: { id, tab: route.par
         <div v-if="hasViews" class="nx-views" role="group" aria-label="Atleti mostrati">
           <button v-for="v in views" :key="v.label" type="button" :aria-pressed="v.on" @click="router.replace({ query: v.query })">{{ v.label }} <span>{{ v.count }}</span></button>
         </div>
+        <nav v-if="pages.length" class="nx-views nx-pages" aria-label="Pagine dell'atleta">
+          <RouterLink v-for="p in pages" :key="p.tab" :to="toPage(p.tab)" :aria-current="p.on ? 'page' : undefined">{{ p.label }}<template v-if="p.count"> <span class="nx-count">{{ p.count }}</span><span class="visually-hidden"> da sistemare</span></template></RouterLink>
+        </nav>
         <div v-if="isSquad" class="nx-tools">
           <RouterLink :to="{ name: 'new-athlete' }"><UserPlus :size="20" aria-hidden="true" /><span>Nuovo atleta</span></RouterLink>
           <RouterLink :to="{ name: 'settings' }"><Settings2 :size="20" aria-hidden="true" /><span>Impostazioni</span></RouterLink>
@@ -130,5 +145,8 @@ const sameTab = (id: string) => ({ name: "athlete", params: { id, tab: route.par
     <div v-if="hasViews" class="nx-nav" role="group" aria-label="Atleti mostrati">
       <button v-for="v in views" :key="v.label" type="button" :aria-pressed="v.on" @click="router.replace({ query: v.query })">{{ v.label }} <span>{{ v.count }}</span></button>
     </div>
+    <nav v-if="pages.length" class="nx-nav nx-pages" aria-label="Pagine dell'atleta">
+      <RouterLink v-for="p in pages" :key="p.tab" :to="toPage(p.tab)" :aria-current="p.on ? 'page' : undefined"><component :is="p.icon" :size="20" aria-hidden="true" /><span>{{ p.label }}<template v-if="p.count"> <span class="nx-count">{{ p.count }}</span><span class="visually-hidden"> da sistemare</span></template></span></RouterLink>
+    </nav>
   </div>
 </template>

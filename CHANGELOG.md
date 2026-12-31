@@ -12,6 +12,34 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+Feedback, Percorso e Storico nella nuova interfaccia (interruttore spento all'inizio).
+
+### Aggiunto
+- Nella nuova interfaccia il Feedback mostra prima le sedute diverse dal previsto e accanto il messaggio; «Approva e copia» fa le due cose insieme — per consegnarlo si selezionava il testo a mano — docs: design-ui, architettura, decisioni/0093.
+- Un messaggio approvato si corregge, e resta «da ricopiare» finché non si salva — per una parola serviva «Rigenera», che riscriveva tutto — docs: design-ui, modello-dati, backend, decisioni/0093.
+- «Rigenera» chiede che cosa correggere, e il testo di prima si può riprendere — Claude riscriveva alla cieca e il testo di prima si perdeva — docs: integrazioni, backend, decisioni/0093.
+- «Segna come svolta» dal feedback, accanto alla seduta senza attività — si doveva cercarla nel Piano — docs: design-ui.
+- Percorso, nella nuova interfaccia: le settimane fino alla gara, con ore previste e svolte, fasi e gare — non si vedeva da nessuna parte dove porta il piano — docs: design-ui, decisioni/0093.
+- Storico con una riga per settimana, filtri per sport ed esito che restano nell'indirizzo, e il messaggio da ricopiare — tornando da una seduta il filtro si perdeva — docs: design-ui, architettura, decisioni/0093.
+- Una riga «come sta» in cima alle pagine dell'atleta: settimana conclusa, forma, gara, e sonno o HRV se sono cambiati — serviva aprire tre pagine — docs: design-ui.
+- Il grafico del carico si usa anche da tastiera, nella nuova interfaccia — i valori di un giorno si leggevano solo con il mouse — docs: design-ui.
+
+### Modificato
+- Nella nuova interfaccia le pagine dell'atleta stanno nella testata, sul telefono in basso — le tab occupavano una riga e su schermi stretti andavano a capo — docs: design-ui, decisioni/0093.
+- Nella nuova interfaccia una bozza di feedback mai approvata non è più da fare quando arriva quella dopo — restava in elenco per settimane — docs: decisioni/0093.
+- Il volume di una settimana dopo una vuota dice che prima non c'erano attività — il motivo scritto era un altro — docs: nessuno.
+
+### Corretto
+- «Nessuna seduta da valutare» si può ricontrollare, nella nuova interfaccia — restava così anche se le sedute tornavano — docs: decisioni/0093.
+- Nella nuova interfaccia una seduta registrata in due file, o due dello stesso sport nello stesso giorno, non è più «senza attività» in Squadra e in Settimana se il feedback le ha riconosciute — il feedback diceva svolta e le altre pagine no — docs: decisioni/0093.
+- «La settimana che inizia» e «Oggi» in Panoramica dicono se le sedute non si sono lette — sembrava che non ce ne fossero — docs: nessuno.
+- Una settimana del feedback richiusa si riapre dal grafico o dallo stesso link — non succedeva nulla — docs: nessuno.
+- «Ripianifica» dal feedback chiede di salvare la scheda modificata, come nel Piano — partiva dai dati vecchi — docs: nessuno.
+
+### Interno
+- Un conto solo di come è andata una settimana (`domain/weekResult.ts`) per Squadra, Settimana, Feedback, Percorso, Storico e «come sta» — i numeri erano diversi secondo la pagina — docs: architettura, decisioni/0093.
+- Prove nuove: `path.spec.ts`, `seasonState.ts`, regole di settimana, messaggio, percorso e storico — docs: sviluppo-deploy.
+
 ## [1.38.0] — 2026-12-31
 
 La Settimana, la seduta e un riepilogo prima di ogni invio, nella nuova interfaccia (interruttore spento all'inizio).

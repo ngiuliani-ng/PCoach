@@ -5,7 +5,10 @@ import type { PlanWithWeeks } from "../workouts/planWeek.ts";
 import type { Verdict } from "./verdict.ts";
 import type { RepsResult } from "./reps.ts";
 
-export const ANALYSIS_VERSION = "1.9.0";
+export const ANALYSIS_VERSION = "1.9.1";
+
+/** Perche' due settimane non si confrontano quando la prima e' vuota (ADR 0093). */
+export const NOTHING_BEFORE = "nella settimana prima non risultano attività";
 
 export interface Period {
   start: string; // lunedi'

@@ -4,7 +4,7 @@ import type { FeedbackInput } from "@shared/feedback/contract.ts";
 import { adherenceOf } from "@shared/feedback/adherence.ts";
 import { judgeSession, sessionRpe, type Verdict, type VerdictKind } from "@shared/feedback/verdict.ts";
 import { resolveFeedbackParams } from "@shared/feedback/params.ts";
-import type { SessionResult } from "@shared/feedback/types.ts";
+import { NOTHING_BEFORE, type SessionResult } from "@shared/feedback/types.ts";
 
 /** Stato di una settimana come lo legge il coach: badge della scheda e tooltip dell'andamento. */
 export function reviewStatusLabel(r: { status: string }): string {
@@ -35,7 +35,7 @@ export function coachKpis(input: Input | null | undefined): Kpi[] {
   const s = m.sessions;
   const done = s.completed + s.moved;
   const unsent = input?.excluded?.never_sent ?? 0;
-  const missing = [s.partial && `${s.partial} in parte`, s.not_recorded && `${s.not_recorded} senza attività`, unsent && `${unsent} mai ${unsent === 1 ? "inviata" : "inviate"}, non ${unsent === 1 ? "contata" : "contate"}`, s.unknown && `${s.unknown} non valutabili`, s.pending && `${s.pending} in programma`].filter(Boolean);
+  const missing = [s.partial && `${s.partial} in parte`, s.not_recorded && `${s.not_recorded} senza attività`, s.substituted && `${s.substituted} con un altro sport`, unsent && `${unsent} mai ${unsent === 1 ? "inviata" : "inviate"}, non ${unsent === 1 ? "contata" : "contate"}`, s.unknown && `${s.unknown} non valutabili`, s.pending && `${s.pending} in programma`].filter(Boolean);
   const kpis: Kpi[] = [
     { label: "Aderenza", value: a.pct !== null ? `${a.pct}%` : "n.c.", detail: a.pct !== null ? `su ${m.completion_rate.denominator} valutabili` : a.reason === "no_past" ? "nessuna seduta passata" : "troppe non valutabili" },
     { label: "Sedute svolte", value: `${done} su ${s.assigned}`, detail: [...missing, s.extra ? `${s.extra} extra` : ""].filter(Boolean).join(", ") || "tutte svolte" }
@@ -81,6 +81,17 @@ export function wellnessSummary(input: Input | null | undefined): string {
   return parts.join(", ");
 }
 
+/** Confronto con la settimana prima, o perche' non si puo' fare. I feedback salvati prima della 1.9.1 dicevano il motivo sbagliato. */
+export function trendText(t: FeedbackInput["metrics"]["trend"] | null | undefined): { change: string | null; expected: string; reason: string } | null {
+  const e = t?.endurance_minutes;
+  if (!t || !e) return null;
+  const x = t.expected_change_pct;
+  if (t.comparable && e.change_pct !== null) return { change: `${signed(e.change_pct)}%`, expected: x ? `atteso da ${signed(x.min_pct)}% a ${signed(x.max_pct)}%` : "", reason: t.comparison_reason };
+  // Un altro motivo (gara, settimana in corso, fuori dal piano) viene prima.
+  const stands = /non significativo/.test(t.comparison_reason);
+  return { change: null, expected: "", reason: !stands && e.previous === 0 ? NOTHING_BEFORE : t.comparison_reason.replace(/: confronto.*$/, "") };
+}
+
 // ---------- Giudizi, titolo e segnali (ADR 0083) ----------
 
 type Judged = Pick<FeedbackInput, "metrics" | "response"> & { sessions?: SessionResult[]; activities?: FeedbackInput["activities"]; params?: unknown };
@@ -113,6 +124,17 @@ export function weekHeadline(input: Judged | null | undefined): string {
 export function minutesByDiscipline(input: Input | null | undefined, label: (d: string) => string): { label: string; text: string }[] {
   return Object.entries((input?.metrics?.by_discipline ?? {}) as Record<string, Volume>).filter(([, v]) => v.planned_min > 0)
     .map(([d, v]) => ({ label: label(d), text: `${it(v.matched_min)} su ${it(v.planned_min)} min` }));
+}
+
+/** Oltre questa variazione sulla media di 28 giorni il valore si vede accanto alla forma; sotto e' rumore di tutti i giorni. */
+const BODY: [name: string, key: "sleep_hours" | "hrv" | "resting_hr", from: number][] = [["sonno", "sleep_hours", 10], ["HRV", "hrv", 10], ["frequenza a riposo", "resting_hr", 5]];
+/** «HRV −12%»: solo i valori della settimana che si sono mossi davvero. Fatti, nessuna diagnosi. */
+export function bodyChanges(input: Judged | null | undefined): { name: string; change: string }[] {
+  const w = input?.response?.wellness as Record<string, { change_pct: number | null } | null> | null | undefined;
+  return BODY.flatMap(([name, key, from]) => {
+    const pct = w?.[key]?.change_pct;
+    return pct != null && Math.abs(pct) >= from ? [{ name, change: `${signed(pct)}%` }] : [];
+  });
 }
 
 /** Che cosa guardare prima di decidere la settimana dopo: fatti, nessun suggerimento. */

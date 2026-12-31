@@ -1,11 +1,13 @@
 // La parola accanto a una seduta della settimana (ADR 0092): una sola, la piu' importante. In ordine: com'e' andata,
 // tolta, da verificare, non partita, bozza, da inviare, da controllare. Vuota: e' sul calendario e va tutto bene.
 import { localSyncState, type SyncableWorkout, type SyncRow } from "@shared/workouts/sync.ts";
+import type { SessionGroup } from "./weekResult";
 import { isPartlyDone } from "./workoutState";
 
 export interface RowWord { text: string; tone: "plain" | "strong" | "broken" }
 
-export function rowWord(w: SyncableWorkout & { completion_outcome?: string | null }, row: SyncRow | undefined, today: string, neverSent: boolean): RowWord | null {
+/** `group`: dove conta la seduta (`groupOf`), se la settimana ha un feedback che ne sa di piu'. */
+export function rowWord(w: SyncableWorkout & { completion_outcome?: string | null }, row: SyncRow | undefined, today: string, neverSent: boolean, group?: SessionGroup): RowWord | null {
   const word = (text: string, tone: RowWord["tone"] = "strong"): RowWord => ({ text, tone });
   if (w.status === "superseded") return null;
   if (w.status === "cancelled") {
@@ -14,7 +16,11 @@ export function rowWord(w: SyncableWorkout & { completion_outcome?: string | nul
   }
   if (w.completed_at) return isPartlyDone(w) ? word("in parte") : word("svolta", "plain");
   // Una bozza passata non e' mai arrivata all'atleta: non e' «senza attivita'».
-  if (w.planned_date < today) return word(w.status === "draft" || neverSent ? "mai inviata" : "senza attività");
+  if (w.planned_date < today) {
+    if (group === "done") return word("svolta", "plain");
+    if (group === "partial" || group === "nodata") return word(group === "partial" ? "in parte" : "senza dati");
+    return word((group ? group === "unsent" : w.status === "draft" || neverSent) ? "mai inviata" : "senza attività");
+  }
   const state = localSyncState(w, row, today);
   // Prima di riprovare un invio la seduta va verificata: cosi' com'e' non partirebbe.
   if (w.needs_review) return word("da verificare");

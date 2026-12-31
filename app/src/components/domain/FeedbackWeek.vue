@@ -29,6 +29,8 @@ const props = defineProps<{
   review: ReviewRecord;
   /** Aperta da un link (?feedback=ID). */
   focused?: boolean;
+  /** Cambia quando la stessa settimana viene chiesta di nuovo. */
+  again?: number;
   /** La settimana piu' recente: arriva aperta, con la settimana che inizia. */
   latest?: boolean;
 }>();
@@ -53,7 +55,7 @@ const isFailed = computed(() => r.value.status === "analysis_failed" || r.value.
 /** Settimana chiusa: una riga che si apre con un clic. Una settimana senza sedute non ha altro da mostrare. */
 const collapsible = computed(() => r.value.status === "approved" || isFailed.value);
 const open = ref(!!props.latest);
-watch(() => props.focused, (f) => { if (f) open.value = true; }, { immediate: true });
+watch(() => [props.focused, props.again], ([f]) => { if (f) open.value = true; }, { immediate: true });
 const showBody = computed(() => !collapsible.value || open.value);
 // Intestazione a colonne fisse (ADR 0059, 0062): settimana, aderenza, svolte, poi stato e versione. Ogni
 // settimana ha le stesse colonne, vuote se manca il dato, cosi' le cifre restano incolonnate fra le righe.

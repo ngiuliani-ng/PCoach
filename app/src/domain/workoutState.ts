@@ -103,9 +103,9 @@ export function executionTally<W extends Tallied>(workouts: W[], today: string, 
 }
 
 /** Cio' che «7 di 10» non dice: «2 in parte, 1 senza attività, oggi: 1 in programma»; "" se non c'e' altro. */
-export function tallyDetail(t: ExecutionTally): string {
+export function tallyDetail(t: ExecutionTally & { nodata?: number }): string {
   return [
-    t.partial ? `${t.partial} in parte` : "", t.missing ? `${t.missing} senza attività` : "", t.unsent ? `${t.unsent} mai ${t.unsent === 1 ? "inviata" : "inviate"}` : "", t.today ? `oggi: ${t.today} in programma` : ""
+    t.partial ? `${t.partial} in parte` : "", t.missing ? `${t.missing} senza attività` : "", t.nodata ? `${t.nodata} senza dati` : "", t.unsent ? `${t.unsent} mai ${t.unsent === 1 ? "inviata" : "inviate"}` : "", t.today ? `oggi: ${t.today} in programma` : ""
   ].filter(Boolean).join(", ");
 }
 

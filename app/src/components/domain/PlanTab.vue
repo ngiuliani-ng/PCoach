@@ -9,13 +9,12 @@ import { localSyncState } from "@shared/workouts/sync.ts";
 import { validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
 import { useWorkoutsStore, type GenerationKind, type WorkoutRecord } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
-import { showResultToast, showToast } from "../../composables/useToast";
-import { choiceDialog } from "../../composables/useConfirmDialog";
+import { showToast } from "../../composables/useToast";
 import { DAY_LABELS, formatDate } from "../../constants";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { nextUi } from "../../composables/useNextUi";
 import { useToday } from "../../composables/useToday";
-import { useZoneChange } from "../../composables/useZoneChange";
+import { useSavedProfile } from "../../composables/useSavedProfile";
 import { execState, executionTally, formatMinutes, isPartlyDone, miniBarScaleSeconds, STATE_LABELS, tallyDetail } from "../../domain/workoutState";
 import { isActiveStatus } from "../../domain/regeneration";
 import { zoneLimits } from "../../domain/athlete";
@@ -85,12 +84,8 @@ watch(() => editLayer.value.value, async (open) => {
   await nextTick();
   document.querySelector<HTMLElement>(".nx-week-side [data-edit]")?.focus();
 });
-/** La seduta aperta nella settimana si chiude: nello Storico si aprirebbe da sola sopra l'elenco. */
-async function openHistory() {
-  const { seduta: _open, modifica: _edit, ...query } = route.query;
-  await router.replace({ query });
-  mode.value = "history";
-}
+/** Nella nuova interfaccia lo Storico sta nel Percorso (ADR 0093). */
+const openHistory = () => void router.push({ name: "athlete", params: { id: route.params.id, tab: "panoramica" }, query: { vista: "storico" } });
 function openReview(only?: string) {
   void router.push({ query: { ...route.query, dialogo: "sincronizza", ...(only ? { solo: only } : {}) } });
 }
@@ -111,25 +106,9 @@ const dialog = computed<"regen" | "sync" | "reduce" | null>(() =>
 );
 /** «Riduci la settimana» anche da qui, quando si puo' (ADR 0083). */
 const canReduce = computed(() => nextUi.value && weekAhead({ plans: store.plans, workouts: store.workouts, start: weekStart.value, today: today.value }).state === "ok");
-const { saveProfile } = useZoneChange();
-// Claude riceve la scheda salvata (decisione D-UX-4): con modifiche non salvate si sceglie prima se salvarle.
+const askToSave = useSavedProfile();
 async function openGeneration(kind: GenerationKind) {
-  if (athletes.isDirty) {
-    const choice = await choiceDialog(
-      "La scheda dell'atleta ha modifiche non salvate. Claude riceve la scheda salvata: vuoi salvarle prima di generare?",
-      [
-        { value: "saved", label: "Genera con i dati salvati", tone: "secondary" },
-        { value: "save", label: "Salva e genera", tone: "primary" }
-      ]
-    );
-    if (!choice) return;
-    if (choice === "save") {
-      const result = await saveProfile();
-      if (result.cancelled) return;
-      showResultToast(result);
-      if (!result.ok) return;
-    }
-  }
+  if (!(await askToSave())) return;
   dialogLayer.open(Object.keys(DIALOG_KINDS).find((k) => DIALOG_KINDS[k] === kind)!);
 }
 
@@ -265,7 +244,7 @@ function rangeText(ws: string) {
          vista Settimana, «Sincronizza settimana», sempre presente (disattivato se non c'e' nulla da inviare).
          Nessun elemento compare o sparisce passando da una settimana all'altra. -->
     <div v-if="!weekPage || (!hasAnything && store.isLoadedFor(athletes.currentId))" class="plan-toolbar">
-      <div class="segmented plan-mode" role="group" aria-label="Vista del piano">
+      <div v-if="!nextUi" class="segmented plan-mode" role="group" aria-label="Vista del piano">
         <button type="button" :aria-pressed="mode === 'week'" @click="mode = 'week'">Settimana</button>
         <button type="button" :aria-pressed="mode === 'history'" @click="mode = 'history'">Storico</button>
       </div>

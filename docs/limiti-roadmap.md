@@ -85,7 +85,9 @@ Chiave, zone e soglie rispetto a Intervals.icu arrivano dall'ultimo controllo, o
 
 Finché è dietro l'interruttore ([decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md)):
 - si accende su ogni dispositivo, e con la memoria del browser non disponibile vale fino alla chiusura della pagina;
-- sono nuove la cornice, la pagina iniziale e, nel Piano, la Settimana con la seduta e l'invio: lo Storico, «Ripianifica», le altre pagine di un atleta, «Nuovo atleta» e le Impostazioni hanno ancora la struttura di prima;
+- sono nuove la cornice, la pagina iniziale, la Settimana con la seduta e l'invio, il Feedback, il Percorso e lo Storico: «Prosegui», «Ripianifica», «Riduci la settimana», il Profilo, le Anomalie, «Nuovo atleta» e le Impostazioni hanno ancora la struttura di prima;
+- il Percorso mostra al massimo quaranta settimane: una gara più lontana si legge solo in testa;
+- un feedback resta diverso dalle sedute di adesso finché il coach non rigenera: la pagina lo dice, il messaggio no ([decisioni/0093](decisioni/0093-feedback-percorso-storico.md));
 - con «Lascia la sua» PCoach non tiene la versione dell'atleta: il riepilogo la chiede di nuovo la volta dopo ([decisioni/0092](decisioni/0092-settimana-seduta-e-riepilogo.md));
 - le cose da fare hanno due insiemi di regole, uno per pagina iniziale.
 

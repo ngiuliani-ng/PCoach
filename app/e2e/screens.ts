@@ -2,10 +2,13 @@
 import { expect, type Page } from "@playwright/test";
 import { openPeriod } from "./helpers";
 import { ATHLETE_ID, type MockState } from "./mockBackend";
+import { seasonState } from "./seasonState";
 import { squadState } from "./squadState";
 import { livedWeek } from "./weekState";
 
 export type Screen = { name: string; url: (s: MockState) => string; prep?: (page: Page) => Promise<void>; state?: (s: MockState) => void; noSession?: boolean; next?: boolean;
+  /** Lunedì mattina invece di sabato (ADR 0093): la settimana conclusa è appena finita. */
+  monday?: boolean;
   /** axe guarda solo questa parte: non sa che un popover copre ciò che ha sotto, e ne misura il contrasto con il fondo sbagliato. */
   only?: string };
 
@@ -17,6 +20,7 @@ const openAllSections = async (page: Page) => {
 };
 const A = `./#/atleta/${ATHLETE_ID}`;
 const lived = (s: MockState) => { Object.assign(s, livedWeek()); };
+const season = (s: MockState) => { Object.assign(s, seasonState()); };
 const idOf = (s: MockState, title: string) => String(s.tables.workouts.find((w) => w.title === title)!.id);
 
 /** Risposta di Claude per la sola qualita': la bici VO2max del 13 ottobre diventa 4 x 5' in soglia. */
@@ -31,7 +35,8 @@ export const QUALITY_RESPONSE = {
 
 /** La corsa facile del feedback, riconosciuta da Intervals.icu ma senza RPE (ADR 0086). */
 export function withoutRpe(s: MockState): string {
-  const id = "00000000-0000-4000-8000-000000000086";
+  // Fuori dalla numerazione del finto server, che dopo molte prove arriva anche a 86.
+  const id = "0000000c-0000-4000-8000-000000000086";
   const base = s.tables.workouts.find((w) => w.title === "Corsa rigenerativa")!;
   s.tables.workouts.push({ ...base, id, planned_date: "2026-10-06", title: "Corsa facile", completed_at: "2026-10-06T18:00:00Z", completion_source: "intervals",
     completed_activity_id: "a1", completion_outcome: "completed", completion_ratio: 1.02, activity_minutes: 46, activity_meters: 8100, activity_load: 40, activity_rpe: null });
@@ -59,7 +64,7 @@ export const SCREENS: Screen[] = [
     // Tab Feedback (ADR 0083): sedute, settimana che inizia, messaggio, dettagli e settimane precedenti aperti.
     name: "Feedback da approvare, dettagli aperti", url: () => `${A}/feedback`,
     state: (s) => { s.tables.weekly_reviews.push({ ...s.tables.weekly_reviews[0], id: "r-28set", period_start: "2026-09-28", period_end: "2026-10-04", status: "approved" }); },
-    prep: async (p) => { await expect(p.getByText("Settimane precedenti")).toBeVisible(); await openAllSections(p); }
+    prep: async (p) => { await expect(p.getByText("Settimane precedenti").or(p.locator(".nx-message"))).toBeVisible(); await openAllSections(p); }
   },
   {
     // Prima e dopo di «Riduci», con la qualita' tenuta (ADR 0083).
@@ -168,6 +173,18 @@ export const ALL_SCREENS: Screen[] = [
     state: (s) => { s.remoteEvents.set(503, "cambiato"); s.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!.needs_review = "Supera i 60 minuti del martedì."; },
     prep: async (p) => { await expect(p.locator(".nx-decide")).toBeVisible(); await p.getByText("Non partono:").click(); }
   },
+  { name: "Feedback della settimana, tutto aperto", url: () => `${A}/feedback`, state: season, monday: true, next: true, prep: async (p) => { await expect(p.locator(".nx-message textarea")).toBeVisible(); await openAllSections(p); } },
+  { name: "Feedback, «Rigenera»", url: () => `${A}/feedback`, state: season, monday: true, next: true, prep: async (p) => { await p.getByRole("button", { name: "Rigenera" }).click(); await expect(p.getByRole("dialog")).toBeVisible(); } },
+  {
+    // Approvato, corretto dopo e con Claude che non ha risposto: tutti gli avvisi insieme.
+    name: "Feedback approvato e corretto", url: () => `${A}/feedback`, monday: true, next: true,
+    state: (s) => { season(s); Object.assign(s.tables.weekly_reviews[0], { status: "approved", revision: 2, approved_at: "2026-10-12T06:20:00Z", coach_text: "Ciao Giulia.", coach_text_at: "2026-10-12T06:25:00Z", error: "Claude non ha risposto." }); },
+    prep: async (p) => { await expect(p.getByText("da ricopiare")).toBeVisible(); }
+  },
+  { name: "Feedback non riuscito", url: () => `${A}/feedback`, monday: true, next: true, state: (s) => { season(s); Object.assign(s.tables.weekly_reviews[0], { status: "generation_failed", output_text: null, error: "Claude non ha risposto." }); } },
+  { name: "Percorso", url: () => `${A}/panoramica`, state: season, monday: true, next: true, prep: async (p) => { await p.locator(".nx-week-row:visible").first().click({ timeout: 1000 }).catch(() => {}); } },
+  { name: "Storico", url: () => `${A}/panoramica?vista=storico`, state: season, monday: true, next: true, prep: openAllSections },
+  { name: "Storico, una settimana con un filtro", url: () => `${A}/panoramica?vista=storico&esito=in-parte&settimana=2026-10-05`, state: season, monday: true, next: true, prep: openAllSections },
   { name: "Menu degli atleti", url: () => `${A}/panoramica`, state: squad, next: true, prep: async (p) => { await p.locator(".nx-person-button").click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
   ...SCREENS.filter((s) => !s.noSession && s.name !== "Da fare").map((s) => ({ ...s, name: `${s.name} (nuova interfaccia)`, next: true }))
 ];

@@ -64,7 +64,7 @@ test("«Rigenera» su un feedback approvato chiede prima di sostituire il messag
 
 test("un'attività arrivata dopo la valutazione: il feedback lo dice; a mano senza attività no", async ({ page }) => {
   const state = createState();
-  const id = "00000000-0000-4000-8000-000000000088";
+  const id = "0000000c-0000-4000-8000-000000000088";
   const w = { ...state.tables.workouts[0], id, planned_date: "2026-10-09", title: "Uscita lunga", completed_at: "2026-10-09T18:00:00Z", completion_source: "intervals", completed_activity_id: "a2" as string | null, completion_outcome: "completed" };
   state.tables.workouts.push(w);
   const input = state.tables.weekly_reviews[0].input as { sessions: { title: string; workout_id: string }[] };

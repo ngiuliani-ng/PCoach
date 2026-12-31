@@ -40,6 +40,9 @@ describe("la parola di una riga (ADR 0092)", () => {
     expect(word(w("a", past), row(w("a", past)))).toBe("senza attività");
     expect(word(w("a", past), undefined, true)).toBe("mai inviata");
     expect(word(w("a", { ...past, status: "draft" }))).toBe("mai inviata");
+    // Il feedback ne sa di piu' (ADR 0093).
+    const known = (g: "done" | "partial" | "nodata" | "missing" | "unsent") => rowWord(w("a", past), row(w("a", past)), TODAY, false, g)?.text;
+    expect([known("done"), known("partial"), known("nodata"), known("missing"), known("unsent")]).toEqual(["svolta", "in parte", "senza dati", "senza attività", "mai inviata"]);
   });
 });
 

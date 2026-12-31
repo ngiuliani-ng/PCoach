@@ -20,6 +20,9 @@ export function hoursText(minutes: number): string {
   return m % 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m / 60} h`;
 }
 
+/** Accanto ai minuti svolti quelli previsti si scrivono solo se la differenza si nota: un minuto in piu' non dice niente. */
+export const offPlan = (done: number, planned: number) => Math.abs(done - planned) >= 5;
+
 export const minutesOf = (w: Pick<WorkoutContent, "discipline" | "duration_min" | "structure">, pace?: Pace) => workoutTotals(w, pace).seconds / 60;
 
 /** Il lavoro che da' senso alla seduta: «20 min in Z5», «6 km in Z4». Vuoto per una seduta facile o di palestra. */

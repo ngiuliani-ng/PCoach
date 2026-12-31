@@ -21,8 +21,10 @@ import { useSettingsStore } from "../../stores/settings";
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { showToast } from "../../composables/useToast";
 import { confirmDialog } from "../../composables/useConfirmDialog";
+import { useMarkDone } from "../../composables/useMarkDone";
 import { useSessionChecks } from "../../composables/useSessionChecks";
 import { useToday } from "../../composables/useToday";
+import { useWeekResults } from "../../composables/useWeekResults";
 import { inLine, savedHere } from "../../composables/useSaveLine";
 import { leaveAfter, useUnsaved } from "../../composables/useUnsaved";
 import ActivityChoiceDialog from "./ActivityChoiceDialog.vue";
@@ -41,7 +43,11 @@ const today = useToday();
 const { profile, pace, limits, dayIssue, reviewPatch } = useSessionChecks(toRef(props, "workoutId"));
 const w = computed<WorkoutRecord>(() => store.byId(props.workoutId)!);
 const row = computed(() => store.syncRows[props.workoutId]);
-const word = computed(() => rowWord(w.value, row.value, today.value, store.neverSent(w.value)));
+const { nowOf } = useWeekResults();
+const counted = computed(() => (w.value ? nowOf(w.value) : null));
+const word = computed(() => rowWord(w.value, row.value, today.value, store.neverSent(w.value), counted.value?.group));
+/** Il feedback ha riconosciuto l'attivita', ma non con certezza: sulla seduta non c'e' scritto nulla (ADR 0090). */
+const uncertain = computed(() => !w.value.completed_at && (counted.value?.group === "done" || counted.value?.group === "partial"));
 const closed = computed(() => !isActiveStatus(w.value.status));
 const done = computed(() => !!w.value.completed_at);
 /** Si sposta e si accorcia cio' che l'atleta deve ancora fare. */
@@ -205,12 +211,10 @@ async function edit() {
   if (await settled()) emit("edit");
 }
 const marking = ref(false);
+const tellDone = useMarkDone();
 const markDone = (rpe: number) => run(async () => {
   marking.value = false;
-  const r = await store.markDone(props.workoutId, rpe);
-  if (!r.ok) return showToast(r.message, "error");
-  if (r.value.icu === "failed") showToast(`Seduta segnata come svolta, ma non registrata su Intervals.icu: ${r.value.icuMessage}`, "error");
-  else showToast(r.value.icu === "created" ? "Seduta segnata come svolta e registrata su Intervals.icu." : "Seduta segnata come svolta.");
+  await tellDone(props.workoutId, rpe);
 });
 
 // ---------- Com'e' andata ----------
@@ -314,10 +318,11 @@ const reasons = computed(() => {
     <p v-if="older" class="nx-note">{{ older }}</p>
     <p v-if="w.status === 'superseded'" class="nx-note">Sostituita<template v-if="replacement"> da <button type="button" class="nx-link" @click="emit('open', replacement.id)">{{ replacement.title }}, {{ dayText(replacement.planned_date) }}</button></template>.</p>
     <p v-if="word?.text === 'mai inviata'" class="nx-note">Quel giorno l'atleta non l'aveva sul calendario: non conta.</p>
+    <p v-if="uncertain" class="nx-note">L'attività è abbinata per giorno e sport, non con certezza.<template v-if="canChoose"> Con «Scegli l'attività» la confermi.</template></p>
     <p v-if="manual && w.completed_activity_id" class="nx-note">Segnata a mano e registrata su Intervals.icu<template v-if="load !== null">, carico {{ load }}</template>.</p>
     <p v-if="manual && !w.completed_activity_id && hasKey" class="nx-note">Segnata a mano: il grafico del carico non la conta. <button type="button" class="nx-link" @click="registering = true">Registrala su Intervals.icu</button></p>
 
-    <SessionShape :workout="shown" :scale="Math.max(minutes, w.activity_minutes ?? 0, 1)" :pace="pace" :height="170" :done="w.activity_minutes" :hollow="closed" fit />
+    <SessionShape :workout="shown" :scale="Math.max(minutes, w.activity_minutes ?? 0, 1)" :pace="pace" :height="170" :done="w.activity_minutes ?? counted?.minutes ?? null" :hollow="closed" fit />
     <ol v-if="parts.length" class="nx-parts">
       <li v-for="(p, i) in parts" :key="i"><span>{{ p.name }}<small v-if="p.total">{{ p.total }}</small></span><div><p v-for="(s, j) in p.steps" :key="j"><b>{{ s.what }}</b><small v-if="s.how">{{ s.how }}</small></p></div></li>
     </ol>

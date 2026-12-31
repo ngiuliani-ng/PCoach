@@ -86,14 +86,23 @@ test("«+2» elenca tutto con le frasi intere; Esc chiude e torna al pulsante", 
   await expect(menu).toHaveCount(0);
 });
 
-test("i feedback si leggono uno dopo l'altro dal pulsante principale", async ({ page }) => {
-  await open(page);
+test("i feedback si approvano uno dopo l'altro dal pulsante principale", async ({ page }) => {
+  const state = await open(page);
+  const approve = page.locator("#shell-actions button");
   await page.getByRole("link", { name: "Leggi i 3 feedback" }).click();
   await expect(page).toHaveURL(new RegExp(`${athleteId(0)}/feedback\\?feedback=rev-0`));
+  // Prima «Approva e copia», poi lo stesso posto porta al prossimo (ADR 0093).
+  await expect(page.getByRole("link", { name: "Prossimo: Marco" })).toHaveCount(0);
+  await approve.click();
   await page.getByRole("link", { name: "Prossimo: Marco" }).click();
   await expect(page).toHaveURL(new RegExp(`${athleteId(5)}/feedback\\?feedback=rev-5`));
   await expect(page.locator(".nx-person")).toContainText("Marco Testa");
-  await expect(page.getByRole("link", { name: "Prossimo: Giulia" })).toBeVisible();
+  await approve.click();
+  await page.getByRole("link", { name: "Prossimo: Sara" }).click();
+  await approve.click();
+  await expect(page.locator(".nx-state")).toHaveText("approvato");
+  await expect(page.getByRole("link", { name: /Prossimo/ })).toHaveCount(0);
+  expect(state.tables.weekly_reviews.map((r) => r.status)).toEqual(["approved", "approved", "approved"]);
 });
 
 test("il pulsante principale apre il riepilogo e non invia da solo", async ({ page }) => {
@@ -167,10 +176,10 @@ test("il primo feedback arrivato a scheda aperta si apre dal link", async ({ pag
   const state = squadState();
   const [mine] = state.tables.weekly_reviews.splice(0, 1);
   await open(page, state, `./#/atleta/${athleteId(0)}/feedback`);
-  await expect(page.getByText("Nessun feedback ancora")).toBeVisible();
+  await expect(page.getByText("Nessun feedback", { exact: true })).toBeVisible();
   state.tables.weekly_reviews.push(mine);
   await page.evaluate((id) => { location.hash = `#/atleta/${id}/feedback?feedback=rev-0`; }, athleteId(0));
-  await expect(page.locator("#feedback-rev-0")).toBeVisible();
+  await expect(page.locator(".nx-week-head h2")).toContainText("28 set–4 ott");
 });
 
 test("il menu sul nome cambia atleta e resta sulla stessa vista", async ({ page }) => {

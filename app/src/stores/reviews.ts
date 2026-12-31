@@ -6,6 +6,7 @@ import { supabase } from "../services/supabase";
 import * as api from "../services/feedback";
 import { showToast } from "../composables/useToast";
 import { keptReason } from "../domain/claudeErrors";
+import { messageText } from "../domain/reviewMessage";
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
 import type { FeedbackOutput } from "@shared/feedback/output.ts";
 import type { ReviewStatus } from "@shared/feedback/pipeline.ts";
@@ -21,7 +22,7 @@ export interface ReviewRecord {
   input: FeedbackInput | null;
   output: FeedbackOutput | null;
   output_text: string | null;
-  /** Testo della bozza corretto dal coach, salvato in automatico (ADR 0038). */
+  /** Testo corretto dal coach, salvato in automatico (ADR 0038): di una bozza, o di un messaggio approvato e non ancora approvato di nuovo (ADR 0093). */
   coach_text: string | null;
   coach_text_at: string | null;
   model: string | null;
@@ -43,6 +44,8 @@ export type TextState = "pending" | "saving" | "failed";
 export const TEXT_SAVE_DELAY_MS = 1000;
 const NOT_READ = "Non riesco a leggere i feedback: controlla la connessione e riprova.";
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Salvataggi del testo partiti e non ancora finiti: l'approvazione li aspetta. */
+const writing = new Map<string, Promise<unknown>>();
 /** Bozze per cui l'errore di salvataggio e' gia' stato mostrato: non si ripete a ogni nuovo tentativo. */
 const notified = new Set<string>();
 
@@ -85,7 +88,7 @@ export const useReviewsStore = defineStore("reviews", {
     setRows(rows: ReviewRecord[]) {
       this.reviews = rows;
       for (const r of rows) {
-        if (r.status === "draft" && !this.unsavedText[r.id]) this.texts[r.id] = r.coach_text ?? r.output_text ?? "";
+        if ((r.status === "draft" || r.status === "approved") && !this.unsavedText[r.id]) this.texts[r.id] = messageText(r);
       }
     },
     /** Il coach scrive nel campo: si salva un secondo dopo l'ultima battuta. */
@@ -108,9 +111,9 @@ export const useReviewsStore = defineStore("reviews", {
       return results.every(Boolean);
     },
     /**
-     * Scrive il testo del coach sulla bozza (RLS del coach, solo se ancora in bozza). Uguale a quello
-     * di Claude: coach_text torna null, cioe' «non corretto». Una bozza nel frattempo approvata o
-     * rigenerata non e' un errore: il testo non serve piu'.
+     * Scrive il testo del coach (RLS del coach) sulla bozza, o su un messaggio approvato che sta correggendo: li' vale
+     * dopo «Salva e copia» (ADR 0093). Uguale a quello di partenza: coach_text torna null, cioe' «non corretto». Una
+     * versione nel frattempo rigenerata non e' un errore: il testo non serve piu'.
      */
     async saveText(id: string, quiet = false): Promise<boolean> {
       clearTimeout(timers.get(id));
@@ -120,9 +123,16 @@ export const useReviewsStore = defineStore("reviews", {
       const text = this.texts[id] ?? "";
       this.unsavedText[id] = "saving";
       const coachText = text === (row.output_text ?? "") ? null : text;
-      const { data, error } = await supabase.from("weekly_reviews")
-        .update({ coach_text: coachText, coach_text_at: coachText === null ? null : new Date().toISOString() })
-        .eq("id", id).eq("status", "draft").select("id, coach_text, coach_text_at");
+      // L'orologio di questo dispositivo puo' essere indietro: una correzione viene sempre dopo l'approvazione.
+      const at = Math.max(Date.now(), row.status === "approved" && row.approved_at ? Date.parse(row.approved_at) + 1000 : 0);
+      const sent = Promise.resolve(supabase.from("weekly_reviews")
+        .update({ coach_text: coachText, coach_text_at: coachText === null ? null : new Date(at).toISOString() })
+        .eq("id", id).eq("status", row.status === "approved" ? "approved" : "draft").select("id, coach_text, coach_text_at"));
+      writing.set(id, sent);
+      const { data, error } = await sent;
+      if (writing.get(id) === sent) writing.delete(id);
+      // Approvato o riscritto mentre si salvava: il campo non c'e' piu', e un testo vuoto non va salvato.
+      if (this.texts[id] === undefined) return true;
       if (error) {
         this.unsavedText[id] = "failed";
         // Il dettaglio tecnico va in console, non nel messaggio (audit A-19).
@@ -154,7 +164,7 @@ export const useReviewsStore = defineStore("reviews", {
         clearTimeout(timers.get(id));
         timers.delete(id);
         const row = this.reviews.find((r) => r.id === id);
-        if (row) this.texts[id] = row.coach_text ?? row.output_text ?? "";
+        if (row) this.texts[id] = messageText(row);
       }
       this.unsavedText = {};
       notified.clear();
@@ -205,9 +215,10 @@ export const useReviewsStore = defineStore("reviews", {
       return (data ?? []) as { period_start: string; period_end: string; input: FeedbackInput }[];
     },
     /** Il testo corretto dal coach si scarta solo se la rigenerazione riesce (audit FB-01). */
-    async regenerate(reviewId: string) {
-      clearTimeout(timers.get(reviewId));
-      const res = await this.run(reviewId, () => api.regenerateReview(reviewId), statusMessage);
+    async regenerate(reviewId: string, note = "") {
+      // Il testo di adesso resta nella versione di prima, e si puo' riprendere (ADR 0093): prima si salva.
+      if (!(await this.flushText(reviewId, true))) return { ok: false, message: "Il testo di adesso non è salvato: controlla la connessione e riprova." };
+      const res = await this.run(reviewId, () => api.regenerateReview(reviewId, note), statusMessage);
       if (res.ok) this.forgetText(reviewId);
       else if (this.unsavedText[reviewId] === "pending") void this.saveText(reviewId);
       return res;
@@ -217,7 +228,9 @@ export const useReviewsStore = defineStore("reviews", {
     },
     async approve(reviewId: string, text: string) {
       clearTimeout(timers.get(reviewId));
-      const res = await this.run(reviewId, () => api.approveReview(reviewId, text), () => "Feedback approvato.");
+      const row = this.reviews.find((r) => r.id === reviewId);
+      const seen = row?.status === "approved" ? row.approved_at : null;
+      const res = await this.run(reviewId, async () => { await writing.get(reviewId); return api.approveReview(reviewId, text, seen); }, () => "Feedback approvato.");
       if (res.ok) this.forgetText(reviewId);
       return res;
     }

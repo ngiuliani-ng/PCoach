@@ -6,7 +6,7 @@
 //   ogni sezione e' una componente Profile*.vue (audit UX-55), qui restano ordine, riepiloghi e stato condiviso.
 // L'header con nome, stato di salvataggio e "Salva" resta sticky in entrambe le viste.
 // Atleta e vista vengono dalla rotta (router.ts): /atleta/:id/:tab, oppure /atleta/nuovo per la bozza.
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useAthletesStore } from "../../stores/athletes";
 import { useWorkoutsStore } from "../../stores/workouts";
@@ -26,6 +26,10 @@ import LoadMetricsChart from "./LoadMetricsChart.vue";
 import PlanTab from "./PlanTab.vue";
 import WorkoutRow from "./WorkoutRow.vue";
 import FeedbackTab from "./FeedbackTab.vue";
+import FeedbackPage from "./FeedbackPage.vue";
+import HistoryPage from "./HistoryPage.vue";
+import PathPage from "./PathPage.vue";
+import AthleteNow from "./AthleteNow.vue";
 import type { AthleteTab } from "../../router";
 import AnomaliesTab from "./AnomaliesTab.vue";
 import { useAthleteAnomalies } from "../../composables/useAthleteAnomalies";
@@ -37,6 +41,7 @@ import { useSections, scrollToSection } from "../../composables/useSections";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { useToday } from "../../composables/useToday";
 import { nextUi } from "../../composables/useNextUi";
+import { anomalyCount as shownAnomalies } from "../../composables/useShellAction";
 import { closeMobileSidebarFor } from "../../composables/useMobileSidebar";
 import { isGuideKey, type GuideKey } from "../../help/guide";
 import {
@@ -93,13 +98,16 @@ const TABS = computed<[Tab, string][]>(() => athletes.currentId
 // Una bozza non ha ancora dati da consultare: si parte dal Profilo.
 const draftTab = ref<Tab>("profilo");
 const tab = computed<Tab>({
-  get: () => (isNewRoute.value ? draftTab.value : ((route.params.tab as Tab) || "panoramica")),
+  // Nella nuova interfaccia una bozza ha solo il Profilo: il resto nasce col primo salvataggio.
+  get: () => (isNewRoute.value ? (nextUi.value ? "profilo" : draftTab.value) : ((route.params.tab as Tab) || "panoramica")),
   set: (value) => {
     if (isNewRoute.value) draftTab.value = value;
     else void router.replace({ name: "athlete", params: { id: routeId.value, tab: value } });
   }
 });
 const tabsBar = ref<HTMLElement | null>(null);
+/** Nella nuova interfaccia le voci sono link della testata, non tab. */
+const panelRole = computed(() => (nextUi.value ? undefined : "tabpanel"));
 /**
  * Cambio di tab chiesto dal coach (clic o frecce): la nuova vista si apre dall'inizio. Se la pagina era
  * scorsa oltre le tab, la barra torna sotto l'intestazione sticky invece di restare a meta' della nuova
@@ -110,10 +118,8 @@ function selectTab(key: Tab) {
   tab.value = key;
   void nextTick(() => {
     const bar = tabsBar.value;
-    const header = document.querySelector<HTMLElement>(".page-header, .nx-top");
-    if (!bar || !header) return;
-    // Sul telefono la testata nuova scorre via con la pagina: conta il bordo dello schermo.
-    if (bar.getBoundingClientRect().top < Math.max(0, header.getBoundingClientRect().bottom)) bar.scrollIntoView({ block: "start", behavior: "auto" });
+    const header = document.querySelector<HTMLElement>(".page-header");
+    if (bar && header && bar.getBoundingClientRect().top < header.getBoundingClientRect().bottom) bar.scrollIntoView({ block: "start", behavior: "auto" });
   });
 }
 function onTabKeydown(event: KeyboardEvent) {
@@ -266,7 +272,7 @@ async function onSave() {
   showResultToast(result);
   // Il primo salvataggio assegna l'id: la bozza diventa la scheda dell'atleta, nella stessa vista.
   if (result.ok && wasNew && athletes.currentId) {
-    void router.replace({ name: "athlete", params: { id: athletes.currentId, tab: draftTab.value } });
+    void router.replace({ name: "athlete", params: { id: athletes.currentId, tab: tab.value } });
   }
 }
 async function onDelete() {
@@ -313,6 +319,11 @@ const anomalies = useAthleteAnomalies({
   openWorkout: (id) => void router.push({ name: "athlete", params: { id: routeId.value, tab: "piano" }, query: { seduta: id } })
 });
 const anomalyCount = anomalies.count;
+watch(anomalyCount, (n) => { shownAnomalies.value = n; }, { immediate: true });
+onBeforeUnmount(() => { shownAnomalies.value = 0; });
+/** Pagine della nuova interfaccia (ADR 0093), con «come sta» in cima. Mentre si modifica una seduta serve lo spazio. */
+const history = computed(() => route.query.vista === "storico");
+const showsNow = computed(() => nextUi.value && !!athletes.currentId && (tab.value === "piano" || tab.value === "panoramica" || tab.value === "feedback") && !route.query.modifica);
 
 // ---------- Feedback (ADR 0046) ----------
 // I feedback si leggono con la scheda, non con la tab: servono al numero sulla tab e alle anomalie.
@@ -359,7 +370,10 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
          interfaccia la sidebar non c'e', e la riga resta. -->
     <p v-if="disciplinesText" class="page-sub" :class="{ 'wide-only': !nextUi }">{{ disciplinesText }}</p>
 
+    <AthleteNow v-if="showsNow" :key="`come-sta-${athletes.currentId}`" :athlete-id="athletes.currentId!" />
+
     <div
+      v-if="!nextUi"
       ref="tabsBar"
       class="tabs"
       role="tablist"
@@ -380,8 +394,15 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
       ><span class="tab-label" :data-label="label">{{ label }}</span><span v-if="key === 'anomalie' && anomalyCount" class="tab-count" :aria-label="`, ${anomalyCount} da sistemare`">{{ anomalyCount }}</span><span v-else-if="key === 'feedback' && feedbackCount" class="tab-count" :aria-label="`, ${feedbackCount} da gestire`">{{ feedbackCount }}</span></button>
     </div>
 
+    <!-- Nuova interfaccia (ADR 0093): le voci stanno nella testata, e la Panoramica diventa Percorso e Storico. -->
+    <template v-if="nextUi && athletes.currentId">
+      <FeedbackPage v-if="tab === 'feedback'" :key="`feedback-${athletes.currentId}`" :athlete-id="athletes.currentId" />
+      <HistoryPage v-else-if="tab === 'panoramica' && history" :key="`storico-${athletes.currentId}`" :athlete-id="athletes.currentId" />
+      <PathPage v-else-if="tab === 'panoramica'" :key="`percorso-${athletes.currentId}`" :athlete-id="athletes.currentId" @go-profile="goToSection" />
+    </template>
+
     <!-- ===================== Panoramica ===================== -->
-    <div v-show="tab === 'panoramica'" id="panel-panoramica" role="tabpanel" aria-labelledby="tab-panoramica">
+    <div v-if="!nextUi" v-show="tab === 'panoramica'" id="panel-panoramica" role="tabpanel" aria-labelledby="tab-panoramica">
       <!-- Le cifre dell'atleta, come testo (ADR 0057, 0062): forma, settimana, tempo svolto, giorni alla gara. -->
       <dl v-if="formNow || weekWorkouts.length || nextEvent" class="figures overview-figures">
         <div v-if="formNow">
@@ -422,6 +443,8 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
       <section class="block">
         <h2>Oggi <span class="h2-sub">{{ formatDate(today) }}</span></h2>
         <p v-if="!athletes.currentId" class="helper-text">Salva la scheda per pianificare le sedute.</p>
+        <LoadError v-else-if="workouts.loadError" :text="workouts.loadError" :busy="workouts.loading" @retry="workouts.reload()" />
+        <p v-else-if="!workouts.isLoadedFor(athletes.currentId)" class="helper-text">Carico le sedute…</p>
         <p v-else-if="!todayWorkouts.length" class="helper-text">
           Nessuna seduta in programma oggi.
           <button type="button" class="link-btn" @click="selectTab('piano')">Apri il piano</button>
@@ -436,24 +459,24 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
     </div>
 
     <!-- ===================== Feedback ===================== -->
-    <div v-if="tab === 'feedback'" id="panel-feedback" role="tabpanel" aria-labelledby="tab-feedback">
+    <div v-if="tab === 'feedback' && !nextUi" id="panel-feedback" role="tabpanel" aria-labelledby="tab-feedback">
       <FeedbackTab v-if="athletes.currentId" :key="athletes.currentId" :athlete-id="athletes.currentId" />
     </div>
 
     <!-- ===================== Piano ===================== -->
-    <div v-if="tab === 'piano'" id="panel-piano" role="tabpanel" aria-labelledby="tab-piano">
+    <div v-if="tab === 'piano'" id="panel-piano" :role="panelRole" :aria-labelledby="nextUi ? undefined : 'tab-piano'">
       <PlanTab v-if="athletes.currentId" :key="athletes.currentId" @go-profile="goToSection" />
       <p v-else class="helper-text">Salva la scheda per pianificare le sedute.</p>
     </div>
 
     <!-- ===================== Anomalie ===================== -->
-    <div v-if="tab === 'anomalie'" id="panel-anomalie" role="tabpanel" aria-labelledby="tab-anomalie">
+    <div v-if="tab === 'anomalie'" id="panel-anomalie" :role="panelRole" :aria-labelledby="nextUi ? undefined : 'tab-anomalie'">
       <AnomaliesTab :anomalies="anomalies.anomalies.value" :checking="anomalies.checking.value" :busy="anomalies.busy.value" />
     </div>
 
     <!-- ===================== Profilo ===================== -->
     <!-- Sezioni comprimibili con riepilogo e guida per gruppo (decisioni del coach D-02, D-04). -->
-    <div v-show="tab === 'profilo'" id="panel-profilo" role="tabpanel" aria-labelledby="tab-profilo">
+    <div v-show="tab === 'profilo'" id="panel-profilo" :role="panelRole" :aria-labelledby="nextUi ? undefined : 'tab-profilo'">
       <SectionNav :sections="PROFILE_SECTIONS" @go="goToSection" />
 
       <PageSection id="sec-identita" title="Identità" :open="isOpen('sec-identita')" :summary="identitySummary(profile)"

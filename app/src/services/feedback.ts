@@ -24,6 +24,8 @@ async function call(body: Record<string, unknown>): Promise<Response<Outcome>> {
   }
 }
 
-export const regenerateReview = (reviewId: string) => call({ action: "regenerate", review_id: reviewId });
+/** `note`: che cosa correggere, per Claude (ADR 0093); vale per questa richiesta e non si salva. */
+export const regenerateReview = (reviewId: string, note = "") => call({ action: "regenerate", review_id: reviewId, ...(note.trim() ? { note: note.trim() } : {}) });
 export const retryReview = (reviewId: string) => call({ action: "retry", review_id: reviewId });
-export const approveReview = (reviewId: string, text: string) => call({ action: "approve", review_id: reviewId, text });
+/** `approvedAt`: quando era stato approvato il messaggio che il coach sta correggendo; il server rifiuta se nel frattempo e' cambiato. */
+export const approveReview = (reviewId: string, text: string, approvedAt: string | null) => call({ action: "approve", review_id: reviewId, text, ...(approvedAt ? { approved_at: approvedAt } : {}) });

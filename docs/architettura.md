@@ -103,7 +103,7 @@ Nessuna chiamata di rete viene fatta direttamente nei componenti `.vue`: ogni ac
 App.vue
   ├─ LoginView.vue              (form email+password, mostrato se non autenticato)
   ├─ (autenticato, «Nuova interfaccia» accesa: composables/useNextUi.ts)
-  │  └─ shell/AppShell.vue        (testata con il menu degli atleti, pulsante principale, viste di Squadra, avviso di rete;
+  │  └─ shell/AppShell.vue        (testata con il menu degli atleti, pulsante principale, viste di Squadra o pagine dell'atleta, avviso di rete;
   │       │                        riceve «Salva» e lo stato del salvataggio in #shell-actions e #shell-status)
   │       └─ <RouterView>         (le stesse pagine di sotto; la rotta «/» mostra domain/SquadPage.vue)
   └─ (autenticato)
@@ -143,6 +143,12 @@ App.vue
      │    │         ├─ domain/WeekPage.vue       (la settimana; domain/SessionPanel.vue per la seduta scelta, domain/SessionShape.vue per i disegni)
      │    │         ├─ domain/SessionEditor.vue  (modifica completa a blocchi, con salvataggio automatico; domain/SessionHistory.vue per la cronologia)
      │    │         └─ domain/SendReviewDialog.vue (riepilogo prima di ogni invio, da composables/useSendReview.ts e domain/sendReview.ts)
+     │    ├─ con la nuova interfaccia, al posto di Panoramica, Feedback e storico, con domain/AthleteNow.vue in cima
+     │    │  (conti di ogni settimana da composables/useWeekResults.ts e domain/weekResult.ts, gli stessi di Squadra e Settimana):
+     │    │    ├─ domain/FeedbackPage.vue      (una settimana: domain/SessionRows.vue; messaggio in domain/FeedbackMessage.vue,
+     │    │    │                                regole in domain/reviewMessage.ts, «Rigenera» in domain/RewriteDialog.vue)
+     │    │    ├─ domain/PathPage.vue          (Percorso: domain/PathChart.vue e domain/PathWeekDetail.vue, da domain/pathWeeks.ts)
+     │    │    └─ domain/HistoryPage.vue       (Storico, da domain/historyWeeks.ts)
      │    ├─ Profilo: ui/PageSection.vue per ogni sezione, ui/SectionNav.vue (indice), ui/GuidePanel.vue (?guida=);
      │    │    l'editor tiene ordine, riepiloghi e stato condiviso, il contenuto di ogni sezione è una componente
      │    │    ├─ domain/ProfileIdentity.vue, ProfileIntervals.vue (ui/PasswordField.vue), ProfileDisciplines.vue
@@ -169,7 +175,7 @@ Il drawer della sidebar su mobile (backdrop cliccabile, Esc, scroll-lock, gestio
 | `#/` | «Da fare» per tutti gli atleti; con la nuova interfaccia «Squadra», con `?filtro=da-fare` per vedere solo chi ha qualcosa da fare |
 | `#/impostazioni` | Impostazioni |
 | `#/atleta/nuovo` | bozza di un nuovo atleta |
-| `#/atleta/:id/:tab` | scheda, con `tab` fra `panoramica`, `piano`, `feedback`, `profilo` e `anomalie`; `panoramica?feedback=<id>`, dei link salvati prima, apre la tab Feedback |
+| `#/atleta/:id/:tab` | scheda, con `tab` fra `panoramica`, `piano`, `feedback`, `profilo` e `anomalie`; `panoramica?feedback=<id>`, dei link salvati prima, apre la tab Feedback. Con la nuova interfaccia `piano` è la Settimana, `panoramica` il Percorso e `panoramica?vista=storico` lo Storico (`settimana`, `sport`, `esito`, `piano`) |
 
 Il pannello della seduta, i dialoghi del piano e la guida sono parametri di query (`?seduta=<id>`, `?dialogo=genera|prosegui|ripianifica|sincronizza`, `?guida=<gruppo>`, composable `useQueryLayer`): «indietro» li chiude e un ricaricamento li riapre. Passare a un'altra seduta dal pannello (frecce della settimana, link a una seduta sostitutiva) sostituisce il parametro senza una nuova voce della cronologia. Altri parametri portano a un punto della pagina: `?feedback=<id>` (una settimana del feedback), `?sezione=<id>` (una sezione del Profilo o delle Impostazioni), `?settimana=<data>` (la settimana del Piano).
 
@@ -245,8 +251,9 @@ pg_cron (ogni ora, service-role da Vault) → Edge Function weekly-feedback
   → Claude scrive il testo come output strutturato a schema fisso → validazione → «draft»
 Coach (tab Feedback, FeedbackWeek.vue) → rivede giudizi e limitazioni, corregge il testo
   → se serve, «Riduci la settimana» (domain/reduceWeek.ts → update_workouts → invio)
-  → il testo corretto si salva da solo in weekly_reviews.coach_text (RLS, solo in bozza)
-  → «Approva» (weekly-feedback, action approve) → messaggio definitivo, che il coach consegna all'atleta
+  → il testo corretto si salva da solo in weekly_reviews.coach_text (RLS; in bozza e, con la nuova interfaccia, da approvato)
+  → «Approva» (weekly-feedback, action approve) → messaggio definitivo, che il coach consegna all'atleta;
+    corretto dopo, vale quello di prima finché il coach non approva di nuovo
   → oppure «Rigenera» (nuova revisione); il coach non crea feedback: li crea solo pg_cron
 ```
 Dettagli in [backend.md](backend.md#weekly-feedback-edge-function) e [integrazioni.md](integrazioni.md#claude-feedback-settimanale). Motivazioni in [decisioni/0019](decisioni/0019-feedback-analisi-deterministica-approvazione.md).

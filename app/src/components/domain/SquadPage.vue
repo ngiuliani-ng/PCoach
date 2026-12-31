@@ -20,7 +20,7 @@ const week = computed(() => weekSpan(weekStart.value));
 const rankOf = (r: SquadRow | undefined) => r?.items[0]?.rank ?? 9;
 /** Uno spazio fra un gruppo e l'altro: oggi e domani, feedback, il resto, chi è a posto. */
 const startsGroup = (i: number) => i > 0 && rankOf(rows.value[i]) !== rankOf(rows.value[i - 1]);
-const goTo = (r: SquadRow) => r.items[0]?.to ?? { name: "athlete", params: { id: r.id } };
+const goTo = (r: SquadRow) => r.items[0]?.to ?? { name: "athlete", params: { id: r.id, tab: "piano" } };
 const moreOf = (r: SquadRow) => (r.items.length > 1 ? `+${r.items.length - 1}` : r.items[0]?.links ? "tutte" : "");
 const cell = (n: number | undefined) => n || "";
 </script>

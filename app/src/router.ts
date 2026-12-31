@@ -21,11 +21,12 @@ export type AthleteTab = "panoramica" | "piano" | "feedback" | "profilo" | "anom
 
 export const router = createRouter({
   history: createWebHashHistory(),
-  // Nuova interfaccia: una pagina nuova si apre dall'inizio, «indietro» torna dov'era. I link a una sezione o a un
-  // feedback portano da soli al loro punto; le viste dello stesso atleta le sposta AthleteEditor.
+  // Nuova interfaccia: una pagina nuova si apre dall'inizio, «indietro» torna dov'era. I link a una sezione portano da
+  // soli al loro punto.
   scrollBehavior(to, from, saved) {
-    if (!nextUi.value || to.query.sezione || to.query.feedback) return false;
-    if (to.name === from.name && to.params.id === from.params.id) return false;
+    if (!nextUi.value || to.query.sezione) return false;
+    const samePage = to.name === from.name && to.params.id === from.params.id && (to.params.tab || "panoramica") === (from.params.tab || "panoramica");
+    if (samePage && !opensOver(to, from)) return false;
     return saved ?? { top: 0 };
   },
   routes: [
@@ -36,6 +37,13 @@ export const router = createRouter({
     { path: "/:pathMatch(.*)*", redirect: "/" }
   ]
 });
+
+/** Nella stessa pagina: un'altra vista o un altro feedback; sul telefono anche una seduta o una settimana, che la coprono. */
+function opensOver(to: RouteLocationNormalized, from: RouteLocationNormalized): boolean {
+  const changed = (key: string) => to.query[key] !== from.query[key];
+  if (changed("vista") || changed("feedback") || changed("modifica")) return true;
+  return window.matchMedia("(max-width: 759px)").matches && (changed("seduta") || (to.query.vista === "storico" && changed("settimana")));
+}
 
 /** Scheda (atleta o bozza) mostrata da una rotta, o null se la rotta non mostra una scheda. */
 function profileKey(route: RouteLocationNormalized): string | null {

@@ -6,7 +6,8 @@ import { supabase } from "../services/supabase";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { todayISO, fullName } from "../constants";
 import type { SyncRow } from "@shared/workouts/sync.ts";
-import { buildSquad, lastWeekStart, type SquadRow, type WeekWorkout } from "../domain/squad";
+import type { SessionResult } from "@shared/feedback/types.ts";
+import { buildSquad, lastWeekStart, type SquadInput, type SquadRow, type WeekWorkout } from "../domain/squad";
 import type { Rows } from "../domain/sendPlan";
 import { nextUi } from "../composables/useNextUi";
 import { buildTodo, type TodoInput, TODO_FEEDBACK_WEEKS, TODO_SEND_DAYS, type AthleteTodo, type TodoCheck, type TodoPlan, type TodoReview, type TodoSync, type TodoWorkout } from "../domain/todo";
@@ -26,7 +27,7 @@ export const useTodoStore = defineStore("todo", {
     plans: null as TodoPlan[] | null,
     sync: null as TodoSync | null,
     /** Settimana conclusa, per Squadra (ADR 0091); null finche' non e' letta o con l'interfaccia di prima. */
-    lastWeek: null as { start: string; workouts: WeekWorkout[]; rows: Rows } | null,
+    lastWeek: null as ({ start: string } & NonNullable<SquadInput["lastWeek"]>) | null,
     loaded: false,
     error: ""
   }),
@@ -66,7 +67,7 @@ export const useTodoStore = defineStore("todo", {
       const start = lastWeekStart(today);
       const end = addDaysISO(start, 6);
       const none = Promise.resolve({ data: null, error: null });
-      const [w, s, r, c, p, approved, closed, rows, week, weekRows] = await Promise.all([
+      const [w, s, r, c, p, approved, closed, rows, week, weekRows, judged] = await Promise.all([
         supabase.from("workouts").select("id, athlete_id, planned_date, title, status, needs_review").in("status", ["draft", "approved"]).is("completed_at", null),
         supabase.from("workout_sync").select("workout_id").eq("state", "error"),
         supabase.from("weekly_reviews").select("id, athlete_id, period_start, revision, status, error").gte("period_start", since),
@@ -78,10 +79,11 @@ export const useTodoStore = defineStore("todo", {
         supabase.from("workouts").select("id, athlete_id, status, superseded_by").in("status", ["superseded", "cancelled"]).gte("planned_date", today),
         supabase.from("workout_sync").select("*, workouts!inner(planned_date)").gte("workouts.planned_date", today),
         nextUi.value ? supabase.from("workouts").select("id, athlete_id, planned_date, status, completed_at, completion_outcome").in("status", ["draft", "approved"]).gte("planned_date", start).lte("planned_date", end) : none,
-        nextUi.value ? supabase.from("workout_sync").select("*, workouts!inner(planned_date)").gte("workouts.planned_date", start).lte("workouts.planned_date", end) : none
+        nextUi.value ? supabase.from("workout_sync").select("*, workouts!inner(planned_date)").gte("workouts.planned_date", start).lte("workouts.planned_date", end) : none,
+        nextUi.value ? supabase.from("weekly_reviews").select("sessions:input->sessions").eq("period_start", start).neq("status", "superseded") : none
       ]);
       if (mine !== reads) return;
-      if ([w, s, r, c, p, approved, closed, rows, week, weekRows].some((x) => x.error)) {
+      if ([w, s, r, c, p, approved, closed, rows, week, weekRows, judged].some((x) => x.error)) {
         this.error = "Non riesco a leggere cosa c'è da fare: controlla la connessione e riprova.";
         return;
       }
@@ -96,7 +98,10 @@ export const useTodoStore = defineStore("todo", {
         closed: (closed.data ?? []) as TodoSync["closed"],
         rows: rowsOf(rows.data)
       };
-      if (nextUi.value) this.lastWeek = { start, workouts: (week.data ?? []) as WeekWorkout[], rows: rowsOf(weekRows.data) };
+      if (nextUi.value) this.lastWeek = {
+        start, workouts: (week.data ?? []) as WeekWorkout[], rows: rowsOf(weekRows.data),
+        judged: Object.fromEntries(((judged.data ?? []) as unknown as { sessions: SessionResult[] | null }[]).flatMap((r) => r.sessions ?? []).map((s) => [s.workout_id, s]))
+      };
       this.loaded = true;
     }
   }

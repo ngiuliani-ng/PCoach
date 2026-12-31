@@ -11,7 +11,8 @@ import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { formatDate } from "../../constants";
 import { reviewStatusLabel } from "../../domain/feedbackText";
 
-const props = defineProps<{ reviews: ReviewRecord[]; selected?: string | null }>();
+/** `pctOf`: l'aderenza com'e' adesso, se la pagina la conta dalle sedute (ADR 0093); altrimenti quella del feedback. */
+const props = defineProps<{ reviews: ReviewRecord[]; selected?: string | null; pctOf?: (r: ReviewRecord) => number | null }>();
 const emit = defineEmits<{ open: [id: string] }>();
 
 const WEEKS = 8;
@@ -33,8 +34,8 @@ const weeks = computed<Week[]>(() => {
       return {
         id: r.id,
         start: r.period_start,
-        pct: a?.pct ?? null,
-        adherence: a ? coachAdherence(a) : "Aderenza non ancora calcolata",
+        pct: props.pctOf ? props.pctOf(r) : a?.pct ?? null,
+        adherence: props.pctOf ? (props.pctOf(r) === null ? "Aderenza non calcolabile" : `Aderenza ${props.pctOf(r)}%`) : a ? coachAdherence(a) : "Aderenza non ancora calcolata",
         status: reviewStatusLabel(r),
         short: formatDate(r.period_start, false),
         range: `${formatDate(r.period_start, false)} – ${formatDate(addDaysISO(r.period_start, 6))}`

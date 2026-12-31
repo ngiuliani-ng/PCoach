@@ -40,16 +40,19 @@ watch(waiting, (n) => { if (n) historyOpen.value = true; }, { immediate: true })
 // Link a una settimana precisa (?feedback=ID, dalla pagina «Da fare» e dalle anomalie: audit UX-14).
 const route = useRoute();
 const router = useRouter();
+/** Quante volte il grafico ha richiesto la settimana gia' aperta dal link: richiusa, si riapre. */
+const again = ref(0);
 /** Un clic su una settimana del grafico la apre nell'elenco, come un link «Apri il feedback». */
 function openWeek(id: string) {
-  void router.replace({ query: { ...route.query, feedback: id } });
+  if (focusedId.value === id) again.value++;
+  else void router.replace({ query: { ...route.query, feedback: id } });
 }
 const guideLayer = useQueryLayer("guida");
 /** Settimana di un link gia' cercata rileggendo l'elenco. */
 let asked: string | null = null;
 const focusedId = computed(() => (typeof route.query.feedback === "string" ? route.query.feedback : null));
 watch(
-  [focusedId, () => reviews.current.map((r) => r.id).join(), () => reviews.loading],
+  [focusedId, () => reviews.current.map((r) => r.id).join(), () => reviews.loading, again],
   async ([id]) => {
     if (!id || reviews.loading || reviews.athleteId !== props.athleteId) return;
     const i = reviews.current.findIndex((r) => r.id === id);
@@ -81,13 +84,13 @@ watch(
     <template v-if="reviews.current.length">
       <ul class="feedback-list">
         <!-- La chiave e' la settimana: «Rigenera» crea una riga nuova, ma il riquadro resta quello. -->
-        <FeedbackWeek :key="latest!.period_start" :review="latest!" :focused="focusedId === latest!.id" latest />
+        <FeedbackWeek :key="latest!.period_start" :review="latest!" :focused="focusedId === latest!.id" :again="again" latest />
       </ul>
       <details v-if="previous.length" class="detail feedback-history" :open="historyOpen" @toggle="historyOpen = ($event.target as HTMLDetailsElement).open">
         <summary><ChevronRight :size="16" class="detail-caret" aria-hidden="true" /><span class="detail-title">Settimane precedenti</span><span class="detail-sum">{{ previous.length }}</span></summary>
         <AdherenceTrend :reviews="reviews.current" :selected="focusedId" @open="openWeek" />
         <ul class="feedback-list">
-          <FeedbackWeek v-for="r in list" :key="r.period_start" :review="r" :focused="focusedId === r.id" />
+          <FeedbackWeek v-for="r in list" :key="r.period_start" :review="r" :focused="focusedId === r.id" :again="again" />
         </ul>
         <button v-if="previous.length > VISIBLE" type="button" class="link-btn" @click="showAll = !showAll">
           {{ showAll ? "Mostra solo le più recenti" : `Mostra tutte (${previous.length})` }}

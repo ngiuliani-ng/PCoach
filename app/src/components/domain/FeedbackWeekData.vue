@@ -9,6 +9,7 @@ import type { FeedbackInput } from "@shared/feedback/contract.ts";
 import type { ZoneBands } from "@shared/workouts/intensity.ts";
 import { disciplineLabel, formatSigned } from "../../constants";
 import { intensityText } from "../../domain/weekSummary";
+import { trendText } from "../../domain/feedbackText";
 
 // part: quale voce dei «Dettagli» della settimana (FeedbackWeek.vue) mostrare.
 const props = defineProps<{ input: FeedbackInput; part: "volume" | "wellness" }>();
@@ -76,7 +77,7 @@ const trend = computed(() => {
   const expected = t.expected_change_pct ? `, atteso da ${formatSigned(t.expected_change_pct.min_pct)}% a ${formatSigned(t.expected_change_pct.max_pct)}%` : "";
   return {
     value: `${num(e.current)} min contro ${num(e.previous)}${change}`,
-    detail: t.comparable ? `${t.comparison_reason}${expected}` : `non confrontabile: ${t.comparison_reason}`
+    detail: t.comparable ? `${t.comparison_reason}${expected}` : `non confrontabile: ${trendText(t)!.reason}`
   };
 });
 </script>

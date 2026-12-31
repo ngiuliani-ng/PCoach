@@ -31,7 +31,7 @@ function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
 }
 
-const REVIEW_COLUMNS = "id, athlete_id, period_start, period_end, revision, status, skip_reason, attempts, error, input, output, output_text, coach_text, locked_until, created_at";
+const REVIEW_COLUMNS = "id, athlete_id, period_start, period_end, revision, status, skip_reason, attempts, error, input, output, output_text, coach_text, approved_at, locked_until, created_at";
 const WORKOUT_COLUMNS = "id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, completed_activity_id, completion_source, activity_choice, workout_sync(" + SENT_COLUMNS + ")";
 
 // ---------- Database ----------
@@ -264,12 +264,13 @@ async function coachAction(db: SupabaseClient, body: Record<string, unknown>) {
   if (!row) return jsonResponse({ error: "Valutazione non trovata." }, 404);
 
   if (body.action === "regenerate") {
+    const note = typeof body.note === "string" ? body.note : "";
     const { data, error } = await db.rpc("regenerate_weekly_review", { p_id: reviewId });
     if (error) {
       const busy = error.message.includes("review_busy");
       return jsonResponse({ error: busy ? "La valutazione è in elaborazione: riprova tra poco." : "Rigenerazione non riuscita." }, busy ? 409 : 500);
     }
-    return finished(await finishRegeneration(deps, data as string));
+    return finished(await finishRegeneration(deps, data as string, note));
   }
 
   if (body.action === "retry") {
@@ -282,7 +283,7 @@ async function coachAction(db: SupabaseClient, body: Record<string, unknown>) {
   }
 
   if (body.action === "approve") {
-    const res = await approveReview(deps, row.id, typeof body.text === "string" ? body.text : "");
+    const res = await approveReview(deps, row.id, typeof body.text === "string" ? body.text : "", typeof body.approved_at === "string" ? body.approved_at : null);
     if (!res.ok) return jsonResponse({ error: res.error }, 409);
     return jsonResponse({ id: row.id, status: res.row?.status ?? "approved" });
   }

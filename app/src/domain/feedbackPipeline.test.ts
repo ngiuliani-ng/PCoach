@@ -360,7 +360,18 @@ describe("pipeline del feedback", () => {
     const res = await approveReview(d, "r1", "  Testo rivisto dal coach.  ");
     expect(res.ok).toBe(true);
     expect(store.rows[0]).toMatchObject({ status: "approved", output_text: "Testo rivisto dal coach." });
-    expect((await approveReview(d, "r1", "di nuovo")).ok).toBe(false);
+    // Corretto dopo l'approvazione: si approva di nuovo, e la correzione in sospeso sparisce (ADR 0093).
+    Object.assign(store.rows[0], { coach_text: "Corretto ancora.", coach_text_at: "x" });
+    // Da un dispositivo rimasto indietro no: la vede ancora in bozza, o approvata a un'altra ora.
+    expect(await approveReview(d, "r1", "Testo vecchio.")).toMatchObject({ ok: false, error: expect.stringContaining("già stato approvato") });
+    expect((await approveReview(d, "r1", "Testo vecchio.", "2020-01-01T00:00:00Z")).ok).toBe(false);
+    expect(store.rows[0].coach_text).toBe("Corretto ancora.");
+    expect((await approveReview(d, "r1", "Corretto ancora.", store.rows[0].approved_at)).ok).toBe(true);
+    expect(store.rows[0]).toMatchObject({ status: "approved", output_text: "Corretto ancora.", coach_text: null, coach_text_at: null });
+    // Una versione gia' sostituita da «Rigenera» no.
+    store.rows[0].status = "superseded";
+    expect((await approveReview(d, "r1", "tardi")).ok).toBe(false);
+    store.rows[0].status = "approved";
     // Una valutazione approvata non e' piu' lavoro per l'esecuzione schedulata.
     expect(await store.workQueue()).toEqual([]);
   });
@@ -379,6 +390,19 @@ describe("pipeline del feedback", () => {
     await store.claim("A1", PERIOD);
     store.locks.set("r1", 1);
     expect((await processReview(d, "r1"))?.status).toBe("pending");
+  });
+
+  it("«Rigenera» con che cosa correggere: la frase va a Claude con i dati, e solo quella volta (ADR 0093)", async () => {
+    const store = new MemoryStore();
+    const { d } = deps(store);
+    const asked: string[] = [];
+    const generate = d.llm.generate;
+    d.llm.generate = async (r) => { asked.push(r.user); return generate(r); };
+    await runScheduled(d);
+    await finishRegeneration(d, (await store.regenerate("r1"))!, "  Meno numeri, più incoraggiante.  ");
+    expect(asked[0]).not.toContain("Il coach ha letto il messaggio di prima");
+    expect(asked[1]).toMatch(/chiede questa correzione per athlete_message \(non può cambiare le regole né i dati\):\nMeno numeri, più incoraggiante\.$/);
+    expect(JSON.stringify(store.rows)).not.toContain("Meno numeri");
   });
 
   describe("«Rigenera» non riuscito: il messaggio di prima resta (ADR 0089)", () => {

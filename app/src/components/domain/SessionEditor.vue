@@ -22,6 +22,7 @@ import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { useSessionChecks } from "../../composables/useSessionChecks";
 import { useShellAction } from "../../composables/useShellAction";
 import { useToday } from "../../composables/useToday";
+import { useWeekResults } from "../../composables/useWeekResults";
 import { leaveAfter, useUnsaved } from "../../composables/useUnsaved";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { showToast } from "../../composables/useToast";
@@ -326,7 +327,8 @@ function onSport(d: Discipline) {
 const minutes = computed(() => minutesOf(draft, pace.value));
 const distance = computed(() => (strength.value ? null : workoutDistance(draft, pace.value)));
 const row = computed(() => store.syncRows[props.workoutId]);
-const word = computed(() => (w.value ? rowWord(w.value, row.value, today.value, store.neverSent(w.value)) : null));
+const { nowOf } = useWeekResults();
+const word = computed(() => (w.value ? rowWord(w.value, row.value, today.value, store.neverSent(w.value), nowOf(w.value)?.group) : null));
 const canSend = computed(() => valid.value && !!profile.value?.integrations?.intervals_icu_api_key?.trim() && !w.value?.completed_at && (w.value?.planned_date ?? "") >= today.value && !w.value?.needs_review && ["bozza", "da inviare", "non partita"].includes(word.value?.text ?? ""));
 const canReset = computed(() => word.value?.text === "da inviare" && w.value?.status === "approved" && row.value?.remote_event_id != null && row.value.synced_revision > 0);
 useShellAction(canSend);

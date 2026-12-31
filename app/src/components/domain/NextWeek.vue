@@ -7,6 +7,8 @@ import { useWorkoutsStore } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
 import type { ReviewRecord } from "../../stores/reviews";
 import { useQueryLayer } from "../../composables/useQueryLayer";
+import { useSavedProfile } from "../../composables/useSavedProfile";
+import LoadError from "../ui/LoadError.vue";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { weekAhead } from "../../domain/reduceWeek";
@@ -41,8 +43,10 @@ const mostlyMissed = computed(() => {
 });
 const NAMES: Record<string, string> = { scarico: "di scarico", tapering: "di tapering", gara: "di gara", raccordo: "leggera" };
 const nameOf = (phase: string) => NAMES[phase] ?? "leggera";
+const askToSave = useSavedProfile();
 /** Dalla settimana che inizia, non dal lunedi' prossimo (ADR 0088). */
-const replan = () => {
+const replan = async () => {
+  if (!(await askToSave())) return;
   const from = start.value > todayISO() ? start.value : todayISO();
   void router.push({ name: "athlete", params: { id: props.review.athlete_id, tab: "piano" }, query: { dialogo: "ripianifica", da: from } });
 };
@@ -51,7 +55,8 @@ const replan = () => {
 <template>
   <section class="next-week" :aria-labelledby="`next-${review.id}`">
     <h3 :id="`next-${review.id}`">La settimana che inizia</h3>
-    <p v-if="!ready">Carico le sedute…</p>
+    <LoadError v-if="!ready && store.loadError" :text="store.loadError" :busy="store.loading" @retry="store.reload()" />
+    <p v-else-if="!ready">Carico le sedute…</p>
     <template v-else>
       <p>
         <strong>{{ formatDate(start, false) }} – {{ formatDate(week.end, false) }}</strong><template v-if="week.meta?.label">, {{ week.meta.label }}</template>.

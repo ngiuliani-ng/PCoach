@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSquad, lastWeekStart, nextAction, squadAction, weekSpan, type SquadInput, type SquadItem } from "./squad";
+import { buildSquad, lastWeekStart, nextAction, raceText, squadAction, weekSpan, type SquadInput, type SquadItem } from "./squad";
 
 const TODAY = "2026-10-10"; // sabato
 const profile = (nome: string, over: Record<string, unknown> = {}) => ({
@@ -41,6 +41,24 @@ describe("Squadra: ordine (ADR 0091)", () => {
 });
 
 describe("Squadra: voci", () => {
+  it("una bozza mai approvata non è più da fare quando arriva il feedback della settimana dopo (ADR 0093)", () => {
+    const old = review("r1", "A", "2026-09-21");
+    expect(shorts(itemsOf({ reviews: [old] }))).toEqual(["Feedback"]);
+    expect(itemsOf({ reviews: [old, review("r2", "A", "2026-09-28", "approved")] })).toEqual([]);
+    // Se quello nuovo non ha ancora un messaggio, il vecchio serve ancora.
+    expect(shorts(itemsOf({ reviews: [old, review("r2", "A", "2026-09-28", "pending")] }))).toEqual(["Feedback"]);
+    // La bozza di un altro atleta non c'entra.
+    expect(shorts(itemsOf({ reviews: [old, review("r2", "B", "2026-09-28", "approved")] }))).toEqual(["Feedback"]);
+  });
+
+  it("la gara in una frase, per la riga «come sta»", () => {
+    const text = (events: unknown[]) => raceText(buildSquad(input({ athletes: [athlete("A", "Giulia Ferri", { goals: { target_events: events } })] }))[0].race);
+    expect(text([{ date: "2026-11-27", name: "Maratona", priority: "A" }])).toBe("gara A fra 48 giorni");
+    expect(text([{ date: "2026-10-11", name: "Mezza", priority: "A" }])).toBe("gara A domani");
+    expect(text([{ date: "2026-10-11", name: "Dieci km", priority: "B" }, { date: "2026-11-27", name: "Maratona", priority: "A" }])).toBe("gara B domani");
+    expect(text([])).toBe("");
+  });
+
   it("la chiave copre invii falliti, sedute da inviare e feedback non preparato, e dice quante ne ferma", () => {
     const over = {
       syncErrors: new Set(["x"]), workouts: [w("x", "A", "2026-10-11")], reviews: [review("r", "A", "2026-09-28", "analysis_failed")],
@@ -140,6 +158,9 @@ describe("Squadra: numeri della riga", () => {
     const workouts = [done("a", "completed"), done("b", "partial"), done("c", null), done("d", null)];
     expect(one({}, { lastWeek: { workouts, rows: { c: synced } } }).week).toEqual({ done: 1, partial: 1, missing: 1 });
     expect(one({ integrations: {} }, { lastWeek: { workouts, rows: {} } }).week).toEqual({ done: 1, partial: 1, missing: 2 });
+    // Il feedback ha riconosciuto l'attivita' senza certezza, o dice che i dati non si leggono: gli stessi numeri del Feedback (ADR 0093).
+    const judged = { c: { outcome: "completed", confidence: "medium" }, d: { outcome: "data_unavailable", confidence: null } } as never;
+    expect(one({ integrations: {} }, { lastWeek: { workouts, rows: {}, judged } }).week).toEqual({ done: 2, partial: 1, missing: 0 });
     expect(one({}).week).toBeNull();
   });
 

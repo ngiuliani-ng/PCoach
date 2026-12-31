@@ -9,6 +9,7 @@
 // giorni) e le gare del periodo (ADR 0055). Le x vengono dalle date, non dall'ordine delle voci.
 import { computed, ref } from "vue";
 import { formatDate, formatSigned, todayISO } from "../../constants";
+import { nextUi } from "../../composables/useNextUi";
 import { chartDomain, chartScale, chartWindow, dateRatio, eventsInDomain, LOAD_CHART_DAYS } from "../../domain/loadChart";
 
 type Entry = { date: string; ctl?: number; atl?: number; tsb?: number; workouts_count?: number };
@@ -136,6 +137,29 @@ function onTouchMove(ev: TouchEvent) {
   updateHover(relXFromClientX(ev.currentTarget as SVGSVGElement, touch.clientX));
 }
 
+// Da tastiera (ADR 0093): il grafico e' un cursore sui giorni, con gli stessi valori che si leggono passandoci sopra.
+const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -7, PageUp: 7 };
+function moveTo(i: number) {
+  updateHover(x(Math.max(0, Math.min(sorted.value.length - 1, i))));
+}
+function onKeydown(e: KeyboardEvent) {
+  const end = sorted.value.length - 1;
+  const to = e.key === "Home" ? 0 : e.key === "End" ? end : STEPS[e.key] ? (hoverIndex.value ?? end) + STEPS[e.key] : null;
+  if (to === null) return;
+  e.preventDefault();
+  moveTo(to);
+}
+const slider = computed(() => {
+  if (!nextUi.value) return { role: "img", "aria-label": summary.value };
+  const i = hoverIndex.value ?? sorted.value.length - 1;
+  const e = sorted.value[i];
+  return {
+    role: "slider", tabindex: 0, "aria-label": "Carico giorno per giorno", "aria-describedby": "load-summary", "aria-valuemin": 0, "aria-valuemax": sorted.value.length - 1, "aria-valuenow": i,
+    "aria-valuetext": e ? `${formatDate(e.date)}: fitness ${fmt(e.ctl)}, fatica ${fmt(e.atl)}, forma ${e.tsb == null ? "—" : formatSigned(e.tsb)}` : "",
+    onKeydown, onFocus: () => moveTo(hoverIndex.value ?? sorted.value.length - 1), onBlur: onLeave
+  };
+});
+
 const hoverEntry = computed(() => (hoverIndex.value !== null ? sorted.value[hoverIndex.value] : null));
 const hoverEvents = computed(() => (hoverEntry.value ? eventMarks.value.filter((e) => e.date === hoverEntry.value!.date) : []));
 function fmt(v: number | undefined): string {
@@ -155,8 +179,7 @@ function fmt(v: number | undefined): string {
       <svg
         class="load-chart"
         :viewBox="`0 0 ${W} ${H}`"
-        role="img"
-        :aria-label="summary"
+        v-bind="slider"
         @mousemove="onMouseMove"
         @mouseleave="onLeave"
         @touchstart="onTouchMove"
@@ -191,6 +214,7 @@ function fmt(v: number | undefined): string {
         <span v-for="t in scale.ticks" :key="'label-' + t" class="chart-tick chart-num" :style="{ top: (y(t) / H) * 100 + '%', right: (1 - (padL - 6) / W) * 100 + '%' }">{{ t }}</span>
       </div>
       </div>
+      <p v-if="nextUi" id="load-summary" class="visually-hidden">{{ summary }}</p>
       <div class="chart-dates" aria-hidden="true" :style="{ paddingLeft: (padL / W) * 100 + '%', paddingRight: (padR / W) * 100 + '%' }">
         <span class="chart-date">{{ formatDate(domain?.start) }}</span>
         <span class="chart-date">{{ formatDate(domain?.end) }}</span>

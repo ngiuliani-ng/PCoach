@@ -15,7 +15,7 @@ import { domainOf, domainsLabel, intensityBands, modelKeyForMetric, type ZoneBan
 import { resolveZoneModels, type ZoneModels } from "../workouts/zoneModels.ts";
 import type { FeedbackParams, LoadProgression } from "./params.ts";
 import {
-  ANALYSIS_VERSION, type ActivityResult, type Anomaly, type CoachChange, type ForbiddenClaim, type NormalizedActivity,
+  ANALYSIS_VERSION, NOTHING_BEFORE, type ActivityResult, type Anomaly, type CoachChange, type ForbiddenClaim, type NormalizedActivity,
   type Period, type PlannedWorkout, type PlanWindow, type RawActivity, type RawStream, type RawWellness, type SessionResult, type Topic
 } from "./types.ts";
 
@@ -272,6 +272,8 @@ export function buildFeedbackInput(a: AnalysisInput) {
   const curTotal = totalOf(observedActs);
   const prevTotal = totalOf(prevObserved);
   const changePct = prevTotal > 0 ? round(((curTotal - prevTotal) / prevTotal) * 100) : null;
+  // Senza niente prima non c'e' una percentuale: il motivo e' questo, non la fase delle due settimane (ADR 0093).
+  if (!raceWeek && complete && !partlyOutsidePlan && prevTotal === 0) comparison_reason = NOTHING_BEFORE;
   const trend = {
     previous_week: prevStart,
     current_phase: curMeta ? { label: curMeta.label, is_deload: curMeta.is_deload, cycle_week: curMeta.cycle_week ?? null } : null,

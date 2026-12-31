@@ -372,7 +372,7 @@ Nel Profilo, la sezione Metodologia ha lo schema di carico e scarico come due se
 
 ## Nuova interfaccia
 
-Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui` sulla pagina; stile in `app/src/styles/next.css`, decisione in [decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md). Sono rifatte la cornice, la pagina iniziale e, nel Piano, la Settimana con la seduta e il riepilogo prima di ogni invio. Le altre pagine conservano la loro struttura e prendono colori e caratteri nuovi, perché i nomi di `tokens.css` puntano a quelli di `next.css`.
+Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui` sulla pagina; stile in `app/src/styles/next.css`, decisione in [decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md). Sono rifatte la cornice, la pagina iniziale e, di un atleta, la Settimana con la seduta e il riepilogo prima di ogni invio, il Feedback, il Percorso e lo Storico. Le altre pagine conservano la loro struttura e prendono colori e caratteri nuovi, perché i nomi di `tokens.css` puntano a quelli di `next.css`.
 
 **Colori.** Inchiostro (`--ink`), grigio (`--gray`), due fondi (`--paper`, `--panel`), filetti (`--line`) e bordi dei controlli (`--edge`). `--red` solo per ciò che non funziona, sempre con `TriangleAlert` e il testo. Le zone sono l'unico altro colore. Tema chiaro e scuro come in [Design token](#design-token).
 
@@ -381,7 +381,8 @@ Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui`
 **Cornice** (`AppShell.vue`):
 - testata di 80 px: il segno e «Squadra» nella pagina iniziale, «‹ Squadra» e il nome altrove. Il nome apre il menu degli atleti, in ordine alfabetico e senza numeri, con «Nuovo atleta» e «Impostazioni»; cambiando atleta si resta sulla stessa vista, che riparte dall'inizio. Le discipline restano sotto la testata anche sul telefono;
 - a destra un solo pulsante principale, pieno in Squadra e contornato sulle pagine di un atleta. Con modifiche da salvare c'è «Salva» al suo posto. Porta dove si agisce e non esegue nulla. Salta la cosa già aperta: per questo nel Piano la settimana scelta a mano resta nell'indirizzo;
-- sotto i 1001 px le viste «Tutti» e «Da fare» sono una barra in basso; sotto i 760 px anche il pulsante è in basso, sopra la barra, e la testata scorre via con la pagina;
+- accanto al nome le quattro pagine dell'atleta: Settimana, Percorso, Profilo, Anomalie (con il numero, se ce ne sono). Sono link; il Feedback tiene accesa «Settimana»;
+- sotto i 1001 px le viste «Tutti» e «Da fare», o le pagine dell'atleta con la loro icona, sono una barra in basso; sotto i 760 px anche il pulsante è in basso, sopra la barra, e la testata scorre via con la pagina;
 - senza rete, o se il server non risponde, una riga sotto la testata lo dice e restano gli ultimi dati letti.
 
 **Squadra** (`SquadPage.vue`, regole in `domain/squad.ts`): una tabella con una riga per atleta.
@@ -390,9 +391,11 @@ Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui`
 - La riga è un solo link verso la prima cosa da fare, o verso la scheda se non c'è niente. Uno spazio separa i gruppi: oggi e domani, feedback, il resto, chi è a posto (con il nome più leggero).
 - Sul telefono la riga ha nome e numeri, e sotto l'etichetta e «gara 48 g».
 
+**Come sta** (`AthleteNow.vue`): una riga sotto la testata in Settimana, Percorso e Feedback. La settimana conclusa con i numeri di Squadra, le sedute facili più dure, la forma e la prossima gara; sonno, HRV e frequenza a riposo solo se si sono mossi davvero (10%, 10% e 5% sulla media di 28 giorni). Nel feedback di quella settimana i conti non si ripetono; sul telefono la riga non c'è con una seduta o una settimana dello Storico aperta.
+
 **Settimana** (`WeekPage.vue`, [decisioni/0092](decisioni/0092-settimana-seduta-e-riepilogo.md)): le sedute giorno per giorno a sinistra, quella scelta a destra; sul telefono una vista alla volta.
 - Una riga per seduta: il disegno (`SessionShape.vue`, largo quanto dura e alto quanto la zona, con la stessa scala per tutta la settimana), il nome, una sola parola di stato, il lavoro principale e i minuti. Sotto il disegno la barra scura dice i minuti svolti; una seduta tolta, mai inviata o senza attività è solo un contorno. Le parole e il loro ordine sono in `domain/weekRow.ts`; se va tutto bene non c'è nessuna parola.
-- In cima quante sono svolte, sedute e ore; la (i) dice il piano, l'intensità prevista e come si legge il disegno. Il menu «Piano» ha «Prosegui», «Ripianifica da…» o «Genera», «Riduci la settimana», «Approva le bozze senza inviare», «Controlla il calendario» (il riepilogo, anche senza nulla da inviare), «Storico» e la guida. Lo Storico ha la struttura di prima.
+- In cima quante sono svolte, sedute e ore; la (i) dice il piano, l'intensità prevista e come si legge il disegno. Il menu «Piano» ha «Prosegui», «Ripianifica da…» o «Genera», «Riduci la settimana», «Approva le bozze senza inviare», «Controlla il calendario» (il riepilogo, anche senza nulla da inviare), «Storico» e la guida. «Feedback», accanto alla data, apre quello della settimana, se c'è. I minuti previsti accanto a quelli svolti si scrivono da 5 minuti di differenza in su.
 - Il pulsante principale è della pagina: «Approva e invia 4 sedute», «Invia 2 modifiche». Senza nulla da inviare torna quello della cornice. Senza chiave approva e basta.
 - Un link a una seduta apre la sua settimana. Sul computer, senza averne scelta una, a destra c'è la prossima da fare, e resta quella finché non si cambia settimana. Le frecce ← → della tastiera passano da una seduta all'altra.
 
@@ -405,5 +408,17 @@ Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui`
 - Ogni modifica si salva dopo circa un secondo e la pagina lo scrive accanto a «Seduta». Un errore è scritto sotto il suo campo e sul blocco, e ferma il salvataggio. «Annulla» torna indietro di una modifica alla volta, «Annulla tutto» a com'era aprendo la pagina. La durata si può scrivere anche «1:30».
 
 **Riepilogo prima di ogni invio** (`SendReviewDialog.vue`, regole in `domain/sendReview.ts`): una riga per seduta con prima e dopo, e perché riparte se un invio non era riuscito; in cima ciò che è da decidere, senza una scelta già fatta; chiuse in fondo quelle che non partono, con il motivo, e quelle già uguali sul calendario. Durante l'invio ogni riga, scelte comprese, ha il suo esito, e «Riprova» manda solo ciò che manca. Sul telefono sale dal basso.
+
+**Feedback** (`FeedbackPage.vue`, [decisioni/0093](decisioni/0093-feedback-percorso-storico.md)): una settimana alla volta, con le frecce; a sinistra com'è andata, a destra il messaggio. Sul telefono il messaggio sta sotto.
+- In cima «4 di 7 svolte, 2 in parte» e le ore. Poi solo le sedute diverse dal previsto (`SessionRows.vue`), con la parola, il numero che la spiega e, dove serve, «Aggiungi RPE» o «Segna come svolta»; un tocco sulla riga apre la seduta. Le attività in più sono in elenco nel loro giorno. «5 come previsto» si apre.
+- Nel feedback più recente «La settimana che inizia», con fase, sedute e ore. «Altri dati», chiuso: volume, intensità, aderenza delle ultime settimane, benessere, carico, limiti.
+- **Messaggio** (`FeedbackMessage.vue`): un campo sempre modificabile, alto quanto il testo, che si salva da solo. Il pulsante principale è «Approva e copia», poi «Copia» accanto al testo; corretto dopo, «da ricopiare» e «Salva e copia». Gli avvisi stanno sopra il testo, uno per riquadro (`.nx-alert`): non riscritto, sedute cambiate dopo, settimana ridotta non detta, non copiato.
+- Sotto il testo «Rigenera» (con «Che cosa correggere»), «Riprendi il testo di prima», «Riduci la settimana che inizia» e, con meno di metà sedute svolte, «Ripianifica». «In preparazione», «Non è stato scritto» e «Nessuna seduta da valutare» dicono ognuno che cosa si può fare.
+
+**Percorso** (`PathPage.vue`): in testa la gara A con data, distanza e obiettivo, o fin dove arriva il piano, e «Prosegui il piano», «Ripianifica» e «Storico».
+- Una colonna per settimana (`PathChart.vue`), alta quanto le ore: chiaro il previsto, scuro lo svolto; sotto le fasi, sopra la lettera delle gare. Toccandola si leggono fase, ore, sedute e gare, con «Apri la settimana». Sotto i 560 px di spazio una riga per settimana, da tre settimane fa.
+- A destra il grafico del carico, che qui si usa anche da tastiera: frecce per un giorno, Pag per una settimana, Inizio e Fine.
+
+**Storico** (`HistoryPage.vue`, `panoramica?vista=storico`): una riga per settimana con la barra delle ore e, a parole, solo ciò che non è andato. Filtri per sport, esito e piano; con un filtro la riga dice quante sedute ci sono. A destra le sedute della settimana scelta, comprese annullate e sostituite, e il messaggio da ricopiare; sul telefono è una vista a parte. Venti settimane alla volta.
 
 **Elenchi e spiegazioni accanto al pulsante** (`PopMenu.vue`): usano il popover del browser, si chiudono con Esc, con un tocco fuori, cambiando pagina o uscendo con Tab; con le frecce si passa da una voce all'altra.

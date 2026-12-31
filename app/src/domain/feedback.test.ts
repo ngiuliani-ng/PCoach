@@ -354,6 +354,11 @@ describe("abbinamento e metriche", () => {
     expect(outside.metrics.trend.comparable).toBe(false);
   });
 
+  it("niente nella settimana prima: il motivo e' questo, non la fase (ADR 0093)", () => {
+    const r = buildFeedbackInput(input([wk("w1", "2026-10-13", "running", 100)], [act("c1", "2026-10-13T18:00:00", "running", 100)]));
+    expect(r.metrics.trend).toMatchObject({ comparable: false, comparison_reason: "nella settimana prima non risultano attività" });
+  });
+
   it("risposta dell'atleta: RPE e benessere solo se c'e' copertura", () => {
     const wellness = Array.from({ length: 35 }, (_, i) => {
       const d = new Date(Date.UTC(2026, 8, 14 + i)).toISOString().slice(0, 10);

@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { createState, installMockBackend } from "./mockBackend";
 import { ALL_SCREENS } from "./screens";
+import { onMonday } from "./seasonState";
 import { withNextUi } from "./squadState";
 
 // Ogni schermata ha la sua pagina e il suo backend finto: si provano insieme.
@@ -21,6 +22,7 @@ for (const scheme of ["light", "dark"] as const) {
         const state = createState();
         screen.state?.(state);
         await installMockBackend(page, state);
+        if (screen.monday) await onMonday(page);
         if (screen.next) await withNextUi(page);
         if (screen.noSession) await page.addInitScript(() => localStorage.clear());
         await page.goto(screen.url(state));
@@ -28,6 +30,8 @@ for (const scheme of ["light", "dark"] as const) {
         await page.waitForTimeout(400);
         if (screen.prep) { await screen.prep(page); await page.waitForTimeout(300); }
         if (screen.name.includes("carico")) await expect(page.locator(".load-chart")).toBeVisible();
+        // Dall'alto: a pagina scorsa un comando a meta' sotto la testata fissa risulterebbe troppo piccolo.
+        await page.evaluate(() => window.scrollTo(0, 0));
         const axe = new AxeBuilder({ page }).withTags(WCAG_TAGS);
         const results = await (screen.only ? axe.include(screen.only) : axe).analyze();
         const found = results.violations.map((v) => ({

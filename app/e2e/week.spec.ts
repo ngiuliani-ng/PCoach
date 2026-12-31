@@ -170,9 +170,10 @@ test("Storico, menu del piano e modifica restano raggiungibili; «indietro» tor
   await expect(page.getByRole("button", { name: "Prosegui il piano" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ripianifica da…" })).toBeVisible();
   await page.getByRole("button", { name: "Storico" }).click();
-  await expect(page.locator(".history-week").first()).toBeVisible();
-  await page.getByRole("button", { name: "Settimana", exact: true }).click();
-  await expect(page.locator(".nx-week")).toBeVisible();
+  await expect(page).toHaveURL(/panoramica\?vista=storico/);
+  await expect(page.locator(".nx-week-rows")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".nx-week-head h2")).toHaveText("12–18 ottobre");
 });
 
 test("senza chiave di Intervals.icu le bozze si approvano lo stesso, e non parte nulla", async ({ page }) => {

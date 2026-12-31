@@ -14,7 +14,7 @@ import { raceEvents } from "./planWeeks";
 import { raceChanges, raceChangesFrom } from "./raceChanges";
 import { unsentOf, type Rows } from "./sendPlan";
 import { isSweetSpotProblem, TODO_DRAFT_DAYS, TODO_FEEDBACK_WEEKS, TODO_PLAN_DAYS, TODO_SEND_DAYS, type TodoInput, type TodoWorkout } from "./todo";
-import { executionTally } from "./workoutState";
+import { groupOf } from "./weekResult";
 
 export const RANK = { soon: 1, feedback: 2, rest: 3, none: 9 } as const;
 /** Oltre questi giorni accanto alla forma c'è la data del dato. */
@@ -74,7 +74,7 @@ export interface WeekWorkout {
 
 export interface SquadInput extends TodoInput {
   /** Sedute della settimana conclusa, con ciò che è arrivato sul calendario. */
-  lastWeek: { workouts: WeekWorkout[]; rows: Rows } | null;
+  lastWeek: { workouts: WeekWorkout[]; rows: Rows; /** Le sedute come le ha viste il feedback, per id. */ judged?: Record<string, Parameters<typeof groupOf>[1]> } | null;
 }
 
 type Athlete = TodoInput["athletes"][number];
@@ -241,7 +241,10 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
   return out.sort(compareItems);
 }
 
-/** Da approvare o non riusciti, fra le ultime settimane con un feedback. */
+/**
+ * Da approvare o non riusciti, fra le ultime settimane con un feedback. Una bozza mai approvata esce quando ce n'e' una
+ * piu' nuova con un messaggio: non si manda piu', resta nello Storico (ADR 0093).
+ */
 function latestReviews(athleteId: string, input: SquadInput) {
   const latest = new Map<string, SquadInput["reviews"][number]>();
   for (const r of input.reviews) {
@@ -249,8 +252,9 @@ function latestReviews(athleteId: string, input: SquadInput) {
     const seen = latest.get(r.period_start);
     if (!seen || r.revision > seen.revision) latest.set(r.period_start, r);
   }
+  const written = [...latest.values()].filter((r) => r.status === "draft" || r.status === "approved").map((r) => r.period_start).sort().at(-1) ?? "";
   return [...latest.values()].sort((x, y) => y.period_start.localeCompare(x.period_start)).slice(0, TODO_FEEDBACK_WEEKS)
-    .filter((r) => r.status === "draft" || r.status === "analysis_failed" || r.status === "generation_failed");
+    .filter((r) => (r.status === "draft" && r.period_start === written) || r.status === "analysis_failed" || r.status === "generation_failed");
 }
 
 const LATER = "9999";
@@ -274,6 +278,9 @@ function raceOf(a: Athlete, today: string): SquadRow["race"] {
   return { label: near(days) ?? String(days), long: near(days) ?? `${days} g` };
 }
 
+/** «gara A fra 48 giorni», «gara A domani», «gara B dom». */
+export const raceText = (race: SquadRow["race"]): string => !race ? "" : /^\d+$/.test(race.label) ? `gara A fra ${race.label} giorni` : `gara ${race.label.startsWith("B ") ? "" : "A "}${race.label}`;
+
 function formOf(a: Athlete, today: string): SquadRow["form"] {
   const log = (a.profile as { training_status?: { load_metrics_log?: { date?: string; tsb?: number | null }[] } } | null)?.training_status?.load_metrics_log;
   const last = latestLoad(log, today);
@@ -282,10 +289,11 @@ function formOf(a: Athlete, today: string): SquadRow["form"] {
 
 function weekOf(a: Athlete, input: SquadInput): SquadRow["week"] {
   if (!input.lastWeek) return null;
-  const { workouts, rows } = input.lastWeek;
+  const { workouts, rows, judged } = input.lastWeek;
   // Senza chiave il piano arriva all'atleta per altre vie, e le sedute contano (ADR 0090).
-  const t = executionTally(workouts.filter((w) => w.athlete_id === a.id), input.today, (w) => hasKey(a) && neverHad(w, rows[w.id], input.today));
-  return { done: t.done, partial: t.partial, missing: t.missing };
+  const groups = workouts.filter((w) => w.athlete_id === a.id).map((w) => groupOf(w, judged?.[w.id], input.today, hasKey(a) && neverHad(w, rows[w.id], input.today)).group);
+  const n = (g: string) => groups.filter((x) => x === g).length;
+  return { done: n("done"), partial: n("partial"), missing: n("missing") };
 }
 
 export function buildSquad(input: SquadInput): SquadRow[] {

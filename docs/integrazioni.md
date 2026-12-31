@@ -295,7 +295,7 @@ Chiamata lato server dentro `weekly-feedback` (contratto in [backend.md](backend
 
 **Chiamata**:
 - prompt di sistema con le regole fisse (`FEEDBACK_RULES`) più il tono scelto dal coach (`weekly_feedback_prompt_template`, segnaposto `{{nome_atleta}}`; se la colonna è vuota vale `DEFAULT_FEEDBACK_STYLE`);
-- messaggio con il contratto;
+- messaggio con il contratto e, se il coach l'ha scritto in «Rigenera», che cosa correggere: al massimo 600 caratteri, solo per quella richiesta ([decisioni/0093](decisioni/0093-feedback-percorso-storico.md));
 - output strutturato: `output_config.format` con il JSON Schema di `buildFeedbackSchema` (argomenti limitati a quelli consentiti nella settimana), senza ragionamento, più i [parametri comuni](#claude-generazione-delle-sedute);
 - `max_tokens` 4000.
 
@@ -311,7 +311,7 @@ Il messaggio informa e non chiede nulla: nessuna domanda e nessuna richiesta di 
 - Riguarda le sedute di corsa, bici e nuoto da oggi a domenica, non svolte e non bloccate. Ognuna cala di `light_pct` (Impostazioni › Minuti e carico), a passi di 5' e mai sotto 20'. La qualità diventa continua in Z2, oppure, con «Tieni la qualità», si accorciano solo riscaldamento, defaticamento e parti facili: il calo può essere minore.
 - Non si offre in una settimana di scarico, raccordo, tapering, gara o recupero, già ridotta, senza un piano o senza sedute da ridurre. Avvisa se la settimana dopo è leggera e se una corsa dopo supera il 110% della più lunga dei 30 giorni prima.
 - Salva con `update_workouts` e invia come [«Applica e invia»](#applica-e-invia). Nella settimana del piano scrive `reduced`, i minuti nuovi con `kind` «ridotta» e quelli di prima in `full`: `proposeLevel` non la conta come carico e `cautiousWeeks` la tratta come una settimana leggera. Ripianificando i minuti il segno si toglie.
-- La frase per l'atleta (`reducedNote`) è fissa: va nella bozza prima della firma, e «Rigenera» la rimette; se il messaggio è già approvato si copia a parte.
+- La frase per l'atleta (`reducedNote`) è fissa: va nella bozza prima della firma, e «Rigenera» la rimette; se il messaggio è già approvato si copia a parte, o con la nuova interfaccia si aggiunge e il messaggio torna «da ricopiare».
 
 **Validazione** (`validateFeedbackOutput`):
 - `stop_reason` uguale a `end_turn` e JSON leggibile che rispetta lo schema (un rifiuto, `refusal`, porta subito a `generation_failed` senza secondo tentativo);

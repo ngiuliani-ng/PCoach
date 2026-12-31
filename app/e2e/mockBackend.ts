@@ -61,6 +61,8 @@ export interface MockState {
   regenerateError: string | null;
   /** Claude non risponde durante «Rigenera»: la versione nuova si toglie e resta quella di prima (ADR 0089). */
   regenerateFails: string | null;
+  /** «Che cosa correggere» di ogni «Rigenera» (ADR 0093); "" se il coach non ha scritto niente. */
+  regenerateNotes: string[];
 }
 
 let seq = 1;
@@ -136,7 +138,7 @@ export function createState(): MockState {
       weekly_reviews: [{
         id: "review-1", athlete_id: ATHLETE_ID, period_start: "2026-10-05", period_end: "2026-10-11", revision: 1, status: "draft",
         skip_reason: null, model: "claude-sonnet-4-5", error: null, attempts: 0,
-        approved_at: null, generated_at: "2026-10-12T06:06:00Z", created_at: "2026-10-12T06:05:00Z",
+        coach_text: null, coach_text_at: null, approved_at: null, generated_at: "2026-10-12T06:06:00Z", created_at: "2026-10-12T06:05:00Z",
         output_text: "Ciao Giulia, settimana regolare: tre sedute svolte come previsto.",
         output: { summary: "Tre sedute su quattro svolte; per una non c'è un'attività registrata.", limitations: ["Mancano dati su RPE e benessere."] },
         input: {
@@ -208,6 +210,7 @@ export function createState(): MockState {
     beforePreview: null,
     regenerateError: null,
     regenerateFails: null,
+    regenerateNotes: [],
     rpcCalls: []
   };
 }
@@ -276,6 +279,8 @@ function filterRows(state: MockState, table: string, params: URLSearchParams): R
       rows = rows.filter((r) => matches(r, key, value));
     }
   }
+  // «sessions:input->sessions»: solo le sedute viste dal feedback.
+  if (params.get("select") === "sessions:input->sessions") rows = rows.map((r) => ({ sessions: (r.input as Row | null)?.sessions ?? null }));
   const limit = params.get("limit");
   return limit ? rows.slice(0, Number(limit)) : rows;
 }
@@ -448,9 +453,10 @@ export async function installMockBackend(page: Page, state: MockState) {
     if (path === "/functions/v1/weekly-feedback") {
       const body = req.postDataJSON() as Row;
       const review = state.tables.weekly_reviews.find((r) => r.id === body.review_id);
-      if (body.action === "approve" && review && review.status === "draft") {
-        // Come approveReview del server: il testo approvato e' quello definitivo.
-        Object.assign(review, { status: "approved", output_text: body.text, approved_at: new Date().toISOString() });
+      if (body.action === "approve" && review?.status === "approved" && body.approved_at !== review.approved_at) return fulfillJson(route, { error: "Questo messaggio è già stato approvato, forse da un altro dispositivo: rileggilo prima di cambiarlo." }, 409);
+      if (body.action === "approve" && review && (review.status === "draft" || review.status === "approved")) {
+        // Come approveReview del server: il testo approvato e' quello definitivo, e si puo' correggere e approvare di nuovo.
+        Object.assign(review, { status: "approved", output_text: body.text, coach_text: null, coach_text_at: null, approved_at: new Date().toISOString() });
         return fulfillJson(route, { id: review.id, status: "approved" });
       }
       // Come regenerate_weekly_review e processReview: la corrente diventa superseded, la nuova e' una bozza.
@@ -460,6 +466,7 @@ export async function installMockBackend(page: Page, state: MockState) {
           review.error = state.regenerateFails;
           return fulfillJson(route, { error: state.regenerateFails, id: review.id, code: "kept" }, 502);
         }
+        state.regenerateNotes.push(String(body.note ?? ""));
         review.status = "superseded";
         const next = { ...review, id: uuid(), revision: Number(review.revision) + 1, status: "draft", output_text: "Testo riscritto da Claude.", coach_text: null, coach_text_at: null, approved_at: null };
         state.tables.weekly_reviews.unshift(next);
