@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.35.1] — 2026-12-31
+
 I sei difetti gravi trovati dal censimento delle funzioni del 31 dicembre.
 
 ### Corretto
