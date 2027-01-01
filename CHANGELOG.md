@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [2.0.1] — 2027-01-01
+
 Correzioni: una risposta che si perde, una pagina rimasta aperta e dati non riletti non fanno più perdere lavoro né dire cose non vere. I difetti dell'analisi iniziale rimasti a metà sono chiusi.
 
 ### Modificato
