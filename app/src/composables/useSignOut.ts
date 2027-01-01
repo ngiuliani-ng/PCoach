@@ -5,6 +5,8 @@ import { confirmLeaveProfile, confirmLeaveSettings } from "../router";
 import { forgetMeasures } from "./measureMemory";
 import { forgetChoices } from "./planChoices";
 import { disablePush } from "./usePush";
+import { forgetKeys } from "./useIntervalsSync";
+import { forgetUnmarked } from "./useZoneChange";
 import { useAbsencesStore } from "../stores/absences";
 import { useAccessStore } from "../stores/access";
 import { useRacesStore } from "../stores/races";
@@ -28,6 +30,8 @@ export async function signOut(): Promise<boolean> {
   for (const store of [useAthletesStore(), useTodoStore(), useSettingsStore(), useAbsencesStore(), useRacesStore(), useAccessStore(), useReportsStore(), useProposalsStore()]) store.forget();
   forgetChoices();
   forgetMeasures();
+  forgetUnmarked();
+  forgetKeys();
   for (const store of [useWorkoutsStore(), useReviewsStore(), usePlanRequestsStore()]) store.$reset();
   return true;
 }

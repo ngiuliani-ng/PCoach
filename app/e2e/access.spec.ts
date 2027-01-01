@@ -360,10 +360,17 @@ test("dall'ingresso, il coach trova Squadra e l'atleta i suoi dati; se il server
   await expect(page.getByRole("heading", { name: "Squadra" })).toBeAttached();
 });
 
+/** Da quali dispositivi si esce: `local` solo da questo, `others` da tutti gli altri. */
+function logouts(page: Page) {
+  const list: (string | null)[] = [];
+  page.on("request", (r) => { const url = new URL(r.url()); if (url.pathname === "/auth/v1/logout" && r.method() === "POST") list.push(url.searchParams.get("scope")); });
+  return list;
+}
 test.describe("La password del coach", () => {
   const MINE = "coach@example.com";
   test("si cambia dalle Impostazioni sapendo quella di adesso", async ({ page }) => {
     const s = await start(page, { change: (s) => { s.passwords[MINE] = "di-adesso"; } });
+    const outs = logouts(page);
     await page.goto("./#/impostazioni");
     await page.getByRole("button", { name: /^Password/ }).click();
     const box = page.locator("form").filter({ has: page.getByLabel("Password di adesso") });
@@ -381,6 +388,8 @@ test.describe("La password del coach", () => {
     await go.click();
     await expect(page.getByText("Password cambiata.")).toBeVisible();
     expect(s.passwords[MINE]).toBe("quella-nuova");
+    // «Esci» vale solo per un dispositivo: gli altri si chiudono da qui.
+    expect(outs).toEqual(["others"]);
     // Resta dentro, sulla stessa pagina, e niente risulta da salvare.
     await expect(page).toHaveURL(/#\/impostazioni/);
     await expect(page.getByText("Modifiche non salvate")).toHaveCount(0);

@@ -2,7 +2,7 @@
 // La seduta scelta nella Settimana (ADR 0092): disegno, parti, nota e i comandi di tutti i giorni. Giorno e durata si
 // salvano subito in PCoach; all'atleta non arriva nulla senza il riepilogo. Il resto e' in «Modifica la seduta».
 import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from "vue";
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { ChevronLeft, ChevronRight, CircleAlert, Minus, Plus } from "lucide-vue-next";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { contentOf, hasZoneRange, timeByZone, validateWorkout, workoutDistance, workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
@@ -23,6 +23,7 @@ import { useSettingsStore } from "../../stores/settings";
 import { useReportsStore } from "../../stores/reports";
 import { type CoachReport, openReports, reportDetail, reportFor, reportTitle, reportWord, saidText, toldBefore } from "../../domain/athleteReports";
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
+import { previewWeek } from "../../services/intervalsSync";
 import { showToast } from "../../composables/useToast";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { keepFocus } from "../../composables/keepFocus";
@@ -149,6 +150,7 @@ const flush = () => inLine(props.workoutId, saveMinutes);
 onBeforeUnmount(() => void flush());
 // Cambiando atleta le sedute di questo escono dalla memoria: prima si salva.
 const route = useRoute();
+const router = useRouter();
 onBeforeRouteUpdate((to) => to.params.id === route.params.id || leaveAfter(flush().then(() => true)));
 onBeforeRouteLeave(() => leaveAfter(flush().then(() => true)));
 
@@ -173,9 +175,13 @@ async function moveTo(to: string) {
 
 // ---------- Togli, rimetti, svolta ----------
 const remove = async () => {
-  if (done.value && !(await confirmDialog("Togliere una seduta già svolta? Non conta più nel feedback. L'attività resta su Intervals.icu.", { confirmLabel: "Togli la seduta", cancelLabel: "Mantieni" }))) return;
+  const recorded = manual.value && !!w.value.completed_activity_id;
+  const question = recorded ? "Togliere una seduta segnata come svolta? Non conta più nel feedback né nel carico: tolgo anche l'attività da Intervals.icu."
+    : `Togliere una seduta già svolta? Non conta più nel feedback.${manual.value ? "" : " L'attività resta su Intervals.icu."}`;
+  if (done.value && !(await confirmDialog(question, { confirmLabel: "Togli la seduta", cancelLabel: "Mantieni" }))) return;
   await run(async () => {
     const r = await store.cancel(props.workoutId, "");
+    if (r.ok && r.value.left) return showToast("Seduta tolta. Senza chiave l'attività resta su Intervals.icu: toglila da lì.", "error");
     showToast(r.ok ? "Seduta tolta." : r.message, r.ok ? "info" : "error");
   });
 };
@@ -298,6 +304,21 @@ const older = computed(() => {
   if (replaced) return `Sul calendario c'è ancora «${replaced.title}», ${dayText(replaced.planned_date)}.`;
   return (w.value.status === "draft" || w.value.needs_review) && row.value?.remote_event_id != null ? "Sul calendario c'è ancora quella di prima." : "";
 });
+/** Svolta, ma l'atleta puo' avere ancora in un giorno che deve venire quella da fare: si decide nel riepilogo (ADR 0107). */
+const maybeAhead = computed(() => (done.value && w.value.status === "approved" && row.value?.remote_event_id != null && (row.value.synced_date ?? "") > today.value ? row.value.synced_date! : null));
+/** Se quell'evento e' gia' abbinato all'attivita' non c'e' niente da togliere, e lo dice solo Intervals.icu. */
+const stillAhead = ref<string | null>(null);
+watch([() => w.value.id, maybeAhead], async ([id, date]) => {
+  stillAhead.value = null;
+  if (!date) return;
+  const res = await previewWeek(w.value.athlete_id, weekStartISO(date));
+  if (!res.ok || w.value.id !== id || maybeAhead.value !== date) return;
+  const event = res.data.remote.events.find((e) => e.id === row.value?.remote_event_id);
+  if (event?.paired === false && (event.date ?? "") > today.value) stillAhead.value = event.date!;
+}, { immediate: true });
+async function decideAhead(date: string) {
+  if (await settled()) void router.push({ name: "athlete", params: { id: w.value.athlete_id, tab: "piano" }, query: { settimana: weekStartISO(date), dialogo: "sincronizza" } });
+}
 const replacement = computed(() => (w.value.superseded_by ? store.byId(w.value.superseded_by) : null));
 
 // ---------- Che cosa c'e' dentro ----------
@@ -376,6 +397,7 @@ const reasons = computed(() => {
     <p v-if="w.status === 'superseded'" class="nx-note">Sostituita<template v-if="replacement"> da <button type="button" class="nx-link" @click="emit('open', replacement.id)">{{ replacement.title }}, {{ dayText(replacement.planned_date) }}</button></template>.</p>
     <p v-if="word?.text === 'mai inviata'" class="nx-note">Quel giorno l'atleta non l'aveva sul calendario: non conta.</p>
     <p v-if="uncertain" class="nx-note">L'attività è abbinata per giorno e sport, non con certezza.<template v-if="canChoose"> Con «Scegli l'attività» la confermi.</template></p>
+    <p v-if="stillAhead" class="nx-note">Sul calendario dell'atleta è ancora {{ dayText(stillAhead) }}. <button type="button" class="nx-link" @click="decideAhead(stillAhead)">Decidi se toglierla</button></p>
     <p v-if="manual && w.completed_activity_id" class="nx-note">{{ by }}, registrata su Intervals.icu<template v-if="load !== null">, carico {{ load }}</template>.</p>
     <p v-if="manual && !w.completed_activity_id && !hasKey" class="nx-note">{{ by }}.</p>
     <p v-if="manual && !w.completed_activity_id && hasKey" class="nx-note">{{ by }}: il grafico del carico non la conta. <button type="button" class="nx-link" @click="registering = true">Registrala su Intervals.icu</button></p>

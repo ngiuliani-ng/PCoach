@@ -8,6 +8,7 @@ import { computed } from "vue";
 import { useAthletesStore } from "../stores/athletes";
 import { useWorkoutsStore } from "../stores/workouts";
 import { useReviewsStore } from "../stores/reviews";
+import { useSettingsStore } from "../stores/settings";
 import { useIntervalsSync } from "./useIntervalsSync";
 import { useIcuAlignment, type SportCompare } from "./useIcuAlignment";
 import type { ZoneDiscipline } from "../domain/athlete";
@@ -68,6 +69,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
   const athletes = useAthletesStore();
   const workouts = useWorkoutsStore();
   const reviews = useReviewsStore();
+  const settings = useSettingsStore();
   const intervalsSync = useIntervalsSync();
   const alignment = useIcuAlignment();
   const { compares, checking, unread, busy, apiKey, saved, load } = alignment;
@@ -81,11 +83,13 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
     const out: AnomalyGap[] = [];
     if (!apiKey.value) out.push({ text: "Senza la chiave di Intervals.icu zone e soglie non si controllano.", label: "Aggiungila nella scheda", run: nav.openIntervalsKey });
     else if (unread.value && !keyInvalid.value) out.push({ text: "Zone e soglie non controllate.", label: "Riprova", run: load });
+    if (!settings.ready && settings.loadError) out.push({ text: "Impostazioni non lette: le zone si confrontano con quelle di partenza.", label: "Riprova", run: () => settings.load() });
     if (workouts.loadError) out.push({ text: "Sedute non lette.", label: "Riprova", run: () => workouts.reload() });
     if (reviews.loadError) out.push({ text: "Feedback non letti.", label: "Riprova", run: () => reviews.load(id) });
     return out;
   });
-  const reading = computed(() => checking.value || (!!athletes.currentId && !workouts.isLoadedFor(athletes.currentId) && !workouts.loadError));
+  const reading = computed(() => checking.value || (!!athletes.currentId && !workouts.isLoadedFor(athletes.currentId) && !workouts.loadError)
+    || reviews.loading || (!settings.ready && !settings.loadError));
 
   // ---------- Elenco ----------
   const workoutText = (w: { planned_date: string; title: string }) => `${formatDate(w.planned_date, false)}, ${w.title}`;
@@ -134,7 +138,8 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
     }
 
     // Fermano l'invio a Intervals.icu.
-    const active = workouts.workouts.filter((w) => (w.status === "draft" || w.status === "approved") && !w.completed_at);
+    // Un giorno passato non parte piu': non ferma niente, come nella Squadra.
+    const active = workouts.workouts.filter((w) => w.planned_date >= todayISO() && (w.status === "draft" || w.status === "approved") && !w.completed_at);
     const toVerify = active.filter((w) => w.needs_review);
     if (toVerify.length) {
       out.push({

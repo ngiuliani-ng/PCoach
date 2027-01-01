@@ -39,9 +39,9 @@ const NAMES = { running: "corsa", cycling: "bici", swimming: "nuoto" } as const;
 
 /**
  * Un solo avviso, con le soglie vecchie delle discipline in cui c'e' qualita' nelle ultime settimane o in
- * programma: senza ripetute i valori esatti contano poco. null se non c'e' nulla da dire.
+ * programma: senza ripetute i valori esatti contano poco. `sport`: la prima da aprire. null se non c'e' nulla da dire.
  */
-export function oldThresholds(profile: AthleteTrainingProfile, workouts: Pick<Planned, "planned_date" | "discipline" | "structure" | "status">[], today: string): string | null {
+export function oldThresholds(profile: AthleteTrainingProfile, workouts: Pick<Planned, "planned_date" | "discipline" | "structure" | "status">[], today: string): { text: string; sport: string } | null {
   const since = addDaysISO(today, -RECENT_QUALITY_DAYS);
   const quality = new Set(workouts
     .filter((w) => w.status === "approved" && w.planned_date >= since && flattenSteps(w.structure).some((s) => (peakZone(s.target) ?? 0) > 2))
@@ -49,7 +49,7 @@ export function oldThresholds(profile: AthleteTrainingProfile, workouts: Pick<Pl
   const old = (Object.keys(NAMES) as (keyof typeof NAMES)[]).flatMap((d) => {
     const last = entryOf(profile.physiological_thresholds?.[d]?.thresholds_log as LogEntry[] | undefined, MAIN_THRESHOLD[d])?.date;
     if (!last || !quality.has(d) || daysBetween(last, today) <= OLD_THRESHOLD_DAYS) return [];
-    return [`${NAMES[d]} di ${Math.round(daysBetween(last, today) / 30.4)} mesi fa`];
+    return [{ sport: d, text: `${NAMES[d]} di ${Math.round(daysBetween(last, today) / 30.4)} mesi fa` }];
   });
-  return old.length ? `${old.length === 1 ? "Soglia" : "Soglie"} di ${old.join(", ")}` : null;
+  return old.length ? { text: `${old.length === 1 ? "Soglia" : "Soglie"} di ${old.map((o) => o.text).join(", ")}`, sport: old[0].sport } : null;
 }

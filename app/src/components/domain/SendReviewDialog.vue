@@ -248,7 +248,7 @@ const lacking = computed(() => { const h = review.value.holds.find((x) => x.reas
           <button v-if="fixing.length && partCount" type="button" class="nx-button" @click="onConfirm(true)">Invia solo {{ partCount }}</button>
           <button v-else type="button" class="nx-button" @click="emit('close')">Annulla</button>
         </template>
-        <button v-else-if="state.phase === 'checking'" type="button" class="nx-button solid" disabled>Ricontrollo</button>
+        <button v-else-if="state.phase === 'checking'" type="button" class="nx-button solid" disabled>{{ state.settling ? "Aspetto l'invio di prima" : "Ricontrollo" }}</button>
         <p v-else-if="state.phase === 'sending'" class="nx-progress" role="status">Invio<template v-if="state.total"> {{ Math.min(Object.keys(state.outcomes).length || 1, state.total) }} di {{ state.total }}</template></p>
         <template v-else-if="state.phase === 'done'">
           <button v-if="failed.length || failedAbsences.length || failedRaces.length" type="button" class="nx-button solid" @click="retry">Riprova{{ !failed.length ? (failedAbsences.length + failedRaces.length > 1 ? "" : failedRaces.length ? " la gara" : " l'assenza") : failed.length === 1 ? " 1 seduta" : ` ${failed.length} sedute` }}</button>

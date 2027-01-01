@@ -15,7 +15,7 @@ import { useSettingsStore } from "../../stores/settings";
 import PopMenu from "../ui/PopMenu.vue";
 
 const props = defineProps<{ m: PlanMaker }>();
-const emit = defineEmits<{ (e: "sport", sport: Discipline): void; (e: "go-profile", section: string): void }>();
+const emit = defineEmits<{ (e: "sport", sport: Discipline): void; (e: "go-profile", section: string, sport?: string): void }>();
 const settings = useSettingsStore();
 const absences = useAbsencesStore();
 const guide = useQueryLayer("guida");
@@ -75,7 +75,7 @@ const light = computed(() => 100 - settings.savedLoadRules.light_pct);
     <div v-if="m.replan && m.planOver" class="nx-alert"><b>Dopo domenica il piano finisce</b><p><button type="button" class="nx-link" @click="m.switchToContinue()">Prosegui il piano</button></p></div>
     <div v-if="m.absencesUnread" class="nx-alert"><b>Non riesco a leggere assenze e limiti</b><p>Il piano non ne terrebbe conto. <button type="button" class="nx-link" @click="absences.refresh()">Riprova</button></p></div>
     <div v-if="longPause" class="nx-alert"><b>Pausa lunga: scegli il livello</b><p>Dopo quattro settimane ferme i minuti di prima non valgono più ({{ longPause }}).</p></div>
-    <div v-if="m.oldThreshold" class="nx-alert"><b>{{ m.oldThreshold }}</b><p>Zone, passi e watt partono da lì. <button type="button" class="nx-link" @click="emit('go-profile', 'sec-soglie')">Apri le soglie</button></p></div>
+    <div v-if="m.oldThreshold" class="nx-alert"><b>{{ m.oldThreshold.text }}</b><p>Zone, passi e watt partono da lì. <button type="button" class="nx-link" @click="emit('go-profile', 'sec-soglie', m.oldThreshold!.sport)">Apri le soglie</button></p></div>
     <div v-if="m.patternMissing" class="nx-alert"><b>Schema di carico non riconosciuto</b><p>Le settimane restano senza fase e i minuti li decide Claude. <button type="button" class="nx-link" @click="emit('go-profile', 'sec-metodologia')">Scegli lo schema</button></p></div>
 
     <fieldset v-if="m.replan" class="nx-pick">

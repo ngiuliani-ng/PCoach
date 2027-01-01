@@ -29,6 +29,11 @@ describe("perche' il carico non si legge (ADR 0095)", () => {
     answer(503);
     expect(await refreshFromIntervalsIcu("A", "x", [])).toEqual({ ok: false, reason: "busy" });
   });
+  it("una chiave copiata con i puntini non e' una rete che manca", async () => {
+    answer(200);
+    expect(await refreshFromIntervalsIcu("A", "abc…", [])).toEqual({ ok: false, reason: "invalid" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it("senza rete", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("rete"); }));
     expect(await refreshFromIntervalsIcu("A", "x", [])).toEqual({ ok: false, reason: "offline" });

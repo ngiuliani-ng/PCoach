@@ -35,7 +35,10 @@ async function change() {
     if (error) return await say({ next: error.code === "same_password" ? "È la stessa di adesso." : error.code === "weak_password" ? "Troppo facile da indovinare: scegline un'altra." : "Non è stata salvata: riprova." });
     now.value = next.value = "";
     shown.value = false;
-    showToast("Password cambiata.");
+    // «Esci» vale solo per questo dispositivo: gli altri si chiudono cambiando la password (ADR 0107).
+    const others = await supabase.auth.signOut({ scope: "others" });
+    if (others.error) showToast("Password cambiata, ma non sono riuscito a uscire dagli altri dispositivi.", "error");
+    else showToast("Password cambiata. Sugli altri dispositivi si rientra con quella nuova.");
     emit("done");
   } finally {
     busy.value = false;

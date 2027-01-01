@@ -656,7 +656,9 @@ Deno.serve(async (req: Request) => {
       if (op !== "create" && op !== "delete") return jsonResponse({ error: "Operazione non valida." }, 400);
       if (typeof body.workout_id !== "string") return jsonResponse({ error: "Seduta mancante." }, 400);
       const { data: settings } = await db.from("app_settings").select("zone_models").eq("id", 1).maybeSingle();
-      return await manualActivity(db, athleteId, body.workout_id, op, (settings as { zone_models?: unknown } | null)?.zone_models);
+      const workoutId = body.workout_id;
+      // Come gli invii: due finestre insieme creerebbero due attivita' per la stessa seduta.
+      return await locked(db, athleteId, null, () => manualActivity(db, athleteId, workoutId, op, (settings as { zone_models?: unknown } | null)?.zone_models));
     }
     if (body.action === "activity_rpe") {
       if (typeof body.workout_id !== "string") return jsonResponse({ error: "Seduta mancante." }, 400);

@@ -86,7 +86,7 @@ async function remove(e: Event) {
         <div class="nx-choices short"><label v-for="k in ['A', 'B', 'C'] as const" :key="k"><input v-model="race.priority" type="radio" name="gara-priorita" :value="k" /><span>{{ k }}</span></label></div>
       </fieldset>
       <div v-if="race.priority === 'A' && goals.primary_objective !== 'preparazione_gara'" class="nx-alert">
-        <b>L'obiettivo non è una gara</b><p>Claude riceve la gara, ma il piano non punta a un picco. <button type="button" class="nx-link" @click="setObjective(athletes.currentProfile!, 'preparazione_gara')">Scegli «Preparazione gara»</button></p>
+        <b>L'obiettivo non è una gara</b><p>Prima della gara il carico cala lo stesso, ma Claude non costruisce il piano per arrivarci al meglio. <button type="button" class="nx-link" @click="setObjective(athletes.currentProfile!, 'preparazione_gara')">Scegli «Preparazione gara»</button></p>
       </div>
       <div class="nx-fields">
         <FormField label="Distanza o durata" :model-value="race.distance_or_duration" @update:model-value="race.distance_or_duration = $event" />

@@ -14,6 +14,7 @@ import { useAthletesStore } from "../../stores/athletes";
 import { useProposalsStore } from "../../stores/proposals";
 import { useRacesStore } from "../../stores/races";
 import { useWorkoutsStore } from "../../stores/workouts";
+import { useIntervalsSync } from "../../composables/useIntervalsSync";
 import { useMethodology } from "../../composables/useMethodology";
 import { useToday } from "../../composables/useToday";
 import { isPastEvent } from "../../domain/athlete";
@@ -60,8 +61,10 @@ const races = computed(() => (p.value.goals.target_events ?? []).map((e, i) => (
   .sort((a, b) => (a.e.date || "9").localeCompare(b.e.date || "9")));
 const past = computed(() => races.value.filter((r) => r.past));
 const raceStore = useRacesStore();
-/** Senza una chiave che vale non parte niente: lo dice la sua riga. */
-const late = computed(() => (props.keyStrong ? [] : raceStore.tasksOf(athletes.currentId, today.value)));
+/** Senza una chiave che vale non parte niente: lo dice la sua riga. Vale quella salvata, che e' quella che usa il server. */
+const sync = useIntervalsSync();
+const canSend = computed(() => !!athletes.athletes[athletes.currentId ?? ""]?.integrations?.intervals_icu_api_key?.trim() && sync.savedStatusFor(athletes.currentId) !== "invalid");
+const late = computed(() => (!canSend.value ? [] : raceStore.tasksOf(athletes.currentId, today.value)));
 const lateOf = (id: string | undefined) => { const t = late.value.find((x) => x.id === id && x.op !== "delete"); return !t ? "" : t.error ? "non arrivata sul calendario" : t.before ? "da aggiornare sul calendario" : "da inviare"; };
 const watch = computed(() => { const w = raceStore.watchOf(athletes.currentId); return !w ? "" : w.state === "on" ? `${w.service} acceso` : w.state === "off" ? "invio all'orologio spento" : "orologio: non si sa"; });
 const toRemove = computed(() => late.value.filter((t) => t.op === "delete"));

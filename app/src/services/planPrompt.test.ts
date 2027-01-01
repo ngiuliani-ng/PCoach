@@ -83,6 +83,7 @@ describe("buildPlanPrompt", () => {
     for (const key of ["height_cm", "vo2max_estimated", "periodization_model", "taper_volume_decrease_pct", "load_increase_min_pct", "load_increase_max_pct"]) expect(text).not.toContain(`"${key}"`);
     expect(ctx.methodology_preferences.deload_decrease_pct).toBe(33);
     expect(ctx.identity.weight_kg).toBe(58);
+    expect(buildAthleteContextForPrompt({ ...p, identity: { ...p.identity, weight_kg: "" as unknown as number } }).identity.weight_kg).toBeNull();
     // Il calo salvato nelle schede non si invia piu': lo dice lo storico (ADR 0074).
     const active = { ...p, training_status: { ...p.training_status, detraining_period: { active: true, duration_weeks: 3, cause: "viaggio" as const, severity: "stop_totale" as const } } };
     expect(JSON.stringify(buildAthleteContextForPrompt(active))).not.toContain("detraining");

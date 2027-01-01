@@ -32,7 +32,7 @@ Le zone delle sedute si riferiscono a quelle dell'account Intervals.icu dell'atl
 ## Sincronizzazione delle sedute con Intervals.icu
 
 - **Identità remota per id**: con le chiavi API personali le operazioni per `external_id` non sono disponibili (vedi [integrazioni.md](integrazioni.md#intervalsicu-sincronizzazione-delle-sedute)). Se un evento viene cancellato su Intervals.icu e ricreato a mano, PCoach lo vede come sparito e propone di ricrearlo.
-- **Pagina chiusa durante un invio**: per 3 minuti lo stesso atleta non si può sincronizzare da un'altra finestra, finché il blocco non scade ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)).
+- **Pagina chiusa durante un invio**: per 3 minuti lo stesso atleta non si può sincronizzare da un'altra finestra, finché il blocco non scade ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)). Se invece cade la rete e la pagina resta aperta, per 45 secondi.
 - **Da verificare con un account di prova**:
   - se `external_id` viene conservato per gli eventi creati con chiave API (la riconciliazione dopo un timeout lo usa per primo e, in mancanza, ripiega su nome, testo e tipo nel giorno);
   - se `POST /events?upsertOnUid=true` evita i doppioni con le chiavi personali;
@@ -45,6 +45,10 @@ Le zone delle sedute si riferiscono a quelle dell'account Intervals.icu dell'atl
 ## Rate limit Intervals.icu
 
 La lettura del carico (wellness e attività) non ha retry/backoff: l'errore compare come stato accanto alla chiave nella Scheda e la sincronizzazione si ripete alla prossima apertura della scheda o al giro successivo del server, entro 30 minuti. La scrittura delle sedute invece riprova da sola su 429 e, se non è una creazione, su 5xx (vedi [backend.md](backend.md#intervals-sync-edge-function)). Vedi [integrazioni.md](integrazioni.md) per i trigger di sincronizzazione.
+
+## Sessione scaduta mentre si modifica una seduta
+
+Giorno, durata e contenuto di una seduta si salvano da soli. Se l'accesso scade proprio in quel momento, l'ultima modifica non si salva e la pagina di ingresso prende il posto della seduta: rientrando si ritrova com'era prima. La scheda e le Impostazioni invece restano com'erano.
 
 ## Rischio di sovrascrittura su blob `jsonb`
 

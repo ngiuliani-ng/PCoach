@@ -412,8 +412,24 @@ export const useWorkoutsStore = defineStore("workouts", {
       return { ok: true, value: done };
     },
 
-    async cancel(id: string, reason: string) {
-      return this.update(id, { status: "cancelled" }, reason.trim() || "Annullata dal coach");
+    /** Una segnata a mano porta via anche l'attivita' che PCoach aveva registrato: il carico non la conta piu' (ADR 0107). */
+    async cancel(id: string, reason: string): Promise<Result<WorkoutRecord & { left?: boolean }>> {
+      const gone = await this.removeManual(id);
+      if (!gone.ok) return gone;
+      const r = await this.update(id, { status: "cancelled" }, reason.trim() || "Annullata dal coach");
+      return r.ok && gone.value.left ? { ok: true, value: { ...r.value, left: true } } : r;
+    },
+
+    /** Toglie da Intervals.icu l'attivita' creata da PCoach per una seduta segnata a mano. `left`: senza chiave e' rimasta la'. */
+    async removeManual(id: string): Promise<Result<{ left: boolean }>> {
+      const w = this.byId(id);
+      if (!w) return { ok: false, message: "Seduta non trovata." };
+      if (w.completion_source !== "manual" || !w.completed_activity_id) return { ok: true, value: { left: false } };
+      const res = await manualActivity(w.athlete_id, id, "delete");
+      if (!res.ok && res.code !== "no_key") return { ok: false, message: res.error };
+      await this.reloadOne(id);
+      if (res.ok) void this.refreshLoad(w.athlete_id);
+      return { ok: true, value: { left: !res.ok } };
     },
 
     async restore(id: string) {
@@ -476,23 +492,12 @@ export const useWorkoutsStore = defineStore("workouts", {
       return { icu: "created" };
     },
 
-    /** Non svolta: prima toglie da Intervals.icu l'attivita' creata da PCoach, poi i dati dell'esecuzione. */
-    /** `left`: senza chiave l'attivita' creata da PCoach e' rimasta su Intervals.icu. */
+    /** Non svolta: prima toglie da Intervals.icu l'attivita' creata da PCoach, poi i dati dell'esecuzione. `left` come in `removeManual`. */
     async markUndone(id: string): Promise<Result<WorkoutRecord & { left?: boolean }>> {
-      const w = this.byId(id);
-      if (!w) return { ok: false, message: "Seduta non trovata." };
-      const remote = w.completion_source === "manual" && !!w.completed_activity_id;
-      let left = false;
-      if (remote) {
-        const res = await manualActivity(w.athlete_id, id, "delete");
-        // Senza chiave l'attivita' non si puo' togliere: la seduta torna comunque non svolta.
-        if (!res.ok && res.code !== "no_key") return { ok: false, message: res.error };
-        left = !res.ok;
-        await this.reloadOne(id);
-      }
+      const gone = await this.removeManual(id);
+      if (!gone.ok) return gone;
       const r = await this.update(id, { ...NO_ACTIVITY, completed_at: null, completion_source: null });
-      if (r.ok && remote) void this.refreshLoad(w.athlete_id);
-      return r.ok && left ? { ok: true, value: { ...r.value, left } } : r;
+      return r.ok && gone.value.left ? { ok: true, value: { ...r.value, left: true } } : r;
     },
 
     // ---------- Attivita' scelte dal coach (ADR 0066) ----------
@@ -621,12 +626,14 @@ export const useWorkoutsStore = defineStore("workouts", {
     },
 
     /** Una proposta nuova prende il posto di quelle aperte prima: non devono tornare quando questa si chiude. */
-    async closeOlderGenerations(athleteId: string, keepId: string) {
-      if (!supabase) return;
-      const { data } = await supabase.from("plan_generations").select("created_at").eq("id", keepId).limit(1);
+    async closeOlderGenerations(athleteId: string, keepId: string): Promise<boolean> {
+      if (!supabase) return true;
+      const { data, error } = await supabase.from("plan_generations").select("created_at").eq("id", keepId).limit(1);
       const since = (data?.[0] as { created_at: string } | undefined)?.created_at;
       // Una richiesta piu' nuova, fatta da un altro dispositivo, resta aperta.
-      if (since) await supabase.from("plan_generations").update({ status: "discarded" }).eq("athlete_id", athleteId).eq("status", "proposed").neq("id", keepId).lt("created_at", since);
+      if (error || !since) return !error;
+      const closed = await supabase.from("plan_generations").update({ status: "discarded" }).eq("athlete_id", athleteId).eq("status", "proposed").neq("id", keepId).lt("created_at", since);
+      return !closed.error;
     },
 
     /**

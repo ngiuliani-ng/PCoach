@@ -19,8 +19,8 @@ describe("Storico (ADR 0093)", () => {
   it("i filtri si sommano", () => {
     expect(filterHistory(items, { sport: "running", outcome: "svolte", plan: "p1" }).map((i) => i.id)).toEqual(["a"]);
     expect(filterHistory(items, { ...none, outcome: "diverse" }).map((i) => i.id)).toEqual(["b"]);
-    // Una bozza passata non e' «mai inviata»: ha la sua voce.
-    expect([filterHistory(items, { ...none, outcome: "mai-inviate" }).length, filterHistory(items, { ...none, outcome: "bozze" }).length]).toEqual([0, 1]);
+    // Una bozza passata l'atleta non l'ha mai avuta, come dice la sua riga; e resta fra le bozze.
+    expect([filterHistory(items, { ...none, outcome: "mai-inviate" }).length, filterHistory(items, { ...none, outcome: "bozze" }).length]).toEqual([1, 1]);
   });
 
   it("gli esiti rari ci sono solo se servono, con il conto giusto per gli altri filtri", () => {

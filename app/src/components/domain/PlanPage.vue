@@ -30,7 +30,7 @@ import PlanProposalWeek from "./PlanProposalWeek.vue";
 import SendReport from "./SendReport.vue";
 
 const props = defineProps<{ kind: GenerationKind; /** Primo giorno di «Ripianifica» indicato da un link. */ from?: string | null }>();
-const emit = defineEmits<{ (e: "close"): void; (e: "applied", fromDate: string): void; (e: "go-profile", section: string): void }>();
+const emit = defineEmits<{ (e: "close"): void; (e: "applied", fromDate: string): void; (e: "go-profile", section: string, sport?: string): void }>();
 const store = useWorkoutsStore();
 const phone = usePhone();
 const route = useRoute();
@@ -64,7 +64,7 @@ const weeks = computed<PlanWeekView[]>(() => {
   if (m.step !== "preview") return [];
   const common = { weeks: m.planned, candidates: m.candidates, notes: m.notes, races: m.races, pace: m.pace };
   if (m.proposal) return planView({ ...common, diff: m.diff, proposal: m.proposal, edits: m.edits });
-  return m.updates ? updatesView({ ...common, changes: m.updates.changes, skipped: m.skipped }) : [];
+  return m.updates ? updatesView({ ...common, changes: m.updates.changes, skipped: m.scoped === "quality" ? m.skipped : [] }) : [];
 });
 const counts = computed(() => planCounts(weeks.value));
 const checks = computed(() => toCheck(weeks.value));
@@ -250,7 +250,7 @@ useShellAction(hasAction);
         </template>
       </div>
 
-      <div v-if="choosing" class="nx-week-side" :inert="m.starting"><PlanChoices :m="m" @sport="writing = { sport: $event, week: null }" @go-profile="emit('go-profile', $event)" /></div>
+      <div v-if="choosing" class="nx-week-side" :inert="m.starting"><PlanChoices :m="m" @sport="writing = { sport: $event, week: null }" @go-profile="(section, sport) => emit('go-profile', section, sport)" /></div>
       <div v-else-if="askedWeek" class="nx-week-side" :inert="m.applying"><PlanProposalWeek :key="askedWeek.start" :m="m" :week="askedWeek" @back="layer.close()" @sport="openCell($event, askedWeek.start)" /></div>
       <div v-else-if="item" class="nx-week-side" :inert="m.applying"><PlanProposalSession :key="item.index ?? item.key" :m="m" :item="item" :place="place" :previous="near(-1)" :next="near(1)" @open="layer.open($event)" @back="layer.close()" /></div>
     </template>

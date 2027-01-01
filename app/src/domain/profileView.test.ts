@@ -22,6 +22,11 @@ describe("la Scheda da leggere (ADR 0095)", () => {
     expect(thresholdCell(p, "cycling", TODAY)).toMatchObject({ value: null, note: "a frequenza, FC di soglia 160" });
     expect(thresholdCell(profile(), "swimming", TODAY)).toMatchObject({ value: null, strong: true });
   });
+  it("un passo scritto male in una scheda vecchia si vede: le sedute sono ferme", () => {
+    const p = profile();
+    p.physiological_thresholds!.running!.thresholds_log = [{ date: TODAY, source: "manual", threshold_pace_per_km: "4.05" }] as never;
+    expect(thresholdCell(p, "running", TODAY)).toMatchObject({ value: "4.05", note: "non si legge: scrivi minuti e secondi", strong: true });
+  });
   it("le soglie sono degli sport che pratica, e di quelli che hanno già una rilevazione", () => {
     const p = profile();
     expect(sportsWithThreshold(p)).toEqual(["running"]);

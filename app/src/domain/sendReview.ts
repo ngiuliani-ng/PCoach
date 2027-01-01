@@ -180,10 +180,11 @@ export function reviewSignature(r: Review, revisionOf: (id: string) => number | 
 /**
  * Cio' che partirebbe adesso, senza aver riletto Intervals.icu: si suppone che il calendario sia come all'ultimo invio.
  * E' lo stesso calcolo del riepilogo, cosi' il numero sul pulsante e' il numero delle sue righe.
+ * `missing`: le soglie che nella scheda mancano, che si sanno anche senza leggere niente.
  */
-export function pendingReview(workouts: SendableWorkout[], rows: Rows, from: string, to: string, today: string, only?: string[]): Review {
+export function pendingReview(workouts: SendableWorkout[], rows: Rows, from: string, to: string, today: string, only?: string[], missing?: Pick<Alignment, "missing" | "missingHr">): Review {
   const events = Object.values(rows).filter((r) => r?.remote_event_id != null).map((r) => ({ id: r!.remote_event_id!, updated: r!.remote_updated, hash: r!.remote_hash ?? null, date: r!.synced_date }));
-  return buildReview({ workouts, rows, remote: { events, missingIds: [] } as RemoteSnapshot, sent: {}, alignment: null, from, to, today, only });
+  return buildReview({ workouts, rows, remote: { events, missingIds: [] } as RemoteSnapshot, sent: {}, alignment: missing ? { read: true, diffs: [], ...missing } : null, from, to, today, only });
 }
 
 /**

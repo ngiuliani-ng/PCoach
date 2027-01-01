@@ -18,6 +18,7 @@ import { useSettingsStore } from "../../stores/settings";
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { useModalFocus } from "../../composables/useModalFocus";
 import { useToday } from "../../composables/useToday";
+import { useSavedProfile } from "../../composables/useSavedProfile";
 import { showToast } from "../../composables/useToast";
 import FormField from "../ui/FormField.vue";
 
@@ -49,8 +50,11 @@ const pause = computed(() => {
   return pausesIn({ off: absences.offOf(id), from: addDaysISO(props.absence.start_date, -60), to: back, trained, isRest: (d) => races.has(d) || rule[dayKey(d)]?.available === false }).find((p) => p.from <= props.absence.end_date && p.to >= props.absence.start_date) ?? null;
 });
 
+const askToSave = useSavedProfile();
 async function confirm(replan = false) {
   if (busy.value) return;
+  // Aperta da Squadra, la scheda con le modifiche puo' essere di un altro atleta.
+  if (replan && athletes.currentId === id && !(await askToSave())) return;
   busy.value = true;
   message.value = "";
   const items = replan ? [] : absenceItems({ absenceId: null, rows: rows.value, restores: [], rules: settings.savedLoadRules, pace: pace.value, freeSlot: (d, w, given) => store.freeSlot(d, w, given), isDayIssue, wasSent: () => false })

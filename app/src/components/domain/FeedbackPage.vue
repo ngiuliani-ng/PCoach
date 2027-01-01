@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Feedback di una settimana (ADR 0093): a sinistra com'e' andata, cominciando da cio' che non e' andato come previsto; a
 // destra il messaggio per l'atleta. Una settimana alla volta, anche vecchia: si cambia con le frecce o dall'indirizzo.
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ChevronLeft, ChevronRight, Info } from "lucide-vue-next";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
@@ -38,8 +38,11 @@ const { today, pace, resultOf } = useWeekResults();
 const list = computed(() => reviews.current);
 /** Un link puo' indicare una versione riscritta: vale quella di adesso, della stessa settimana. */
 const asked = computed(() => (typeof route.query.feedback === "string" ? route.query.feedback : null));
+/** Con una finestra aperta la settimana resta quella, anche se intanto arriva un feedback nuovo. */
+const held = ref<string | null>(null);
+watch(() => !!route.query.dialogo, (open) => { held.value = open ? review.value?.period_start ?? null : null; });
 const review = computed<ReviewRecord | null>(() => {
-  if (!asked.value) return list.value[0] ?? null;
+  if (!asked.value) return list.value.find((r) => r.period_start === held.value) ?? list.value[0] ?? null;
   const start = reviews.reviews.find((r) => r.id === asked.value)?.period_start;
   return (start ? list.value.find((r) => r.period_start === start) : null) ?? (looked.value === asked.value ? list.value[0] ?? null : null);
 });
@@ -60,6 +63,12 @@ const preparing = computed(() => list.value.some((r) => r.status === "pending" |
 let timer: ReturnType<typeof setInterval> | undefined;
 watch(preparing, (on) => { clearInterval(timer); if (on) timer = setInterval(() => void reviews.refresh(), REFRESH_MS); }, { immediate: true });
 onBeforeUnmount(() => clearInterval(timer));
+
+/** Arrivando da un'altra pagina l'elenco puo' essere di prima: si rilegge, e se non va si dice. */
+const stale = ref(false);
+async function readAgain() { stale.value = !(await reviews.refresh()); }
+onMounted(() => { if (reviews.athleteId === props.athleteId && !reviews.loading && !reviews.loadError) void readAgain(); });
+watch(() => reviews.reviews, () => { stale.value = false; });
 
 // ---------- Com'e' andata ----------
 const start = computed(() => review.value?.period_start ?? "");
@@ -117,6 +126,7 @@ const toWeek = (week: string) => ({ name: "athlete", params: { id: props.athlete
         <span v-if="phase" class="nx-phase">{{ phase }}</span>
         <RouterLink class="nx-link" :to="toWeek(start)">Apri la settimana</RouterLink>
       </header>
+      <LoadError v-if="stale && !reviews.loadError" text="Feedback non aggiornati: vedi gli ultimi letti." @retry="readAgain" />
       <LoadError v-if="store.loadError" :text="store.loadError" :busy="store.loading" @retry="store.reload()" />
       <template v-if="result?.sessions.length">
         <div class="nx-week-sum">

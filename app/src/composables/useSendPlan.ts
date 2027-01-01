@@ -5,7 +5,7 @@ import { computed, reactive } from "vue";
 import type { RemoteSnapshot } from "@shared/workouts/sync.ts";
 import type { Alignment } from "@shared/workouts/icuDiff.ts";
 import { buildSend, isApprovable, weeksBetween, type SendHold, type SendStep } from "../domain/sendPlan";
-import { applyOperation, finishSend, previewWeek } from "../services/intervalsSync";
+import { applyOperation, finishSend, previewWeek, settleSend } from "../services/intervalsSync";
 import { useWorkoutsStore } from "../stores/workouts";
 import { todayISO } from "../constants";
 
@@ -99,6 +99,13 @@ export function useSendPlan() {
     state.phase = "done";
   }
 
-  return { state, running, failed, canRetry, run, retry: () => (request ? run(request) : Promise.resolve()) };
+  async function retry() {
+    if (!request || running.value) return;
+    state.phase = "reading";
+    await settleSend(sendId);
+    await run(request);
+  }
+
+  return { state, running, failed, canRetry, run, retry };
 }
 export type SendState = ReturnType<typeof useSendPlan>["state"];

@@ -9,7 +9,8 @@ export function useModalFocus(root: Ref<HTMLElement | null>, onEscape: () => voi
   let returnFocus: HTMLElement | null = null;
 
   function onKeydown(event: KeyboardEvent) {
-    if (!root.value) return;
+    // Gia' usato da cio' che sta sopra: una domanda appena chiusa con Esc, o una spiegazione che si chiude adesso.
+    if (!root.value || event.defaultPrevented || (event.key === "Escape" && document.querySelector(".nx-pop:popover-open"))) return;
     // Un dialogo di conferma aperto sopra ha la precedenza.
     const over = document.querySelector('[role="alertdialog"]');
     if (over && over !== root.value) return;

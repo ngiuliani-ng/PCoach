@@ -21,6 +21,14 @@ type Constraints = AthleteTrainingProfile["constraints"] | null;
 /** Schede salvate con sedute non ancora segnate, per atleta: finche' non riesce, la pagina offre «Riprova». */
 interface Unmarked { athleteId: string; changes: ZoneChange[]; before: Constraints; /** Vasca di prima. */ pool: PoolLength }
 const unmarked = ref<Record<string, Unmarked>>({});
+/** Ricaricando la pagina restano da segnare: fino a «Esci», o alla chiusura della finestra. */
+const KEEP = "pcoach-da-segnare";
+try { unmarked.value = JSON.parse(sessionStorage.getItem(KEEP) ?? "{}"); } catch { /* si riparte da capo */ }
+function keep(next: Record<string, Unmarked>) {
+  unmarked.value = next;
+  try { if (Object.keys(next).length) sessionStorage.setItem(KEEP, JSON.stringify(next)); else sessionStorage.removeItem(KEEP); } catch { /* vale finche' la pagina resta aperta */ }
+}
+export const forgetUnmarked = () => keep({});
 /** Cio' che restava da segnare, insieme al salvataggio nuovo: si riparte dalla scheda di prima del primo. */
 function withPending(next: Unmarked): Unmarked {
   const old = unmarked.value[next.athleteId];
@@ -56,7 +64,7 @@ export function useZoneChange() {
     const { athleteId, changes, before, pool } = withPending(next);
     const today = todayISO();
     const fail = (): SaveOutcome => {
-      unmarked.value = { ...unmarked.value, [athleteId]: { athleteId, changes, before, pool } };
+      keep({ ...unmarked.value, [athleteId]: { athleteId, changes, before, pool } });
       return { ok: false, message: "Scheda salvata, ma le sedute da verificare non sono state segnate: premi «Riprova» in cima alla scheda." };
     };
     let zones = 0;
@@ -75,7 +83,7 @@ export function useZoneChange() {
     const short = swims.length ? await workouts.markUnfit(swims) : null;
     if ((unfit && !unfit.ok) || (short && !short.ok)) return fail();
     const { [athleteId]: _done, ...rest } = unmarked.value;
-    unmarked.value = rest;
+    keep(rest);
     const parts = [
       zones ? `${count(zones, "Una seduta è", "sedute sono")} da verificare: adatta le zone al nuovo sistema.` : "",
       unfit?.ok && unfit.value ? count(unfit.value, "Una seduta non sta più nei giorni o nelle durate dell'atleta: è da verificare.", "sedute non stanno più nei giorni o nelle durate dell'atleta: sono da verificare.") : "",

@@ -127,7 +127,7 @@ function promptIdentity(profile: AthleteTrainingProfile) {
     nome: nome?.trim() || null,
     eta: typeof birth_year === "number" && birth_year > 1900 ? year - birth_year : null,
     biological_sex: biological_sex ?? null,
-    weight_kg: weight_kg ?? null
+    weight_kg: typeof weight_kg === "number" ? weight_kg : null
   };
 }
 

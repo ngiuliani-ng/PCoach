@@ -1,7 +1,7 @@
 // La Scheda da leggere (ADR 0095): le parti, le soglie di oggi in una riga, che cosa e' cambiato e dove si corregge un
 // errore. Funzioni pure.
 import { addDaysISO, daysBetween } from "@shared/workouts/calendar.ts";
-import { entriesWith, heartOf } from "@shared/workouts/thresholds.ts";
+import { entriesWith, heartOf, parsePace } from "@shared/workouts/thresholds.ts";
 import { measuresOf } from "@shared/workouts/measures.ts";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { formatDate } from "../constants";
@@ -62,6 +62,8 @@ export function thresholdCell(p: Profile, sport: ThresholdSport, today: string):
   const beats = sport !== "swimming" && measuresOf(p.physiological_thresholds)[sport] === "hr" ? { lthr: heartOf(p.physiological_thresholds, sport).lthr } : null;
   if (!value && sport === "cycling") return { sport, value: null, note: beats?.lthr ? `a frequenza, FC di soglia ${beats.lthr}` : "manca anche la FC di soglia", strong: false };
   if (!value) return { sport, value: null, note: "", strong: true };
+  // Una scheda vecchia puo' avere un passo che non si legge («4.05»): le sedute sono ferme come se mancasse.
+  if (sport !== "cycling" && parsePace(value) === null) return { sport, value, note: "non si legge: scrivi minuti e secondi", strong: true };
   if (beats && !beats.lthr) return { sport, value, note: "manca la FC di soglia", strong: true };
   const days = now?.date ? daysBetween(now.date, today) : 0;
   if (days > OLD_THRESHOLD_DAYS) return { sport, value, note: `di ${Math.round(days / 30.4)} mesi fa`, strong: true };

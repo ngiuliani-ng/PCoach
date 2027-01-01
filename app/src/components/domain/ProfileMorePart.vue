@@ -65,7 +65,7 @@ async function removeSport(e: Event, i: number) {
 <template>
   <div class="nx-part">
     <template v-if="part === 'obiettivo'">
-      <FormField label="Principale" type="select" :options="OBJECTIVE_OPTIONS" :model-value="p.goals.primary_objective" @update:model-value="setObjective(p, $event)"><InfoTip label="L'obiettivo" text="Con «Preparazione gara» il piano arriva a un picco e poi cala; con gli altri migliora in modo continuo. Claude lo riceve insieme alle gare." /></FormField>
+      <FormField label="Principale" type="select" :options="OBJECTIVE_OPTIONS" :model-value="p.goals.primary_objective" @update:model-value="setObjective(p, $event)"><InfoTip label="L'obiettivo" text="Con «Preparazione gara» Claude costruisce il piano per arrivare al meglio alla gara; con gli altri, per migliorare in modo continuo. Il calo prima di una gara lo decide il suo tapering." /></FormField>
       <FormField v-if="p.goals.primary_objective === 'altro'" label="Quale" :model-value="p.goals.primary_objective_detail" @update:model-value="p.goals.primary_objective_detail = $event" />
       <FormField label="Secondario" type="select" :options="seconds" :model-value="p.goals.secondary_objective" @update:model-value="p.goals.secondary_objective = $event" />
       <FormField v-if="p.goals.secondary_objective === 'altro'" label="Quale secondario" :model-value="p.goals.secondary_objective_detail" @update:model-value="p.goals.secondary_objective_detail = $event" />

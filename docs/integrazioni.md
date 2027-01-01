@@ -120,7 +120,7 @@ Eliminare o annullare una seduta in PCoach non rimuove mai da solo l'evento remo
 - dopo una creazione senza risposta si rilegge una volta, 2 secondi dopo, escludendo ciò che c'era già; se l'evento non c'è, l'esito resta sconosciuto e il coach può riprovare;
 - prima di aggiornare si rilegge l'evento: nello stesso giorno resta l'ora scelta dall'atleta; se l'atleta l'ha cambiato dopo l'anteprima ci si ferma e si rilegge la settimana, salvo che il coach abbia scelto di sovrascrivere.
 
-**Un invio alla volta** ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)): ogni invio ha un identificativo e tiene il blocco dell'atleta finché non finisce; se ne è in corso un altro ci si ferma e si riprova dopo. La conferma del riepilogo rilegge la settimana: se è cambiata un'operazione da eseguire non parte nulla e il coach ricontrolla.
+**Un invio alla volta** ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)): ogni invio ha un identificativo e tiene il blocco dell'atleta finché non finisce; se ne è in corso un altro ci si ferma e si riprova dopo. Se la rete cade e una risposta si perde, il server può essere ancora al lavoro: il blocco resta 45 secondi e «Riprova» aspetta che siano passati (`services/intervalsSync.ts`, [decisioni/0107](decisioni/0107-esci-da-un-dispositivo-e-correzioni.md)). La conferma del riepilogo rilegge la settimana: se è cambiata un'operazione da eseguire non parte nulla e il coach ricontrolla.
 
 **Esecuzione**: un'operazione per seduta, in sequenza, con timeout e nuovi tentativi (vedi [backend.md](backend.md#intervals-sync-edge-function)). L'esito è mostrato riga per riga, con «Riprova» solo sulle non riuscite, o «Rileggi la settimana» se l'atleta ne ha cambiata una nel frattempo.
 
@@ -135,7 +135,7 @@ Si lavora solo sulle sedute del periodo: quelle di prima, anche nella stessa set
 
 ## Intervals.icu: sedute svolte a mano
 
-Una seduta segnata come svolta a mano ([design-ui.md](design-ui.md), RPE obbligatorio) diventa un'attività sul conto Intervals.icu dell'atleta, così Intervals.icu ne conta il carico in CTL e ATL e il grafico Carico e forma la mostra alla sincronizzazione successiva. Decisione in [decisioni/0054](decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md); contratto dell'azione `manual_activity` in [backend.md](backend.md#intervals-sync-edge-function).
+Una seduta segnata come svolta a mano ([design-ui.md](design-ui.md), RPE obbligatorio) diventa un'attività sul conto Intervals.icu dell'atleta, così Intervals.icu ne conta il carico in CTL e ATL e il grafico Carico e forma la mostra alla sincronizzazione successiva. Con «Non l'ha svolta» e con «Togli la seduta» l'attività si toglie da lì, prima che la seduta cambi in PCoach. Decisione in [decisioni/0054](decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md); contratto dell'azione `manual_activity` in [backend.md](backend.md#intervals-sync-edge-function).
 
 **API usate** (verificate nella specifica OpenAPI ufficiale, `https://intervals.icu/api/v1/docs`, il 2026-11-30):
 - `POST /athlete/0/activities/manual`: creazione, con il corpo `Activity`;

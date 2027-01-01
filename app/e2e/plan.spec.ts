@@ -355,6 +355,8 @@ test("una soglia vecchia si segnala solo se l'atleta ha ripetute da fare con que
   await expect(old).toBeVisible();
   await old.getByRole("button", { name: "Apri le soglie" }).click();
   await expect(page).toHaveURL(/profilo\?.*sezione=sec-soglie/);
+  // Proprio quella vecchia, non la prima della scheda.
+  await expect(page.locator(".nx-week-side").getByRole("heading", { level: 2, name: "Bici" })).toBeVisible();
 });
 
 test("senza la chiave di Claude «Genera la proposta» passa da Claude a mano", async ({ page }) => {

@@ -55,7 +55,9 @@ describe("numeri e anni di pratica (ADR 0095)", () => {
     Object.assign(p.identity, { birth_year: "", weight_kg: null });
     Object.assign(p.constraints.days_available[0], { max_duration_minutes: "" });
     Object.assign(p.constraints, { sessions_per_week_target: 0 });
+    p.physiological_thresholds!.running!.thresholds_log = [{ date: "2026-10-01", threshold_pace: "4:10", lthr_bpm: "", max_hr_bpm: 190 }] as never;
     dropEmptyNumbers(p);
+    expect(p.physiological_thresholds!.running!.thresholds_log).toEqual([{ date: "2026-10-01", threshold_pace: "4:10", max_hr_bpm: 190 }]);
     expect("birth_year" in p.identity || "weight_kg" in p.identity || "max_duration_minutes" in p.constraints.days_available[0]).toBe(false);
     expect(p.constraints.sessions_per_week_target).toBe(0);
   });

@@ -12,7 +12,7 @@ defineProps<{ anomalies: Anomaly[]; alignment: IcuAlignment; checking: boolean; 
 
 <template>
   <div class="nx-anomalies">
-    <p v-if="checking" class="nx-wait" role="status">Controllo zone e soglie su Intervals.icu</p>
+    <p v-if="checking" class="nx-wait" role="status">Controllo zone, soglie, sedute e feedback</p>
     <template v-else><p v-for="g in gaps" :key="g.text" class="nx-note" role="status">{{ g.text }} <button type="button" class="nx-link" @click="g.run()">{{ g.label }}</button></p></template>
     <section v-if="!anomalies.length && !checking && !gaps.length">
       <h2>Nessuna anomalia</h2>

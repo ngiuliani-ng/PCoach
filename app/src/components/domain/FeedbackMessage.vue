@@ -164,6 +164,9 @@ function addNote(keptQuality: boolean, row = r.value) {
   reviews.editText(row.id, withNote(reviews.texts[row.id] ?? messageText(row), keptQuality));
   void reviews.flushText(row.id);
 }
+/** «Riduci» resta aperta finche' non la chiude il coach, anche se intanto un feedback nuovo toglie la settimana che inizia. */
+const reducing = ref(false);
+watch([() => layer.value.value === "riduci", () => !!props.next], ([open, has]) => { reducing.value = open && (has || reducing.value); }, { immediate: true });
 const LIGHT: Record<string, string> = { scarico: "di scarico", tapering: "di tapering", gara: "di gara", pausa: "di pausa" };
 const lightText = computed(() => {
   const meta = props.next?.meta;
@@ -262,7 +265,7 @@ useShellAction(computed(() => !!main.value));
     <!-- Nel body: dentro il riquadro, che resta fermo scorrendo, starebbero sotto la testata. -->
     <Teleport to="body">
       <RewriteDialog v-if="asking" v-model:note="note" :name="name" :approved="review.status === 'approved' || sent !== null" @close="asking = false" @confirm="rewrite" />
-      <ReduceWeekDialog v-if="next && layer.value.value === 'riduci'" :athlete-id="review.athlete_id" :start="addDaysISO(review.period_start, 7)" @close="layer.close()" @reduced="addNote($event)" />
+      <ReduceWeekDialog v-if="reducing" :athlete-id="review.athlete_id" :start="addDaysISO(review.period_start, 7)" @close="layer.close()" @reduced="addNote($event)" />
     </Teleport>
   </section>
 </template>

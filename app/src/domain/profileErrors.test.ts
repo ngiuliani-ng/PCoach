@@ -46,6 +46,15 @@ describe("controlli della scheda prima di salvare (ADR 0095)", () => {
     expect(paths(p)).toEqual(["identity.weight_kg", "days.2.max_duration_minutes"]);
   });
 
+  it("un testo lasciato in un giorno spento si corregge quando il giorno torna", () => {
+    const saved = base();
+    Object.assign(saved.constraints.days_available[2], { active: false, max_duration_minutes: "un'ora" });
+    const p = structuredClone(saved);
+    expect(paths(p, saved)).toEqual([]);
+    p.constraints.days_available[2].active = true;
+    expect(paths(p, saved)).toEqual(["days.2.max_duration_minutes"]);
+  });
+
   it("la metodologia si controlla solo se è sua", () => {
     const p = base();
     Object.assign(p.methodology_preferences, { load_increase_min_pct: 20, load_increase_max_pct: 10, custom: false });

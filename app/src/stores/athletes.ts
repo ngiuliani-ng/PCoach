@@ -13,6 +13,7 @@ import { useSettingsStore } from "./settings";
 import { zoneScalesOf, type ZoneScales } from "../domain/zoneTargets";
 import { dropEmptyNumbers, sortDatedLists, takeOwnFields } from "../domain/athlete";
 
+const UNREAD = "Non riesco a leggere gli atleti: controlla la connessione e riprova.";
 const NOT_SAVED = "Scheda non salvata: il server non ha risposto. Le modifiche restano qui: riprova a salvare.";
 
 type LoadMetricsLog = AthleteTrainingProfile["training_status"]["load_metrics_log"];
@@ -38,6 +39,11 @@ export interface SaveResult {
 }
 /** Salvataggio in corso e di quale scheda: un secondo «Salva» aspetta, invece di mandarne un altro con la versione vecchia. */
 let saving: { id: string; done: Promise<SaveResult> } | null = null;
+/** I «Salva» di una scheda rimasti senza risposta: uno puo' essere riuscito. `before`: com'era prima del primo, manca per un atleta nuovo. */
+interface Attempt { version: string; sent: AthleteTrainingProfile }
+export interface Unanswered { id: string; attempts: Attempt[]; before?: AthleteTrainingProfile }
+
+const arrivedOf = (u: Unanswered, version: string | null | undefined) => u.attempts.find((a) => sameVersion(version, a.version));
 
 export const useAthletesStore = defineStore("athletes", {
   state: () => ({
@@ -47,6 +53,7 @@ export const useAthletesStore = defineStore("athletes", {
     currentProfile: null as AthleteTrainingProfile | null,
     baselineSnapshot: null as string | null,
     currentBaseVersion: null as string | null,
+    unanswered: null as Unanswered | null,
     /** La versione scritta dall'ultimo «Salva» di questa pagina: le altre vengono da un altro dispositivo, o dall'atleta. */
     savedHere: "",
     dbAvailable: false,
@@ -71,6 +78,8 @@ export const useAthletesStore = defineStore("athletes", {
     },
     isDirty(state): boolean {
       if (!state.currentProfile || state.baselineSnapshot === null) return false;
+      // Sul server puo' esserci altro anche se qui e' tornato tutto com'era: resta da salvare.
+      if (state.unanswered && state.unanswered.id === state.currentProfile.meta.athlete_id) return true;
       return snapshotForCompare(state.currentProfile) !== state.baselineSnapshot;
     },
     /** Scale di passo di ogni atleta (soglie salvate e modelli di zone), per stimare la durata
@@ -101,7 +110,7 @@ export const useAthletesStore = defineStore("athletes", {
       if (mine !== session) return; // nel frattempo si e' usciti: i dati non tornano in memoria
       if (!error && this.loaded && wrote !== writes) return; // nel frattempo si e' scritto: rilegge il prossimo giro
       if (error) {
-        if (!this.loaded) this.loadError = "Non riesco a leggere gli atleti: controlla la connessione e riprova.";
+        if (!this.loaded) this.loadError = UNREAD;
         return;
       }
       this.loadError = "";
@@ -115,13 +124,10 @@ export const useAthletesStore = defineStore("athletes", {
       this.athletes = map;
       this.rowVersions = versions;
       if (before) this.absorbOwn(before, version);
+      // La versione nuova e' quella di un «Salva» rimasto senza risposta: non l'ha scritta un altro.
+      if (this.unanswered && this.currentId === this.unanswered.id && arrivedOf(this.unanswered, versions[this.currentId])) this.currentBaseVersion = versions[this.currentId];
       this.loaded = true;
-      if (this.currentId && !map[this.currentId]) {
-        this.currentId = null;
-        this.currentProfile = null;
-        this.baselineSnapshot = null;
-        this.currentBaseVersion = null;
-      }
+      if (this.currentId && !map[this.currentId]) this.closeEditor();
     },
     /**
      * L'atleta ha scritto nome, email, eta' o peso mentre la scheda era aperta: le modifiche del coach restano da salvare.
@@ -171,6 +177,7 @@ export const useAthletesStore = defineStore("athletes", {
     openAthlete(id: string) {
       const profile = this.athletes[id];
       if (!profile) return;
+      this.unanswered = null;
       this.currentId = id;
       this.currentProfile = JSON.parse(JSON.stringify(profile));
       // Gare e rilevazioni in ordine di data prima della fotografia: l'ordinamento non conta come modifica.
@@ -184,19 +191,14 @@ export const useAthletesStore = defineStore("athletes", {
     // Chiamata da "Ricarica i dati più recenti"; chi la invoca è responsabile di chiedere
     // conferma se ci sono modifiche locali non salvate.
     reloadCurrentFromRemote() {
-      if (!this.currentId) return;
-      const fresh = this.athletes[this.currentId];
-      if (!fresh) return;
-      this.currentProfile = JSON.parse(JSON.stringify(fresh));
-      sortDatedLists(this.currentProfile!);
-      this.baselineSnapshot = snapshotForCompare(this.currentProfile!);
-      this.currentBaseVersion = this.rowVersions[this.currentId] ?? null;
+      if (this.currentId) this.openAthlete(this.currentId);
     },
     newAthlete() {
       this.currentId = null;
       this.currentProfile = blankProfile();
       this.baselineSnapshot = snapshotForCompare(this.currentProfile);
       this.currentBaseVersion = null;
+      this.unanswered = null;
       this.nameRequiredAttempts = 0;
     },
     closeEditor() {
@@ -204,9 +206,7 @@ export const useAthletesStore = defineStore("athletes", {
       this.currentProfile = null;
       this.baselineSnapshot = null;
       this.currentBaseVersion = null;
-    },
-    refreshBaseline() {
-      if (this.currentProfile) this.baselineSnapshot = snapshotForCompare(this.currentProfile);
+      this.unanswered = null;
     },
     /** Scarta le modifiche non salvate: la scheda torna all'ultima versione salvata, la bozza si chiude. */
     discardChanges() {
@@ -216,6 +216,7 @@ export const useAthletesStore = defineStore("athletes", {
     /** Esito positivo di un salvataggio: nell'elenco va cio' che e' stato mandato. Quello che si e' scritto nel frattempo resta da salvare. */
     commitSaved(id: string, version: string, sent: AthleteTrainingProfile) {
       writes++;
+      if (this.unanswered?.id === id) this.unanswered = null;
       this.athletes[id] = sent;
       this.rowVersions[id] = this.savedHere = version;
       // Nel frattempo si e' aperta un'altra scheda, o si e' usciti: resta cosi'.
@@ -238,6 +239,11 @@ export const useAthletesStore = defineStore("athletes", {
       saving = { id: this.currentProfile?.meta.athlete_id ?? "", done };
       return done;
     },
+    /** Quale dei «Salva» senza risposta c'e' sul server: undefined nessuno, null se non si riesce a leggere. */
+    async arrived(u: Unanswered): Promise<Attempt | undefined | null> {
+      const { data, error } = await supabase!.from("athletes").select("updated_at").eq("id", u.id).maybeSingle();
+      return error ? null : arrivedOf(u, (data as { updated_at: string } | null)?.updated_at);
+    },
     async writeCurrent(again = false): Promise<SaveResult> {
       const profile = this.currentProfile;
       if (!profile) return { ok: false, message: "Nessuna scheda aperta." };
@@ -247,7 +253,22 @@ export const useAthletesStore = defineStore("athletes", {
       }
       // I metadati non contano come modifica (useDirtyState): aggiornarli prima dell'esito non
       // cambia lo stato "Modifiche non salvate" se il salvataggio fallisce.
-      const isNew = !this.currentId;
+      let isNew = !this.currentId;
+      let baseVersion = this.currentBaseVersion;
+      // Un «Salva» di prima puo' essere arrivato senza che si sapesse: allora si riparte da quello, e un atleta nuovo c'e' gia'.
+      const lost = this.unanswered?.id === profile.meta.athlete_id ? this.unanswered : null;
+      if (lost && supabase) {
+        const there = await this.arrived(lost);
+        if (there === null || this.currentProfile !== profile) return { ok: false, message: NOT_SAVED };
+        if (there && snapshotForCompare(there.sent) === snapshotForCompare(profile)) {
+          this.commitSaved(lost.id, there.version, there.sent);
+          return { ok: true, message: "Scheda salvata.", saved: { id: lost.id, before: lost.before, after: there.sent } };
+        }
+        if (there) {
+          isNew = false;
+          baseVersion = there.version;
+        }
+      }
       if (isNew) {
         if (!profile.meta.athlete_id) profile.meta.athlete_id = generateAthleteId(Object.keys(this.athletes));
         profile.meta.created_at = todayISO();
@@ -261,7 +282,14 @@ export const useAthletesStore = defineStore("athletes", {
       // Si salva con gare e rilevazioni in ordine di data. Quelle a schermo si riordinano a cose fatte (commitSaved):
       // prima, un salvataggio non riuscito metterebbe un'altra gara al posto di quella aperta.
       sortDatedLists(sent);
-      const saved = { id, before: isNew ? undefined : this.athletes[id], after: sent };
+      const saved = { id, before: lost ? lost.before : isNew ? undefined : this.athletes[id], after: sent };
+      /** Nessuna risposta: se la riga ha questa versione il salvataggio e' riuscito. Se no resta da capire al prossimo «Salva». */
+      const settle = async (): Promise<SaveResult> => {
+        this.unanswered = { id, before: saved.before, attempts: [...(lost?.attempts ?? []), { version: nowIso, sent }] };
+        if ((await this.arrived(this.unanswered))?.version !== nowIso) return { ok: false, message: NOT_SAVED };
+        this.commitSaved(id, nowIso, sent);
+        return { ok: true, message: "Scheda salvata.", saved };
+      };
 
       if (!this.dbAvailable || !supabase) {
         this.commitSaved(id, nowIso, sent);
@@ -272,7 +300,7 @@ export const useAthletesStore = defineStore("athletes", {
       // copia nell'elenco (non esiste un salvataggio locale).
       if (isNew) {
         const { error } = await supabase.from("athletes").insert({ id, data: sent, updated_at: nowIso });
-        if (error) return { ok: false, message: NOT_SAVED };
+        if (error) return settle();
         this.commitSaved(id, nowIso, sent);
         return { ok: true, message: "Scheda salvata.", saved };
       }
@@ -281,11 +309,10 @@ export const useAthletesStore = defineStore("athletes", {
       // all'ultimo salvataggio. Se un'altra sessione ha salvato nel frattempo non trova righe: il
       // coach viene avvisato invece di sovrascrivere (rischio del salvataggio dell'intero jsonb,
       // vedi limiti-roadmap.md).
-      const baseVersion = this.currentBaseVersion;
       const update = supabase.from("athletes").update({ data: sent, updated_at: nowIso }).eq("id", id);
       const conditionedUpdate = baseVersion ? update.eq("updated_at", baseVersion) : update;
       const { data: updatedRows, error } = await conditionedUpdate.select("updated_at");
-      if (error) return { ok: false, message: NOT_SAVED };
+      if (error) return settle();
       if (!updatedRows || updatedRows.length === 0) {
         // Puo' averla scritta l'atleta un attimo fa: se ha cambiato solo cose sue, si riparte da li'.
         if (baseVersion && !again && this.currentId === id) {
@@ -315,6 +342,7 @@ export const useAthletesStore = defineStore("athletes", {
       this.currentProfile.training_status.load_metrics_log = log;
       const id = this.currentId;
       if (!id || !this.dbAvailable || !supabase) return;
+      const wrote = writes;
 
       const { data: fetched, error: fetchError } = await supabase
         .from("athletes")
@@ -334,6 +362,7 @@ export const useAthletesStore = defineStore("athletes", {
         .eq("updated_at", row.updated_at)
         .select("updated_at");
       if (error || !updatedRows || updatedRows.length === 0) return;
+      if (wrote !== writes) return; // nel frattempo si e' salvato: questa e' la versione di prima
 
       writes++;
       const before = this.athletes[id], version = this.rowVersions[id];

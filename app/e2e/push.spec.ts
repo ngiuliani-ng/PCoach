@@ -67,6 +67,8 @@ test("riaprendo PCoach restano accese; se il server ha perso il dispositivo, lo 
 
 test("«Esci» le spegne: chi usa dopo il dispositivo non le riceve", async ({ page }) => {
   const s = await start(page);
+  const outs: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/auth/v1/logout") && r.method() === "POST") outs.push(new URL(r.url()).search); });
   await page.goto(PAGE);
   await box(page).check({ force: true });
   await expect.poll(() => devices(s).length).toBe(1);
@@ -74,6 +76,8 @@ test("«Esci» le spegne: chi usa dopo il dispositivo non le riceve", async ({ p
   await page.getByRole("button", { name: "Esci" }).click();
   await expect(page.getByRole("button", { name: "Accedi" })).toBeVisible();
   expect(devices(s)).toHaveLength(0);
+  // Gli altri dispositivi restano dentro (ADR 0107).
+  expect(outs).toEqual(["?scope=local"]);
   expect(await page.evaluate(() => localStorage.getItem("prova-push"))).toBeNull();
 });
 

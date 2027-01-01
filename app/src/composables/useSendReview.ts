@@ -6,7 +6,7 @@ import type { RemoteSnapshot } from "@shared/workouts/sync.ts";
 import type { Alignment } from "@shared/workouts/icuDiff.ts";
 import { buildReview, inOrder, reviewAfterFixes, reviewSignature, reviewWeeks, type Choice, type Review, type ReviewDecision, type ReviewRow } from "../domain/sendReview";
 import { eventOf } from "../domain/sendPlan";
-import { applyOperation, finishSend, previewWeek, writeToIntervals, type ApplyOp } from "../services/intervalsSync";
+import { applyOperation, finishSend, previewWeek, settleSend, writeToIntervals, type ApplyOp } from "../services/intervalsSync";
 import { absenceToSend, type AbsenceRow } from "@shared/workouts/absenceEvent.ts";
 import { dueIn, type RaceTask } from "@shared/workouts/raceEvent.ts";
 import { useAbsencesStore } from "../stores/absences";
@@ -40,6 +40,8 @@ export function useSendReview() {
     choices: {} as Record<string, Choice | undefined>,
     /** Fra la lettura e la conferma qualcosa e' cambiato: non e' partito nulla. */
     recheck: false,
+    /** Di un invio si e' persa la risposta: prima di riprovare si aspetta che il server abbia finito. */
+    settling: false,
     outcomes: {} as Record<string, RowOutcome>,
     /** Assenze da portare sul calendario, o da togliere (ADR 0097), con il loro esito. */
     absences: [] as AbsenceRow[],
@@ -211,6 +213,10 @@ export function useSendReview() {
   async function retry() {
     const ids = failed.value;
     if (state.phase !== "done" || (!ids.length && !failedAbsences.value.length && !failedRaces.value.length)) return;
+    state.phase = "checking";
+    state.settling = true;
+    await settleSend(sendId);
+    state.settling = false;
     if (!ids.length) {
       state.phase = "sending";
       await sendOthers();
@@ -219,7 +225,6 @@ export function useSendReview() {
       return;
     }
     request = { ...request!, only: ids, exact: true };
-    state.phase = "checking";
     const next = await read();
     if (!next) return;
     Object.assign(state, { ...next, choices: {} });

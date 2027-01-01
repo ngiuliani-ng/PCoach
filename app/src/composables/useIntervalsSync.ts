@@ -18,6 +18,12 @@ const keyStatus = reactive(new Map<string, IntervalsKeyStatus>());
 const entry = (athleteId: string, key: string) => `${athleteId} ${key}`;
 const inFlight = new Map<string, { key: string; done: Promise<void> }>();
 let debounceHandle: ReturnType<typeof setTimeout> | null = null;
+/** «Esci»: gli esiti hanno dentro le chiavi provate. */
+export function forgetKeys(): void {
+  if (debounceHandle) clearTimeout(debounceHandle);
+  debounceHandle = null;
+  keyStatus.clear();
+}
 
 export function useIntervalsSync() {
   const athletes = useAthletesStore();

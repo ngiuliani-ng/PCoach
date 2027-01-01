@@ -79,6 +79,15 @@ async function apply(andSend: boolean) {
     emit("close");
     return;
   }
+  // Senza averle rilette non si sa che cosa e' cambiato: non parte nulla, e lo si dice.
+  applying.value = true;
+  if (store.loadError) await store.reload();
+  applying.value = false;
+  if (store.loadError) {
+    showToast(`La settimana è ${props.undo ? "com'era" : "ridotta"}, ma non riesco a rileggere le sedute: non è partito nulla. Invia dalla Settimana.`, "error");
+    emit("close");
+    return;
+  }
   sending.value = true;
   await run({ athleteId: props.athleteId, from, to: end, approve: (props.undo ? undone : mine).changes.map((c) => c.old.id) });
 }

@@ -58,6 +58,12 @@ describe("sedute da decidere", () => {
 });
 
 describe("numero sul pulsante", () => {
+  it("una seduta senza la sua soglia non si conta: si sa anche prima di leggere Intervals.icu", () => {
+    const list = [w("corsa", { status: "draft" }), w("nuoto", { status: "draft", discipline: "swimming" })];
+    const r = pendingReview(list, {}, "2027-01-04", "2027-01-10", TODAY, undefined, { missing: ["swimming"], missingHr: [] });
+    expect([r.rows.map((x) => x.workoutId), r.holds.map((x) => [x.workoutId, x.reason])]).toEqual([["corsa"], [["nuoto", "blocked"]]]);
+    expect(pendingReview(list, {}, "2027-01-04", "2027-01-10", TODAY).rows).toHaveLength(2);
+  });
   const label = (list: SendableWorkout[], rows: SyncRow[] = []) => sendLabel(pendingReview(list, Object.fromEntries(rows.map((r) => [r.workout_id, r])), "2027-01-04", "2027-01-10", TODAY).rows);
   it("conta solo ciò che parte", () => {
     expect(label([w("a"), w("b", { needs_review: "Troppo lunga" }), w("c", { planned_date: "2027-01-05" })])).toBe("Invia");

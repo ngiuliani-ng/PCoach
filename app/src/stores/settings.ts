@@ -129,8 +129,7 @@ export const useSettingsStore = defineStore("settings", {
         supabase.from("app_settings").select(COLUMNS).eq("id", 1).maybeSingle(),
         supabase.rpc("claude_key_configured")
       ]);
-      // Senza una sessione il database non da' un errore ma nessuna riga: non vuol dire «mai salvate».
-      const failed = !!error || !!key.error || (!data && !(await supabase.auth.getSession()).data.session);
+      const failed = !!error || !!key.error;
       if (mine !== request) return;
       this.loading = false;
       if (failed) {

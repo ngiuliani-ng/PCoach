@@ -189,9 +189,9 @@ async function onDelete() {
 }
 const proposals = useProposalsStore();
 /** «Annulla»: le modifiche si possono rimettere finche' non se ne fanno altre. */
-const discarded = ref<{ id: string; profile: typeof athletes.currentProfile; version: string | null; /** Le richieste dell'atleta che conteneva. */ applied: typeof proposals.applied } | null>(null);
+const discarded = ref<{ id: string; profile: typeof athletes.currentProfile; version: string | null; unanswered: typeof athletes.unanswered; /** Le richieste dell'atleta che conteneva. */ applied: typeof proposals.applied } | null>(null);
 function onDiscard() {
-  discarded.value = { id: athletes.currentId!, profile: JSON.parse(JSON.stringify(athletes.currentProfile)), version: athletes.currentBaseVersion, applied: { ...proposals.applied } };
+  discarded.value = { id: athletes.currentId!, profile: JSON.parse(JSON.stringify(athletes.currentProfile)), version: athletes.currentBaseVersion, unanswered: athletes.unanswered, applied: { ...proposals.applied } };
   athletes.discardChanges();
 }
 function onRestore() {
@@ -199,6 +199,7 @@ function onRestore() {
     athletes.currentProfile = discarded.value.profile;
     // Erano modifiche a quella versione: se nel frattempo la scheda e' cambiata altrove, torna l'avviso e non si sovrascrive.
     athletes.currentBaseVersion = discarded.value.version;
+    athletes.unanswered = discarded.value.unanswered;
     Object.assign(proposals.applied, discarded.value.applied);
   }
   discarded.value = null;

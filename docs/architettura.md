@@ -190,7 +190,7 @@ AthleteEditor → store athletes.saveCurrent()
   → in caso di conflitto (nessuna riga aggiornata): avviso, nessuna sovrascrittura
   → in caso di errore: la scheda resta modificata, «Salva» resta attivo, l'elenco non cambia
 ```
-Il salvataggio scrive comunque l'intero blob `data`, ma l'update è condizionato al valore di `updated_at` noto al momento dell'apertura/ultimo salvataggio (controllo di concorrenza ottimistico). Se un'altra sessione ha salvato nel frattempo, l'update non trova righe da modificare e il coach viene avvisato del conflitto invece di sovrascrivere silenziosamente. Rischio residuo e mitigazione completa in [limiti-roadmap.md](limiti-roadmap.md).
+Il salvataggio scrive comunque l'intero blob `data`, ma l'update è condizionato al valore di `updated_at` noto al momento dell'apertura/ultimo salvataggio (controllo di concorrenza ottimistico). Se un'altra sessione ha salvato nel frattempo, l'update non trova righe da modificare e il coach viene avvisato del conflitto invece di sovrascrivere silenziosamente. Se la risposta di un salvataggio si perde, la stessa versione dice se era riuscito ([decisioni/0107](decisioni/0107-esci-da-un-dispositivo-e-correzioni.md)). Rischio residuo e mitigazione completa in [limiti-roadmap.md](limiti-roadmap.md).
 
 **Generazione e rigenerazione delle sedute**
 ```

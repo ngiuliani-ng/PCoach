@@ -46,6 +46,8 @@ const NOT_READ = "Non riesco a leggere i feedback: controlla la connessione e ri
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Salvataggi del testo partiti e non ancora finiti: l'approvazione li aspetta. */
 const writing = new Map<string, Promise<unknown>>();
+/** Letture partite e scritture finite: una risposta in ritardo non rimette cio' che c'era prima. */
+let reads = 0, writes = 0;
 /** Bozze per cui l'errore di salvataggio e' gia' stato mostrato: non si ripete a ogni nuovo tentativo. */
 const notified = new Set<string>();
 
@@ -76,6 +78,7 @@ export const useReviewsStore = defineStore("reviews", {
       this.loadError = "";
       if (!athleteId || !supabase) return;
       this.loading = true;
+      reads++;
       const { data, error } = await supabase.from("weekly_reviews").select(COLUMNS).eq("athlete_id", athleteId)
         .order("period_start", { ascending: false }).order("revision", { ascending: false }).limit(60);
       if (this.athleteId !== athleteId) return; // nel frattempo e' stato aperto un altro atleta
@@ -130,6 +133,7 @@ export const useReviewsStore = defineStore("reviews", {
         .eq("id", id).eq("status", row.status === "approved" ? "approved" : "draft").select("id, coach_text, coach_text_at"));
       writing.set(id, sent);
       const { data, error } = await sent;
+      writes++;
       if (writing.get(id) === sent) writing.delete(id);
       // Approvato o riscritto mentre si salvava: il campo non c'e' piu', e un testo vuoto non va salvato.
       if (this.texts[id] === undefined) return true;
@@ -142,7 +146,8 @@ export const useReviewsStore = defineStore("reviews", {
         return false;
       }
       const saved = (data ?? [])[0] as Pick<ReviewRecord, "coach_text" | "coach_text_at"> | undefined;
-      if (saved) Object.assign(row, saved);
+      // Nel frattempo l'elenco puo' essere stato riletto: si aggiorna la riga di adesso.
+      if (saved) Object.assign(this.reviews.find((r) => r.id === id) ?? row, saved);
       // Nuove battute durante il salvataggio: si risalva.
       if ((this.texts[id] ?? "") !== text) {
         this.unsavedText[id] = "pending";
@@ -183,10 +188,12 @@ export const useReviewsStore = defineStore("reviews", {
     },
     async refresh(): Promise<boolean> {
       if (!this.athleteId || !supabase) return true;
-      const id = this.athleteId;
+      const id = this.athleteId, mine = ++reads, wrote = writes;
       const { data, error } = await supabase.from("weekly_reviews").select(COLUMNS).eq("athlete_id", id)
         .order("period_start", { ascending: false }).order("revision", { ascending: false }).limit(60);
-      if (!error && this.athleteId === id) {
+      if (this.athleteId !== id || mine !== reads) return !error; // ne e' partita un'altra dopo
+      if (!error && wrote !== writes) return this.refresh();
+      if (!error) {
         this.loadError = "";
         this.setRows((data ?? []) as ReviewRecord[]);
       }
@@ -196,6 +203,7 @@ export const useReviewsStore = defineStore("reviews", {
       this.busy = key;
       try {
         const res = await action();
+        writes++;
         // Senza svuotare l'elenco: la pagina resta dov'e' e l'esito si vede dove si e' premuto (ADR 0088).
         if (!(await this.refresh())) this.loadError = NOT_READ;
         return res.ok ? { ok: true, message: success(res.data.status) } : { ok: false, message: res.code === "kept" ? keptMessage(res.error) : res.error };

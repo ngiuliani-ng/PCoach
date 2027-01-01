@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
 import { ChevronLeft, ChevronRight, Info } from "lucide-vue-next";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { pendingReview, sendLabel, toDecide } from "../../domain/sendReview";
+import { missingHrSports, missingThresholdSports } from "@shared/workouts/icuDiff.ts";
 import { dayText, hoursText, mainWork, minutesOf, offPlan } from "../../domain/sessionText";
 import { weekScale } from "../../domain/sessionShape";
 import { weekSpan } from "../../domain/squad";
@@ -129,7 +130,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 // ---------- Pulsante ----------
 const hasKey = computed(() => !!profile.value?.integrations?.intervals_icu_api_key?.trim());
-const pending = computed(() => pendingReview(store.workouts, store.syncRows, from.value, to.value, today.value).rows);
+/** Una soglia che manca si sa gia' da qui: le sue sedute non partono, e il pulsante non le promette. Senza chiave si approva e basta. */
+const planned = computed(() => pendingReview(store.workouts, store.syncRows, from.value, to.value, today.value, undefined,
+  hasKey.value ? { missing: missingThresholdSports(profile.value), missingHr: missingHrSports(profile.value) } : undefined));
+const pending = computed(() => planned.value.rows);
 /** Assenze e gare non ancora sul calendario, o ancora da togliere. */
 const waiting = computed(() => absences.absences.filter((a) => a.athlete_id === athletes.currentId && absenceToSend(a, today.value) && (a.pending_delete || (a.start_date <= to.value && a.end_date >= from.value))).length
   + races.tasksOf(athletes.currentId, today.value).filter((t) => dueIn(t, from.value, to.value)).length);
@@ -138,7 +142,8 @@ const toApprove = computed(() => pending.value.filter((r) => r.approve).map((r) 
 const label = computed(() => {
   if (hasKey.value) {
     const open = toDecide(store.workouts, store.syncRows, from.value, to.value, today.value).length;
-    return sendLabel(pending.value, waiting.value) ?? (open ? `${open} da decidere` : null);
+    const stopped = planned.value.holds.filter((h) => h.reason === "blocked").length;
+    return sendLabel(pending.value, waiting.value) ?? (open ? `${open} da decidere` : stopped ? (stopped === 1 ? "1 seduta ferma" : `${stopped} sedute ferme`) : null);
   }
   const drafts = toApprove.value.length;
   return drafts ? (drafts === 1 ? "Approva la seduta" : `Approva ${drafts} sedute`) : null;

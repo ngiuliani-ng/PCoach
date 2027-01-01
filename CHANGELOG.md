@@ -12,6 +12,41 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+Correzioni: una risposta che si perde, una pagina rimasta aperta e dati non riletti non fanno più perdere lavoro né dire cose non vere. I difetti dell'analisi iniziale rimasti a metà sono chiusi.
+
+### Modificato
+- «Esci» vale solo per il dispositivo dove si preme, per il coach e per gli atleti — uscendo dal telefono si usciva anche dal computer, con le modifiche a metà — docs: sicurezza, decisioni/0107.
+- Togliere una seduta segnata a mano toglie anche l'attività registrata su Intervals.icu — il carico contava un allenamento che in PCoach non c'era più — docs: design-ui, integrazioni, decisioni/0107.
+- Il pulsante della Settimana non conta le sedute a cui manca una soglia nella scheda, e se sono tutte così dice quante sono ferme — prometteva sedute che poi non partivano — docs: design-ui, decisioni/0107.
+
+### Corretto
+- Con l'accesso scaduto atleti, sedute, feedback e scheda aperta restano dove sono, e ciò che non si salva lo dice — spariva tutto, e una correzione al messaggio si perdeva senza un avviso — docs: sicurezza, decisioni/0107.
+- Un «Salva» di cui si perde la risposta risulta salvato se lo è — diceva «modificata altrove», e un atleta nuovo poteva non salvarsi più — docs: architettura, decisioni/0107.
+- «Riprova» dopo una caduta della rete aspetta che l'invio di prima sia finito, e due finestre non registrano due volte la stessa seduta a mano — l'atleta poteva trovarsi un doppione — docs: integrazioni, backend, decisioni/0107.
+- «Tieni quella di ora», scelto in «Solo la qualità», non compare più in «Solo i minuti» — lì la seduta sembrava tenuta, e invece cambiava — docs: nessuno.
+- Esc su una spiegazione o su una domanda chiude solo quella — si chiudeva anche la finestra sotto, con ciò che si era scritto, e «Claude a mano» rifaceva la domanda — docs: design-ui.
+- «Riduci la settimana» dal Feedback resta aperta finché non la chiude il coach, e se le sedute non si rileggono non invia e lo dice — spariva, o parlava di una modifica fatta altrove — docs: nessuno.
+- «Ripianifica più piano» al rientro chiede prima di salvare la scheda — Claude riceveva quella vecchia — docs: nessuno.
+- L'atleta con PCoach aperto a mezzanotte vede il giorno nuovo, e quando torna la rete si rilegge da solo — restava sul giorno prima — docs: nessuno.
+- Una seduta svolta prima del suo giorno dice se l'atleta ce l'ha ancora sul calendario, con «Decidi se toglierla» — restava lì, e nessuno lo diceva — docs: design-ui.
+- «Quale vale?» con le sedute non lette non cambia le zone, e quando scrive anche su Intervals.icu dice quante sedute sono da verificare — le segnava senza chiedere — docs: nessuno.
+- Aprendo il Feedback si rilegge, e se non riesce lo dice; una risposta in ritardo non copre una correzione appena salvata — con l'app aperta da giorni mancava l'ultimo — docs: nessuno.
+- «Apri le soglie» dalle scelte del piano apre lo sport con la soglia vecchia — apriva sempre la corsa — docs: nessuno.
+- Le Anomalie aspettano sedute, feedback e Impostazioni prima di dire che va tutto bene, e una seduta passata non risulta più da verificare — ci restava per sempre — docs: nessuno.
+- Gara A con un altro obiettivo: si legge che il carico cala lo stesso — diceva che il piano non ne teneva conto — docs: nessuno.
+- Una proposta di prima che non si riesce a chiudere, o a scartare, lo dice — ricompariva senza spiegazioni — docs: nessuno.
+- Nello Storico «Mai inviate» trova anche le bozze passate — la Settimana le chiamava già così — docs: nessuno.
+- Dopo un cambio di zone le sedute da segnare si ritrovano anche ricaricando la pagina — «Riprova» spariva — docs: nessuno.
+- Nella modifica di una seduta l'unità scelta segue il blocco spostato o duplicato — tornava ai minuti — docs: nessuno.
+- Un passo scritto male in una scheda vecchia, una chiave copiata con caratteri strani e un campo svuotato si riconoscono — sembravano a posto, o un problema di rete — docs: nessuno.
+- Con la chiave di Intervals.icu in modifica, nella Scheda restano le gare da togliere dal calendario — vale quella salvata — docs: nessuno.
+
+### Sicurezza
+- Cambiare la password fa uscire gli altri dispositivi; le chiavi di Intervals.icu provate si tolgono dalla memoria con «Esci» — serve un modo per chiudere un telefono perso, adesso che «Esci» vale per uno solo — docs: sicurezza, decisioni/0107.
+
+### Interno
+- `recovery.spec.ts` prova risposte perse, pagine rimaste aperte e dati non riletti; il database finto degli store sa perdere una risposta — docs: sviluppo-deploy.
+
 ## [2.0.0] — 2027-01-01
 
 C'è una sola interfaccia: quella di prima e il suo interruttore non ci sono più, e le funzioni che aveva solo lei sono nelle pagine di adesso.

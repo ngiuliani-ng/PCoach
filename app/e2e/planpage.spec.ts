@@ -303,6 +303,14 @@ test("Claude a mano: si copia la richiesta e si incolla la risposta", async ({ p
   await expect(box).toHaveValue("non è una risposta");
   // Esc chiede, e la risposta incollata si ritrova anche tornando da un'altra pagina.
   await page.keyboard.press("Escape");
+  const question = page.getByRole("alertdialog");
+  await expect(question).toBeVisible();
+  // Un altro Esc chiude la domanda, e non la riapre.
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await page.waitForTimeout(200);
+  await expect(question).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Continua", exact: true }).click();
   await expect(box).toHaveValue("non è una risposta");
   await page.goto("./#/");
@@ -441,6 +449,27 @@ test("«Solo la qualità»: si leggono le sedute riscritte e se ne può lasciare
   await expect(page).toHaveURL(/settimana=2026-10-19$/);
   expect(s.tables.workouts.find((w) => w.planned_date === "2026-10-20")).toMatchObject({ title: "Soglia 5 × 6'", discipline: "running" });
   expect(s.applyCalls).toEqual([]);
+});
+
+test("«Tieni quella di ora» scelto in «Solo la qualità» non passa a «Solo i minuti»", async ({ page }) => {
+  const s = planState();
+  s.tables.workouts = s.tables.workouts.filter((w) => w.planned_date !== "2026-10-25");
+  s.claudeResponse = { workouts: [{ n: 2, title: "Bici 5 × 6'", objective: "Alza la soglia.", notes: "Costante", steps: [
+    { kind: "step", role: "warmup", duration_sec: 900, zone: "Z2" }, { kind: "repeat", count: 5, steps: [{ kind: "step", role: "work", duration_sec: 360, zone: "Z4" }, { kind: "step", role: "recovery", duration_sec: 120, zone: "Z1" }] }, { kind: "step", role: "cooldown", duration_sec: 600, zone: "Z1" }] }] };
+  await open(page, s);
+  await page.getByRole("radio", { name: "Solo la qualità" }).check({ force: true });
+  await main(page).click();
+  await openSession(page, "Bici 5 × 6'");
+  await session(page).getByRole("button", { name: "Tieni quella di ora" }).click();
+  await openWeek(page, "2026-10-19");
+  const ride = row(page, "Bici con salite medie");
+  await expect(ride).toContainText("resta quella di ora");
+  await page.getByRole("button", { name: "Cambia le scelte" }).click();
+  await page.getByRole("radio", { name: "Solo i minuti" }).check({ force: true });
+  await main(page).click();
+  await openWeek(page, "2026-10-19");
+  await expect(ride).toContainText("era 2 h 15");
+  await expect(ride).not.toContainText("resta");
 });
 
 test("senza un piano si genera: dalla pagina vuota alle scelte, e «indietro» torna lì", async ({ page }) => {

@@ -107,7 +107,8 @@ export const useAuthStore = defineStore("auth", {
     },
     async signOut() {
       if (!supabase) return;
-      await supabase.auth.signOut();
+      // Solo da questo dispositivo: uscendo dal telefono il computer resta dentro (ADR 0107).
+      await supabase.auth.signOut({ scope: "local" });
       owner = null;
       asked++;
       remember(null);

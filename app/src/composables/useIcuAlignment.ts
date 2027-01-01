@@ -148,6 +148,20 @@ export function useIcuAlignment() {
     const write = new Set(list.filter((d) => !mine.includes(d) && d.pcoach !== null).map((d) => d.value));
     const zones = mine.find(isZones);
     if (zones && sport !== "swimming") {
+      // Senza le sedute l'avviso direbbe che non ce n'e' nessuna da verificare.
+      if (!workouts.isLoadedFor(id)) {
+        busy.value = true;
+        try { await workouts.load(id); } finally { busy.value = false; }
+        if (athletes.currentId !== id) return false;
+        if (athletes.isDirty) {
+          showToast("Salva o annulla prima le modifiche della scheda.", "error");
+          return false;
+        }
+      }
+      if (!workouts.isLoadedFor(id)) {
+        showToast("Adesso non riesco a leggere le sedute, e cambiando le zone alcune vanno ricontrollate. Riprova.", "error");
+        return false;
+      }
       // Con un piano in corso le sedute da svolgere tornano da verificare: l'avviso e' nella conferma.
       const change = { discipline: sport, from: Number.parseInt(zones.pcoach!) as 5 | 7, to: zones.take as 5 | 7 };
       const warning = zoneChange.warningFor([change]);
@@ -157,6 +171,7 @@ export function useIcuAlignment() {
     // Durante il salvataggio il coach puo' aprire un altro atleta: si lavora su questo fino in fondo.
     const read = icu.value;
     busy.value = true;
+    let marked = "";
     try {
       if (mine.length) {
         // L'FTP sui rulli era uguale: segue quello nuovo anche su Intervals.icu. Senza un FTP di prima non si e' confrontato.
@@ -165,11 +180,12 @@ export function useIcuAlignment() {
         const out = await zoneChange.saveProfile(true);
         if (!out.ok) { showResultToast(out); return false; }
         if (!write.size) showResultToast(out);
+        marked = out.message.replace(/^Scheda salvata\.\s*/, "");
       }
       const now = (read ? icuDiffs(athletes.athletes[id], read, settings.savedZoneModels) : []).filter((d) => d.discipline === sport && write.has(d.value) && d.pcoach !== null);
       if (!write.size) return true;
       const problem = now.length ? await writeToIntervals(id, now) : null;
-      showToast(problem ?? (mine.length ? "Scheda e Intervals.icu aggiornati." : "Intervals.icu aggiornato."), problem ? "error" : "info");
+      showToast(problem ?? (mine.length ? `Scheda e Intervals.icu aggiornati. ${marked}`.trim() : "Intervals.icu aggiornato."), problem ? "error" : "info");
       return !problem;
     } finally {
       busy.value = false;

@@ -37,7 +37,7 @@ describe("soglie vecchie (ADR 0076)", () => {
   };
   it("avvisa oltre 120 giorni solo con qualita' recente o in programma", () => {
     const quality = [run("q", "2026-10-06", 40, 4)];
-    expect(oldThresholds(profile("2026-04-10"), quality, TODAY)).toBe("Soglia di corsa di 6 mesi fa");
+    expect(oldThresholds(profile("2026-04-10"), quality, TODAY)).toEqual({ text: "Soglia di corsa di 6 mesi fa", sport: "running" });
     expect(oldThresholds(profile("2026-06-12"), quality, TODAY)).toBeNull(); // 120 giorni esatti
     expect(oldThresholds(profile("2026-04-10"), [run("facile", "2026-10-06", 40, 2)], TODAY)).toBeNull();
     expect(oldThresholds(profile("2026-04-10"), [run("vecchia", "2026-09-01", 40, 4)], TODAY)).toBeNull();

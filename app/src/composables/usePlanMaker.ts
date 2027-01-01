@@ -258,8 +258,8 @@ export function usePlanMaker(input: PlanMakerInput) {
     // Una proposta che parte da una data ormai passata non si riprende: applicarla sostituirebbe
     // sedute dei giorni trascorsi senza attivita' registrata.
     for (const old of found.open.filter((r) => answered(r) && r.from_date < today)) {
-      await store.discardGeneration(old.id);
-      showToast(`La proposta ${fromTo(old.created_at.slice(0, 10), "del", true)} partiva ${fromTo(old.from_date, "dal")}, una data già passata: è stata scartata.`);
+      const gone = await store.discardGeneration(old.id);
+      showToast(`La proposta ${fromTo(old.created_at.slice(0, 10), "del", true)} partiva ${fromTo(old.from_date, "dal")}, una data già passata: ${gone ? "è stata scartata" : "non si può più applicare, ma non sono riuscito a scartarla. Ci riprovo la prossima volta"}.`, gone ? "info" : "error");
     }
     const full = new Map(found.open.map((r) => [r.id, r]));
     const now = currentRequest(found.recent.map((r) => ({ ...r, answered: full.has(r.id) && answered(full.get(r.id)!) })), today, Date.now());
@@ -667,7 +667,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     }
     if (!(await store.saveGenerationResult(generation, { raw_response: text, proposal: raw }))) showToast("La proposta non si è salvata: applicala adesso, o controlla la connessione.", "error");
     // Quella nuova prende il posto delle altre: non devono ricomparire dopo.
-    await store.closeOlderGenerations(id, generation);
+    if (!(await store.closeOlderGenerations(id, generation))) showToast("Non sono riuscito a chiudere la proposta di prima: può ricomparire quando chiudi questa. Lì la puoi scartare.", "error");
     if (generationId.value !== generation) return;
     forgetChoices(id, input.kind);
     delete requests.pasted[generation];

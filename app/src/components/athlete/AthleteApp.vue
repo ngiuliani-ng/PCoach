@@ -7,6 +7,7 @@ import { CalendarDays, CircleAlert, Clock, Flag, MessageSquare, UserRound } from
 import { CONSENT_VERSION } from "@shared/access/invite.ts";
 import { ownSignOut } from "../../composables/useOwnSignOut";
 import { claimPush } from "../../composables/usePush";
+import { useToday } from "../../composables/useToday";
 import { longDay } from "../../domain/ownSession";
 import { useAuthStore } from "../../stores/auth";
 import { useOwnStore } from "../../stores/own";
@@ -33,8 +34,11 @@ const again = () => {
   void auth.readRole();
   if (agreed.value) void own.again();
 };
-/** Tornata la rete, parte subito cio' che aspettava. */
-const back = () => { if (agreed.value && own.queue.length) void own.load(); };
+/** Tornata la rete, parte subito cio' che aspettava, e si rilegge cio' che non si era letto. */
+const back = () => { if (agreed.value && (own.queue.length || own.error)) void own.load(); };
+// Passata la mezzanotte la seduta di oggi e' un'altra, anche se l'app e' rimasta aperta.
+const today = useToday();
+watch(today, () => { if (agreed.value) void own.load(); });
 // Sul computer la finestra puo' restare in vista tutta la notte: tornandoci arriva solo il fuoco.
 onMounted(() => { document.addEventListener("visibilitychange", again); window.addEventListener("focus", again); window.addEventListener("online", back); });
 onBeforeUnmount(() => { document.removeEventListener("visibilitychange", again); window.removeEventListener("focus", again); window.removeEventListener("online", back); own.forget(); });

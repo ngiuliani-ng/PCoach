@@ -23,7 +23,7 @@ import ReduceWeekDialog from "./ReduceWeekDialog.vue";
 import LoadError from "../ui/LoadError.vue";
 import PopMenu from "../ui/PopMenu.vue";
 
-const emit = defineEmits<{ (e: "go-profile", section: string): void }>();
+const emit = defineEmits<{ (e: "go-profile", section: string, sport?: string): void }>();
 
 const store = useWorkoutsStore();
 const athletes = useAthletesStore();
@@ -133,7 +133,7 @@ async function approveWeek(ids: string[]) {
 </script>
 
 <template>
-  <PlanPage v-if="planKind" :key="planKind" :kind="planKind" :from="replanFrom" @close="dialogLayer.close()" @applied="onApplied" @go-profile="emit('go-profile', $event)" />
+  <PlanPage v-if="planKind" :key="planKind" :kind="planKind" :from="replanFrom" @close="dialogLayer.close()" @applied="onApplied" @go-profile="(section, sport) => emit('go-profile', section, sport)" />
   <template v-else>
     <LoadError v-if="store.loadError" :text="store.loadError" :busy="store.loading" @retry="store.reload()" />
     <p v-else-if="!store.isLoadedFor(athleteId)" class="nx-empty" role="status">Carico le sedute…</p>

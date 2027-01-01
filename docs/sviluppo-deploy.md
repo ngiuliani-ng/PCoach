@@ -31,7 +31,7 @@ Rigenera `app/src/schema/types.generated.ts` da `app/src/schema/athlete_profile.
 npm run test
 ```
 
-Esegue Vitest (`vitest run`) sui file `src/**/*.test.ts`: 1035 test in 89 file al 1° gennaio 2027. Il dettaglio per file lo dà `npx vitest run --reporter=verbose`. Coprono:
+Esegue Vitest (`vitest run`) sui file `src/**/*.test.ts`: 1062 test in 92 file al 1° gennaio 2027. Il dettaglio per file lo dà `npx vitest run --reporter=verbose`. Coprono:
 - domini puri delle sedute e del feedback, compresi i moduli condivisi con le Edge Function: calendario, struttura, conversione per Intervals.icu, zone e soglie, pipeline del feedback;
 - minuti di ogni settimana, livello proposto e riallineamento delle sedute;
 - scelta della qualità (metodologia, gara, ultime sedute) e «Ripianifica» solo i minuti o solo la qualità;
@@ -66,10 +66,11 @@ Playwright (`playwright.config.ts`, cartella `app/e2e/`) avvia Vite sulla porta 
 
 Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata al 10 ottobre 2026 con `page.clock`.
 
-778 test, ognuno su un progetto desktop e uno mobile (1556 in tutto al 1° gennaio 2027), in ventisei file:
+793 test, ognuno su un progetto desktop e uno mobile (1586 in tutto al 1° gennaio 2027), in ventisette file:
 - `plan.spec.ts`: che cosa fa il piano: una sostituta che non parte, minuti, qualità e fasi che arrivano a Claude e si salvano, sedute bloccate o cambiate dopo la richiesta, dati non letti; e nella seduta watt, passo, svolta a mano, RPE e attività scelte;
 - `navigation.spec.ts`: salvataggi non riusciti, uscite con modifiche da salvare, bozza di un nuovo atleta, messaggi e cursore dell'ingresso;
 - `trust.spec.ts`: stati veri e lavoro che non si perde ([decisioni/0088](decisioni/0088-stati-veri-e-niente-lavoro-perso.md)): seduta cambiata dall'atleta durante l'invio, messaggio fermo mentre Claude riscrive, scelte di «Ripianifica» che si ritrovano, letture fallite;
+- `recovery.spec.ts`: ciò che succede quando qualcosa va storto a metà ([decisioni/0107](decisioni/0107-esci-da-un-dispositivo-e-correzioni.md)): risposte perse, pagine rimaste aperte, dati non riletti, finestre che restano;
 - `calendar-truth.spec.ts`: ciò che l'atleta aveva sul calendario ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)): sedute rimaste più avanti da decidere, attività corretta, «ricontrolla» alla conferma, un invio alla volta, chiave fuori dal file esportato;
 - `coherence.spec.ts`: doppio clic su «Genera la proposta», schema di carico non riconosciuto, generazione con modifiche non salvate, fuso non valido, sistema di zone nella Scheda, nell'editor e nelle Impostazioni;
 - `profile.spec.ts`: campi che non si vedono e che un salvataggio conserva, rilevazioni e gare in ordine di data;

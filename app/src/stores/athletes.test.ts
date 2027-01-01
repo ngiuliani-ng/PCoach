@@ -80,6 +80,185 @@ describe("salvataggio della scheda (ADR 0095)", () => {
     expect(s.isDirty).toBe(false);
   });
 
+  it("accesso scaduto: nessuna riga non vuol dire nessun atleta, e le modifiche restano", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "da non perdere";
+    db.signedIn = false;
+    await s.loadAthletesFromSupabase();
+    expect(Object.keys(s.athletes)).toEqual(["A", "B"]);
+    expect(s.currentId).toBe("A");
+    expect(s.currentProfile!.notes_free_text).toBe("da non perdere");
+    db.signedIn = true;
+    await s.loadAthletesFromSupabase();
+    expect((await s.saveCurrent()).ok).toBe(true);
+    expect(row("A").notes_free_text).toBe("da non perdere");
+  });
+
+  it("la risposta di «Salva» si perde, ma la scheda è scritta: risulta salvata", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "uno";
+    db.lost = true;
+    const r = await s.saveCurrent();
+    expect(r.ok).toBe(true);
+    expect(r.saved?.before?.notes_free_text ?? "").toBe("");
+    expect(s.isDirty).toBe(false);
+  });
+
+  it("senza rete anche dopo: il «Salva» che segue riparte da ciò che era arrivato, e sa com'era prima", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "uno";
+    db.lost = true;
+    const read = vi.spyOn(s, "arrived").mockResolvedValueOnce(null);
+    expect((await s.saveCurrent()).ok).toBe(false);
+    db.lost = false;
+    // La rilettura di ogni 15 secondi la vede: non l'ha scritta un altro.
+    await s.loadAthletesFromSupabase();
+    expect(s.hasRemoteUpdate).toBe(false);
+    expect(s.isDirty).toBe(true);
+    s.currentProfile!.notes_free_text = "due";
+    const r = await s.saveCurrent();
+    expect(r).toMatchObject({ ok: true });
+    expect(r.saved?.before?.notes_free_text ?? "").toBe("");
+    expect(row("A").notes_free_text).toBe("due");
+    read.mockRestore();
+  });
+
+  it("un atleta nuovo scritto senza risposta si salva al secondo tentativo, una volta sola", async () => {
+    const s = useAthletesStore();
+    s.newAthlete();
+    s.currentProfile!.identity.nome = "Carla";
+    db.lost = true;
+    const read = vi.spyOn(s, "arrived").mockResolvedValueOnce(null);
+    expect((await s.saveCurrent()).ok).toBe(false);
+    expect(s.currentId).toBeNull();
+    db.lost = false;
+    s.currentProfile!.identity.cognome = "Neri";
+    const r = await s.saveCurrent();
+    expect(r.ok).toBe(true);
+    expect(r.saved).not.toHaveProperty("before.identity");
+    expect(db.rows.athletes).toHaveLength(3);
+    expect(row(s.currentId!).identity.cognome).toBe("Neri");
+    read.mockRestore();
+  });
+
+  it("due «Salva» senza risposta di fila: al terzo l'atleta nuovo si salva, una volta sola", async () => {
+    const s = useAthletesStore();
+    s.newAthlete();
+    s.currentProfile!.identity.nome = "Carla";
+    db.lost = true;
+    const read = vi.spyOn(s, "arrived").mockResolvedValueOnce(null);
+    expect((await s.saveCurrent()).ok).toBe(false);
+    db.lost = false;
+    // Il primo era arrivato; il secondo cade prima di scrivere.
+    s.currentProfile!.identity.cognome = "Neri";
+    read.mockImplementationOnce(async (u) => { db.down.add("athletes"); return u.attempts[0]; });
+    expect((await s.saveCurrent()).ok).toBe(false);
+    // La pagina del nuovo atleta resta aperta: vale finche' non ha un salvataggio riuscito.
+    expect([s.isDirty, s.currentId]).toEqual([true, null]);
+    db.down.clear();
+    const r = await s.saveCurrent();
+    expect(r.ok).toBe(true);
+    expect(r.saved?.before).toBeUndefined();
+    expect([db.rows.athletes.length, row(s.currentId!).identity.cognome]).toEqual([3, "Neri"]);
+    read.mockRestore();
+  });
+
+  it("«Annulla» dopo un «Salva» arrivato senza risposta: la scheda dice che ce n'è una più recente", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "sbagliata";
+    db.lost = true;
+    const read = vi.spyOn(s, "arrived").mockResolvedValueOnce(null);
+    await s.saveCurrent();
+    db.lost = false;
+    s.discardChanges();
+    await s.loadAthletesFromSupabase();
+    expect([s.currentProfile!.notes_free_text ?? "", s.hasRemoteUpdate]).toEqual(["", true]);
+    read.mockRestore();
+  });
+
+  it("un secondo «Salva» senza altre modifiche riconosce il primo, e dice ancora com'era prima", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "uno";
+    db.lost = true;
+    const read = vi.spyOn(s, "arrived").mockResolvedValueOnce(null);
+    await s.saveCurrent();
+    db.lost = false;
+    const wrote = db.writes.length;
+    const r = await s.saveCurrent();
+    expect([r.ok, r.saved?.before?.notes_free_text ?? "", r.saved?.after.notes_free_text]).toEqual([true, "", "uno"]);
+    expect([db.writes.length, s.isDirty]).toEqual([wrote, false]);
+    read.mockRestore();
+  });
+
+  it("arrivato senza risposta e poi rimesso com'era: resta da salvare, e salvando torna quello", async () => {
+    const s = useAthletesStore();
+    const was = s.currentProfile!.notes_free_text;
+    s.currentProfile!.notes_free_text = "uno";
+    db.lost = true;
+    const read = vi.spyOn(s, "arrived").mockResolvedValueOnce(null);
+    await s.saveCurrent();
+    db.lost = false;
+    await s.loadAthletesFromSupabase();
+    s.currentProfile!.notes_free_text = was;
+    expect([s.isDirty, s.hasRemoteUpdate]).toEqual([true, false]);
+    expect((await s.saveCurrent()).ok).toBe(true);
+    expect([row("A").notes_free_text ?? "", s.isDirty]).toEqual([was ?? "", false]);
+    read.mockRestore();
+  });
+
+  it("senza risposta, e intanto modificata altrove: «Ricarica» chiude la faccenda", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "uno";
+    db.down.add("athletes");
+    expect((await s.saveCurrent()).ok).toBe(false);
+    db.down.clear();
+    const other = db.rows.athletes.find((r) => r.id === "A")!;
+    Object.assign(other, { updated_at: "2030-01-01T00:00:00Z", data: { ...(other.data as object), notes_free_text: "di un altro" } });
+    expect((await s.saveCurrent()).message).toContain("modificata altrove");
+    expect(s.hasRemoteUpdate).toBe(true);
+    s.reloadCurrentFromRemote();
+    expect([s.currentProfile!.notes_free_text, s.isDirty]).toEqual(["di un altro", false]);
+  });
+
+  it("«Annulla» e poi «Rimetti» dopo un «Salva» arrivato senza risposta: si salva", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "uno";
+    db.lost = true;
+    const read = vi.spyOn(s, "arrived").mockResolvedValueOnce(null);
+    await s.saveCurrent();
+    db.lost = false;
+    const kept = { profile: JSON.parse(JSON.stringify(s.currentProfile)), version: s.currentBaseVersion, unanswered: s.unanswered };
+    s.discardChanges();
+    expect(s.isDirty).toBe(false);
+    Object.assign(s, { currentProfile: kept.profile, currentBaseVersion: kept.version, unanswered: kept.unanswered });
+    s.currentProfile!.notes_free_text = "due";
+    expect((await s.saveCurrent()).ok).toBe(true);
+    expect(row("A").notes_free_text).toBe("due");
+    read.mockRestore();
+  });
+
+  it("«Salva» ad accesso scaduto non dice che la scheda è stata modificata altrove", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "uno";
+    db.signedIn = false;
+    expect((await s.saveCurrent()).message).toContain("il server non ha risposto");
+    db.signedIn = true;
+    expect((await s.saveCurrent()).ok).toBe(true);
+  });
+
+  it("il carico arrivato dopo un «Salva» non riporta la scheda di prima", async () => {
+    const s = useAthletesStore();
+    const free = hold();
+    const load = s.syncLoadMetrics([{ date: "2027-01-01", ctl: 40, atl: 50 }] as never);
+    await new Promise((r) => setTimeout(r));
+    s.currentProfile!.notes_free_text = "dopo";
+    s.commitSaved("A", "2027-01-02T09:00:00Z", JSON.parse(JSON.stringify(s.currentProfile)));
+    free();
+    await load;
+    expect(s.athletes.A.notes_free_text).toBe("dopo");
+    expect(s.hasRemoteUpdate).toBe(false);
+  });
+
   it("un valore tolto e rimesso non è una modifica, qualunque sia l'ordine delle chiavi", () => {
     const s = useAthletesStore();
     const race = s.currentProfile!.goals.target_events![0] as Record<string, unknown>;

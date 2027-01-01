@@ -35,6 +35,8 @@ export async function refreshFromIntervalsIcu(
   const allowed = await mayRead(athleteId);
   if (allowed !== "yes") return { ok: false, reason: allowed };
 
+  // Una chiave ha solo caratteri semplici: con altri (i puntini di un testo copiato) non si puo' neanche chiedere.
+  if (/[^\x21-\x7e]/.test(apiKey)) return { ok: false, reason: "invalid" };
   try {
     const auth = "Basic " + btoa("API_KEY:" + apiKey);
     const [wellnessRes, activitiesRes] = await Promise.all([

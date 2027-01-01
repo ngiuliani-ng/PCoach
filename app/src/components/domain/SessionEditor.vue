@@ -2,7 +2,7 @@
 // Modifica completa di una seduta (ADR 0092): si tocca un blocco nel disegno e si cambia quello. Ogni modifica si salva
 // da sola in PCoach, e l'atleta non riceve nulla senza il riepilogo. Con un errore la modifica non si salva finche' non e'
 // corretta, e uscendo la pagina lo chiede.
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, toRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from "vue-router";
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, CircleAlert, Copy, Info, Minus, Plus, Repeat, Undo2 } from "lucide-vue-next";
 import { DISCIPLINES, STEP_ROLES, allowsSweetSpot, blockSeconds, contentOf, stepSeconds, validateWorkout, workoutDistance, zoneLabel, type Discipline, type StepRole, type WorkoutContent, type WorkoutStructure } from "@shared/workouts/structure.ts";
@@ -262,9 +262,21 @@ function setCue(value: string) { if (value.trim()) step.value!.cue = value; else
 const buttons = ref<HTMLElement | null>(null);
 /** Un'azione che sposta la scelta: si apre il blocco giusto e il fuoco lo segue. */
 async function act(change: (s: WorkoutStructure, k: string) => string) {
-  if (!draft.structure) return;
+  const s = draft.structure;
+  if (!s) return;
+  // L'unita' scelta segue il suo blocco, che puo' avere un altro posto.
+  const chosen = new Map(Object.keys(units).map((k) => [toRaw(stepAt(s, k)?.step), units[k]]));
+  const to = change(s, key.value);
   for (const k of Object.keys(units)) delete units[k];
-  select(change(draft.structure, key.value));
+  for (const k of blockKeys(s)) {
+    const u = chosen.get(toRaw(stepAt(s, k)!.step));
+    if (u) units[k] = u;
+  }
+  if (change === duplicateBlock) {
+    const i = Number(to.split(".")[0]);
+    for (const k of blockKeys(s)) if (Number(k.split(".")[0]) === i - 1 && units[k]) units[k.replace(/^\d+/, String(i))] = units[k];
+  }
+  select(to);
   await nextTick();
   focusBlock();
 }
