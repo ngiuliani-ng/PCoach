@@ -7,7 +7,7 @@ import { planState } from "./planState";
 import { seasonState } from "./seasonState";
 import { squadState } from "./squadState";
 import { livedWeek } from "./weekState";
-import { ownEmpty, ownState } from "./ownState";
+import { ASKED, ownCardState, ownEmpty, ownState } from "./ownState";
 import { illState, reportRow, reportState, RUN, SWIM } from "./reportState";
 
 export type Screen = { name: string; url: (s: MockState) => string; prep?: (page: Page) => Promise<void>; state?: (s: MockState) => void; noSession?: boolean; next?: boolean;
@@ -30,6 +30,11 @@ const season = (s: MockState) => { Object.assign(s, seasonState()); };
 const plan = (s: MockState) => { Object.assign(s, planState()); };
 /** Una gara da mandare, una spostata dopo l'invio, una tolta dalla scheda, e due scritte dall'atleta. */
 const told = (s: MockState) => { Object.assign(s, reportState((x) => { x.tables.athlete_reports = [reportRow(x, [RUN, SWIM], { to_day: "2026-10-13" })]; })); };
+/** L'atleta ha chiesto cinque cose, e il coach deve ancora rispondere. */
+const asking = (s: MockState) => { ownCardState(s); s.who = "coach"; };
+/** Il coach ha risposto a tre: due da leggere bene, una no. */
+const answered = (s: MockState) => { ownCardState(s); for (const [i, state] of [[0, "accepted"], [2, "accepted"], [4, "refused"]] as const) s.tables.athlete_proposals[i].state = state; };
+const openAsk = (button: string, then?: (p: Page) => Promise<void>) => async (p: Page) => { await p.getByRole("button", { name: button, exact: true }).click(); await expect(p.getByRole("dialog")).toBeVisible(); await then?.(p); };
 const ill = (s: MockState) => { Object.assign(s, illState()); };
 /** L'atleta ha scritto ieri, e il coach ha risposto a un'altra. */
 const said = (s: MockState) => {
@@ -294,6 +299,17 @@ export const ALL_SCREENS: Screen[] = [
   { name: "Atleta, sta male con gli errori", url: () => "./#/", state: ownState, next: true, prep: async (p) => { await p.getByRole("button", { name: "Male" }).click(); await p.getByRole("button", { name: "Invia al coach" }).click(); await expect(p.getByText("Scegli sì o no.")).toBeVisible(); } },
   { name: "Atleta, non riesco per più giorni", url: () => "./#/", state: ownState, next: true, prep: async (p) => { await p.getByRole("button", { name: "Non riesco" }).click(); await p.getByLabel("Più giorni").check({ force: true }); await expect(p.getByLabel("Fino al")).toBeVisible(); } },
   { name: "Atleta, l'ho fatta senza orologio", url: () => "./#/", state: ownState, next: true, prep: async (p) => { await p.getByRole("button", { name: "L'ho fatta" }).click(); await p.getByLabel("L'ho fatta senza orologio").check({ force: true }); await p.getByRole("button", { name: "Invia al coach" }).click(); await expect(p.getByText("Scegli un numero da 1 a 10.")).toBeVisible(); } },
+  // «I tuoi dati», le proposte e il carico (ADR 0104).
+  { name: "Atleta, i tuoi dati con le richieste", url: () => "./#/tu", state: ownCardState, next: true, prep: async (p) => { await expect(p.getByText("Hai chiesto di toglierla")).toBeVisible(); await openAllSections(p); } },
+  { name: "Atleta, è tutto giusto", url: () => "./#/tu?controllo=1", state: ownState, next: true, prep: async (p) => { await expect(p.getByRole("heading", { name: "È tutto giusto?" })).toBeVisible(); } },
+  { name: "Atleta, le risposte del coach", url: () => "./#/", state: answered, next: true, prep: async (p) => { await expect(p.getByText("I tuoi giorni sono aggiornati.")).toBeVisible(); await p.locator(".nx-own-load summary").click(); } },
+  { name: "Atleta, cambia il nome", url: () => "./#/tu", state: ownCardState, next: true, prep: openAsk("Nome", async (p) => { await p.getByRole("dialog").getByLabel("Nome", { exact: true }).fill(""); await p.getByRole("dialog").getByRole("button", { name: "Salva" }).click(); }) },
+  { name: "Atleta, età e sesso", url: () => "./#/tu", state: ownCardState, next: true, prep: openAsk("Età e sesso") },
+  { name: "Atleta, chiedi altri giorni", url: () => "./#/tu", state: ownCardState, next: true, prep: openAsk("Giorni") },
+  { name: "Atleta, da sapere", url: () => "./#/tu", state: ownCardState, next: true, prep: openAsk("Da sapere") },
+  { name: "Atleta, gara nuova con gli errori", url: () => "./#/tu", state: ownCardState, next: true, prep: openAsk("Aggiungi una gara", async (p) => { await p.getByRole("button", { name: "Invia al coach" }).click(); await expect(p.getByText("Serve il nome.")).toBeVisible(); }) },
+  ...([["giorni", "giorni"], ["da sapere", "sapere"], ["gara cambiata", `proposta-${ASKED.race}`], ["gara da togliere", `proposta-${ASKED.gone}`], ["gara nuova", `proposta-${ASKED.added}`]] as const).map(([name, part]) => (
+    { name: `Scheda, l'atleta chiede: ${name}`, url: () => `${A}/profilo?parte=${part}`, state: asking, next: true, prep: async (p: Page) => { await expect(p.getByRole("group", { name: "Richiesta dell'atleta" })).toBeVisible(); } })),
   // Le segnalazioni, dal coach (ADR 0103).
   { name: "Squadra, chi non riesce", url: () => "./#/", state: told, next: true, prep: async (p) => { await expect(p.locator(".nx-first", { hasText: "Non riesce" })).toBeVisible(); } },
   { name: "Seduta, rispondi all'atleta", url: () => `${A}/piano?settimana=2026-10-05&seduta=${RUN}`, state: told, next: true, prep: async (p) => { await expect(p.getByRole("region", { name: "Rispondi a Giulia" })).toBeVisible(); } },

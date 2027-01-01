@@ -65,7 +65,7 @@ export default defineConfig({
       manifest: {
         name: 'PCoach',
         short_name: 'PCoach',
-        description: 'Strumento di lavoro per il coach: schede atleti, piani di allenamento e feedback settimanali.',
+        description: 'Allenamenti, settimane e messaggi, fra il coach e i suoi atleti.',
         theme_color: '#1C2025',
         background_color: '#1C2025',
         display: 'standalone',

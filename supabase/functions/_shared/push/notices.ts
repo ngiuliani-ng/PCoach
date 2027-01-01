@@ -51,6 +51,8 @@ export interface NoticeFacts {
   unsent: { athlete_id: string; date: string; missing: boolean }[];
   /** Segnalazioni aperte degli atleti (ADR 0103). Il motivo qui non serve: sul telefono bloccato non si legge mai. */
   reports?: (Report & { athlete_id: string })[];
+  /** Proposte aperte degli atleti (ADR 0104): aspettano il riepilogo. */
+  proposals?: { id: string; athlete_id: string }[];
   /** Feedback dell'ultima settimana conclusa. `working`: PCoach ci sta ancora lavorando. */
   reviews: { id: string; athlete_id: string; state: "ready" | "failed" | "working" | "other" }[];
   /** Ultimo giorno del piano in corso di ogni atleta. */
@@ -108,16 +110,18 @@ export function buildNotices(f: NoticeFacts): { notices: Notice[]; forget: strin
     const failed = f.reviews.filter((r) => r.state === "failed" && isNew(`review-failed:${r.id}`));
     const ending = f.plans.filter((p) => { const left = daysBetween(f.today, p.end_date); return left >= 0 && left <= PLAN_DAYS && isNew(`plan:${p.athlete_id}:${p.end_date}`); });
     const keys = f.invalidKeys.filter((id) => isNew(`key:${id}`));
-    const names = (rows: { athlete_id: string }[]) => list(rows.map((r) => name(r.athlete_id)));
+    const asked = (f.proposals ?? []).filter((p) => isNew(`proposal:${p.id}`));
+    const names = (rows: { athlete_id: string }[]) => list([...new Set(rows.map((r) => name(r.athlete_id)))]);
     const lines = [
       ready.length ? `${many(ready.length, "feedback", "feedback")} da leggere` : "",
       failed.length ? `Feedback non riuscito: ${names(failed)}` : "",
+      asked.length ? `${asked.length === 1 ? "Proposta" : "Proposte"} di ${names(asked)}` : "",
       ending.length ? `${ending.length === 1 ? "Finisce il piano di" : "Finiscono i piani di"} ${names(ending)}` : "",
       keys.length ? `Chiave di Intervals.icu non valida: ${list(keys.map(name))}` : ""
     ].filter(Boolean);
     if (lines.length) {
       notices.push({
-        keys: [day, ...ready.map((r) => `review:${r.id}`), ...failed.map((r) => `review-failed:${r.id}`), ...ending.map((p) => `plan:${p.athlete_id}:${p.end_date}`), ...keys.map((id) => `key:${id}`)],
+        keys: [day, ...ready.map((r) => `review:${r.id}`), ...failed.map((r) => `review-failed:${r.id}`), ...ending.map((p) => `plan:${p.athlete_id}:${p.end_date}`), ...keys.map((id) => `key:${id}`), ...asked.map((p) => `proposal:${p.id}`)],
         title: lines[0], body: lines.slice(1).join("\n"), url: "#/", tag: "summary"
       });
     }

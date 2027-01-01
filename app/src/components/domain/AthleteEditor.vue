@@ -11,6 +11,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useAthletesStore } from "../../stores/athletes";
 import { useAbsencesStore } from "../../stores/absences";
 import { useAccessStore } from "../../stores/access";
+import { useProposalsStore } from "../../stores/proposals";
 import { useRacesStore } from "../../stores/races";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useSettingsStore } from "../../stores/settings";
@@ -36,6 +37,7 @@ import PathPage from "./PathPage.vue";
 import ProfilePage from "./ProfilePage.vue";
 import NewAthletePage from "./NewAthletePage.vue";
 import AthleteNow from "./AthleteNow.vue";
+import { useSettleProposals } from "../../composables/useSettleProposals";
 import { useSettleReports } from "../../composables/useSettleReports";
 import type { AthleteTab } from "../../router";
 import AnomaliesTab from "./AnomaliesTab.vue";
@@ -328,10 +330,11 @@ async function onDelete() {
 function openWorkout(id: string) {
   void router.push({ name: "athlete", params: { id: routeId.value, tab: "piano" }, query: { seduta: id } });
 }
+const proposals = useProposalsStore();
 /** «Annulla» nella nuova interfaccia: le modifiche si possono rimettere finche' non se ne fanno altre. */
-const discarded = ref<{ id: string; profile: typeof athletes.currentProfile; version: string | null } | null>(null);
+const discarded = ref<{ id: string; profile: typeof athletes.currentProfile; version: string | null; /** Le richieste dell'atleta che conteneva. */ applied: typeof proposals.applied } | null>(null);
 function onDiscard() {
-  discarded.value = { id: athletes.currentId!, profile: JSON.parse(JSON.stringify(athletes.currentProfile)), version: athletes.currentBaseVersion };
+  discarded.value = { id: athletes.currentId!, profile: JSON.parse(JSON.stringify(athletes.currentProfile)), version: athletes.currentBaseVersion, applied: { ...proposals.applied } };
   athletes.discardChanges();
 }
 function onRestore() {
@@ -339,6 +342,7 @@ function onRestore() {
     athletes.currentProfile = discarded.value.profile;
     // Erano modifiche a quella versione: se nel frattempo la scheda e' cambiata altrove, torna l'avviso e non si sovrascrive.
     athletes.currentBaseVersion = discarded.value.version;
+    Object.assign(proposals.applied, discarded.value.applied);
   }
   discarded.value = null;
 }
@@ -384,6 +388,7 @@ onBeforeUnmount(() => { shownAnomalies.value = 0; });
 /** Pagine della nuova interfaccia (ADR 0093), con «come sta» in cima. Mentre si modifica una seduta serve lo spazio. */
 const history = computed(() => route.query.vista === "storico");
 useSettleReports();
+useSettleProposals();
 const showsNow = computed(() => nextUi.value && !!athletes.currentId && (tab.value === "piano" || tab.value === "panoramica" || tab.value === "feedback") && !route.query.modifica);
 
 // ---------- Feedback (ADR 0046) ----------

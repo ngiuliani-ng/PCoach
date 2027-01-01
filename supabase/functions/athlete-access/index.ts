@@ -4,6 +4,7 @@
 // - l'atleta, con il suo JWT: accetta l'informativa, o ritira il consenso.
 // Solo questa funzione scrive athlete_access e athlete_consents, e crea gli utenti. Codici e password non vanno nei log.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import { isEmailTaken, loginEmail } from "../_shared/access/loginEmail.ts";
 import { CONSENT_VERSION, INVITE_HOURS, inviteHash, isEmail, isInviteToken, mayBeMinor, newInviteToken, normalEmail, passwordProblem } from "../_shared/access/invite.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
 
@@ -40,17 +41,19 @@ async function invite(admin: SupabaseClient, athleteId: string, guardian: boolea
   if (!identity.birth_year) return refuse("year", "Per invitare serve l'anno di nascita: chi ha meno di 18 anni ha bisogno di un genitore.");
   if (mayBeMinor(identity.birth_year, now.toISOString()) && !guardian && !row?.guardian_ok_at) return refuse("guardian", "Potrebbe essere minorenne: serve il consenso di un genitore.");
   if (email === normalEmail(coachEmail)) return refuse("taken", "È l'email con cui entri tu: all'atleta ne serve un'altra.");
-  const { data: same, error: e4 } = await admin.from("athlete_access").select("athlete_id").ilike("email", email.replace(/[\\%_]/g, "\\$&")).neq("athlete_id", athleteId).limit(1);
-  if (e4) return json({ error: "Non riesco a leggere l'accesso: riprova." }, 500);
-  if (same?.length) return refuse("taken", "Con questa email entra già un altro atleta.");
+  const taken = await isEmailTaken(admin, athleteId, email);
+  if (taken === null) return json({ error: "Non riesco a leggere l'accesso: riprova." }, 500);
+  if (taken) return refuse("taken", "Con questa email entra già un altro atleta.");
 
-  if (row?.user_id && row.email !== email) {
-    const { error } = await admin.auth.admin.updateUserById(row.user_id, { email, email_confirm: true });
-    if (error) return error.code === "email_exists" ? refuse("taken", "Questa email è già usata da un altro accesso.") : json({ error: "L'email per entrare non è stata aggiornata: riprova." }, 500);
+  // Chi e' gia' entrato ha un utente: la sua email cambia anche li', o il collegamento direbbe quella sbagliata.
+  if (row?.user_id) {
+    const done = await loginEmail(admin, athleteId, email);
+    if (done === "taken") return refuse("taken", "Questa email è già usata da un altro accesso.");
+    if (done === "invalid") return refuse("email", "Questa email non va bene per entrare: controllala nella scheda.");
+    if (done !== "ok") return json({ error: "L'email per entrare non è stata aggiornata: riprova." }, 500);
   }
   const token = newInviteToken();
   const expires = new Date(now.getTime() + INVITE_HOURS * 3_600_000).toISOString();
-  // Chi e' gia' entrato ha un utente: la sua email cambia anche li', o il collegamento direbbe quella sbagliata.
   const { error } = await admin.from("athlete_access").upsert({
     athlete_id: athleteId, invite_hash: await inviteHash(token), invite_expires_at: expires, invited_at: now.toISOString(),
     email, ...(guardian ? { guardian_ok_at: now.toISOString() } : {}),
@@ -64,6 +67,8 @@ async function close(admin: SupabaseClient, athleteId: string): Promise<Response
   const { data: row, error } = await admin.from("athlete_access").update({ closed_at: new Date().toISOString(), invite_hash: null, invite_expires_at: null })
     .eq("athlete_id", athleteId).select("user_id").maybeSingle();
   if (error) return json({ error: "L'accesso non è stato tolto: riprova." }, 500);
+  // Non riceve piu' notifiche: notify guarda comunque chi puo' entrare.
+  await admin.from("push_subscriptions").delete().eq("athlete_id", athleteId);
   if (row?.user_id) {
     const { error: e } = await admin.auth.admin.updateUserById(row.user_id, { ban_duration: CLOSED_FOR });
     if (e) console.error("athlete-access: blocco dell'utente non riuscito");
@@ -73,20 +78,15 @@ async function close(admin: SupabaseClient, athleteId: string): Promise<Response
 
 /** Cambiata l'email nella scheda cambia anche quella per entrare: il cambio normale di Supabase manderebbe una email. */
 async function changeEmail(admin: SupabaseClient, athleteId: string): Promise<Response> {
-  const [{ data: athlete }, { data: row }] = await Promise.all([
-    admin.from("athletes").select("identity:data->identity").eq("id", athleteId).maybeSingle(),
-    admin.from("athlete_access").select("user_id, email").eq("athlete_id", athleteId).maybeSingle(),
-  ]);
-  const email = normalEmail((athlete?.identity as Identity | undefined)?.email);
-  if (!row || !athlete) return json({ error: "Accesso non trovato." }, 404);
+  const { data: athlete } = await admin.from("athletes").select("identity:data->identity").eq("id", athleteId).maybeSingle();
+  if (!athlete) return json({ error: "Accesso non trovato." }, 404);
+  const email = normalEmail((athlete.identity as Identity | undefined)?.email);
   if (!isEmail(email)) return refuse("email", "Nella scheda manca l'email: entra ancora con quella di prima.");
-  if (row.email === email) return json({ ok: true });
-  if (row.user_id) {
-    const { error } = await admin.auth.admin.updateUserById(row.user_id, { email, email_confirm: true });
-    if (error) return error.code === "email_exists" ? refuse("taken", "Questa email è già usata da un altro accesso: entra ancora con quella di prima.") : json({ error: "L'email per entrare non è stata aggiornata: riprova." }, 500);
-  }
-  const { error } = await admin.from("athlete_access").update({ email }).eq("athlete_id", athleteId);
-  return error ? json({ error: "L'email per entrare non è stata aggiornata: riprova." }, 500) : json({ ok: true });
+  const done = await loginEmail(admin, athleteId, email);
+  if (done === "missing") return json({ error: "Accesso non trovato." }, 404);
+  if (done === "taken") return refuse("taken", "Questa email è già usata da un altro accesso: entra ancora con quella di prima.");
+  if (done === "invalid") return refuse("email", "Questa email non va bene per entrare: entra ancora con quella di prima.");
+  return done === "ok" ? json({ ok: true }) : json({ error: "L'email per entrare non è stata aggiornata: riprova." }, 500);
 }
 
 // ---------- Chi ha il collegamento ----------

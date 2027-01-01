@@ -8,6 +8,7 @@ import { absenceOn, isAway, outOfCount, type Limit, type TimeOff } from "@shared
 import type { Discipline } from "@shared/workouts/structure.ts";
 import { isOpen } from "@shared/access/reports.ts";
 import { type CoachReport, firstOpen, reportDetail, reportShort, reportTitle } from "./athleteReports";
+import { type CoachProposal, isAlready, proposalDetail, proposalPart, proposalTitle } from "./proposals";
 import { absenceToSend, type AbsenceRow, type FoundAbsence } from "@shared/workouts/absenceEvent.ts";
 import { daysSpan, returnToConfirm } from "./absenceChanges";
 import { neverHad, type SyncableWorkout } from "@shared/workouts/sync.ts";
@@ -98,6 +99,8 @@ export interface SquadInput extends TodoInput {
   races?: { rows: RaceRow[]; found: Record<string, FoundRace[]> };
   /** Segnalazioni degli atleti (ADR 0103). */
   reports?: CoachReport[];
+  /** Che cosa chiedono di cambiare nella loro scheda (ADR 0104). */
+  proposals?: CoachProposal[];
   /** Chi ha ritirato il consenso (ADR 0101). */
   withdrawn?: Set<string>;
   /** Adesso, in millisecondi: dice se una richiesta aspetta ancora. */
@@ -182,6 +185,11 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
     const session = firstOpen(r);
     const to = page(a.id, "piano", { settimana: weekStartISO(session?.planned_date ?? (r.from_day < today ? today : r.from_day)), ...(session ? { seduta: session.id } : {}) });
     add({ key: `report-${r.id}`, kind: "report", short: reportShort(r, today), text: reportTitle(r, today), detail: reportDetail(r) || undefined, verb: `Rispondi a ${firstNameOf(a)}`, date: r.from_day < today ? today : r.from_day, to }, true);
+  }
+
+  // Una cosa che la scheda dice gia' si chiude da se' aprendola: non e' da fare.
+  for (const p of mine(input.proposals ?? []).filter((x) => x.state === "open" && !isAlready(x, a.profile))) {
+    add({ key: `proposal-${p.id}`, short: proposalTitle(p), text: proposalTitle(p), detail: proposalDetail(p) || undefined, verb: "Guarda la richiesta", to: page(a.id, "profilo", { parte: proposalPart(p) }) });
   }
 
   const withStopped = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" ") || undefined;

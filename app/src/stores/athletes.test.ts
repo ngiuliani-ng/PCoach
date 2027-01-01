@@ -112,3 +112,87 @@ describe("salvataggio della scheda (ADR 0095)", () => {
     expect(unmarked.value.A).toBeUndefined();
   });
 });
+
+describe("l'atleta scrive i suoi dati mentre la scheda è aperta (ADR 0104)", () => {
+  beforeEach(async () => {
+    db.reset();
+    db.rows.athletes = [{ id: "A", data: profile("A", "Anna"), updated_at: "2027-01-01T08:00:00Z" }];
+    setActivePinia(createPinia());
+    const s = useAthletesStore();
+    await s.loadAthletesFromSupabase();
+    s.dbAvailable = true;
+    s.openAthlete("A");
+  });
+  const writes = (change: (p: AthleteTrainingProfile) => void, at = "2027-01-01T09:00:00Z") => { const r = db.rows.athletes[0]; change(r.data as AthleteTrainingProfile); r.updated_at = at; };
+
+  it("le modifiche del coach restano, e i campi dell'atleta si aggiornano", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "del coach";
+    writes((p) => { p.identity.weight_kg = 61; p.identity.nome = "Anna Maria"; });
+    await s.loadAthletesFromSupabase();
+    expect([s.hasRemoteUpdate, s.isDirty, s.currentProfile!.identity.weight_kg, s.currentProfile!.identity.nome, s.currentProfile!.notes_free_text]).toEqual([false, true, 61, "Anna Maria", "del coach"]);
+    expect((await s.saveCurrent()).ok).toBe(true);
+    expect(row("A")).toMatchObject({ notes_free_text: "del coach", identity: { weight_kg: 61, nome: "Anna Maria" } });
+  });
+  it("lo stesso campo cambiato da tutti e due: vale quello del coach, da salvare", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.identity.weight_kg = 60;
+    writes((p) => { p.identity.weight_kg = 61; });
+    await s.loadAthletesFromSupabase();
+    expect([s.currentProfile!.identity.weight_kg, s.isDirty, s.hasRemoteUpdate]).toEqual([60, true, false]);
+  });
+  it("riaperto il salvataggio: la versione scritta qui e quella riletta dal database sono la stessa", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "del coach";
+    await s.saveCurrent();
+    // Il database scrive lo stesso istante in un altro modo.
+    db.rows.athletes[0].updated_at = String(db.rows.athletes[0].updated_at).replace("Z", "+00:00");
+    await s.loadAthletesFromSupabase();
+    writes((p) => { p.identity.weight_kg = 61; }, "2027-02-01T09:00:00Z");
+    await s.loadAthletesFromSupabase();
+    expect([s.hasRemoteUpdate, s.currentProfile!.identity.weight_kg]).toEqual([false, 61]);
+  });
+  it("«Annulla», poi l'atleta scrive, poi «Rimetti»: la scheda vecchia non copre ciò che ha scritto", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "del coach";
+    const [kept, version] = [JSON.parse(JSON.stringify(s.currentProfile)), s.currentBaseVersion];
+    s.discardChanges();
+    writes((p) => { p.identity.weight_kg = 61; });
+    await s.loadAthletesFromSupabase();
+    Object.assign(s, { currentProfile: kept, currentBaseVersion: version });
+    expect(s.hasRemoteUpdate).toBe(true);
+    // Anche se l'atleta scrive ancora, o si riprova a salvare.
+    writes((p) => { p.identity.nome = "Anna Maria"; }, "2027-01-01T10:00:00Z");
+    await s.loadAthletesFromSupabase();
+    expect([(await s.saveCurrent()).ok, s.hasRemoteUpdate]).toEqual([false, true]);
+    expect(row("A").identity).toMatchObject({ weight_kg: 61, nome: "Anna Maria" });
+  });
+  it("le letture di Intervals.icu portano qui ciò che ha scritto l'atleta: non risulta «modificata altrove»", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "del coach";
+    writes((p) => { p.identity.weight_kg = 61; });
+    await s.syncLoadMetrics([{ date: "2027-01-01", source: "intervals_icu_sync", ctl: 40 }] as never);
+    expect([s.hasRemoteUpdate, s.currentProfile!.identity.weight_kg, s.isDirty]).toEqual([false, 61, true]);
+  });
+  it("una versione nuova senza niente di suo è di un altro dispositivo", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "del coach";
+    writes(() => {});
+    await s.loadAthletesFromSupabase();
+    expect(s.hasRemoteUpdate).toBe(true);
+  });
+  it("scritto un attimo prima di «Salva»: si salva lo stesso, senza coprirlo", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "del coach";
+    writes((p) => { p.identity.weight_kg = 61; });
+    expect((await s.saveCurrent()).ok).toBe(true);
+    expect(row("A")).toMatchObject({ notes_free_text: "del coach", identity: { weight_kg: 61 } });
+  });
+  it("cambiato altro, da un altro dispositivo del coach: si avvisa e non si copre", async () => {
+    const s = useAthletesStore();
+    s.currentProfile!.notes_free_text = "qui";
+    writes((p) => { p.identity.weight_kg = 61; p.notes_free_text = "di là"; });
+    const r = await s.saveCurrent();
+    expect([r.ok, s.hasRemoteUpdate, s.currentProfile!.identity.weight_kg, row("A").notes_free_text]).toEqual([false, true, undefined, "di là"]);
+  });
+});

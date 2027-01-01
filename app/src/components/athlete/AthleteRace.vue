@@ -22,7 +22,7 @@ const thisWeek = (weeks: { now: boolean }[]) => `settimana ${weeks.findIndex((w)
   <section class="nx-week both nx-own-page">
     <div class="nx-week-list">
       <header v-if="main" class="nx-own-race"><h2>{{ main.name }}</h2><p>{{ inDays(main.date, today).replace(/^./, (c) => c.toUpperCase()) }}</p></header>
-      <header v-else class="nx-own-race"><h2>{{ rows.length ? "Il tuo piano" : others.length ? "Nessuna gara principale" : "Nessuna gara in programma" }}</h2><small v-if="!rows.length && !others.length">Ne hai una in mente? Dillo al tuo coach.</small></header>
+      <header v-else class="nx-own-race"><h2>{{ rows.length ? "Il tuo piano" : others.length ? "Nessuna gara principale" : "Nessuna gara in programma" }}</h2><small v-if="!rows.length && !others.length">Ne hai una in mente? <RouterLink class="nx-link" :to="{ name: 'own-data' }">Proponila al tuo coach</RouterLink></small></header>
       <ol v-if="rows.length" class="nx-own-road">
         <li v-for="(r, i) in rows" :key="i" :class="{ now: r.kind === 'phase' && r.now, past: r.past }">
           <template v-if="r.kind === 'phase'">

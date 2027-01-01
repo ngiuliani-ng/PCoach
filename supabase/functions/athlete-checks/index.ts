@@ -186,6 +186,9 @@ Deno.serve(async (req: Request) => {
     await db.from("athlete_moods").delete().lt("day", old);
     await db.from("athlete_reports").update({ reason: null, words: null }).lt("to_day", old).or("reason.not.is.null,words.not.is.null");
     await db.from("session_reports").update({ words: null }).lt("at", old).not("words", "is", null);
+    // Una proposta chiusa e' gia' nella scheda, o non serve piu' (ADR 0104).
+    await db.from("athlete_proposals").delete().lt("answered_at", old).in("state", ["accepted", "refused"]);
+    await db.from("athlete_proposals").delete().lt("created_at", old).eq("state", "withdrawn");
     const [{ data: all, error }, { data: withdrawn, error: accessError }] = await Promise.all([
       db.from("athletes").select("id, data, updated_at"),
       db.from("athlete_access").select("athlete_id").not("consent_withdrawn_at", "is", null),

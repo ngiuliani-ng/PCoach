@@ -60,10 +60,11 @@ function saying(): Saying {
 async function send() {
   if (busy.value || !check()) return;
   busy.value = true;
-  wrong.all = await own.say(saying());
+  const said = saying();
+  wrong.all = await own.say(said);
   busy.value = false;
   if (wrong.all) return;
-  showToast(own.hasWaiting() ? "Salvato. Parte quando torna la rete." : "Inviato al coach.");
+  showToast(own.isQueued(said.key) ? "Salvato. Parte quando torna la rete." : "Inviato al coach.");
   emit("close");
 }
 </script>

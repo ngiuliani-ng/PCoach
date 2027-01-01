@@ -6,7 +6,7 @@ import { useRoute } from "vue-router";
 import { CalendarDays, CircleAlert, Clock, Flag, LogOut, MessageSquare, UserRound } from "lucide-vue-next";
 import { CONSENT_VERSION } from "@shared/access/invite.ts";
 import { ownSignOut } from "../../composables/useOwnSignOut";
-import { disablePush } from "../../composables/usePush";
+import { claimPush } from "../../composables/usePush";
 import { longDay } from "../../domain/ownSession";
 import { useAuthStore } from "../../stores/auth";
 import { useOwnStore } from "../../stores/own";
@@ -24,7 +24,7 @@ const own = useOwnStore();
 const route = useRoute();
 const agreed = computed(() => auth.role === "athlete" && !!auth.me?.consent_at && auth.me.consent_version === CONSENT_VERSION);
 // Un telefono usato prima dal coach riceverebbe ancora le sue notifiche, con i nomi degli altri atleti.
-watch(() => auth.role, (role) => { if (role === "athlete") void disablePush(); }, { immediate: true });
+watch(() => auth.role, (role) => { if (role === "athlete") void claimPush(false); }, { immediate: true });
 watch(agreed, (yes) => { if (yes) void own.load(); else own.forget(); }, { immediate: true });
 
 /** L'app puo' restare aperta per giorni: tornando si richiede chi si e', perche' il coach puo' aver tolto l'accesso. */
@@ -63,7 +63,7 @@ const title = computed(() => (mine.value ? "I tuoi dati" : page.value?.name === 
       </div>
     </header>
     <main class="main">
-      <p v-if="own.error && own.view && !mine" class="nx-network" role="status"><CircleAlert :size="20" aria-hidden="true" /><span>Non aggiornato: vedi gli ultimi dati letti.</span><button type="button" class="nx-link" :disabled="own.reading" @click="own.load()">Riprova</button></p>
+      <p v-if="own.error && own.view" class="nx-network" role="status"><CircleAlert :size="20" aria-hidden="true" /><span>Non aggiornato: vedi gli ultimi dati letti.</span><button type="button" class="nx-link" :disabled="own.reading" @click="own.load()">Riprova</button></p>
       <AthleteData v-if="mine" class="nx-own-data" />
       <component :is="page.page" v-else-if="page && own.view" />
       <LoadError v-else-if="own.error" :text="own.error" :busy="own.reading" @retry="own.load()" />

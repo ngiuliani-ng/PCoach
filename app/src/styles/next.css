@@ -1252,6 +1252,52 @@ div.nx-row.check .nx-shape { opacity: 0.45; }
   .nx-own-big b { font-size: 26px; }
 }
 
+/* I suoi dati, le proposte e il carico (ADR 0104). */
+.nx-own-data .nx-facts > .nx-own-report { margin: 0 0 12px; }
+.nx-own-data .nx-own-report + * { margin-top: 0; }
+.nx-own-data .nx-facts + .nx-command-row { padding-top: 12px; }
+.nx-own-data h2.nx-own-sub, .nx-own-data h2 + p { margin: 0; }
+.nx-asked { display: grid; gap: 8px; margin-bottom: 16px; }
+.nx-asked .nx-command-row { padding-block: 4px 0; }
+.nx-asked .nx-button.solid { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 700; }
+.nx-asked .nx-button.solid:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
+.nx-asks { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.nx-asks svg { margin-right: 4px; vertical-align: -3px; }
+.nx-asks :is(s, span) { color: var(--gray); }
+.nx-ask-days { display: grid; margin: 0; padding: 0; list-style: none; }
+.nx-ask-days li { display: grid; grid-template-columns: minmax(104px, 1fr) minmax(0, 158px); gap: 0 12px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+.nx-ask-days li:first-child { border-top: 0; }
+@media (max-width: 340px) { .nx-ask-days li { column-gap: 8px; } .next-ui .nx-ask-days select { padding: 0 20px 0 6px; } }
+.nx-ask-days small { grid-column: 1 / -1; padding: 0 0 6px 29px; color: var(--gray); font-size: var(--t-small); overflow-wrap: anywhere; }
+.nx-ask-about { display: grid; }
+.nx-ask-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 12px; }
+.nx-say > :is(.nx-field, .nx-ask-two) + :is(.nx-pick, .nx-ask-two), .nx-say > .nx-pick + .nx-ask-two { margin-top: 16px; }
+.nx-own-zones { display: grid; margin: 8px 0 0; padding: 0; list-style: none; }
+.nx-own-zones li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; min-height: 36px; border-top: 1px solid var(--line); }
+.nx-own-zones i { width: 8px; height: 20px; border-radius: 1.5px; }
+.nx-own-zones small { color: var(--gray); font-size: var(--t-small); font-weight: 400; }
+.nx-own-load { max-width: 620px; border-block: 1px solid var(--line); }
+.nx-week-side > * + .nx-own-load { margin-top: 26px; }
+.nx-own-load summary { display: flex; align-items: center; min-height: var(--touch); padding: 8px 0; cursor: pointer; list-style: none; }
+.nx-own-load summary::-webkit-details-marker { display: none; }
+.nx-own-load summary::before { content: "›"; flex: none; width: 18px; font-size: var(--t-medium); line-height: 1; transition: transform 0.12s; transform-origin: 30% 55%; }
+.nx-own-load[open] summary::before { transform: rotate(90deg); }
+.nx-own-load summary small { display: block; color: var(--gray); font-size: var(--t-small); }
+.nx-own-load > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 4px 0 14px; }
+.nx-own-load ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.nx-own-load li { display: grid; grid-template-columns: 58px minmax(0, 1fr) minmax(0, 116px); gap: 0 10px; align-items: center; min-height: 32px; font-size: var(--t-small); }
+.nx-own-load li.now { font-weight: 600; }
+.nx-own-load li > :last-child { text-align: right; }
+.nx-own-load li small { color: var(--gray); font-size: inherit; font-weight: 400; }
+.nx-own-load li > :first-child small { display: block; }
+.nx-own-bar { position: relative; height: 14px; }
+.nx-own-bar i { position: absolute; inset: 0 auto 0 0; box-sizing: border-box; border: 1px solid var(--edge); border-radius: 2px; }
+.nx-own-bar i.done, .nx-own-key i.done { border-color: var(--ink); background: var(--ink); }
+.nx-own-bar i.done { inset-block: 4px; }
+.nx-own-key { display: flex; gap: 18px; color: var(--gray); font-size: var(--t-small); }
+.nx-own-key span { display: inline-flex; gap: 6px; align-items: center; }
+.nx-own-key i { box-sizing: border-box; width: 14px; height: 10px; border: 1px solid var(--edge); border-radius: 2px; }
+
 .nx-own-away { min-height: 40px; padding: 9px 10px; color: var(--gray); }
 .nx-own-race { display: grid; gap: 2px; padding-bottom: 16px; }
 .nx-own-race p { font: 700 var(--t-far)/1.1 var(--font-title); }

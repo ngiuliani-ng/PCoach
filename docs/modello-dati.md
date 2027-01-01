@@ -188,6 +188,23 @@ Quando conta ancora lo dicono `isOpen` e `isSoon` in `_shared/access/reports.ts`
 
 **`session_reports`**: com'è andata una seduta: `said` (`done`, `not_done`), `minutes` (solo senza orologio), `rpe`, `words` (null dopo 90 giorni).
 
+<a id="che-cosa-chiede-l-atleta"></a>
+## Che cosa chiede l'atleta
+
+Migrazione `0033`, decisione in [decisioni/0104](decisioni/0104-l-atleta-propone.md). **`athlete_proposals`**: le crea solo `athlete-app`, il coach risponde; si cancellano con l'atleta, e le chiuse 90 giorni dopo la risposta, o dopo essere state scritte se l'atleta le ha ritirate.
+
+| Campo | Significato |
+|---|---|
+| `id` | Lo sceglie l'app dell'atleta: la stessa spedita due volte resta una. |
+| `kind` | `days` (giorni e tempo), `about` (fattori di vita e nota), `race`. |
+| `race_id` | La gara della scheda; di una nuova, l'id che avrà se entra. |
+| `value` | La scheda come la vuole: ciò che ha cambiato, e per il resto com'era quando la richiesta è arrivata; null: la gara è da togliere. |
+| `was` | Com'era la scheda in quel momento; null: una gara nuova. |
+| `state` | `open`, `accepted`, `refused`, `withdrawn`. Aperta ce n'è al massimo una per cosa. |
+| `answered_at`, `seen_at` | Quando il coach ha risposto; quando l'atleta l'ha letta. |
+
+Nella scheda entra solo la differenza fra `value` e `was` (`withAsked` in `_shared/access/proposals.ts`). Se c'è già lo dice `isInCard`, una sola regola per app e server; una gara nuova c'è anche se il coach l'ha scritta a mano, con lo stesso nome e giorno.
+
 ## Controlli su Intervals.icu
 
 `athlete_checks` (migrazione `0013`, [decisioni/0037](decisioni/0037-controllo-periodico-degli-atleti.md)): una riga per atleta, cancellata con l'atleta.

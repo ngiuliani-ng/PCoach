@@ -49,7 +49,7 @@ const described = computed(() => (props.error ? `${id}-errore` : undefined));
   <div class="nx-field" :class="{ 'has-unit': unit }">
     <span class="nx-field-name" :class="{ 'visually-hidden': bare }"><label :for="id">{{ label }}<span v-if="unit" class="visually-hidden">, {{ unit }}</span></label><slot /></span>
     <select v-if="type === 'select'" :id="id" :value="text" :data-path="path" :disabled="disabled" @change="onInput"><option v-for="[v, l] in options" :key="v" :value="v">{{ l }}</option></select>
-    <textarea v-else-if="type === 'area'" :id="id" :value="text" :rows="rows" :readonly="readonly" :data-path="path" :placeholder="placeholder" :aria-invalid="!!error" :aria-describedby="described" @input="onInput"></textarea>
+    <textarea v-else-if="type === 'area'" :id="id" :value="text" :rows="rows" :readonly="readonly" :data-path="path" :placeholder="placeholder" :maxlength="maxlength" :aria-invalid="!!error" :aria-describedby="described" @input="onInput"></textarea>
     <span v-else class="nx-field-in">
       <input :id="id" :type="type === 'number' ? 'text' : type" :inputmode="type === 'number' ? 'decimal' : undefined" :value="text" :min="min" :max="max" :maxlength="maxlength" :data-path="path" :placeholder="placeholder"
         :disabled="disabled" :readonly="readonly" :autocomplete="autocomplete" :aria-invalid="!!error" :aria-describedby="described" @input="onInput" />

@@ -12,6 +12,34 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+L'atleta tiene i suoi dati e propone giorni e gare; il coach conferma dalla Scheda. E l'atleta riceve le notifiche.
+
+### Aggiunto
+- L'atleta scrive da solo nome, email, età, sesso e peso, e propone giorni, gare e «Da sapere» da «I tuoi dati» — li sapeva lui e li scriveva il coach, dopo un messaggio in chat — docs: design-ui, modello-dati, backend, sicurezza, decisioni/0104.
+- In Squadra «Giorni da confermare» o «Gara nuova da confermare», e nella Scheda prima e dopo con «Metti nella scheda» e «Lascia com'è»; la risposta parte salvando — si decide guardando il resto della scheda, che cambia solo se lo vuole il coach — docs: design-ui, decisioni/0104.
+- Notifiche all'atleta: una seduta di oggi o domani cambiata, un piano nuovo, un messaggio, una risposta; al massimo una ogni mezz'ora e mai dalle 21 alle 7 — apriva PCoach solo ricordandosene — docs: backend, sicurezza, design-ui, limiti-roadmap, decisioni/0104.
+- «Il tuo carico» per l'atleta: più, come o meno del solito, e perché — una settimana pesante prevista non deve sembrare un errore — docs: design-ui, backend, decisioni/0104.
+- «Le tue soglie» con le zone in parole, e «È tutto giusto?» la prima volta che l'atleta entra — un dato sbagliato si scopre subito — docs: design-ui.
+- In «Accesso» e prima di inviare, se l'atleta riceve le notifiche, e quando arriva quella di oggi — per sapere se serve scrivere in chat — docs: design-ui, limiti-roadmap.
+
+### Modificato
+- Ciò che l'atleta cambia nella scheda mentre il coach ci scrive entra da solo, senza perdere le modifiche da salvare — prima si sarebbe dovuto ricaricare — docs: decisioni/0104.
+- Il riepilogo delle 7 dice anche chi ha fatto una richiesta — docs: backend.
+- «Scarica i tuoi dati» contiene anche segnalazioni, risposte, richieste, messaggi e consensi — prima solo i dati della scheda — docs: backend, limiti-roadmap.
+- Dopo «Annulla», «Ritira» o «Ho visto» il fuoco va al titolo della parte — con la tastiera o un lettore di schermo si ripartiva dall'inizio — docs: design-ui.
+- Chi aveva accettato l'informativa la rilegge: dice delle notifiche e di «Da sapere» — docs: sicurezza.
+
+### Corretto
+- Sullo stesso telefono, ciò che un atleta ha scritto senza rete non si perde se ne entra un altro — la coda era una sola — docs: sicurezza.
+- Una cosa che il server non riesce a salvare non ferma più le altre, e se viene rifiutata si legge quale — restavano tutte ad aspettare — docs: decisioni/0104.
+- L'email per entrare non resta diversa da quella della scheda se il cambio si ferma a metà — si entrava con una e PCoach ne mostrava un'altra — docs: backend.
+
+### Sicurezza
+- Le notifiche accese da una persona si spengono se sullo stesso dispositivo ne entra un'altra — leggerebbe quelle di chi c'era prima — docs: sicurezza.
+
+### Interno
+- I dati dell'atleta arrivano da `athlete-app`: tolta la funzione `my_profile` — una strada sola — docs: backend, modello-dati.
+
 ## [1.47.0] — 2027-01-01
 
 L'atleta risponde da PCoach: come sta, che non riesce, com'è andata. Il coach lo legge in Squadra e risponde dalla seduta.

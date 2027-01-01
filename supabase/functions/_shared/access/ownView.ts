@@ -1,6 +1,8 @@
 // Che cosa vede l'atleta in PCoach (ADR 0102): solo cio' che ha sul calendario, nella versione e nel giorno in cui gli e'
 // arrivato. Bozze, modifiche non inviate e cio' che il coach scrive per se' non escono dal server. Funzioni pure: le usa
 // athlete-app, e l'app per i tipi.
+import type { OwnLoad } from "./ownLoad.ts";
+import type { OwnCard, OwnProposal } from "./proposals.ts";
 import type { Mood, OwnReport, SessionSaid } from "./reports.ts";
 import { SENT_COLUMNS, type SentRow, type VersionEvent } from "../feedback/assigned.ts";
 import { addDaysISO, daysBetween, weekStartISO } from "../workouts/calendar.ts";
@@ -183,6 +185,11 @@ export interface OwnView {
   mood: Mood | null;
   better: boolean;
   reports: OwnReport[];
+  /** Che cosa dice la scheda delle cose sue, e che cosa ha chiesto di cambiare (ADR 0104). */
+  me: OwnCard;
+  proposals: OwnProposal[];
+  /** null: i dati non bastano, e non se ne parla. */
+  load: OwnLoad | null;
   messages: OwnMessage[];
   races: OwnRace[];
   weeks: OwnWeek[];

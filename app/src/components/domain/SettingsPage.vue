@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Impostazioni nella nuova interfaccia (ADR 0095): a sinistra si legge com'e' impostato PCoach, a destra si cambia una parte
 // sola, aperta dall'indirizzo (?parte=). Un valore diverso da quello di partenza lo dice sotto, e si rimette.
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ChevronLeft, LogOut } from "lucide-vue-next";
 import { SUPPORTED_MODELS } from "@shared/claude/models.ts";
@@ -19,7 +19,7 @@ import { nextUi, setNextUi } from "../../composables/useNextUi";
 import { usePhone } from "../../composables/usePhone";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { saveSettings } from "../../composables/useSettingsSave";
-import { disablePush, enablePush, pushBusy, pushState, readPush, testPush } from "../../composables/usePush";
+import { pushState } from "../../composables/usePush";
 import { signOut } from "../../composables/useSignOut";
 import { showResultToast } from "../../composables/useToast";
 import { DEFAULT_LOAD_RULES, LOAD_RULE_KEYS, validateLoadRules, type LoadRules } from "../../domain/loadRules";
@@ -36,6 +36,7 @@ import InfoTip from "../ui/InfoTip.vue";
 import LoadError from "../ui/LoadError.vue";
 import PasswordField from "../ui/PasswordField.vue";
 import PasswordForm from "../ui/PasswordForm.vue";
+import PushSwitch from "../ui/PushSwitch.vue";
 import SaveStatus from "../ui/SaveStatus.vue";
 import MethodologyFields from "./MethodologyFields.vue";
 import PartGuide from "./PartGuide.vue";
@@ -197,29 +198,8 @@ watch(part, async (p) => {
 }, { immediate: true });
 const serverNote = computed(() => (!server.value || server.value === APP_VERSION ? "" : server.value.localeCompare(APP_VERSION, "en", { numeric: true }) > 0 ? "più nuova dell'app: ricarica la pagina" : "più vecchia dell'app"));
 
-// ---------- Notifiche: valgono per questo dispositivo, e si accendono subito, senza «Salva» ----------
+// ---------- Notifiche ----------
 const PUSH_WORD = { unknown: "", on: "accese", off: "spente", denied: "bloccate", install: "spente", none: "non disponibili" } as const;
-const pushNote = ref("");
-watch(part, (p) => { pushNote.value = ""; if (p === "notifiche") void readPush(); }, { immediate: true });
-async function switchPush(box: HTMLInputElement) {
-  pushNote.value = "";
-  if (!box.checked) await disablePush();
-  else {
-    const problem = await enablePush();
-    // Domanda del permesso chiusa senza scegliere: lo stato non cambia, e senza una frase sembrerebbe rotto.
-    pushNote.value = problem ?? (pushState.value === "off" ? "Manca il permesso: riprova e scegli «Consenti»." : "");
-  }
-  // Se non e' riuscito lo stato e' quello di prima, e la spunta va rimessa a mano.
-  box.checked = pushState.value === "on";
-}
-/** Tornando dalle impostazioni del telefono il permesso puo' essere cambiato. */
-const rereadPush = () => { if (part.value === "notifiche" && document.visibilityState === "visible" && !pushBusy.value) void readPush(); };
-onMounted(() => document.addEventListener("visibilitychange", rereadPush));
-onUnmounted(() => document.removeEventListener("visibilitychange", rereadPush));
-async function tryPush() {
-  pushNote.value = "";
-  pushNote.value = (await testPush()) ?? "Mandata: arriva fra pochi secondi.";
-}
 
 // ---------- Salva, annulla ----------
 const discarded = ref<string | null>(null);
@@ -306,13 +286,9 @@ async function onSwitch(on: boolean) {
             </template>
 
             <template v-else-if="part === 'notifiche'">
-              <p v-if="pushState === 'install'">Su iPhone e iPad arrivano solo all'app nella schermata Home: in Safari tocca Condividi, «Aggiungi alla schermata Home», poi apri PCoach da lì e torna qui.</p>
-              <p v-else-if="pushState === 'none'">Questo browser non ha le notifiche. Prova con Chrome, Edge, Firefox o Safari.</p>
-              <p v-else-if="pushState === 'denied'">Il browser le blocca. Permettile a PCoach nelle impostazioni {{ phone ? "del telefono" : "del browser" }}, poi torna qui.</p>
-              <div v-else class="nx-check-line"><label class="nx-check"><input type="checkbox" :checked="pushState === 'on'" :disabled="pushBusy" @change="switchPush($event.target as HTMLInputElement)" />{{ phone ? "Su questo telefono" : "Su questo computer" }}</label><button v-if="pushState === 'on'" type="button" class="nx-link" @click="tryPush">Manda una prova</button></div>
-              <p class="nx-note" role="status">{{ pushNote }}</p>
+              <PushSwitch />
               <section class="nx-set"><h3>Subito<InfoTip label="Che cosa arriva subito" text="Solo una seduta di oggi o domani che sul calendario dell'atleta non c'è, o è diversa." /></h3><p class="nx-push">Giulia: seduta di domani non partita</p></section>
-              <section class="nx-set"><h3>Alle 7, una sola<InfoTip label="Che cosa arriva alle 7" text="Feedback pronti, piani che finiscono, chiavi non valide. Se non c'è niente non arriva. Il lunedì aspetta che i feedback siano pronti." /></h3><p class="nx-push">5 feedback da leggere</p></section>
+              <section class="nx-set"><h3>Alle 7, una sola<InfoTip label="Che cosa arriva alle 7" text="Feedback pronti, richieste degli atleti, piani che finiscono, chiavi non valide. Se non c'è niente non arriva. Il lunedì aspetta che i feedback siano pronti." /></h3><p class="nx-push">5 feedback da leggere</p></section>
               <p class="nx-gray">Dalle 21 alle 7 non suona niente.</p>
             </template>
 

@@ -3,6 +3,7 @@
 // notifica mostrata) e' quello vero di Chromium.
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
+import { ownState } from "./ownState";
 import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
@@ -11,12 +12,14 @@ const ENDPOINT = "https://fcm.googleapis.com/fcm/send/prova";
 const PAGE = "./#/impostazioni?parte=notifiche";
 const devices = (s: MockState) => s.tables.push_subscriptions ?? [];
 
-async function start(page: Page, o: { permission?: "granted" | "denied" | "closed" | "ios" | "none"; on?: boolean; change?: (s: MockState) => void } = {}) {
+async function start(page: Page, o: { permission?: "granted" | "denied" | "closed" | "ios" | "none"; on?: boolean; of?: string; change?: (s: MockState) => void } = {}) {
   const s = createState();
   o.change?.(s);
   await installMockBackend(page, s);
   await withNextUi(page);
   const permission = o.permission ?? "granted";
+  // Chi le ha accese qui la volta prima.
+  if (o.of) await page.addInitScript((of) => { if (!sessionStorage.getItem("gia-di")) { localStorage.setItem("pcoach-notifiche-di", of); sessionStorage.setItem("gia-di", "1"); } }, o.of);
   await page.addInitScript(({ permission, endpoint, on }) => {
     if (permission === "ios" || permission === "none") {
       Reflect.deleteProperty(window, "PushManager");
@@ -28,6 +31,8 @@ async function start(page: Page, o: { permission?: "granted" | "denied" | "close
     const KEY = "prova-push";
     if (on && !sessionStorage.getItem("gia")) { localStorage.setItem(KEY, "1"); sessionStorage.setItem("gia", "1"); }
     const sub = () => ({ endpoint, options: { applicationServerKey: null }, toJSON: () => ({ endpoint, keys: { p256dh: "chiave", auth: "segreto" } }), unsubscribe: async () => { localStorage.removeItem(KEY); return true; } });
+    // Accese la volta prima: il file delle notifiche c'e' gia'.
+    if (on) navigator.serviceWorker.getRegistration = async () => ({ pushManager: { getSubscription: async () => (localStorage.getItem(KEY) ? sub() : null) } }) as never;
     PushManager.prototype.getSubscription = async () => (localStorage.getItem(KEY) ? sub() : null) as never;
     PushManager.prototype.subscribe = async () => { localStorage.setItem(KEY, "1"); return sub() as never; };
   }, { permission, endpoint: ENDPOINT, on: !!o.on });
@@ -140,4 +145,67 @@ test("arriva una notifica, e toccandola si apre la settimana giusta", async ({ p
     await work;
   });
   await expect(page).toHaveURL(new RegExp(`/atleta/${ATHLETE_ID}/piano\\?settimana=2026-10-12`));
+});
+
+test.describe("sul telefono dell'atleta (ADR 0104)", () => {
+  const ask = (page: Page) => page.getByText("Vuoi un avviso se cambia qualcosa?");
+  const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 700;
+
+  test("gliele si propone una volta, e si accendono a suo nome", async ({ page }) => {
+    const s = await start(page, { change: ownState });
+    await page.goto("./#/");
+    await expect(page.getByRole("heading", { name: "VO2max 5 × 4'" })).toBeVisible();
+    // Dal computer non si chiede: si accendono da «I tuoi dati».
+    if (isPhone(page)) {
+      await page.getByRole("button", { name: "Sì, avvisami" }).click();
+      await expect(ask(page)).toHaveCount(0);
+    } else {
+      await expect(ask(page)).toHaveCount(0);
+      await page.goto("./#/tu");
+      await box(page).check({ force: true });
+    }
+    await expect.poll(() => devices(s).map((d) => d.athlete_id)).toEqual([ATHLETE_ID]);
+    await page.goto("./#/tu");
+    await expect(box(page)).toBeChecked();
+    await page.getByRole("button", { name: "Esci" }).click();
+    await expect(page.getByRole("button", { name: "Accedi" })).toBeVisible();
+    expect(devices(s)).toHaveLength(0);
+  });
+
+  test("«Non ora» e un no del telefono non si richiedono", async ({ page }) => {
+    test.skip(!isPhone(page), "la domanda è solo sul telefono");
+    const s = await start(page, { change: ownState });
+    await page.goto("./#/");
+    await page.getByRole("button", { name: "Non ora" }).click();
+    await expect(page.getByRole("heading", { name: "VO2max 5 × 4'" })).toBeFocused();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "VO2max 5 × 4'" })).toBeVisible();
+    await expect(ask(page)).toHaveCount(0);
+    expect(devices(s)).toHaveLength(0);
+  });
+
+  test("accese da un'altra persona su questo dispositivo: si spengono appena entra", async ({ page }) => {
+    const s = await start(page, { on: true, of: "un-altro", change: (x) => { ownState(x); x.tables.push_subscriptions = [{ endpoint: ENDPOINT, p256dh: "chiave", auth: "segreto", athlete_id: null }]; } });
+    await page.goto("./#/");
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("prova-push"))).toBeNull();
+    expect(devices(s).filter((d) => d.athlete_id === ATHLETE_ID)).toHaveLength(0);
+  });
+
+  test("accese da lui, restano accese riaprendo PCoach", async ({ page }) => {
+    const s = await start(page, { on: true, of: `user-${ATHLETE_ID}`, change: ownState });
+    await page.goto("./#/tu");
+    await expect(box(page)).toBeChecked();
+    await expect.poll(() => devices(s).map((d) => d.athlete_id)).toEqual([ATHLETE_ID]);
+  });
+
+  test("il coach che entra dopo un atleta non riceve le sue; le proprie, accese prima della 1.48.0, restano", async ({ page }) => {
+    const s = await start(page, { on: true, of: "un-altro" });
+    await page.goto(PAGE);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("prova-push"))).toBeNull();
+    await expect(box(page)).not.toBeChecked();
+    expect(devices(s)).toHaveLength(0);
+    await page.evaluate(() => { localStorage.setItem("prova-push", "1"); localStorage.removeItem("pcoach-notifiche-di"); });
+    await page.reload();
+    await expect(box(page)).toBeChecked();
+  });
 });

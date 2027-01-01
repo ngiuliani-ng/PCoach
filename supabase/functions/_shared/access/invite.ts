@@ -1,7 +1,7 @@
 // Invito dell'atleta (ADR 0101): codice, impronta e regole comuni a server e app. Modulo puro.
 
 /** Testo dell'informativa accettato dall'atleta: cambiandolo nella sostanza si cambia qui, e si chiede di nuovo. */
-export const CONSENT_VERSION = "2027-01.2";
+export const CONSENT_VERSION = "2027-01.3";
 export const INVITE_HOURS = 24;
 export const MIN_PASSWORD = 8;
 /** Oltre 72 byte bcrypt ignora il resto: meglio dirlo che accettare una password tagliata. */

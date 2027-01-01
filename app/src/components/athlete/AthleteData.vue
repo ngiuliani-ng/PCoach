@@ -1,63 +1,72 @@
 <script setup lang="ts">
-// «I tuoi dati»: cio' che il database fa leggere all'atleta di se' (`my_profile`), la password e il consenso (ADR 0101).
-import { computed, onMounted, ref } from "vue";
-import { Download, LogOut } from "lucide-vue-next";
-import { DAY_LABELS, disciplineLabel, formatDate, todayISO } from "../../constants";
+// «I tuoi dati» (ADR 0101, 0104): cio' che l'atleta scrive da solo, cio' che propone al coach e cio' che legge soltanto. Una
+// riga per cosa: si tocca e si apre solo quella. La prima volta la stessa pagina chiede se e' tutto giusto.
+import { computed, nextTick, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { Download, LogOut, Plus } from "lucide-vue-next";
+import type { RaceAsk } from "@shared/access/proposals.ts";
+import { disciplineLabel, formatDate, todayISO } from "../../constants";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { ownSignOut } from "../../composables/useOwnSignOut";
 import { showToast } from "../../composables/useToast";
-import { hoursText } from "../../domain/sessionText";
 import { localDate } from "../../domain/access";
+import { daysText, factorsText, minutesText, PRIORITY_WORDS } from "../../domain/proposals";
 import { withdrawConsent } from "../../services/access";
 import { downloadJson } from "../../services/download";
-import { supabase } from "../../services/supabase";
+import { copyOwn } from "../../services/own";
 import { useAuthStore } from "../../stores/auth";
+import { useOwnStore } from "../../stores/own";
 import FactRow from "../ui/FactRow.vue";
+import InfoTip from "../ui/InfoTip.vue";
 import LoadError from "../ui/LoadError.vue";
 import PasswordForm from "../ui/PasswordForm.vue";
+import PushSwitch from "../ui/PushSwitch.vue";
+import AthleteAskDialog, { type AskKind } from "./AthleteAskDialog.vue";
+import AthleteProposal from "./AthleteProposal.vue";
+import AthleteThresholds from "./AthleteThresholds.vue";
 import PrivacyText from "./PrivacyText.vue";
 
-interface MyProfile {
-  identity: { nome?: string; cognome?: string; email?: string; birth_year?: number; weight_kg?: number; biological_sex?: string };
-  sports: string[];
-  races: { name: string | null; date: string | null }[];
-  days: { day: string; active: boolean | null; max_duration_minutes: number | null }[];
-}
 const auth = useAuthStore();
-const data = ref<MyProfile | null>(null);
-const failed = ref(false);
-const reading = ref(false);
-async function load() {
-  if (!supabase) return;
-  reading.value = true;
-  const res = await supabase.rpc("my_profile");
-  failed.value = !!res.error;
-  if (res.data) data.value = res.data as MyProfile;
-  // Niente dati e nessun errore: il coach ha tolto l'accesso nel frattempo.
-  else if (!res.error) await auth.readRole();
-  reading.value = false;
-}
-onMounted(load);
+const own = useOwnStore();
+const route = useRoute();
+const router = useRouter();
+/** Appena accettata l'informativa: li ha scritti il coach, e si guardano una volta. */
+const first = computed(() => route.query.controllo === "1");
+const me = computed(() => own.view?.me ?? null);
+const today = computed(() => own.view?.today ?? todayISO());
 
-const who = computed(() => [data.value?.identity.nome, data.value?.identity.cognome].filter(Boolean).join(" "));
-const SEX: Record<string, string> = { male: "maschile", female: "femminile" };
-const body = computed(() => {
-  const i = data.value?.identity;
-  return ([["Nascita", i?.birth_year], ["Peso", i?.weight_kg && `${String(i.weight_kg).replace(".", ",")} kg`], ["Sesso", SEX[i?.biological_sex ?? ""]]] as const).filter(([, v]) => v);
+// ---------- Chi sei ----------
+const SEX: Record<string, string> = { male: "uomo", female: "donna", unspecified: "" };
+const who = computed(() => [me.value?.identity.name, me.value?.identity.surname].filter(Boolean).join(" "));
+const age = computed(() => { const i = me.value?.identity; return [i?.birth_year && `del ${i.birth_year}`, SEX[i?.sex ?? ""]].filter(Boolean).join(", "); });
+/** Il coach l'ha cambiata nella scheda, ma per entrare vale ancora quella di prima. */
+const otherEmail = computed(() => (auth.me?.email && me.value && auth.me.email !== me.value.identity.email.toLowerCase() && !own.isWaiting("profile") ? auth.me.email : ""));
+const weight = computed(() => { const kg = me.value?.identity.weight_kg; return kg ? `${String(kg).replace(".", ",")} kg` : ""; });
+
+// ---------- I tuoi allenamenti ----------
+const open = computed(() => (own.view?.proposals ?? []).filter((p) => p.state === "open"));
+const asked = (kind: "days" | "about") => open.value.filter((p) => p.kind === kind);
+/** Le gare da fare, e quelle che ha chiesto di aggiungere. */
+const races = computed(() => {
+  const known = (me.value?.races ?? []).filter((r) => !r.date || r.date >= today.value);
+  const added = open.value.filter((p) => p.kind === "race" && p.value && !known.some((r) => r.id === p.race_id)).map((p) => ({ ...(p.value as RaceAsk), id: p.race_id! }));
+  return [...known, ...added].sort((a, b) => (a.date || "9").localeCompare(b.date || "9")).map((r) => ({ ...r, asked: open.value.filter((p) => p.kind === "race" && p.race_id === r.id) }));
 });
-const today = todayISO();
-const races = computed(() => (data.value?.races ?? []).filter((r) => !r.date || r.date >= today));
-const days = computed(() => DAY_LABELS.flatMap(([day, label]) => {
-  const d = data.value?.days.find((x) => x.day === day);
-  return d?.active ? [`${label.slice(0, 3).toLowerCase()}${d.max_duration_minutes ? ` ${hoursText(d.max_duration_minutes)}` : ""}`] : [];
-}).join(", "));
 
-const fold = ref(false);
+const dialog = ref<{ kind: AskKind; raceId?: string } | null>(null);
+function ask(part: string) { dialog.value = part.startsWith("race") ? { kind: "race", raceId: part.slice(5) || undefined } : { kind: part as AskKind }; }
 
-// ---------- Copia e consenso ----------
+// ---------- Password, copia e consenso ----------
+const passwordFold = ref(false);
 const contact = computed(() => auth.me?.privacy_contact ?? "");
-function save() {
-  downloadJson(`pcoach-i-tuoi-dati-${today}.json`, { scaricato_il: today, ...data.value, consenso: { dato_il: auth.me?.consent_at, testo: auth.me?.consent_version } });
+const copying = ref(false);
+async function save() {
+  copying.value = true;
+  const res = await copyOwn();
+  copying.value = false;
+  if (!res.ok) { showToast(res.error, "error"); return; }
+  const { me: data, moods, reports, sessions, proposals, messages, consents } = res.data.copy;
+  downloadJson(`pcoach-i-tuoi-dati-${todayISO()}.json`, { scaricato_il: todayISO(), dati: data, come_stavi: moods, segnalazioni: reports, sedute: sessions, proposte: proposals, messaggi_del_coach: messages, consensi: consents });
 }
 async function withdraw() {
   const sure = await confirmDialog("Ritirare il consenso? PCoach smette di leggere i tuoi dati e il tuo coach non può più usarla per i tuoi allenamenti.", { confirmLabel: "Ritira il consenso", cancelLabel: "Resta" });
@@ -66,37 +75,67 @@ async function withdraw() {
   if (!res.ok) { showToast(res.error, "error"); return; }
   await auth.readRole();
 }
+async function goOn() { await router.replace({ name: "home" }); await nextTick(); window.scrollTo(0, 0); }
 </script>
 
 <template>
   <div class="nx-own-form">
-    <LoadError v-if="failed && !data" text="Non riesco a leggere i tuoi dati: controlla la connessione e riprova." :busy="reading" @retry="load" />
-    <p v-else-if="!data" class="nx-wait" role="status">Leggo i tuoi dati</p>
+    <LoadError v-if="!me && own.error" text="Non riesco a leggere i tuoi dati: controlla la connessione e riprova." :busy="own.reading" @retry="own.load()" />
+    <p v-else-if="!me" class="nx-wait" role="status">Leggo i tuoi dati</p>
     <template v-else>
-      <div class="nx-facts">
-        <FactRow name="Nome"><b>{{ who || "manca" }}</b></FactRow>
-        <FactRow name="Entri con"><b>{{ data.identity.email }}</b></FactRow>
-        <FactRow v-for="[name, v] in body" :key="name" :name="name"><b>{{ v }}</b></FactRow>
-        <FactRow name="Sport"><b>{{ data.sports.map((s) => disciplineLabel(s).toLowerCase()).join(", ") || "nessuno" }}</b></FactRow>
-        <FactRow name="Gare" :tall="races.length > 1"><div v-if="races.length" class="nx-told"><p v-for="(r, i) in races" :key="i"><b>{{ r.name || "Gara" }}</b> <span class="nx-gray">{{ r.date ? formatDate(r.date) : "senza data" }}</span></p></div><span v-else class="nx-gray">nessuna in programma</span></FactRow>
-        <FactRow name="Giorni"><b>{{ days || "nessuno" }}</b></FactRow>
-      </div>
-      <p>Qualcosa non torna? Scrivi al tuo coach: {{ contact }}.</p>
-      <div class="nx-folds">
-        <details class="nx-fold" :open="fold" @toggle="fold = ($event.target as HTMLDetailsElement).open">
-          <summary>Cambia la password</summary>
-          <PasswordForm :email="data.identity.email ?? ''" @done="fold = false" />
-        </details>
-        <details class="nx-fold">
-          <summary>Che cosa vede il tuo coach<small>accettato il {{ formatDate(localDate(auth.me?.consent_at)) }}</small></summary>
-          <div class="nx-own-form">
-            <PrivacyText :name="auth.me?.privacy_name ?? 'Il tuo coach'" :contact="contact" />
-            <p class="nx-command-row"><button type="button" class="nx-button" @click="save"><Download :size="18" aria-hidden="true" />Scarica i tuoi dati</button><button type="button" class="nx-button" @click="withdraw">Ritira il consenso</button></p>
-            <p class="nx-note">Il file ha ciò che leggi in questa pagina. Il resto chiedilo al tuo coach.</p>
-          </div>
-        </details>
-      </div>
+      <div v-if="first"><h2 class="nx-own-sub">È tutto giusto?</h2><p>Li ha scritti il tuo coach. Tocca ciò che non va.</p></div>
+      <section aria-labelledby="chi-sei">
+        <h2 id="chi-sei" class="nx-own-sub">Chi sei<InfoTip label="A che cosa servono" text="Servono a preparare le sedute, e li cambi quando vuoi. Cognome ed email li vede solo il coach." /></h2>
+        <div class="nx-facts">
+          <FactRow name="Nome" part="name" @open="ask"><b>{{ who || "da scrivere" }}</b></FactRow>
+          <FactRow name="Email" part="email" @open="ask"><b>{{ me.identity.email || "da scrivere" }}</b><span v-if="otherEmail" class="nx-gray">entri ancora con {{ otherEmail }}</span></FactRow>
+          <FactRow name="Età e sesso" part="age" @open="ask"><b>{{ age || "da scrivere" }}</b></FactRow>
+          <FactRow name="Peso" part="weight" @open="ask"><b>{{ weight || "da scrivere" }}</b></FactRow>
+        </div>
+        <p v-if="own.isWaiting('profile')" class="nx-note" role="status">Non ancora partito: aspetta la rete.</p>
+      </section>
+      <section aria-labelledby="i-tuoi">
+        <h2 id="i-tuoi" class="nx-own-sub">I tuoi allenamenti<InfoTip label="Chi decide" text="Li conferma il coach. Finché non risponde, valgono quelli di adesso." /></h2>
+        <div class="nx-facts">
+          <FactRow name="Sport"><b>{{ me.sports.map((s) => disciplineLabel(s).toLowerCase()).join(", ") || "nessuno" }}</b></FactRow>
+          <FactRow name="Giorni" part="days" @open="ask"><b>{{ daysText(me.days) }}</b><span class="nx-gray">{{ minutesText(me.days) }}</span></FactRow>
+          <AthleteProposal v-for="p in asked('days')" :key="p.id" :proposal="p" />
+          <FactRow name="Da sapere" part="about" @open="ask"><b v-if="me.about.factors.length">{{ factorsText(me.about.factors) }}</b><span v-if="me.about.note">{{ me.about.note }}</span><b v-if="!me.about.factors.length && !me.about.note">niente</b></FactRow>
+          <AthleteProposal v-for="p in asked('about')" :key="p.id" :proposal="p" />
+          <template v-for="r in races" :key="r.id">
+            <FactRow :name="r.name || 'Gara'" :part="`race:${r.id}`" @open="ask"><b>{{ r.date ? formatDate(r.date) : "senza data" }}</b><span class="nx-gray">{{ [r.distance, PRIORITY_WORDS[r.priority]].filter(Boolean).join(", ") }}</span></FactRow>
+            <AthleteProposal v-for="p in r.asked" :key="p.id" :proposal="p" />
+          </template>
+        </div>
+        <p class="nx-command-row"><button type="button" class="nx-button" @click="ask('race')"><Plus :size="18" aria-hidden="true" />Aggiungi una gara</button></p>
+      </section>
+      <p v-if="first" class="nx-command-row nx-own-say"><button type="button" class="nx-button solid" @click="goOn">È tutto giusto</button><button type="button" class="nx-button" @click="goOn">Salta</button></p>
+      <template v-else>
+        <section aria-labelledby="soglie">
+          <h2 id="soglie" class="nx-own-sub">Le tue soglie<InfoTip label="Che cosa sono" text="Da qui vengono i watt e i passi delle sedute. Le misura e le aggiorna il coach." /></h2>
+          <AthleteThresholds />
+        </section>
+        <section aria-labelledby="notifiche">
+          <h2 id="notifiche" class="nx-own-sub">Notifiche<InfoTip label="Quando arrivano" text="Se cambia una seduta di oggi o domani, se c'è un messaggio o un piano nuovo, o se il coach ti risponde. Mai dalle 21 alle 7." /></h2>
+          <PushSwitch />
+        </section>
+        <div class="nx-folds">
+          <details class="nx-fold" :open="passwordFold" @toggle="passwordFold = ($event.target as HTMLDetailsElement).open">
+            <summary>Cambia la password</summary>
+            <PasswordForm :email="auth.me?.email || me.identity.email" @done="passwordFold = false" />
+          </details>
+          <details class="nx-fold">
+            <summary>Che cosa vede il tuo coach<small>accettato il {{ formatDate(localDate(auth.me?.consent_at)) }}</small></summary>
+            <div class="nx-own-form">
+              <PrivacyText :name="auth.me?.privacy_name ?? 'Il tuo coach'" :contact="contact" />
+              <p class="nx-command-row"><button type="button" class="nx-button" :disabled="copying" @click="save"><Download :size="18" aria-hidden="true" />{{ copying ? "Un momento…" : "Scarica i tuoi dati" }}</button><button type="button" class="nx-button" @click="withdraw">Ritira il consenso</button></p>
+              <p class="nx-note">Il file ha i tuoi dati, ciò che hai scritto e i messaggi del coach. Il resto chiedilo al tuo coach.</p>
+            </div>
+          </details>
+        </div>
+      </template>
     </template>
-    <p class="nx-command-row"><button type="button" class="nx-button" @click="ownSignOut"><LogOut :size="18" aria-hidden="true" />Esci</button></p>
+    <p v-if="!first || !me" class="nx-command-row"><button type="button" class="nx-button" @click="ownSignOut"><LogOut :size="18" aria-hidden="true" />Esci</button></p>
+    <AthleteAskDialog v-if="dialog && me" :kind="dialog.kind" :race-id="dialog.raceId" @close="dialog = null" />
   </div>
 </template>

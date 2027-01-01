@@ -2,6 +2,7 @@
 // Funzioni pure.
 import { type Mood, type OwnReport, readReport, type ReportReason, type SessionSaid } from "@shared/access/reports.ts";
 import type { OwnSession, OwnView } from "@shared/access/ownView.ts";
+import { type Identity, type OwnProposal, readProposal, sameThing } from "@shared/access/proposals.ts";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { disciplineLabel } from "../constants";
 import type { Saying } from "../services/own";
@@ -56,11 +57,39 @@ export function saidLine(s: OwnSession): string {
 /** Le sue parole fra virgolette, se ci sono. */
 export const wordsOf = (x: { words: string | null } | null | undefined): string => (x?.words ? `«${x.words}»` : "");
 
-/** La pagina con cio' che aspetta ancora la rete, come se fosse gia' partito. `waiting`: le sedute di cui aspetta qualcosa. */
-export type ShownView = Omit<OwnView, "reports"> & { reports: ShownReport[] };
+/** Che cosa non e' arrivato, quando il server dice di no a qualcosa che aspettava: chi l'ha scritta puo' averlo fatto ieri. */
+export function notSent(body: Saying["body"]): string {
+  if (body.action === "profile") return "email" in body ? "La tua email non è cambiata." : "name" in body || "surname" in body ? "Il tuo nome non è cambiato." : "weight_kg" in body ? "Il tuo peso non è cambiato." : "Età e sesso non sono cambiati.";
+  if (body.action === "propose") return `La richiesta ${body.kind === "days" ? "sui giorni" : body.kind === "race" ? "sulla gara" : "su «Da sapere»"} non è arrivata al coach.`;
+  if (body.action === "withdraw" || body.action === "unpropose") return "Non l'hai ritirata in tempo.";
+  return body.action === "session" ? "Ciò che hai scritto della seduta non è arrivato al coach." : body.action === "mood" ? "Come stavi non è arrivato al coach." : "La tua segnalazione non è arrivata al coach.";
+}
+
+const fieldsOf = (body: Saying["body"]) => Object.keys(body).filter((k) => !["action", "day", "seen"].includes(k));
+/**
+ * Un cambio ai suoi dati mentre un altro aspetta ancora la rete: ogni campo sta in una voce sola, l'ultima. Cosi' il nome di
+ * ieri e il cognome di oggi partono da soli, e se uno non va l'altro non si perde. Torna la coda con la voce nuova in fondo.
+ */
+export function addProfile(queue: Saying[], saying: Saying): Saying[] {
+  const fields = fieldsOf(saying.body), seen: Record<string, unknown[]> = {};
+  for (const k of fields) seen[k] = [(saying.body.seen as Record<string, unknown> | undefined)?.[k]].flat();
+  const rest = queue.flatMap((q) => {
+    if (q.body.action !== "profile" || !fields.some((k) => k in q.body)) return [q];
+    const old = { ...(q.body.seen as Record<string, unknown> | undefined) }, body: Saying["body"] = { ...q.body, seen: old };
+    // Il server puo' averlo gia' scritto senza che la risposta tornasse: vale anche com'era prima, e com'era in attesa.
+    for (const k of fields) if (k in q.body) { seen[k].push(...[old[k]].flat(), q.body[k]); delete body[k]; delete old[k]; }
+    return fieldsOf(body).length ? [{ key: q.key, body }] : [];
+  });
+  return [...rest, { ...saying, body: { ...saying.body, seen } }];
+}
+
+export type ShownProposal = OwnProposal & { waiting?: boolean };
+export type ShownView = Omit<OwnView, "reports" | "proposals"> & { reports: ShownReport[]; proposals: ShownProposal[] };
+/** La pagina con cio' che aspetta ancora la rete, come se fosse gia' partito. `waiting`: le sedute di cui aspetta qualcosa, e «profile» per i suoi dati. */
 export function withWaiting(view: OwnView, queue: Saying[]): { view: ShownView; waiting: Set<string> } {
-  let { mood, sessions } = view;
+  let { mood, sessions, me } = view;
   let reports: ShownReport[] = view.reports;
+  let proposals: ShownProposal[] = view.proposals;
   const waiting = new Set<string>();
   for (const { body } of queue) {
     // Un telefono rimasto senza rete da ieri e' gia' a oggi, la pagina no.
@@ -73,11 +102,24 @@ export function withWaiting(view: OwnView, queue: Saying[]): { view: ShownView; 
       if (read.value.from_mood && body.day >= view.today) mood = "bad";
       reports = [...reports, { ...read.value, id: String(body.id), state: "open", answer: null, answered_at: null, seen: false, waiting: true }];
     }
+    if (body.action === "unpropose" || body.action === "proposal_seen") proposals = proposals.filter((p) => p.id !== body.id);
+    if (body.action === "propose") {
+      const read = readProposal(body, me, body.day);
+      if (!read.ok) continue;
+      const { same, ...p } = read.value;
+      proposals = proposals.filter((x) => x.state !== "open" || !sameThing(x, p));
+      if (!same) proposals = [...proposals, { ...p, id: String(body.id), state: "open", waiting: true }];
+    }
+    if (body.action === "profile") {
+      const { action: _a, day: _d, seen: _s, ...fields } = body;
+      me = { ...me, identity: { ...me.identity, ...(fields as Partial<Identity>) } };
+      waiting.add("profile");
+    }
     if (body.action === "session") {
       const said: SessionSaid = { said: body.said as SessionSaid["said"], minutes: (body.minutes as number) ?? null, rpe: (body.rpe as number) ?? null, words: (body.words as string) || null };
       sessions = sessions.map((s) => (s.id === body.workout_id ? { ...s, said } : s));
       waiting.add(String(body.workout_id));
     }
   }
-  return { view: { ...view, mood, sessions, reports }, waiting };
+  return { view: { ...view, mood, sessions, reports, me, proposals }, waiting };
 }

@@ -11,14 +11,17 @@ import { accessLine } from "../../domain/access";
 import { useAbsencesStore } from "../../stores/absences";
 import { useAccessStore } from "../../stores/access";
 import { useAthletesStore } from "../../stores/athletes";
+import { useProposalsStore } from "../../stores/proposals";
 import { useRacesStore } from "../../stores/races";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useMethodology } from "../../composables/useMethodology";
 import { useToday } from "../../composables/useToday";
 import { isPastEvent } from "../../domain/athlete";
 import { changedRows, sportsWithThreshold, THRESHOLD_UNIT, thresholdCell, weekDays } from "../../domain/profileView";
+import { isAlready, proposalPart, raceNameOf } from "../../domain/proposals";
 import { isActiveStatus } from "../../domain/regeneration";
 import { hoursText } from "../../domain/sessionText";
+import type { RaceAsk } from "@shared/access/proposals.ts";
 import { workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
 import FactRow from "../ui/FactRow.vue";
 import InfoTip from "../ui/InfoTip.vue";
@@ -67,6 +70,11 @@ const foundText = computed(() => { const [n, changed] = [found.value.length, fou
 const route = useRoute();
 const router = useRouter();
 const removeThere = () => void router.push({ query: { ...route.query, dialogo: "gara", gara: toRemove.value.map((t) => t.id).join(",") } });
+// ---------- Che cosa chiede l'atleta ----------
+const asks = computed(() => useProposalsStore().openOf(athletes.currentId).filter((x) => !isAlready(x, p.value)));
+const asked = (kind: string) => asks.value.some((x) => x.kind === kind);
+/** Una gara che nella scheda non c'e' ancora. */
+const newRaces = computed(() => asks.value.filter((x) => x.kind === "race" && !races.value.some((r) => r.e.id === x.race_id)).map((x) => ({ part: proposalPart(x), name: raceNameOf(x), date: (x.value as RaceAsk).date })));
 const shownRaces = computed(() => races.value.filter((r) => !r.past || showPast.value || r.part === props.open));
 
 // ---------- Settimana ----------
@@ -115,8 +123,11 @@ const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
       <template #info><InfoTip label="Le gare" text="A: la gara principale, il piano cala nei giorni prima e poi riparte. B: una tappa. C: un allenamento, il piano non cambia." /></template>
       <div class="nx-races">
         <button v-for="r in shownRaces" :key="r.part" type="button" :aria-current="open === r.part ? 'true' : undefined" :data-part="r.part" @click="emit('open', r.part)">
-          <RaceBadge :priority="r.e.priority ?? 'C'" /><span>{{ r.e.name?.trim() || "Gara senza nome" }}<small v-if="r.e.distance_or_duration || r.e.target_result">{{ [r.e.distance_or_duration, r.e.target_result && `obiettivo ${r.e.target_result}`].filter(Boolean).join(", ") }}</small><small v-if="lateOf(r.e.id)" class="late">{{ lateOf(r.e.id) }}</small></span>
+          <RaceBadge :priority="r.e.priority ?? 'C'" /><span>{{ r.e.name?.trim() || "Gara senza nome" }}<small v-if="r.e.distance_or_duration || r.e.target_result">{{ [r.e.distance_or_duration, r.e.target_result && `obiettivo ${r.e.target_result}`].filter(Boolean).join(", ") }}</small><small v-if="asks.some((x) => x.race_id === r.e.id)" class="late">da confermare</small><small v-if="lateOf(r.e.id)" class="late">{{ lateOf(r.e.id) }}</small></span>
           <span>{{ r.e.date ? formatDate(r.e.date, r.e.date.slice(0, 4) !== today.slice(0, 4)) : "senza data" }}</span>
+        </button>
+        <button v-for="r in newRaces" :key="r.part" type="button" :aria-current="open === r.part ? 'true' : undefined" :data-part="r.part" @click="emit('open', r.part)">
+          <span></span><span>{{ r.name }}<small class="late">da confermare</small></span><span>{{ formatDate(r.date, r.date.slice(0, 4) !== today.slice(0, 4)) }}</span>
         </button>
         <p class="nx-command-row">
           <button type="button" class="nx-link" @click="emit('race')"><Plus :size="18" aria-hidden="true" />Aggiungi una gara</button>
@@ -129,7 +140,7 @@ const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
 
     <FactRow name="Obiettivo" part="obiettivo" :open="open === 'obiettivo'" :changed="changed.has('obiettivo')" :wrong="wrong.has('obiettivo')" @open="emit('open', $event)"><b>{{ objective }}</b><span v-if="second" class="nx-gray">poi {{ second }}</span></FactRow>
 
-    <FactRow name="Disponibilità" part="giorni" tall :open="open === 'giorni'" :changed="changed.has('giorni')" :wrong="wrong.has('giorni')" @open="emit('open', $event)">
+    <FactRow name="Disponibilità" part="giorni" tall :asked="asked('days')" :open="open === 'giorni'" :changed="changed.has('giorni')" :wrong="wrong.has('giorni')" @open="emit('open', $event)">
       <template #info><InfoTip label="La disponibilità" text="Sotto ogni giorno il tempo massimo, sopra le sedute di questa settimana. Una seduta che non ci sta più torna da verificare." /></template>
       <ol class="nx-seven">
         <li v-for="(d, i) in days" :key="d.day" :class="{ off: !d.limit?.active, now: d.date === today }">
@@ -147,7 +158,7 @@ const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
       <small v-if="foundCount" class="nx-off-found">{{ foundCount === 1 ? "1 solo sul suo calendario" : `${foundCount} solo sul suo calendario` }}</small>
     </FactRow>
 
-    <FactRow name="Da sapere" part="sapere" :tall="!!notes.length" :open="open === 'sapere'" :changed="changed.has('sapere')" :wrong="wrong.has('sapere')" @open="emit('open', $event)">
+    <FactRow name="Da sapere" part="sapere" :asked="asked('about')" :tall="!!notes.length" :open="open === 'sapere'" :changed="changed.has('sapere')" :wrong="wrong.has('sapere')" @open="emit('open', $event)">
       <template #info><InfoTip label="Che cosa legge Claude" text="Claude legge fattori e note ogni volta che genera un piano: niente motivi di salute." /></template>
       <div v-if="factors || notes.length" class="nx-told"><b v-if="factors">{{ factors }}</b><p v-for="(t, i) in notes" :key="i">{{ t }}</p></div><span v-else class="nx-gray">niente</span>
     </FactRow>

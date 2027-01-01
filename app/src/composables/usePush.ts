@@ -13,6 +13,12 @@ const busy = ref(false);
 export const pushState = readonly(state);
 export const pushBusy = readonly(busy);
 
+/** Di chi sono quelle accese qui: il browser ne ha una sola per tutti, e chi entra dopo riceverebbe quelle di un altro. */
+const OWNER_KEY = "pcoach-notifiche-di";
+const ownerOf = (): string => { try { return localStorage.getItem(OWNER_KEY) ?? ""; } catch { return ""; } };
+function setOwner(id: string) { try { if (id) localStorage.setItem(OWNER_KEY, id); else localStorage.removeItem(OWNER_KEY); } catch { /* memoria del browser non disponibile */ } }
+const me = async (): Promise<string> => (await supabase?.auth.getSession())?.data.session?.user.id ?? "";
+
 const SCRIPT = `${import.meta.env.BASE_URL}push-sw.js`;
 const supported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const isApple = () => "standalone" in navigator && !(navigator as { standalone?: boolean }).standalone;
@@ -25,7 +31,22 @@ async function store(sub: PushSubscription): Promise<boolean> {
   const { endpoint, keys } = sub.toJSON();
   if (!supabase || !endpoint || !keys?.p256dh || !keys.auth) return false;
   const { error } = await supabase.from("push_subscriptions").upsert({ endpoint, p256dh: keys.p256dh, auth: keys.auth }, { onConflict: "endpoint" });
+  const id = await me();
+  if (!error && id) setOwner(id);
   return !error;
+}
+
+/**
+ * Appena si sa chi e' entrato. Accese da un altro su questo dispositivo: si spengono, e chi e' entrato decide se riaccenderle.
+ * `known` false: senza il nome di chi le ha accese si spengono lo stesso (fino alla 1.47.0 le aveva solo il coach).
+ */
+export async function claimPush(known: boolean): Promise<void> {
+  const [owner, id] = [ownerOf(), await me()];
+  // Sessione finita proprio adesso: non si sa di chi sono.
+  if (!id) return;
+  if (owner ? owner !== id : !known) await disablePush();
+  setOwner(id);
+  await readPush();
 }
 
 /** Com'e' adesso. Con le notifiche accese controlla che il server conosca ancora il dispositivo: il browser puo' cambiargli indirizzo. */

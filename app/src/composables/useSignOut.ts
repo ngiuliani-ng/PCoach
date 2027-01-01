@@ -12,6 +12,7 @@ import { useAthletesStore } from "../stores/athletes";
 import { useAuthStore } from "../stores/auth";
 import { usePlanRequestsStore } from "../stores/planRequests";
 import { useReviewsStore } from "../stores/reviews";
+import { useProposalsStore } from "../stores/proposals";
 import { useSettingsStore } from "../stores/settings";
 import { useTodoStore } from "../stores/todo";
 import { useWorkoutsStore } from "../stores/workouts";
@@ -23,7 +24,7 @@ export async function signOut(): Promise<boolean> {
   await disablePush();
   await useAuthStore().signOut();
   await nextTick();
-  for (const store of [useAthletesStore(), useTodoStore(), useSettingsStore(), useAbsencesStore(), useRacesStore(), useAccessStore(), useReportsStore()]) store.forget();
+  for (const store of [useAthletesStore(), useTodoStore(), useSettingsStore(), useAbsencesStore(), useRacesStore(), useAccessStore(), useReportsStore(), useProposalsStore()]) store.forget();
   forgetChoices();
   for (const store of [useWorkoutsStore(), useReviewsStore(), usePlanRequestsStore()]) store.$reset();
   return true;

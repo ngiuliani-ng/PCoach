@@ -66,11 +66,11 @@ supabase/
   functions/athlete-checks/   Edge Function: controllo degli atleti su Intervals.icu, ogni 30 minuti
   functions/athlete-access/   Edge Function: inviti, password e consenso degli atleti
   functions/athlete-app/      Edge Function: ciò che un atleta vede di sedute, gare e messaggi, e ciò che dice al coach
-  functions/notify/           Edge Function: notifiche sui dispositivi del coach, ogni 30 minuti
+  functions/notify/           Edge Function: notifiche sui dispositivi del coach e degli atleti, ogni 30 minuti
   functions/_shared/version.ts  Versione delle Edge Function, la stessa dell'app (ADR 0036)
   functions/_shared/workouts/ Moduli puri condivisi con l'app (alias @shared): calendario, settimana di un piano, struttura della seduta, conversione per Intervals.icu, soglie e zone con le loro differenze da Intervals.icu, classificazione della sincronizzazione
-  functions/_shared/access/   Codice dell'invito, regole della password, a che punto è l'ingresso, blocco per consenso ritirato, che cosa vede l'atleta (ownView.ts)
-  functions/_shared/push/     Moduli puri delle notifiche: che cosa dire e quando (notices.ts), cifratura e firma (webpush.ts)
+  functions/_shared/access/   Codice dell'invito, regole della password, a che punto è l'ingresso, blocco per consenso ritirato, che cosa vede l'atleta (ownView.ts, readOwn.ts, ownLoad.ts), che cosa scrive (reports.ts) e che cosa propone (proposals.ts)
+  functions/_shared/push/     Moduli puri delle notifiche: che cosa dire e quando, al coach (notices.ts) e all'atleta (athleteNotices.ts), cifratura e firma (webpush.ts)
   functions/_shared/feedback/ Moduli puri del feedback: parametri, periodo, normalizzazione, abbinamento, contratto, output di Claude, pipeline a stati
   functions/_shared/claude/   Modelli Claude ammessi e parametri comuni delle chiamate (app, claude-proxy, weekly-feedback)
   migrations/0001_enable_rls.sql  is_coach() + policy RLS su athletes/app_settings
@@ -102,9 +102,10 @@ supabase/
   migrations/0027_un_invio_alla_volta.sql  send_locks e take_send_lock: un invio alla volta per atleta; attività corretta nella cronologia
   migrations/0028_assenze_e_limiti.sql  athlete_absences, athlete_limits e save_absence: assenze e limiti salvati insieme alle loro sedute
   migrations/0029_notifiche_e_gare.sql  chiavi, dispositivi e cose già dette delle notifiche, race_events, orologio e gare trovate in athlete_checks
-  migrations/0030_accesso_atleti.sql  athlete_access e athlete_consents, my_role e my_profile, nome e contatto dell'informativa
+  migrations/0030_accesso_atleti.sql  athlete_access e athlete_consents, my_role, nome e contatto dell'informativa
   migrations/0031_pagine_atleta.sql   athlete_access.activities_read_at
   migrations/0032_segnalazioni.sql    athlete_moods, athlete_reports, session_reports; workouts.completed_by_athlete e athlete_rpe; athlete_absences.days_at
+  migrations/0033_proposte.sql        athlete_proposals, push_athletes, push_subscriptions.athlete_id; toglie my_profile
   config.toml                 Impostazioni delle Edge Function lette dal CLI
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```

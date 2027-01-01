@@ -79,3 +79,32 @@ export function ownEmpty(s: MockState) {
   (s.tables.athletes[0].data as { goals: { target_events: unknown[] } }).goals.target_events = [];
   for (const t of ["workouts", "workout_sync", "workout_events", "training_plans", "weekly_reviews"]) s.tables[t] = [];
 }
+
+/** Dati, proposte e carico (ADR 0104): otto settimane di allenamenti, e quattro cose chieste al coach. */
+export const ASKED = { days: "0000000d-0000-4000-8000-000000000001", about: "0000000d-0000-4000-8000-000000000002", race: "0000000d-0000-4000-8000-000000000003", gone: "0000000d-0000-4000-8000-000000000004", added: "0000000d-0000-4000-8000-000000000005" };
+export function askedRow(id: string, kind: string, value: unknown, was: unknown, over: Row = {}): Row {
+  return { id, athlete_id: ATHLETE_ID, kind, race_id: null, value, was, state: "open", created_at: "2026-10-09T18:00:00Z", answered_at: null, seen_at: null, ...over };
+}
+export function ownCardState(s: MockState) {
+  ownState(s);
+  const card = s.tables.athletes[0].data as Record<string, Row> & { constraints: { days_available: Row[] } };
+  const names = ["lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato", "domenica"];
+  const minutes = [60, 60, 90, 60, 60, 210, 210];
+  card.constraints.days_available = names.map((day, i) => ({ day, active: day !== "lunedi", max_duration_minutes: minutes[i], fixed_activity: day === "martedi" ? "nuoto con la squadra, 19:30" : "" }));
+  Object.assign(card.identity, { birth_year: 1991, weight_kg: 61.5, biological_sex: "female" });
+  card.training_status = { ...card.training_status, lifestyle_factors: ["turni_lavoro_variabili"], lifestyle_factors_note: "Turni fino a fine mese.", load_metrics_log: [{ date: "2026-10-09", ctl: 60, atl: 84 }] };
+  const now = (names: string[], off: string[]) => names.map((day, i) => ({ day, active: !off.includes(day), minutes: minutes[i] }));
+  for (const [i, monday] of ["2026-08-17", "2026-08-24", "2026-08-31", "2026-09-07", "2026-09-14", "2026-09-21"].entries()) {
+    const w = workout({ planned_date: monday, title: "Bici fondo", ...bike, structure: easy(300 + i * 30), ...done(290 + i * 32, 4) });
+    s.tables.workouts.push(w);
+    onCalendar(s, String(w.id), 900 + i);
+  }
+  const race = { name: "Dieci chilometri della città vecchia", date: "2026-10-25", discipline: "running", distance: "10 km", priority: "B", goal: "" };
+  s.tables.athlete_proposals = [
+    askedRow(ASKED.days, "days", now(names, ["lunedi", "venerdi"]), now(names, ["lunedi"])),
+    askedRow(ASKED.about, "about", { factors: ["turni_lavoro_variabili", "sonno_spesso_disturbato"], note: "Turni fino a Natale." }, { factors: ["turni_lavoro_variabili"], note: "Turni fino a fine mese." }),
+    askedRow(ASKED.race, "race", { ...race, date: "2026-11-01" }, race, { race_id: "g0" }),
+    askedRow(ASKED.gone, "race", null, { name: "Granfondo di primavera", date: "2027-04-18", discipline: "cycling", distance: "", priority: "B", goal: "" }, { race_id: "g2" }),
+    askedRow(ASKED.added, "race", { name: "Mezza del lago", date: "2026-12-13", discipline: "running", distance: "21,1 km", priority: "C", goal: "sotto 1:45" }, null, { race_id: "g9" })
+  ];
+}

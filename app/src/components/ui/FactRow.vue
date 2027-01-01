@@ -7,6 +7,8 @@ defineProps<{
   open?: boolean;
   /** Ha modifiche da salvare. */
   changed?: boolean;
+  /** L'atleta ha chiesto di cambiarla. */
+  asked?: boolean;
   /** Ha un valore da correggere: senza, non si salva. */
   wrong?: boolean;
   /** Alta: il nome sta in cima e non a meta'. */
@@ -17,7 +19,7 @@ defineEmits<{ open: [part: string] }>();
 
 <template>
   <section class="nx-fact" :class="{ open, tall, opens: part }">
-    <h3><button v-if="part" type="button" class="nx-fact-open" :aria-current="open ? 'true' : undefined" :data-part="part" @click="$emit('open', part)">{{ name }}</button><template v-else>{{ name }}</template><slot name="info" /><small v-if="wrong" class="wrong">da correggere</small><small v-else-if="changed">da salvare</small></h3>
+    <h3><button v-if="part" type="button" class="nx-fact-open" :aria-current="open ? 'true' : undefined" :data-part="part" @click="$emit('open', part)">{{ name }}</button><template v-else>{{ name }}</template><slot name="info" /><small v-if="wrong" class="wrong">da correggere</small><small v-else-if="changed">da salvare</small><small v-else-if="asked">da confermare</small></h3>
     <div><slot /></div>
   </section>
 </template>

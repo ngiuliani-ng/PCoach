@@ -15,7 +15,9 @@ import { parseLoadPattern } from "../../domain/planWeeks";
 import { profileErrors } from "../../domain/profileErrors";
 import type { GuideKey } from "../../help/guide";
 import { isNamedPart, PART_TITLES, partOfError, partOfSection, raceOfPart, rowOfPart, sportOfPart, sportsWithThreshold, thresholdCell, type NamedPart } from "../../domain/profileView";
+import { type CoachProposal, isAlready, proposalOfPart, raceNameOf } from "../../domain/proposals";
 import { useAthletesStore } from "../../stores/athletes";
+import { useProposalsStore } from "../../stores/proposals";
 import PartGuide from "./PartGuide.vue";
 import AbsenceFlow from "./AbsenceFlow.vue";
 import ProfileAbsencesPart from "./ProfileAbsencesPart.vue";
@@ -24,6 +26,7 @@ import ProfileFoundRaces from "./ProfileFoundRaces.vue";
 import RaceFlow from "./RaceFlow.vue";
 import ProfileDaysPart from "./ProfileDaysPart.vue";
 import ProfileMorePart from "./ProfileMorePart.vue";
+import ProfileProposal from "./ProfileProposal.vue";
 import ProfileRacePart from "./ProfileRacePart.vue";
 import ProfileRows from "./ProfileRows.vue";
 import ProfileThresholdPart from "./ProfileThresholdPart.vue";
@@ -31,6 +34,7 @@ import ProfileThresholdPart from "./ProfileThresholdPart.vue";
 const props = defineProps<{ alignment: IcuAlignment; keyText: string; keyInvalid: boolean; hasKey: boolean; /** Modifiche appena annullate: si possono rimettere. */ discarded: boolean }>();
 const emit = defineEmits<{ export: []; remove: []; restore: [] }>();
 const athletes = useAthletesStore();
+const proposals = useProposalsStore();
 const route = useRoute();
 const router = useRouter();
 const phone = usePhone();
@@ -41,9 +45,18 @@ const p = computed(() => athletes.currentProfile!);
 
 // ---------- Parte aperta ----------
 const exists = (x: string | null) => (isNamedPart(x) && (x !== "accesso" || !!athletes.currentId)) || !!sportOfPart(x) || (raceOfPart(x) !== null && !!p.value.goals.target_events?.[raceOfPart(x)!]);
+/** Le richieste dell'atleta ancora da decidere (ADR 0104). Una gara si apre al suo posto nella scheda; se non c'e', la richiesta da sola. */
+const asks = computed(() => proposals.openOf(athletes.currentId).filter((x) => !isAlready(x, athletes.athletes[athletes.currentId!])));
+function racePart(x: string | null): string | null {
+  const id = proposalOfPart(x);
+  const ask = id && proposals.rows.find((r) => r.id === id && r.athlete_id === athletes.currentId);
+  if (!ask) return id === null ? x : null;
+  const i = (p.value.goals.target_events ?? []).findIndex((e) => e.id === ask.race_id);
+  return i >= 0 ? `gara-${i}` : ask.state === "open" ? x : null;
+}
 const asked = computed(() => {
-  const x = layer.value.value ?? partOfSection(route.query.sezione, route.query.disciplina, sportsWithThreshold(p.value));
-  return exists(x) ? x : null;
+  const x = racePart(layer.value.value ?? partOfSection(route.query.sezione, route.query.disciplina, sportsWithThreshold(p.value)));
+  return exists(x) || proposalOfPart(x) ? x : null;
 });
 /** Sul computer una parte e' sempre aperta: cio' che e' fermo, altrimenti la prima soglia. Scelta all'arrivo, poi sta ferma: «indietro» torna li'. */
 function firstPart(): string {
@@ -64,7 +77,9 @@ const first = ref(firstPart());
 const part = computed(() => asked.value ?? (phone.value ? null : first.value));
 const sport = computed(() => sportOfPart(part.value));
 const race = computed(() => raceOfPart(part.value));
-const title = computed(() => (sport.value ? disciplineLabel(sport.value) : race.value !== null ? p.value.goals.target_events![race.value].name?.trim() || "Gara nuova" : isNamedPart(part.value) ? PART_TITLES[part.value] : ""));
+/** Cio' che chiede l'atleta nella parte aperta. */
+const askHere = computed(() => asks.value.filter((x) => (part.value === "giorni" ? x.kind === "days" : part.value === "sapere" ? x.kind === "about" : race.value !== null ? x.race_id && x.race_id === p.value.goals.target_events![race.value].id : x.id === proposalOfPart(part.value))));
+const title = computed(() => (sport.value ? disciplineLabel(sport.value) : race.value !== null ? p.value.goals.target_events![race.value].name?.trim() || "Gara nuova" : isNamedPart(part.value) ? PART_TITLES[part.value] : askHere.value[0] ? raceNameOf(askHere.value[0]) : ""));
 
 const heading = ref<HTMLElement | null>(null);
 async function open(x: string) {
@@ -91,6 +106,8 @@ function addRace() {
   list.push({ id: crypto.randomUUID(), name: "", date: "", discipline: sports.includes("swimming") && sports.length > 1 ? "triathlon" : sports[0] === "cycling" ? "cycling" : "running", distance_or_duration: "", priority: main ? "B" : "A", target_result: "" } as never);
   void open(`gara-${list.length - 1}`).then(() => focusField("race.name"));
 }
+/** La gara non c'e' piu': si chiude, o al suo posto ne resterebbe aperta un'altra. */
+const onApplied = (x: CoachProposal) => { if (x.kind === "race" && !x.value) onRemovedRace(); };
 const onRemovedRace = () => { if (layer.value.value) layer.close(); first.value = firstPart(); };
 
 // ---------- Salvataggio ----------
@@ -141,6 +158,7 @@ onMounted(() => {
         <button type="button" class="nx-back" @click="layer.close()"><ChevronLeft :size="20" aria-hidden="true" />Scheda</button>
         <p v-if="discarded && phone" class="nx-note" role="status">Modifiche annullate. <button type="button" class="nx-link" @click="emit('restore')">Rimetti</button></p>
         <h2 ref="heading" class="nx-side-title" tabindex="-1"><component :is="disciplineIcon(sport)" v-if="sport" :size="24" aria-hidden="true" />{{ title }}</h2>
+        <ProfileProposal v-for="x in askHere" :key="x.id" :proposal="x" @applied="onApplied(x)" />
         <ProfileThresholdPart v-if="sport" :key="`${athletes.currentId}-${sport}`" :sport="sport" :errors="errors" :alignment="alignment" @open="open" />
         <ProfileRacePart v-else-if="race !== null" :key="`gara-${race}`" :index="race" :errors="errors" :has-key="hasKey && !keyInvalid" @removed="onRemovedRace" />
         <ProfileFoundRaces v-else-if="part === 'calendario'" @open="open" />

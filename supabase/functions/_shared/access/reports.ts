@@ -84,7 +84,8 @@ export const ownReports = (rows: StoredReport[], today: string): OwnReport[] => 
 
 export interface OpenSession { id: string; planned_date: string; discipline: string; done: unknown }
 export type NewReport = Pick<Report, "reason" | "from_day" | "to_day" | "discipline" | "workout_ids" | "can_train" | "words" | "from_mood">;
-export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
+/** `field`: il campo da correggere, se se ne chiede piu' di uno. */
+export type Checked<T> = { ok: true; value: T } | { ok: false; error: string; field?: string };
 const no = (error: string): { ok: false; error: string } => ({ ok: false, error });
 
 /** Controlla una segnalazione arrivata dall'app. Le sedute le trova qui, fra quelle che l'atleta vede: la richiesta non le nomina. `today`: il giorno in cui l'ha scritta. */

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Prima di tutto il resto: che cosa vede il coach, e il consenso per i dati sulla salute (ADR 0101).
 import { ref } from "vue";
+import { useRouter } from "vue-router";
 import { CONSENT_VERSION } from "@shared/access/invite.ts";
 import { giveConsent, withdrawConsent } from "../../services/access";
 import { confirmDialog } from "../../composables/useConfirmDialog";
@@ -8,6 +9,7 @@ import { useAuthStore } from "../../stores/auth";
 import PrivacyText from "./PrivacyText.vue";
 
 const auth = useAuthStore();
+const router = useRouter();
 const agreed = ref(false);
 const busy = ref(false);
 const error = ref("");
@@ -16,9 +18,14 @@ async function accept() {
   if (!agreed.value) { error.value = "Per entrare serve il tuo sì: metti la spunta qui sopra."; return; }
   busy.value = true;
   error.value = "";
+  // La prima volta si guardano i dati scritti dal coach; chi rilegge un testo cambiato torna dov'era.
+  const first = !auth.me?.consent_at && !auth.me?.consent_withdrawn_at;
   const res = await giveConsent(CONSENT_VERSION);
   if (!res.ok) error.value = res.error;
-  else if (!(await auth.readRole())) error.value = "Salvato, ma il server non risponde: ricarica la pagina.";
+  else {
+    if (first) await router.replace({ name: "own-data", query: { controllo: "1" } });
+    if (!(await auth.readRole())) error.value = "Salvato, ma il server non risponde: ricarica la pagina.";
+  }
   busy.value = false;
 }
 /** Uscire e basta non direbbe niente a nessuno: PCoach continuerebbe a leggere i suoi dati. */

@@ -1,6 +1,7 @@
 // Nuova interfaccia: Settimana, seduta e riepilogo prima di ogni invio (ADR 0092).
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, recordVersion, type MockState } from "./mockBackend";
+import { CONSENT_VERSION } from "../../supabase/functions/_shared/access/invite.ts";
 import { withNextUi } from "./squadState";
 import { livedWeek } from "./weekState";
 
@@ -43,6 +44,29 @@ test("il numero sul pulsante è il numero delle righe; senza conferma non parte 
   await expect(review(page)).toHaveCount(0);
   expect(s.applyCalls).toEqual([]);
   expect(s.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!.status).toBe("draft");
+});
+
+test("se tocca oggi dice se l'atleta riceve una notifica, e prima delle 7 quando arriva", async ({ page }) => {
+  const s = createState();
+  const today = s.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!;
+  today.planned_date = "2026-10-10";
+  s.tables.athlete_access = [{ athlete_id: ATHLETE_ID, email: "g@example.com", entered_at: "2026-10-01T08:00:00Z", consent_at: "2026-10-01T08:00:00Z", consent_version: CONSENT_VERSION }];
+  await open(page, s, `./#/atleta/${ATHLETE_ID}/piano?settimana=2026-10-05`);
+  const note = async () => { await send(page).click(); const text = await review(page).locator(".nx-note").filter({ hasText: "Oggi:" }).innerText(); await review(page).getByRole("button", { name: "Annulla" }).click(); return text; };
+  expect(await note()).toBe("Oggi: avvisa Giulia.");
+  s.tables.push_subscriptions = [{ endpoint: "https://x", athlete_id: ATHLETE_ID }];
+  await page.reload();
+  expect(await note()).toBe("Oggi: Giulia riceve una notifica, ma non subito. Se è urgente scrivi tu.");
+  await page.clock.setFixedTime(new Date("2026-10-10T06:30:00+02:00"));
+  expect(await note()).toBe("Oggi: la notifica a Giulia arriva alle 7. Se serve prima scrivi tu.");
+  // Il giro dopo e' gia' di notte, e alle 7 oggi e' passato.
+  await page.clock.setFixedTime(new Date("2026-10-10T20:35:00+02:00"));
+  expect(await note()).toBe("Oggi: avvisa Giulia.");
+  await page.clock.setFixedTime(new Date("2026-10-10T10:00:00+02:00"));
+  // Il consenso e' a un testo vecchio: non gli arriva niente.
+  s.tables.athlete_access[0].consent_version = "2020-01-01";
+  await page.reload();
+  expect(await note()).toBe("Oggi: avvisa Giulia.");
 });
 
 test("alla conferma approva le bozze e invia nell'ordine: prima le tolte, poi giorno per giorno", async ({ page }) => {

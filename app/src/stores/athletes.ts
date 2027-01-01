@@ -6,12 +6,12 @@ import { defineStore } from "pinia";
 import { supabase, configured } from "../services/supabase";
 import { downloadJson } from "../services/download";
 import { blankProfile, fullName, todayISO } from "../constants";
-import { hasNewerRemoteVersion, snapshotForCompare } from "../composables/useDirtyState";
+import { hasNewerRemoteVersion, sameVersion, snapshotForCompare } from "../composables/useDirtyState";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { paceContextOf, type PaceContext } from "@shared/workouts/thresholds.ts";
 import { useSettingsStore } from "./settings";
 import { zoneScalesOf, type ZoneScales } from "../domain/zoneTargets";
-import { dropEmptyNumbers, sortDatedLists } from "../domain/athlete";
+import { dropEmptyNumbers, sortDatedLists, takeOwnFields } from "../domain/athlete";
 
 const NOT_SAVED = "Scheda non salvata: il server non ha risposto. Le modifiche restano qui: riprova a salvare.";
 
@@ -47,6 +47,8 @@ export const useAthletesStore = defineStore("athletes", {
     currentProfile: null as AthleteTrainingProfile | null,
     baselineSnapshot: null as string | null,
     currentBaseVersion: null as string | null,
+    /** La versione scritta dall'ultimo «Salva» di questa pagina: le altre vengono da un altro dispositivo, o dall'atleta. */
+    savedHere: "",
     dbAvailable: false,
     /** Elenco letto almeno una volta (o Supabase non configurato): serve a distinguere "scheda inesistente" da "non ancora caricata". */
     loaded: false,
@@ -109,8 +111,10 @@ export const useAthletesStore = defineStore("athletes", {
         map[row.id] = row.data;
         versions[row.id] = row.updated_at;
       });
+      const before = this.currentId ? this.athletes[this.currentId] : undefined, version = this.rowVersions[this.currentId ?? ""];
       this.athletes = map;
       this.rowVersions = versions;
+      if (before) this.absorbOwn(before, version);
       this.loaded = true;
       if (this.currentId && !map[this.currentId]) {
         this.currentId = null;
@@ -118,6 +122,19 @@ export const useAthletesStore = defineStore("athletes", {
         this.baselineSnapshot = null;
         this.currentBaseVersion = null;
       }
+    },
+    /**
+     * L'atleta ha scritto nome, email, eta' o peso mentre la scheda era aperta: le modifiche del coach restano da salvare.
+     * `before` e `version`: la scheda salvata di prima. Con «Rimetti» quella aperta puo' partire da una piu' vecchia: allora
+     * resta «modificata altrove», o salvandola si coprirebbe cio' che ha scritto un altro.
+     */
+    absorbOwn(before: AthleteTrainingProfile, version: string | undefined) {
+      const after = this.athletes[this.currentId ?? ""];
+      if (!this.hasRemoteUpdate || !this.currentProfile || !after || !sameVersion(this.currentBaseVersion, version)) return;
+      const [was, now] = [before, after].map((x) => { const copy = JSON.parse(JSON.stringify(x)) as AthleteTrainingProfile; sortDatedLists(copy); return copy; });
+      if (snapshotForCompare(was) !== this.baselineSnapshot || !takeOwnFields(this.currentProfile, was, now, snapshotForCompare)) return;
+      this.baselineSnapshot = snapshotForCompare(now);
+      this.currentBaseVersion = this.rowVersions[this.currentId!];
     },
     startPolling() {
       if (this.pollHandle) return;
@@ -200,7 +217,7 @@ export const useAthletesStore = defineStore("athletes", {
     commitSaved(id: string, version: string, sent: AthleteTrainingProfile) {
       writes++;
       this.athletes[id] = sent;
-      this.rowVersions[id] = version;
+      this.rowVersions[id] = this.savedHere = version;
       // Nel frattempo si e' aperta un'altra scheda, o si e' usciti: resta cosi'.
       if (!this.currentProfile || this.currentProfile.meta.athlete_id !== id) return;
       sortDatedLists(this.currentProfile);
@@ -221,7 +238,7 @@ export const useAthletesStore = defineStore("athletes", {
       saving = { id: this.currentProfile?.meta.athlete_id ?? "", done };
       return done;
     },
-    async writeCurrent(): Promise<SaveResult> {
+    async writeCurrent(again = false): Promise<SaveResult> {
       const profile = this.currentProfile;
       if (!profile) return { ok: false, message: "Nessuna scheda aperta." };
       if (!profile.identity?.nome?.trim()) {
@@ -270,6 +287,11 @@ export const useAthletesStore = defineStore("athletes", {
       const { data: updatedRows, error } = await conditionedUpdate.select("updated_at");
       if (error) return { ok: false, message: NOT_SAVED };
       if (!updatedRows || updatedRows.length === 0) {
+        // Puo' averla scritta l'atleta un attimo fa: se ha cambiato solo cose sue, si riparte da li'.
+        if (baseVersion && !again && this.currentId === id) {
+          await this.loadAthletesFromSupabase();
+          if (this.currentProfile === profile && this.currentBaseVersion !== baseVersion) return this.writeCurrent(true);
+        }
         return {
           ok: false,
           message: baseVersion
@@ -314,8 +336,11 @@ export const useAthletesStore = defineStore("athletes", {
       if (error || !updatedRows || updatedRows.length === 0) return;
 
       writes++;
+      const before = this.athletes[id], version = this.rowVersions[id];
       this.athletes[id] = merged;
       this.rowVersions[id] = row.updated_at;
+      // Puo' aver portato qui anche cio' che l'atleta ha appena scritto.
+      if (before && this.currentId === id) this.absorbOwn(before, version);
     },
     async deleteAthlete(id: string): Promise<{ ok: boolean; message: string }> {
       // Prima il database: rimuoverla solo in locale la farebbe ricomparire al polling successivo.

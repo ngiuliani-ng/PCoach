@@ -25,7 +25,7 @@ async function choose(m: Mood) {
   busy.value = false;
   if (refused) return showToast(refused, "error");
   changing.value = false;
-  showToast(own.hasWaiting() ? "Salvato. Parte quando torna la rete." : "Segnato.");
+  showToast(own.isQueued(`mood:${day}`) ? "Salvato. Parte quando torna la rete." : "Segnato.");
 }
 function closed() { bad.value = false; if (mood.value === "bad") changing.value = false; }
 defineExpose({ focus: async () => { await nextTick(); root.value?.querySelector<HTMLElement>("button[aria-pressed]")?.focus(); } });

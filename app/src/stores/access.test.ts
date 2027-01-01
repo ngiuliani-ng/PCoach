@@ -7,7 +7,7 @@ let answer: () => Promise<{ data: unknown; error: unknown }>;
 const asked: string[] = [];
 vi.mock("../services/supabase", () => ({
   configured: true, supabaseUrl: "", supabaseAnonKey: "",
-  supabase: { from: () => ({ select: () => Object.assign(answer(), { eq: (_k: string, id: string) => { asked.push(id); return { maybeSingle: () => answer() }; } }) }) }
+  supabase: { rpc: async () => ({ data: ["A"], error: null }), from: () => ({ select: () => Object.assign(answer(), { eq: (_k: string, id: string) => { asked.push(id); return { maybeSingle: () => answer() }; } }) }) }
 }));
 import { useAccessStore } from "./access";
 

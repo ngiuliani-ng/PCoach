@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// «Oggi» (ADR 0102, 0103): come sta, se vuole dirlo, e che cosa fare adesso. Poi la seduta quella che viene dopo e l'ultimo messaggio del coach.
+// «Oggi» (ADR 0102, 0103, 0104): come sta, se vuole dirlo, e che cosa fare adesso. Poi la seduta che viene dopo, l'ultimo
+// messaggio del coach e il suo carico.
 import { computed, ref } from "vue";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { disciplineIcon } from "../../constants";
@@ -8,7 +9,10 @@ import { weekScale } from "../../domain/sessionShape";
 import { MOOD_WORDS, reportOn } from "../../domain/ownSay";
 import { hoursText, minutesOf } from "../../domain/sessionText";
 import { useOwnStore } from "../../stores/own";
+import AthleteLoad from "./AthleteLoad.vue";
 import AthleteMood from "./AthleteMood.vue";
+import AthleteProposal from "./AthleteProposal.vue";
+import AthletePushAsk from "./AthletePushAsk.vue";
 import AthleteReport from "./AthleteReport.vue";
 import AthleteRow from "./AthleteRow.vue";
 import AthleteSession from "./AthleteSession.vue";
@@ -30,6 +34,8 @@ const after = computed(() => nextSessions(view.value.sessions, today.value));
 const afterDay = computed(() => { const d = after.value[0].planned_date; return d === addDaysISO(today.value, 1) ? "Domani" : longDay(d).replace(/^./, (c) => c.toUpperCase()); });
 const scale = computed(() => weekScale(after.value.map((s) => minutesOf(s, own.pace))));
 const message = computed(() => own.latest);
+/** Le risposte del coach alle sue proposte, finche' non tocca «Ho visto». */
+const answers = computed(() => view.value.proposals.filter((p) => p.state !== "open"));
 
 const changing = ref(false);
 const moodEl = ref<InstanceType<typeof AthleteMood> | null>(null);
@@ -50,6 +56,8 @@ const reports = computed(() => view.value.reports.filter((r) => (r.state === "an
       </p>
       <AthleteMood ref="moodEl" v-model:changing="changing" />
       <AthleteReport v-for="r in reports" :key="r.id" :report="r" />
+      <AthleteProposal v-for="p in answers" :key="p.id" :proposal="p" />
+      <AthletePushAsk />
       <div v-for="r in racesToday" :key="r.name" class="nx-own-calm"><h2>Oggi si gara</h2><p>{{ r.name }}</p></div>
       <template v-if="shown">
         <div v-if="sessions.length > 1" class="nx-own-pick" role="group" aria-label="Le sedute di oggi">
@@ -60,7 +68,7 @@ const reports = computed(() => view.value.reports.filter((r) => (r.state === "an
       <div v-else-if="away" class="nx-own-calm"><h2>Assente</h2><p>{{ away.to > today ? `Fino a ${longDay(away.to)}.` : "Solo oggi." }}</p></div>
       <div v-else-if="!racesToday.length" class="nx-own-calm"><h2>Oggi riposo</h2><p v-if="!after.length">Le prossime sedute compaiono qui quando il tuo coach le manda.</p></div>
     </div>
-    <div v-if="after.length || message" class="nx-week-side">
+    <div v-if="after.length || message || view.load" class="nx-week-side">
       <template v-if="after.length">
         <h2 class="nx-own-sub">{{ afterDay }}</h2>
         <AthleteRow v-for="s in after" :key="s.id" :session="s" :scale="scale" />
@@ -70,6 +78,7 @@ const reports = computed(() => view.value.reports.filter((r) => (r.state === "an
         <p class="nx-own-brief">{{ message.text }}</p>
         <p><RouterLink class="nx-link" :to="{ name: 'own-messages' }">Leggi tutto</RouterLink></p>
       </template>
+      <AthleteLoad />
     </div>
   </section>
 </template>

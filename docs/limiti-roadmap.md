@@ -100,14 +100,17 @@ Limiti noti ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)):
 - **Una seduta di oggi o domani** si dice da un'ora dopo l'ultima modifica, al primo giro utile: fra una e una e mezza.
 - **Riepilogo perso**: se alle 7 e alle 7:30 il server o il servizio del browser non risponde, ciò che c'era da dire arriva il giorno dopo.
 - **Giro non riuscito**: una notifica immediata che non parte si riprova al giro dopo, senza avvisare.
-- **Solo per il coach**: l'atleta non ne riceve.
+- **All'atleta entro mezz'ora** ([decisioni/0104](decisioni/0104-l-atleta-propone.md)): i cambiamenti si guardano a ogni giro. Una seduta cambiata dopo le 21 si legge nella notifica delle 7, anche se è di quella mattina: se è urgente scrive il coach, e il riepilogo dell'invio glielo dice.
+- **Il coach sa se l'atleta le ha accese**, non se le ha lette.
 
 ## Accesso degli atleti
 
 Limiti noti ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)):
-- **Che cosa fa l'atleta in PCoach**: legge sedute, gara, messaggi e i suoi dati ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md)), e dice come sta, che non riesce e com'è andata ([decisioni/0103](decisioni/0103-l-atleta-risponde.md)). Non propone giorni o gare.
+- **Che cosa fa l'atleta in PCoach**: legge sedute, gara, messaggi e i suoi dati ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md)), dice come sta, che non riesce e com'è andata ([decisioni/0103](decisioni/0103-l-atleta-risponde.md)), tiene i suoi dati e propone giorni, gare e «Da sapere» ([decisioni/0104](decisioni/0104-l-atleta-propone.md)). Sport, soglie e livello li scrive solo il coach.
+- **Un «no» del coach** non ha un perché: lo scrive in chat.
+- **«Il tuo carico»** usa il carico già letto da Intervals.icu (ogni 30 minuti) e le sedute di PCoach: ciò che l'atleta fa fuori dal piano conta nel livello, non nelle barre delle settimane.
 - **Risposta del coach**: è ciò che cambia nelle sedute. Per scrivere due parole all'atleta serve la chat.
-- **Segnalazioni**: il coach le vede solo nella nuova interfaccia. Una segnalazione per più giorni copre le sedute che c'erano quando è stata scritta.
+- **Segnalazioni e richieste**: il coach le vede solo nella nuova interfaccia. Una segnalazione per più giorni copre le sedute che c'erano quando è stata scritta.
 - **«L'ho fatta» senza orologio**: il feedback la conta subito, il carico solo dopo che il coach la registra su Intervals.icu.
 - **Senza rete**: l'atleta vede solo ciò che aveva già aperto senza chiudere l'app. Ciò che scrive parte quando riapre PCoach con la rete, entro una settimana.
 - **Un'assenza di un giorno solo** non va sul calendario: l'atleta la legge se quel giorno non gli resta una seduta.
@@ -115,7 +118,7 @@ Limiti noti ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)):
 - **Informativa non controllata da un legale**: va fatta controllare prima di uscire dalla beta.
 - **Atleti mai invitati**: PCoach non sa se hanno dato il consenso. Il coach lo chiede fuori da PCoach.
 - **Consenso ritirato**: ciò che c'è già resta finché il coach non elimina la scheda, e le sedute già inviate restano sul calendario dell'atleta.
-- **Copia dei dati**: «Scarica i tuoi dati» contiene ciò che si legge in «I tuoi dati». Il resto, comprese le risposte e le segnalazioni, si chiede al coach.
+- **Copia dei dati**: «Scarica i tuoi dati» contiene la sua parte della scheda, ciò che ha scritto, i messaggi e i consensi. Sedute, soglie e ciò che arriva da Intervals.icu si chiedono al coach.
 - **Tentativi di accesso**: li limita solo Supabase.
 - **Ciò che scrive il coach**: una nota, o il motivo di un piano, va a Claude com'è. Se ci scrive una malattia, Claude la legge.
 - **Interfaccia di prima**: inviti e privacy si gestiscono solo dalla nuova; il consenso ritirato vale in tutte e due.

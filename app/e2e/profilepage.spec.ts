@@ -408,6 +408,8 @@ test("Anomalie: senza la chiave lo dice, e porta dove si aggiunge", async ({ pag
 test("«Rimetti» dopo una modifica fatta altrove: torna l'avviso, e non si scrive sopra", async ({ page }) => {
   const s = await start(page, `${P}?parte=dati`);
   await page.getByLabel("Cognome").fill("Ferri Conti");
+  // Un altro dispositivo del coach: le note non le scrive l'atleta.
+  Object.assign(data(s), { notes_free_text: "scritta altrove" });
   data(s).identity.weight_kg = 61;
   s.tables.athletes[0].updated_at = "2026-10-12T10:00:00+00:00";
   const elsewhere = page.getByText("Questa scheda è stata modificata altrove.");
@@ -420,5 +422,22 @@ test("«Rimetti» dopo una modifica fatta altrove: torna l'avviso, e non si scri
   await expect(elsewhere).toBeVisible();
   await save(page).click();
   await expect(page.locator(".toast").getByText("è stata modificata altrove", { exact: false }).first()).toBeVisible();
-  expect(data(s).identity.weight_kg).toBe(61);
+  expect([data(s).identity.weight_kg, data(s).notes_free_text]).toEqual([61, "scritta altrove"]);
+});
+
+test("«Annulla», intanto l'atleta cambia il peso, «Rimetti»: salvando non si copre ciò che ha scritto", async ({ page }) => {
+  const s = await start(page, `${P}?parte=dati`);
+  const elsewhere = page.getByText("Questa scheda è stata modificata altrove.");
+  await page.getByLabel("Cognome").fill("Ferri Conti");
+  await page.getByRole("button", { name: "Annulla", exact: true }).click();
+  data(s).identity.weight_kg = 61;
+  s.tables.athletes[0].updated_at = "2026-10-12T10:00:00+00:00";
+  // Il peso nuovo arriva da solo, senza avvisi.
+  await expect(page.getByLabel("Peso")).toHaveValue("61", { timeout: 25000 });
+  await expect(elsewhere).toHaveCount(0);
+  await page.getByRole("button", { name: "Rimetti", exact: true }).locator("visible=true").click();
+  await expect(elsewhere).toBeVisible();
+  await save(page).click();
+  await expect(page.locator(".toast").getByText("è stata modificata altrove", { exact: false }).first()).toBeVisible();
+  expect([data(s).identity.weight_kg, data(s).identity.cognome]).toEqual([61, "Ferri"]);
 });

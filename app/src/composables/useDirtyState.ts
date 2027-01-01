@@ -39,7 +39,8 @@ export function hasNewerRemoteVersion(
 }
 
 /** Lo stesso istante scritto in due modi e' la stessa versione: l'app scrive «…Z», il database restituisce «…+00:00» (ADR 0089). */
-function sameVersion(a: string, b: string): boolean {
+export function sameVersion(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
   if (a === b) return true;
   const [x, y] = [Date.parse(a), Date.parse(b)];
   return Number.isFinite(x) && x === y;

@@ -5,13 +5,16 @@ import type { Page, Route } from "@playwright/test";
 import { buildIntervalsEvent, intervalsPayloadHash } from "../../supabase/functions/_shared/workouts/intervals.ts";
 import type { WorkoutContent } from "../../supabase/functions/_shared/workouts/structure.ts";
 import { type Alignment, alignmentOf, type DiffValue, sportUpdate } from "../../supabase/functions/_shared/workouts/icuDiff.ts";
-import type { ProfileLike } from "../../supabase/functions/_shared/workouts/thresholds.ts";
+import { paceContextOf, type ProfileLike } from "../../supabase/functions/_shared/workouts/thresholds.ts";
 import { absenceHash, type AbsenceRow, absenceToSend } from "../../supabase/functions/_shared/workouts/absenceEvent.ts";
 import { type Race, raceHash, raceId, type RaceRow, raceTasks } from "../../supabase/functions/_shared/workouts/raceEvent.ts";
 import { type IcuSportSettings, resolveZoneModels, sportSettingsFor } from "../../supabase/functions/_shared/workouts/zoneModels.ts";
 import type { ZoneDiscipline } from "../../supabase/functions/_shared/workouts/zones.ts";
 import { isOnlySaid, ownRaces, ownThresholds, type OwnView, ownWeeks, ownWindow, seenAbsences, seenMessages, seenSessions, type SentState, type StoredAbsence, type StoredMessage, type StoredSaid, type StoredSession } from "../../supabase/functions/_shared/access/ownView.ts";
 import { asksBetter, beforeOf, closedByGood, countsAsDone, type MoodDay, ownReports, readReport, readSaid, saidDay, type StoredReport } from "../../supabase/functions/_shared/access/reports.ts";
+import { mayBeMinor } from "../../supabase/functions/_shared/access/invite.ts";
+import { isStale, ownCard, ownProposals, readIdentity, readProposal, type StoredProposal } from "../../supabase/functions/_shared/access/proposals.ts";
+import { type LoadEntry, loadFrom, ownLoad } from "../../supabase/functions/_shared/access/ownLoad.ts";
 import { NO_COMPLETION } from "../../supabase/functions/_shared/feedback/completion.ts";
 import type { VersionEvent } from "../../supabase/functions/_shared/feedback/assigned.ts";
 import type { PlanWithWeeks } from "../../supabase/functions/_shared/workouts/planWeek.ts";
@@ -384,6 +387,8 @@ async function handleRest(state: MockState, route: Route, table: string, params:
       }
       const row: Row = { id: item.id ?? uuid(), created_at: new Date().toISOString(), ...item };
       if (table === "workouts") row.revision = 1;
+      // Come il valore predefinito della colonna (migrazione 0033): di chi e' il dispositivo.
+      if (table === "push_subscriptions") row.athlete_id = typeof state.who === "object" ? state.who.athlete : null;
       state.tables[table].push(row);
       out.push(row);
     }
@@ -506,7 +511,7 @@ const sessionOf = (user: { id: string; email: string }) => ({
 });
 const userOf = (state: MockState) => (typeof state.who === "object" ? { id: `user-${state.who.athlete}`, email: String(accessRow(state, state.who.athlete)?.email ?? "") } : COACH);
 
-/** Come `my_role` e `my_profile` (migrazione 0030). */
+/** Come `my_role` (migrazione 0030). */
 function roleOf(state: MockState): Row {
   if (state.who === "coach") return { role: "coach" };
   const row = typeof state.who === "object" ? accessRow(state, state.who.athlete) : undefined;
@@ -514,13 +519,6 @@ function roleOf(state: MockState): Row {
   const cfg = state.tables.app_settings[0];
   return { role: "athlete", name: identityOf(state, row.athlete_id).nome, email: row.email, consent_at: row.consent_at ?? null, consent_version: row.consent_version ?? null, consent_withdrawn_at: row.consent_withdrawn_at ?? null, privacy_name: cfg.privacy_name, privacy_contact: cfg.privacy_contact };
 }
-function profileOf(state: MockState): Row | null {
-  const row = typeof state.who === "object" ? accessRow(state, state.who.athlete) : undefined;
-  if (!row || row.closed_at || !row.consent_at) return null;
-  const p = state.tables.athletes.find((a) => a.id === row.athlete_id)!.data as { identity: Row; disciplines: Row[]; goals: { target_events: Row[] }; constraints: { days_available: Row[] } };
-  return { identity: { ...p.identity, email: row.email }, sports: p.disciplines.map((d) => d.sport), races: p.goals.target_events, days: p.constraints.days_available };
-}
-
 /** Come la funzione `athlete-access` (ADR 0101), senza i controlli gia' provati sulla funzione vera. */
 function athleteAccess(state: MockState, body: Row): { body: Row; status?: number } {
   state.accessCalls.push(body);
@@ -608,6 +606,29 @@ function saysOwn(state: MockState, athleteId: string, body: Row): { body: Row; s
     if (!recorded && onlySaid) Object.assign(w, NO_COMPLETION);
     w.athlete_rpe = v.rpe;
     if (!recorded && countsAsDone(v)) Object.assign(w, { completed_at: `${session.planned_date}T12:00:00.000Z`, completion_source: "manual", completed_by_athlete: true, activity_rpe: v.rpe, activity_minutes: v.minutes });
+  } else if (body.action === "profile") {
+    const read = readIdentity(body, today);
+    if (!read.ok) return refuse(read.error);
+    const row = state.tables.athletes.find((a) => a.id === athleteId)!, access = accessRow(state, athleteId)!;
+    if (read.value.email && (state.tables.athlete_access ?? []).some((x) => x !== access && x.email === read.value.email)) return refuse("La usa già qualcun altro in PCoach.");
+    const was = ownCard(row.data as Row).identity;
+    if (isStale(body, read.value, was, today)) return refuse("Intanto la scheda è cambiata: guardala, e se serve riscrivi.");
+    if (read.value.birth_year !== undefined && mayBeMinor(read.value.birth_year, today) && !mayBeMinor(was.birth_year, today) && !access.guardian_ok_at) return refuse("Sotto i 18 anni serve il sì di un genitore: scrivi al tuo coach.");
+    if (read.value.email) access.email = read.value.email;
+    row.data = { ...(row.data as Row), identity: { ...identityOf(state, athleteId), ...read.value } };
+    row.updated_at = `2026-10-10T08:00:${String(seq++ % 60).padStart(2, "0")}.000Z`;
+  } else if (body.action === "propose") {
+    const asked = (state.tables.athlete_proposals ??= []);
+    if (asked.some((x) => x.id === body.id)) return null;
+    const read = readProposal(body, ownCard(profileRow(state, athleteId) as Row), today);
+    if (!read.ok) return refuse(read.error);
+    const { same, ...v } = read.value;
+    asked.filter((x) => x.athlete_id === athleteId && x.state === "open" && x.kind === v.kind && x.race_id === v.race_id).forEach((x) => { x.state = "withdrawn"; });
+    if (!same) asked.push({ id: body.id, athlete_id: athleteId, ...v, state: "open", created_at: new Date().toISOString(), answered_at: null, seen_at: null });
+  } else if (body.action === "unpropose" || body.action === "proposal_seen") {
+    const r = (state.tables.athlete_proposals ?? []).find((x) => x.id === body.id && (x.state === "open") === (body.action === "unpropose"));
+    if (!r) return body.action === "unpropose" && (state.tables.athlete_proposals ?? []).some((x) => x.id === body.id && x.state !== "withdrawn") ? refuse("Il tuo coach ha già risposto.", "answered") : null;
+    Object.assign(r, body.action === "unpropose" ? { state: "withdrawn" } : { seen_at: new Date().toISOString() });
   }
   return null;
 }
@@ -618,6 +639,7 @@ function athleteApp(state: MockState, body: Row): { body: Row; status?: number }
   const row = typeof state.who === "object" ? accessRow(state, state.who.athlete) : undefined;
   if (!row || row.closed_at) return { status: 403, body: { error: "Non autorizzato.", code: "closed" } };
   if (!row.consent_at || row.consent_withdrawn_at) return { status: 403, body: { error: "Prima serve il tuo consenso.", code: "consent" } };
+  if (body.action === "export") return { body: { ok: true, copy: { me: ownCard(profileRow(state, row.athlete_id) as Row), moods: [], reports: [], sessions: [], proposals: [], messages: [], consents: [{ kind: "given", version: row.consent_version, at: row.consent_at }] } } };
   if (body.action === "refresh") state.ownArrives?.(state);
   const refused = saysOwn(state, String(row.athlete_id), body);
   if (refused) return refused;
@@ -625,12 +647,14 @@ function athleteApp(state: MockState, body: Row): { body: Row; status?: number }
   const { from, to } = ownWindow(state.ownToday);
   const sessions = ownSessions(state, String(row.athlete_id), from, to);
   const moods = of("athlete_moods") as unknown as MoodDay[], reports = of("athlete_reports") as unknown as StoredReport[];
-  const card = profileRow(state, row.athlete_id) as ProfileLike & { goals?: { target_events?: unknown }; physiological_thresholds?: Parameters<typeof ownThresholds>[0] };
+  const card = profileRow(state, row.athlete_id) as ProfileLike & { goals?: { target_events?: unknown }; training_status?: { load_metrics_log?: LoadEntry[] }; physiological_thresholds?: Parameters<typeof ownThresholds>[0] };
   const races = ownRaces(card.goals?.target_events);
   const view: OwnView = {
     today: state.ownToday, from, to, sessions, races, absences: seenAbsences(of("athlete_absences") as unknown as StoredAbsence[], sessions, from, to), messages: seenMessages(of("weekly_reviews") as unknown as StoredMessage[]),
     mood: moods.find((m) => m.day === state.ownToday)?.mood ?? null, better: asksBetter(moods, reports, state.ownToday), reports: ownReports(reports, state.ownToday),
-    weeks: ownWeeks(of("training_plans") as unknown as PlanWithWeeks[], races, state.ownToday), thresholds: ownThresholds(card.physiological_thresholds), zone_models: modelsOf(state)
+    weeks: ownWeeks(of("training_plans") as unknown as PlanWithWeeks[], races, state.ownToday), thresholds: ownThresholds(card.physiological_thresholds), zone_models: modelsOf(state),
+    me: ownCard(card as Row), proposals: ownProposals(of("athlete_proposals") as unknown as StoredProposal[]),
+    load: ownLoad(card.training_status?.load_metrics_log, ownSessions(state, String(row.athlete_id), loadFrom(state.ownToday), to), paceContextOf(card.physiological_thresholds as never, modelsOf(state)), state.ownToday)
   };
   return { body: { ok: true, view } };
 }
@@ -687,7 +711,7 @@ export async function installMockBackend(page: Page, state: MockState) {
       const name = path.split("/").pop()!;
       const body = req.postDataJSON() as { p: Row };
       if (name === "my_role") return state.roleDown ? fulfillJson(route, { message: "giu'" }, 500) : fulfillJson(route, roleOf(state));
-      if (name === "my_profile") return fulfillJson(route, profileOf(state));
+      if (name === "notified_athletes") return fulfillJson(route, state.who === "coach" ? [...new Set((state.tables.push_subscriptions ?? []).map((d) => d.athlete_id).filter(Boolean))] : []);
       state.rpcCalls.push({ name, body });
       // Come la funzione SQL: nessuna seduta attiva dalla data in poi puo' restare non classificata.
       if (name === "apply_plan_generation") {

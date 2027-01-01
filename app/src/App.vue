@@ -11,7 +11,7 @@ import { useAccessStore } from "./stores/access";
 import { setReadGuard } from "./services/intervals";
 import { useMobileSidebar } from "./composables/useMobileSidebar";
 import { forceNextStyle, nextUi } from "./composables/useNextUi";
-import { readPush } from "./composables/usePush";
+import { claimPush } from "./composables/usePush";
 import AppShell from "./components/shell/AppShell.vue";
 import AthleteApp from "./components/athlete/AthleteApp.vue";
 import AthleteSidebar from "./components/domain/AthleteSidebar.vue";
@@ -67,7 +67,7 @@ watch(
       athletes.init();
       settings.load();
       void todo.refresh();
-      void readPush();
+      void claimPush(true);
     } else athletes.stopPolling();
   },
   { immediate: true }

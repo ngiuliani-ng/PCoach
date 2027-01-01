@@ -62,7 +62,7 @@ const SEX: [string, string][] = [["unspecified", "Non indicato"], ["male", "Masc
 
     <template v-else-if="part === 'sapere'">
       <fieldset class="nx-pick"><legend>Fattori di vita</legend><div class="nx-checks"><label v-for="[v, l] in LIFESTYLE_FACTOR_OPTIONS" :key="v" class="nx-check"><input type="checkbox" :checked="(status.lifestyle_factors ?? []).includes(v as never)" @change="toggle(v, ($event.target as HTMLInputElement).checked)" />{{ l }}</label></div></fieldset>
-      <FormField label="Nota sui fattori di vita" type="area" :rows="2" :model-value="status.lifestyle_factors_note" @update:model-value="status.lifestyle_factors_note = $event" />
+      <FormField label="Nota sui fattori di vita" type="area" :rows="2" :model-value="status.lifestyle_factors_note" @update:model-value="status.lifestyle_factors_note = $event"><InfoTip label="Chi la legge" text="Con i fattori di vita la legge anche l'atleta, se entra in PCoach, e può chiederti di cambiarla. Le note libere no." /></FormField>
       <FormField label="Note libere" type="area" :rows="5" :model-value="p.notes_free_text" @update:model-value="p.notes_free_text = $event" />
       <p class="nx-note">Claude legge tutto: niente motivi di salute.</p>
     </template>

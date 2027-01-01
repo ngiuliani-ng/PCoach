@@ -2,10 +2,14 @@
 import { useAuthStore } from "../stores/auth";
 import { useOwnStore } from "../stores/own";
 import { confirmDialog } from "./useConfirmDialog";
+import { disablePush } from "./usePush";
 
 export async function ownSignOut(): Promise<void> {
   const own = useOwnStore();
   if (own.hasWaiting() && !(await confirmDialog("Quello che hai scritto al coach non è ancora partito. Se esci si perde.", { confirmLabel: "Esci" }))) return;
-  await useAuthStore().signOut();
-  own.forget(true);
+  const auth = useAuthStore(), who = auth.session?.user.id;
+  // Prima della sessione: serve per dirlo al server.
+  await disablePush();
+  await auth.signOut();
+  own.forget(who);
 }

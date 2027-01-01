@@ -6,6 +6,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { ArrowRight, Check, CircleAlert, LoaderCircle, X } from "lucide-vue-next";
 import type { Choice, ReviewDecision, ReviewHold, ReviewRow } from "../../domain/sendReview";
 import { availabilityIssues } from "../../domain/availability";
+import { useAccessStore } from "../../stores/access";
 import { useAbsencesStore } from "../../stores/absences";
 import { daysSpan } from "../../domain/absenceChanges";
 import { dayMonthText, dayText, hoursText, mainWork, minutesOf, versionChanges } from "../../domain/sessionText";
@@ -19,6 +20,7 @@ import { useRacesStore } from "../../stores/races";
 import { showToast } from "../../composables/useToast";
 import { useModalFocus } from "../../composables/useModalFocus";
 import { useSendReview } from "../../composables/useSendReview";
+import { tellsToday } from "@shared/push/athleteNotices.ts";
 import { poolIssue, poolOf } from "@shared/workouts/pool.ts";
 import { diffName, UNREAD_SETTINGS } from "@shared/workouts/icuDiff.ts";
 import RaceBadge from "./RaceBadge.vue";
@@ -104,6 +106,12 @@ const total = computed(() => {
   const before = rows.reduce((t, r) => t + (inside(r.before!) ? minutesOf(r.before!, pace.value) : 0) - (r.kind !== "removed" && inside(w(r.workoutId)) ? minutes(r.workoutId) : 0), after);
   return Math.round(before) === Math.round(after) ? null : { before: hoursText(before), after: hoursText(after) };
 });
+const notified = computed(() => !!useAccessStore().notified?.includes(props.athleteId));
+/** La notifica non parte subito, e di notte tace. */
+function tellToday() {
+  const now = new Date(), when = notified.value ? tellsToday(now.getHours(), now.getMinutes()) : "never";
+  return when === "never" ? `Oggi: avvisa ${name.value}.` : when === "at7" ? `Oggi: la notifica a ${name.value} arriva alle 7. Se serve prima scrivi tu.` : `Oggi: ${name.value} riceve una notifica, ma non subito. Se è urgente scrivi tu.`;
+}
 const touchesToday = computed(() => review.value.rows.some((r) => w(r.workoutId).planned_date === today.value || r.before?.planned_date === today.value));
 
 const HELD: Record<ReviewHold["reason"], string> = {
@@ -220,7 +228,7 @@ const lacking = computed(() => { const h = review.value.holds.find((x) => x.reas
           </li>
         </ul>
         <p v-if="total" class="nx-total">Settimana <s>{{ total.before }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ total.after }}</b></p>
-        <p v-if="touchesToday && state.phase !== 'done'" class="nx-note">Oggi: avvisa {{ name }}.</p>
+        <p v-if="touchesToday && state.phase !== 'done'" class="nx-note">{{ tellToday() }}</p>
         <p v-if="review.rows.some((r) => r.kind !== 'removed') && racesStore.watchOff(athleteId)" class="nx-note">Invio all'orologio spento: le vede solo su Intervals.icu. <button type="button" class="nx-link" @click="acceptWatch">Va bene così</button></p>
         <details v-if="review.holds.length" class="nx-held">
           <summary>Non partono: {{ review.holds.length }}</summary>

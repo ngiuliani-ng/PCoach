@@ -44,7 +44,7 @@ const unfitText = computed(() => {
 <template>
   <div class="nx-part">
     <div class="nx-day-fields">
-      <span></span><span class="nx-gray">Al massimo, min</span><span class="nx-gray">Di solito fa<InfoTip label="Che cosa fa di solito" text="Per esempio «nuoto di squadra». Per Claude è una preferenza, non un vincolo." /></span>
+      <span></span><span class="nx-gray">Al massimo, min</span><span class="nx-gray">Di solito fa<InfoTip label="Che cosa fa di solito" text="Per esempio «nuoto di squadra». Per Claude è una preferenza, non un vincolo. Lo legge anche l'atleta, se entra in PCoach." /></span>
       <template v-for="(d, i) in limits.days_available" :key="d.day">
         <label class="nx-check"><input type="checkbox" :checked="d.active" @change="setDay(d, ($event.target as HTMLInputElement).checked)" /><span aria-hidden="true">{{ name(d.day).slice(0, 3).toLowerCase() }}</span><span class="visually-hidden">{{ name(d.day) }}, disponibile</span></label>
         <FormField bare :label="`${name(d.day)}, minuti al massimo`" type="number" placeholder="libero" :disabled="!d.active" :path="`days.${i}.max_duration_minutes`" :error="props.errors[`days.${i}.max_duration_minutes`]" :model-value="d.max_duration_minutes" @update:model-value="d.max_duration_minutes = $event" />

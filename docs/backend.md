@@ -33,9 +33,10 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - `0027`: tabella `send_locks` e funzione `take_send_lock`, un invio alla volta per atleta; evento `activities_corrected` nella cronologia ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md));
 - `0028`: tabelle `athlete_absences` e `athlete_limits`, colonne `workouts.absence_id`, `athlete_checks.absences_found` e `absences_ignored`, funzione `save_absence` ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md));
 - `0029`: tabelle `push_keys`, `push_subscriptions` e `push_sent` e job `notify-30min` ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)); tabella `race_events` e colonne `athlete_checks.races_found`, `races_ignored`, `watch`, `watch_ok` e `push_problems` ([decisioni/0099](decisioni/0099-gare-orologio-vasca.md));
-- `0030`: tabelle `athlete_access` e `athlete_consents`, colonne `app_settings.privacy_name` e `privacy_contact`, funzioni `my_role` e `my_profile` ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md));
+- `0030`: tabelle `athlete_access` e `athlete_consents`, colonne `app_settings.privacy_name` e `privacy_contact`, funzione `my_role` ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md));
 - `0031`: colonna `athlete_access.activities_read_at`, e uso dello schema `private` alla service role: senza, i trigger di `workouts` rifiutano le scritture delle funzioni ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md));
-- `0032`: tabelle `athlete_moods`, `athlete_reports` e `session_reports`, colonne `workouts.completed_by_athlete`, `workouts.athlete_rpe` e `athlete_absences.days_at`, origine `athlete` nella cronologia ([decisioni/0103](decisioni/0103-l-atleta-risponde.md)).
+- `0032`: tabelle `athlete_moods`, `athlete_reports` e `session_reports`, colonne `workouts.completed_by_athlete`, `workouts.athlete_rpe` e `athlete_absences.days_at`, origine `athlete` nella cronologia ([decisioni/0103](decisioni/0103-l-atleta-risponde.md));
+- `0033`: tabelle `athlete_proposals` e `push_athletes`, colonna `push_subscriptions.athlete_id`, funzioni `put_proposal` e `notified_athletes`; toglie `my_profile` ([decisioni/0104](decisioni/0104-l-atleta-propone.md)).
 
 - **`athletes`**: `id` (text, chiave primaria: l'identificativo di 8 caratteri generato dall'app), `data` (jsonb, l'intero `AthleteTrainingProfile` — vedi [modello-dati.md](modello-dati.md)), `updated_at` (timestamptz, usato per il controllo di concorrenza ottimistico).
 - **`app_settings`**: riga singola (`id = 1`), contiene configurazione globale del coach: `claude_api_key` (scritta dall'app solo quando il coach ne inserisce una nuova, mai riletta: l'app sa solo se c'è, con `claude_key_configured()`), `claude_model` (uno dei modelli ammessi), preferenze del piano e tono del feedback (vuoti = predefiniti nel codice), `weekly_feedback_*` (timezone, giorno, ora), `load_rules` (regole di «Minuti e carico» e, in `methodology`, la metodologia per tutti gli atleti che non ne hanno una loro, [decisioni/0095](decisioni/0095-scheda-e-impostazioni-da-leggere.md); jsonb; i valori assenti o non validi prendono il predefinito), `feedback_params` (soglie dell'analisi del feedback, jsonb; i valori assenti prendono i predefiniti di `_shared/feedback/params.ts`, le chiavi sconosciute si ignorano), `zone_models` (modelli di zone a 5 e 7 zone per allineare Intervals.icu a PCoach, da cui vengono anche i domini d'intensità, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md); jsonb; i valori assenti o non validi prendono i predefiniti di `_shared/workouts/zoneModels.ts`; la chiave `sweet_spot`, `{min, max}` in % intere dell'FTP, sono i limiti dello Sweet Spot, [decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md); `indoor_pct`, da 0 a 30, è quanto vale in meno l'FTP sui rulli per tutti, 5 se manca, [decisioni/0096](decisioni/0096-quale-valore-vale.md)).
@@ -46,7 +47,8 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - **`race_events`**: che cosa c'è sul calendario per ogni gara. Colonne in [modello-dati.md § Gare sul calendario](modello-dati.md#gare-sul-calendario).
 - **`athlete_access`, `athlete_consents`**: chi può entrare e lo storico dei consensi. Colonne in [modello-dati.md § Accesso degli atleti](modello-dati.md#accesso-degli-atleti).
 - **`athlete_moods`, `athlete_reports`, `session_reports`**: che cosa dice l'atleta. Colonne in [modello-dati.md § Che cosa dice l'atleta](modello-dati.md#che-cosa-dice-l-atleta).
-- **`push_keys`** (una riga sola: le chiavi con cui il server firma), **`push_subscriptions`** (un dispositivo per riga: indirizzo, chiavi per cifrare, ultimo invio) e **`push_sent`** (ciò che è già stato detto): vedi [`notify`](#notify-edge-function).
+- **`athlete_proposals`**: che cosa chiede l'atleta. Colonne in [modello-dati.md § Che cosa chiede l'atleta](modello-dati.md#che-cosa-chiede-l-atleta).
+- **`push_keys`** (una riga sola: le chiavi con cui il server firma), **`push_subscriptions`** (un dispositivo per riga: indirizzo, chiavi per cifrare, ultimo invio, `athlete_id` di chi è, null per il coach), **`push_sent`** (ciò che è già stato detto al coach) e **`push_athletes`** (ciò che un atleta sa già: giorno e impronta delle sedute da oggi in poi, fin dove si è guardato, le settimane degli ultimi cinque messaggi, risposte non lette): vedi [`notify`](#notify-edge-function).
 
 ## Funzioni SQL del feedback
 
@@ -107,15 +109,17 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 
   Rifiuta tutto se una seduta è svolta, sostituita, di un altro atleta, a un'altra revisione o in un altro stato (`stale_workouts`), se ciò che si cambia non c'è più o è già da togliere (`absence_not_found`, `limit_not_found`) o se ce n'è un'altra con le stesse date (`athlete_absences_once`). Togliendo un'assenza già sul calendario, o che potrebbe esserci, la riga resta con `pending_delete`. Un'assenza dell'atleta aggiunta esce da `absences_found`; tolta, entra in `absences_ignored`.
 - **`claude_key_configured()`**: `true` se la chiave di Claude è salvata, senza restituirla.
-- **`my_role()`**: chi è entrato, `coach`, `athlete` (con nome, email, consenso e contatto del coach) o `none`. **`my_profile()`**: i dati dell'atleta entrato, solo dopo il consenso. In `public` sono un passaggio con i permessi di chi chiama; il lavoro è nelle funzioni omonime di `private`, con i campi scritti uno per uno.
+- **`my_role()`**: chi è entrato, `coach`, `athlete` (con nome, email, consenso e contatto del coach) o `none`. In `public` è un passaggio con i permessi di chi chiama; il lavoro è nella funzione omonima di `private`, con i campi scritti uno per uno.
+- **`notified_athletes()`**: gli atleti con un accesso aperto e il consenso che hanno le notifiche accese su almeno un dispositivo, senza dire quali. Solo per il coach.
+- **`put_proposal(…)`**: ritira la richiesta aperta per la stessa cosa e scrive la nuova, tutto o niente e una alla volta per atleta; la stessa spedita due volte non fa niente. Solo per `athlete-app`. Un indice unico impedisce comunque due richieste aperte per la stessa cosa.
 
 ## Autenticazione e RLS
 
-Supabase Auth con un utente coach e un utente per ogni atleta invitato (vedi [sicurezza.md](sicurezza.md)). Le regole qui sotto valgono per il coach; un atleta non ne ha nessuna e legge solo da `my_role()` e `my_profile()`. `supabase/migrations/0001_enable_rls.sql` e `supabase/migrations/0002_move_is_coach_private.sql` (da eseguire in quest'ordine) definiscono:
+Supabase Auth con un utente coach e un utente per ogni atleta invitato (vedi [sicurezza.md](sicurezza.md)). Le regole qui sotto valgono per il coach; un atleta ne ha una sola, sui propri dispositivi in `push_subscriptions`, e per il resto legge solo da `my_role()` e da `athlete-app`. `supabase/migrations/0001_enable_rls.sql` e `supabase/migrations/0002_move_is_coach_private.sql` (da eseguire in quest'ordine) definiscono:
 
 - `private.is_coach()`: funzione SQL `security definer` con `search_path` vuoto, che confronta `auth.uid()` con l'UUID letterale dell'utente coach (incollato in `0001` al posto del placeholder `INCOLLA-QUI-UUID-UTENTE-COACH`). Vive nello schema `private`, che non è esposto da PostgREST: non esiste un endpoint `/rest/v1/rpc/is_coach` e nessun client può chiamarla direttamente. `EXECUTE` è revocato a `public` e `anon` e concesso solo ad `authenticated` (con `USAGE` sullo schema `private`), perché le policy RLS sono valutate con i privilegi del chiamante. Motivazione in [decisioni/0012-is-coach-schema-privato.md](decisioni/0012-is-coach-schema-privato.md).
 - RLS abilitata su `athletes` e `app_settings`, con 4 policy ciascuna (select/insert/update/delete, tutte `to authenticated using/with check (private.is_coach())`).
-- RLS abilitata anche sulle tabelle delle sedute e su `weekly_reviews`. `training_plans`, `plan_generations`, `workouts`, `workout_sync`, `weekly_reviews`, `athlete_checks`, `send_locks`, `athlete_absences`, `athlete_limits` e `race_events` hanno una policy `for all` con `private.is_coach()`; `push_subscriptions` chiede anche che la riga sia dell'utente. `athlete_access` e `athlete_consents` si possono solo leggere, e di `athlete_access` non si legge `invite_hash` (quindi niente `select=*`): le scrive solo `athlete-access`. `athlete_moods`, `athlete_reports` e `session_reports` le legge solo il coach, che di `athlete_reports` può cambiare solo `state`, `answer` e `answered_at`; il resto lo scrive `athlete-app`. `push_keys` e `push_sent` non hanno policy né permessi: le legge solo `notify`, con la service-role key. `workout_events` ha solo select e insert: la cronologia non si modifica né si cancella, se non a cascata con la seduta. Nessuna policy per il ruolo `anon`: con RLS abilitata, Postgres nega di default ogni richiesta priva di policy applicabile.
+- RLS abilitata anche sulle tabelle delle sedute e su `weekly_reviews`. `training_plans`, `plan_generations`, `workouts`, `workout_sync`, `weekly_reviews`, `athlete_checks`, `send_locks`, `athlete_absences`, `athlete_limits` e `race_events` hanno una policy `for all` con `private.is_coach()`; `push_subscriptions` chiede che la riga sia dell'utente, e che `athlete_id` sia il suo, o null per il coach. `athlete_access` e `athlete_consents` si possono solo leggere, e di `athlete_access` non si legge `invite_hash` (quindi niente `select=*`): le scrive solo `athlete-access`. `athlete_moods`, `athlete_reports` e `session_reports` le legge solo il coach, che di `athlete_reports` può cambiare solo `state`, `answer` e `answered_at`; il resto lo scrive `athlete-app`. Di `athlete_proposals` il coach legge tutto e cambia solo `state` e `answered_at`. `push_keys`, `push_sent` e `push_athletes` non hanno policy né permessi: le legge solo `notify`, con la service-role key. `workout_events` ha solo select e insert: la cronologia non si modifica né si cancella, se non a cascata con la seduta. Nessuna policy per il ruolo `anon`: con RLS abilitata, Postgres nega di default ogni richiesta priva di policy applicabile.
 - Il JWT del coach autenticato è allegato automaticamente dal client `supabase-js`: nessuna modifica è stata necessaria alle query esistenti per abilitare RLS (vedi [decisioni/0010-autenticazione-coach-rls-reale.md](decisioni/0010-autenticazione-coach-rls-reale.md)).
 
 ## Concorrenza ottimistica: `syncLoadMetrics`
@@ -233,7 +237,7 @@ Per ogni atleta, uno alla volta:
 4. legge dal calendario le assenze da 42 giorni prima, per quelle già cominciate, a 120 dopo, e segna in `athlete_checks.absences_found` quelle che PCoach non ha o ha con altre date; senza una chiave valida svuota l'elenco ([integrazioni.md](integrazioni.md#intervalsicu-assenze));
 5. legge le gare fino a un anno avanti e segna in `races_found` quelle che PCoach non ha e quelle che l'atleta ha spostato o tolto; legge se l'invio all'orologio è acceso (`watch`; quando lo è, `watch_ok` torna falso) e le sedute dei prossimi 7 giorni che l'orologio non ha ricevuto (`push_problems`), [integrazioni.md](integrazioni.md#intervalsicu-gare). Una lettura non riuscita lascia ciò che si sapeva; senza una chiave valida si svuotano.
 
-Prima degli atleti, per ciò che è più vecchio di 90 giorni, toglie il tipo dalle assenze, motivo e parole da `athlete_reports`, le parole da `session_reports`, e cancella le righe di `athlete_moods`.
+Prima degli atleti, per ciò che è più vecchio di 90 giorni, toglie il tipo dalle assenze, motivo e parole da `athlete_reports`, le parole da `session_reports`, e cancella le righe di `athlete_moods` e le richieste chiuse di `athlete_proposals`.
 
 Risponde con un riepilogo (atleti, controllati, chiavi non valide, non raggiungibili, carichi aggiornati o saltati), che resta in `net._http_response`. Un errore su un atleta non ferma gli altri. Anche `intervals-sync` (`zones_read`) salva lo stesso esito in `athlete_checks`, con RLS del coach, quando la scheda controlla zone e soglie.
 
@@ -254,10 +258,11 @@ Un rifiuto previsto è una risposta 200 con `{ ok: false, code, error }`; gli er
 
 ## `athlete-app` (Edge Function)
 
-Ciò che un atleta vede delle sue sedute, gare e messaggi ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md)), e ciò che dice al coach ([decisioni/0103](decisioni/0103-l-atleta-risponde.md)). Risponde solo a chi ha un accesso aperto e ha accettato il testo di adesso; l'atleta lo dice `athlete_access`, mai la richiesta. Legge con la service-role key e restituisce solo i campi scritti in `_shared/access/ownView.ts`. Due azioni per leggere:
+Ciò che un atleta vede delle sue sedute, gare e messaggi ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md)), ciò che dice al coach ([decisioni/0103](decisioni/0103-l-atleta-risponde.md)), i suoi dati e ciò che propone ([decisioni/0104](decisioni/0104-l-atleta-propone.md)). Risponde solo a chi ha un accesso aperto e ha accettato il testo di adesso; l'atleta lo dice `athlete_access`, mai la richiesta. Legge con la service-role key e restituisce solo i campi scritti in `_shared/access/ownView.ts` e `proposals.ts` (`ownCard`). Tre azioni per leggere:
 
 - `read`: solo dal database;
-- `refresh`: prima rilegge da Intervals.icu le attività degli ultimi 14 giorni e segna le sedute svolte, con la regola di «Sincronizza settimana» (`_shared/feedback/record.ts`). Al massimo una volta ogni 5 minuti per atleta (`activities_read_at`). Senza chiave, o se Intervals.icu non risponde, vale ciò che si sa già. Su Intervals.icu non scrive mai.
+- `refresh`: prima rilegge da Intervals.icu le attività degli ultimi 14 giorni e segna le sedute svolte, con la regola di «Sincronizza settimana» (`_shared/feedback/record.ts`). Al massimo una volta ogni 5 minuti per atleta (`activities_read_at`). Senza chiave, o se Intervals.icu non risponde, vale ciò che si sa già. Su Intervals.icu non scrive mai;
+- `export`: la copia per «Scarica i tuoi dati»: la sua parte della scheda, ciò che ha scritto, le risposte, i messaggi e i consensi.
 
 | Che cosa | Regola |
 |---|---|
@@ -266,10 +271,13 @@ Ciò che un atleta vede delle sue sedute, gare e messaggi ([decisioni/0102](deci
 | Messaggi | l'ultimo testo approvato di ogni settimana, al massimo 12 |
 | Gare e settimane | nome, data, distanza e obiettivo; le fasi dall'inizio del piano, al massimo da 8 settimane fa, alla prossima gara A |
 | Soglie | i valori con la data e i modelli di zone: watt e passi li calcola l'app |
+| Dalla scheda | nome, email, nascita, sesso, peso, sport, giorni (con ciò che fa di solito), fattori di vita con la nota, gare. Mai livello, «Note libere» e metodologia |
+| Richieste | quelle aperte, e quelle con una risposta non ancora letta |
+| «Il tuo carico» | `_shared/access/ownLoad.ts`: più, come o meno del solito (acuto su cronico oltre 1,30 o sotto 0,70) e le ultime otto settimane, con i minuti previsti e fatti. Solo con sei settimane di allenamenti e dati di non più di tre giorni |
 
 Se una lettura non riesce risponde con un errore, mai con una parte. Il giorno è quello del fuso del feedback.
 
-Cinque azioni per scrivere, che rispondono con la pagina aggiornata. `day` è il giorno in cui l'atleta ha scritto, al massimo una settimana fa, perché senza rete partono dopo; le regole sono in `_shared/access/reports.ts`.
+Nove azioni per scrivere, che rispondono con la pagina aggiornata. `day` è il giorno in cui l'atleta ha scritto, al massimo una settimana fa, perché senza rete partono dopo; le regole sono in `_shared/access/reports.ts` e `proposals.ts`. Un errore su un campo torna con `field`.
 
 | Azione | Che cosa fa |
 |---|---|
@@ -277,16 +285,19 @@ Cinque azioni per scrivere, che rispondono con la pagina aggiornata. `day` è il
 | `report` | «Non riesco», o il perché di «Male». Il numero lo sceglie l'app, così la stessa spedita due volte resta una; una nuova per gli stessi giorni prende il posto di quella aperta. Le sedute che tocca le trova la funzione, e salva com'erano. Poi chiama `notify`, senza aspettarla |
 | `withdraw`, `seen` | la ritira; ha letto la risposta. Ritirarne una già ritirata o mai arrivata va bene lo stesso, perché l'app può non sapere se era partita; se il coach ha già risposto rifiuta con `code: "answered"` |
 | `session` | fatta o non fatta. Con durata e sforzo una seduta senza attività diventa svolta (`completed_by_athlete`), nel giorno che l'atleta aveva sul calendario; «non fatta» la rimette da fare solo se l'aveva segnata l'atleta e il coach non l'ha registrata né ha scritto un altro sforzo. Con un'attività riconosciuta lo sforzo arriva fino ad `activity_rpe` solo se Intervals.icu non ne ha uno |
+| `profile` | scrive nella scheda i campi mandati fra nome, cognome, email, anno, sesso, peso, solo se la riga è ancora quella letta (altrimenti rilegge, fino a tre volte). L'email cambia prima quella per entrare (`_shared/access/loginEmail.ts`, usata anche da `athlete-access` per «Usa … anche per entrare» e per un invito nuovo): se è di un altro, anche solo invitato, o se si ferma a metà, resta quella di prima. Un anno che rende l'atleta minorenne si rifiuta se non c'è il sì di un genitore. `seen` sono i valori che l'atleta aveva davanti, più d'uno se l'ha riscritto prima che partisse: partita un altro giorno, se intanto la scheda è cambiata si rifiuta |
+| `propose` | giorni, una gara o «Da sapere». Il numero lo sceglie l'app. Di `value` vale solo ciò che è diverso da `seen`, ciò che l'atleta aveva davanti; il resto è com'è adesso nella scheda. Prende il posto di quella aperta per la stessa cosa (`put_proposal`); uguale alla scheda, la ritira e basta |
+| `unpropose`, `proposal_seen` | la ritira (`answered` se il coach ha già risposto); ha letto la risposta |
 
 ## `notify` (Edge Function)
 
-Notifiche sui dispositivi del coach ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)). Chi la chiama:
-- **`pg_cron`**, job `notify-30min` (`0,30 * * * *`, `migrations/0029_notifiche_e_gare.sql`), e **`athlete-app`** appena un atleta manda una segnalazione, con un bearer che deve essere **esattamente** la service-role key;
-- **il coach**, con il JWT di sessione e solo se legge `app_settings`: `{ action: "key" }` dà la chiave pubblica per accenderle, `{ action: "test", endpoint }` manda una prova a un dispositivo suo.
+Notifiche sui dispositivi del coach ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)) e degli atleti ([decisioni/0104](decisioni/0104-l-atleta-propone.md)). Chi la chiama:
+- **`pg_cron`**, job `notify-30min` (`0,30 * * * *`, `migrations/0029_notifiche_e_gare.sql`), e **`athlete-app`** appena un atleta manda una segnalazione (`{ only: "coach" }`: gli altri atleti aspettano il giro della mezz'ora), con un bearer che deve essere **esattamente** la service-role key;
+- **il coach o un atleta**, con il JWT di sessione e solo se `my_role()` lo riconosce: `{ action: "key" }` dà la chiave pubblica per accenderle, e per un atleta scrive da dove si parte, `{ action: "test", endpoint }` manda una prova a un dispositivo suo.
 
-A ogni giro:
-1. senza dispositivi in `push_subscriptions` non fa nulla e non segna nulla come detto;
-2. legge le sedute di oggi e domani, quelle che oggi o domani sono ancora sul calendario, i feedback dell'ultima settimana conclusa, i piani attivi, lo stato delle chiavi, le segnalazioni aperte fino a domani (senza le parole) e `push_sent`. Se una lettura non riesce non manda niente;
+A ogni giro, per il coach:
+1. senza suoi dispositivi in `push_subscriptions` non fa nulla e non segna nulla come detto;
+2. legge le sedute di oggi e domani, quelle che oggi o domani sono ancora sul calendario, i feedback dell'ultima settimana conclusa, i piani attivi, lo stato delle chiavi, le segnalazioni aperte fino a domani (senza le parole), le richieste aperte (solo di chi) e `push_sent`. Se una lettura non riesce non manda niente;
 3. `buildNotices` (`_shared/push/notices.ts`) decide che cosa dire. Giorno e ora sono quelli del fuso del feedback;
 4. scrive in `push_sent` prima di mandare, così due giri insieme non mandano due volte; se non arriva a nessun dispositivo toglie ciò che ha scritto e si riprova al giro dopo;
 5. manda con `sendPush` (`_shared/push/webpush.ts`). Un dispositivo che non c'è più (404 o 410) si cancella.
@@ -295,6 +306,20 @@ A ogni giro:
 |---|---|
 | «Giulia: segnalazione per oggi», o «per domani» | subito, dalle 7 alle 21; scritta di notte, alle 7. Una per atleta e giorno. Mai il motivo |
 | «Giulia: seduta di domani non partita», o «calendario di domani da aggiornare» | dalle 7 alle 21, per una seduta di oggi o domani ferma da almeno un'ora. Una per atleta e giorno. Non per chi non ha una chiave valida |
-| Riepilogo: feedback da leggere, feedback non riusciti, piani che finiscono entro 7 giorni, chiavi non valide | una al giorno, alle 7 o alle 7:30, se c'è qualcosa di nuovo. Il giorno del feedback aspetta che siano pronti, fino a 3 ore dopo la loro ora, mai oltre le 20 |
+| Riepilogo: feedback da leggere, feedback non riusciti, richieste degli atleti, piani che finiscono entro 7 giorni, chiavi non valide | una al giorno, alle 7 o alle 7:30, se c'è qualcosa di nuovo. Il giorno del feedback aspetta che siano pronti, fino a 3 ore dopo la loro ora, mai oltre le 20 |
 
 Ciò che è stato detto si dimentica dopo 60 giorni; una chiave, quando torna valida.
+
+Poi, per ogni atleta con un accesso aperto, il consenso al testo di adesso e almeno un dispositivo (`_shared/push/athleteNotices.ts`):
+1. legge le sue sedute di qui a 120 giorni come le vede lui (`_shared/access/readOwn.ts`, le stesse regole di `athlete-app`), gli ultimi cinque messaggi e le risposte non lette. Mentre il coach sta inviando (`send_locks`) aspetta il giro dopo;
+2. le confronta con `push_athletes`. Senza un punto di partenza lo scrive e basta, anche di notte; chi le spegne riparte da capo;
+3. scrive ciò che sa adesso prima di mandare, e se non arriva a nessun dispositivo lo rimette com'era. Di notte non manda: alle 7 arriva ciò che è cambiato, in una volta sola.
+
+| Notifica all'atleta | Quando |
+|---|---|
+| «Il tuo coach ti ha risposto» | a una segnalazione o a una richiesta |
+| «La seduta di domani è cambiata», «è stata spostata», «è stata tolta», «Una seduta nuova per oggi», «Il programma di oggi e domani è cambiato» | solo oggi e domani, e solo ciò che è arrivato sul calendario |
+| «Il tuo coach ha mandato gli allenamenti nuovi» | almeno tre sedute nuove insieme |
+| «Un messaggio dal tuo coach» | una settimana nuova; una correzione allo stesso messaggio no |
+
+Una sola per giro: la prima è il titolo, le altre stanno sotto.

@@ -5,6 +5,7 @@ import { flattenSteps, peakZone } from "@shared/workouts/structure.ts";
 import { currentThresholds } from "@shared/workouts/thresholds.ts";
 import { zoneCountsOf, type ZoneDiscipline } from "@shared/workouts/zones.ts";
 import { giveRaceIds } from "@shared/workouts/raceEvent.ts";
+import { IDENTITY_KEYS } from "@shared/access/proposals.ts";
 
 /** true se c'e' un FTP: la bici si pianifica in potenza, altrimenti in frequenza cardiaca (decisione del coach, ADR 0017). */
 export const hasFtp = (profile: AthleteTrainingProfile | null | undefined): boolean => currentThresholds(profile?.physiological_thresholds).cyclingFtp !== null;
@@ -73,6 +74,21 @@ export function practicingSince(d: { practicing_since?: number; years_practice?:
 export function yearsOfPractice(d: { practicing_since?: number; years_practice?: number }, createdAt: string | undefined, today: string): number | undefined {
   const since = practicingSince(d, createdAt, today);
   return since === null ? undefined : Math.max(0, Number(today.slice(0, 4)) - since);
+}
+
+/** I campi che l'atleta scrive da solo (ADR 0104, `IDENTITY_KEYS`). */
+const OWN_FIELDS = Object.values(IDENTITY_KEYS) as (keyof AthleteTrainingProfile["identity"])[];
+/**
+ * La scheda salvata e' cambiata mentre il coach la stava modificando. Se l'atleta ha scritto solo cose sue, entrano nella
+ * scheda aperta dove il coach non ha toccato quel campo, e il resto delle modifiche resta. true: fatto.
+ */
+export function takeOwnFields(card: AthleteTrainingProfile, before: AthleteTrainingProfile, after: AthleteTrainingProfile, compare: (p: AthleteTrainingProfile) => string): boolean {
+  const same = { ...after, identity: { ...after.identity } };
+  for (const k of OWN_FIELDS) { if (before.identity[k] === undefined) delete same.identity[k]; else Object.assign(same.identity, { [k]: before.identity[k] }); }
+  // Una versione nuova senza niente di suo non l'ha scritta l'atleta.
+  if (compare(same) !== compare(before) || OWN_FIELDS.every((k) => (after.identity[k] ?? "") === (before.identity[k] ?? ""))) return false;
+  for (const k of OWN_FIELDS) if ((card.identity[k] ?? "") === (before.identity[k] ?? "")) { if (after.identity[k] === undefined) delete card.identity[k]; else Object.assign(card.identity, { [k]: after.identity[k] }); }
+  return true;
 }
 
 /** Gare, con il loro identificativo, e rilevazioni in ordine di data: all'apertura della scheda e al salvataggio, non mentre si scrive. */

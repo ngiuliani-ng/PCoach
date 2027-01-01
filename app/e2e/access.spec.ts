@@ -194,9 +194,14 @@ test.describe("chi ha il collegamento", () => {
     await expect(page.getByText(/Per entrare serve il tuo sì/)).toBeVisible();
     await page.getByRole("checkbox", { name: /dati sulla mia salute/ }).check({ force: true });
     await page.getByRole("button", { name: "Accetto", exact: true }).click();
+    // La prima volta guarda che cosa ha scritto il coach; poi non glielo si chiede piu'.
+    await expect(page.getByRole("heading", { name: "È tutto giusto?" })).toBeVisible();
+    await expect(page.getByText("Giulia Ferri")).toBeVisible();
+    await page.getByRole("button", { name: "È tutto giusto", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Sabato 10 ottobre" })).toBeVisible();
     await page.getByRole("link", { name: "Giulia" }).click();
     await expect(page.getByRole("heading", { name: "I tuoi dati" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "È tutto giusto?" })).toHaveCount(0);
     await expect(page.getByText("Giulia Ferri")).toBeVisible();
     await expect(page.getByText("corsa, bici")).toBeVisible();
     expect(s.tables.athlete_access[0]).toMatchObject({ consent_version: CONSENT_VERSION, entered_at: `${TODAY}T08:00:00.000Z` });

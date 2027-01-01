@@ -320,3 +320,15 @@ describe("Squadra: gare sul calendario (ADR 0099)", () => {
     for (const [over, short] of [[{}, "Gara spostata"], [{ gone: true }, "Gara tolta"]] as const) expect(of([ok], {}, undefined, [{ ...found, id: 9, race: "g1", date: "2026-12-20", ...over }]).map((i) => i.short)).toContain(short);
   });
 });
+
+describe("Squadra: che cosa chiede un atleta (ADR 0104)", () => {
+  const ask = (id: string, over: Record<string, unknown> = {}) => ({ id, athlete_id: "A", kind: "about", race_id: null, value: { factors: [], note: "Turni." }, was: { factors: [], note: "" }, state: "open", created_at: "", answered_at: null, seen_at: null, ...over }) as never;
+  it("aspetta come il resto, e porta alla sua parte della Scheda", () => {
+    const gone = ask("2", { kind: "race", race_id: "g1", value: null, was: { name: "Dieci", date: "2026-11-15", discipline: "running", distance: "", priority: "B", goal: "" } });
+    const items = itemsOf({ proposals: [ask("1"), gone], reviews: [review("r", "A", "2026-09-28")], athletes: [athlete("A", "Giulia Ferri", { goals: { target_events: [{ id: "g1", name: "Dieci", date: "2026-11-15", discipline: "running", priority: "B" }] } })] }).filter((i) => i.kind === "feedback" || i.key.startsWith("proposal"));
+    expect(items).toMatchObject([{ kind: "feedback" }, { short: "«Da sapere» da confermare", detail: "Nota: Turni.", to: { query: { parte: "sapere" } } }, { short: "Gara che non fa più", detail: "Dieci, 15 nov 2026", to: { query: { parte: "proposta-2" } } }]);
+  });
+  it("chiusa, o già nella scheda, non si dice", () => {
+    expect(itemsOf({ proposals: [ask("1", { state: "accepted" }), ask("2", { value: { factors: [], note: "" } }), ask("3", { kind: "race", race_id: "g1", value: null })] }).filter((i) => i.key.startsWith("proposal"))).toEqual([]);
+  });
+});

@@ -30,14 +30,16 @@ Setup in dashboard Supabase, da eseguire una sola volta:
 
 Decisione in [decisioni/0101](decisioni/0101-accesso-degli-atleti.md); tabelle in [modello-dati.md](modello-dati.md#accesso-degli-atleti), funzioni in [backend.md](backend.md#athlete-access-edge-function).
 
-- **Che cosa legge un atleta**: `my_role()` (nome, email, consenso, nome e contatto del coach) e, solo dopo il consenso, `my_profile()` (nome, email, nascita, sesso, peso, sport, gare, giorni). Sedute, gare, messaggi e soglie gli arrivano da `athlete-app`, solo nella versione che il coach ha inviato o approvato ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md), regole in [backend.md](backend.md#athlete-app-edge-function)). Non ha regole su nessuna tabella. Chiave di Intervals.icu, note, metodo, obiettivo delle sedute, bozze, modifiche non inviate, motivi e tipo delle assenze non escono.
+- **Che cosa legge un atleta**: `my_role()` (nome, email, consenso, nome e contatto del coach) e, solo dopo il consenso, ciò che gli manda `athlete-app`: la sua parte della scheda, e sedute, gare, messaggi e soglie nella versione che il coach ha inviato o approvato ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md), regole in [backend.md](backend.md#athlete-app-edge-function)). L'unica tabella con una regola per lui è `push_subscriptions`, per i suoi dispositivi. Legge anche la «Nota sui fattori di vita» e ciò che fa di solito in un giorno. Chiave di Intervals.icu, «Note libere», livello, metodo, obiettivo delle sedute, bozze, modifiche non inviate, motivi e tipo delle assenze non escono.
 - **Invito**: 32 byte a caso, validi 24 ore e una volta sola. Nel database c'è solo l'impronta SHA-256, che nemmeno il coach può leggere. Il codice sta dopo il `#` dell'indirizzo, quindi il browser non lo manda al server che ospita le pagine.
 - **Password**: almeno 8 caratteri, scelta dall'atleta; il coach non la vede mai. Per cambiarla serve quella di adesso; vale anche per quella del coach, nelle Impostazioni (`components/ui/PasswordForm.vue`).
-- **Telefono usato da coach e atleta**: entrando l'atleta, le notifiche del coach su quel dispositivo si spengono.
+- **Telefono usato da più persone**: il browser ha una sola iscrizione alle notifiche per tutti. L'app ricorda di chi è (`pcoach-notifiche-di`, l'id dell'utente), e se entra un altro la spegne (`claimPush` in `composables/usePush.ts`). Con «Esci» si spengono sempre.
 - **Password del coach dimenticata**: si rimette dal computer ([sviluppo-deploy.md](sviluppo-deploy.md#password-del-coach-dimenticata)).
-- **Che cosa scrive un atleta**: solo ciò che dice di sé, da `athlete-app`, che controlla ogni valore e trova da sé le sedute. Non cambia giorno né contenuto di una seduta.
-- **Sul dispositivo dell'atleta**: sedute e messaggi stanno solo in memoria. Restano la data dell'ultimo messaggio aperto e ciò che ha scritto senza rete e non è ancora partito (`pcoach-da-mandare`, con l'id di chi l'ha scritto: un altro utente non lo manda). Con «Esci» spariscono; se la sessione finisce da sola ciò che aspetta resta, e parte quando lo stesso atleta rientra.
-- **Accesso tolto**: da subito le due funzioni del database e `athlete-app` non restituiscono più niente, e l'utente è bloccato.
+- **Che cosa scrive un atleta**: da `athlete-app`, che controlla ogni valore e trova da sé le sedute: ciò che dice di sé, e nella scheda nome, email, nascita, sesso e peso. Giorni, gare e «Da sapere» li propone, e nella scheda li mette il coach ([decisioni/0104](decisioni/0104-l-atleta-propone.md)). Non cambia giorno né contenuto di una seduta.
+- **Email per entrare**: la può cambiare l'atleta da «I tuoi dati», già dentro e senza una conferma per posta, perché PCoach non manda email. Una già usata da un altro, o da chi ha un invito, si rifiuta.
+- **Sul dispositivo dell'atleta**: sedute e messaggi stanno solo in memoria. Restano la data dell'ultimo messaggio aperto e ciò che ha scritto senza rete e non è ancora partito (`pcoach-da-mandare`, sotto l'id di chi l'ha scritto: un altro utente non lo manda e non lo cancella). Con «Esci» sparisce ciò che è suo; se la sessione finisce da sola ciò che aspetta resta, e parte quando lo stesso atleta rientra.
+- **Nome e cognome** scritti dall'atleta hanno solo lettere, spazi, apostrofi, trattini e punti: il nome sta anche nelle indicazioni a Claude.
+- **Accesso tolto**: da subito `athlete-app` non risponde più, `my_role()` non lo riconosce, i suoi dispositivi si cancellano e l'utente è bloccato.
 - **Consenso**: data e versione del testo (`CONSENT_VERSION` in `_shared/access/invite.ts`) in `athlete_consents`, che non si modifica dall'app. Il testo è in `components/athlete/PrivacyText.vue`: un dato nuovo mandato a Claude o letto da Intervals.icu va scritto lì, con una versione nuova.
 - **Consenso ritirato**: `intervals-sync`, `claude-proxy`, `weekly-feedback` e `athlete-checks` si fermano su quell'atleta (`_shared/access/withdrawn.ts`), comprese le valutazioni rimaste in coda. Il browser del coach chiede al database prima di ogni lettura da Intervals.icu (`setReadGuard` in `services/intervals.ts`). Se la lettura del consenso non riesce ci si ferma lo stesso.
 
@@ -47,6 +49,7 @@ Decisione in [decisioni/0101](decisioni/0101-accesso-degli-atleti.md); tabelle i
 - Un'assenza trovata sul calendario dell'atleta sta in `athlete_checks` con il suo tipo finché non finisce, o finché il coach non la aggiunge o la ignora: la legge solo il coach.
 - Ciò che l'atleta scrive di sé (come sta, una malattia o un dolore, le sue parole) lo leggono lui e il coach. Non va a Claude, a Intervals.icu o in una notifica, e si cancella dopo 90 giorni ([decisioni/0103](decisioni/0103-l-atleta-risponde.md)).
 - Di un limite si scrive che cosa evitare, non perché: il campo lo dice.
+- «Da sapere» può parlare di salute. Lo legge Claude solo se il coach lo mette nella scheda, come ciò che scrive lui: lo dicono l'informativa e la finestra in cui l'atleta scrive.
 - **A Claude** arrivano solo i giorni «assente» e che cosa evitare. Il feedback riceve quanti giorni di assenza, con la regola di non chiedere e non supporre il motivo. `weekly-feedback` non legge il tipo. Di una segnalazione legge solo quali sedute riguarda: a Claude arriva che l'atleta aveva avvisato, con la stessa regola.
 - **Su Intervals.icu** l'evento si chiama «Assente», o «Poco tempo», ed è sempre della stessa categoria: il tipo non si ricava da lì.
 
@@ -58,7 +61,7 @@ Decisione in [decisioni/0101](decisioni/0101-accesso-degli-atleti.md); tabelle i
 
 ## Notifiche
 
-- Il testo può contenere il nome di battesimo di un atleta, mai cognome, motivi di salute, parole dell'atleta o testi del feedback. Viaggia cifrato fino al dispositivo: il servizio del browser non lo legge ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)).
+- All'atleta il testo dice solo che cosa è cambiato, senza titolo della seduta né parole del coach. Al coach può contenere il nome di battesimo di un atleta, mai cognome, motivi di salute, parole dell'atleta o testi del feedback. Viaggia cifrato fino al dispositivo: il servizio del browser non lo legge ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)).
 - Si manda solo agli indirizzi dei servizi dei browser conosciuti (`isPushEndpoint`), così un indirizzo scritto nella tabella non fa chiamare al server un sito qualunque.
 - Nella firma lo standard chiede un contatto: c'è l'indirizzo del server Supabase, non un'email.
 - Sul telefono bloccato il titolo si può leggere: lo si cambia nelle impostazioni del telefono.
