@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.43.0] — 2027-01-01
+
+Assenze, limiti e rientro: PCoach propone che cosa fare delle sedute di quei giorni, toglie i minuti persi dal piano e riparte piano dopo una pausa.
+
 ### Aggiunto
 - Assenze: dal, al, tipo e quanto si allena; PCoach propone che cosa fare di ogni seduta di quei giorni e il coach conferma — andavano tolte una per una, e niente ricordava perché — docs: modello-dati, backend, design-ui, decisioni/0097.
 - Limiti con una scadenza, per tutto uno sport o per una sua parte — stavano solo nelle note — docs: modello-dati, design-ui, decisioni/0097.
