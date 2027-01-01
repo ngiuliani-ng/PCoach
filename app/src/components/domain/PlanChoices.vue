@@ -7,7 +7,7 @@ import type { Discipline } from "@shared/workouts/structure.ts";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { WEEK_CHOICES, type PlanMaker } from "../../composables/usePlanMaker";
-import { DAY_LABELS, disciplineIcon, disciplineLabel, formatDate, todayISO } from "../../constants";
+import { DAY_LABELS, disciplineIcon, disciplineLabel, formatDate, fromTo, todayISO } from "../../constants";
 import type { ReplanScope } from "../../domain/replanScope";
 import { hoursText } from "../../domain/sessionText";
 import { useAbsencesStore } from "../../stores/absences";
@@ -97,7 +97,7 @@ const light = computed(() => 100 - settings.savedLoadRules.light_pct);
       </fieldset>
     </div>
 
-    <p v-if="m.after.length && !m.candidates.length" class="nx-note">Dopo il {{ formatDate(m.endDate, false) }} non cambia nulla.</p>
+    <p v-if="m.after.length && !m.candidates.length" class="nx-note">Dopo {{ fromTo(m.endDate, "il") }} non cambia nulla.</p>
 
     <section v-if="m.scoped !== 'quality' && m.disciplines.length && m.phases.length" aria-labelledby="piano-livello">
       <h3 id="piano-livello">Una settimana di carico
@@ -148,7 +148,7 @@ const light = computed(() => 100 - settings.savedLoadRules.light_pct);
             <label><input v-model="m.restart" type="radio" name="piano-ciclo" :value="false" /><span>Prosegue</span></label>
             <label><input v-model="m.restart" type="radio" name="piano-ciclo" :value="true" /><span>Riparte da carico 1</span></label>
           </div>
-          <p v-if="restarting && m.after.length" class="nx-note">Le settimane dopo il {{ formatDate(m.endDate, false) }} tengono le fasi di prima.</p>
+          <p v-if="restarting && m.after.length" class="nx-note">Le settimane dopo {{ fromTo(m.endDate, "il") }} tengono le fasi di prima.</p>
         </fieldset>
         <div v-if="m.scoped !== 'quality' && m.phases.length" class="nx-check-line"><label class="nx-check"><input type="checkbox" :checked="m.targets.comeback" @change="m.setComeback(($event.target as HTMLInputElement).checked)" />Rientro prudente</label>
           <PopMenu kind="info" trigger-class="nx-info" label="Rientro prudente"><template #trigger><Info :size="16" aria-hidden="true" /></template><p>Riparte dal {{ light }}% senza qualità e torna ai tuoi minuti con al massimo il {{ settings.savedLoadRules.comeback_growth_pct }}% in più a settimana. La palestra non cambia.</p><p v-if="m.absent.days">Pausa di {{ m.absent.days }} giorni: riguarda {{ returning }}.</p></PopMenu>

@@ -3,14 +3,13 @@ import { watch } from "vue";
 import { useAthletesStore } from "../stores/athletes";
 import { useProposalsStore } from "../stores/proposals";
 import { sameVersion } from "./useDirtyState";
-import { nextUi } from "./useNextUi";
 import { showToast } from "./useToast";
 
 export function useSettleProposals() {
   const athletes = useAthletesStore();
   const proposals = useProposalsStore();
-  watch(() => [nextUi.value, athletes.currentId, athletes.baselineSnapshot, athletes.isDirty, proposals.readAt] as const, ([on, id, , dirty]) => {
-    if (!on || !id) return;
+  watch(() => [athletes.currentId, athletes.baselineSnapshot, athletes.isDirty, proposals.readAt] as const, ([id, , dirty]) => {
+    if (!id) return;
     const name = athletes.athletes[id]?.identity.nome?.trim() || "L'atleta";
     void proposals.settle(id, athletes.athletes[id], dirty, sameVersion(athletes.savedHere, athletes.rowVersions[id])).then((late) => {
       if (late.includes("replaced")) showToast(`${name} intanto ha cambiato la richiesta. La scheda è salvata con quella di prima: guarda quella nuova.`, "error");

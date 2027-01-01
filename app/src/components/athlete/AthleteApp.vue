@@ -3,7 +3,7 @@
 // l'informativa. Sul telefono le pagine stanno in basso, sotto il pollice; sul computer in alto.
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from "vue";
 import { useRoute } from "vue-router";
-import { CalendarDays, CircleAlert, Clock, Flag, LogOut, MessageSquare, UserRound } from "lucide-vue-next";
+import { CalendarDays, CircleAlert, Clock, Flag, MessageSquare, UserRound } from "lucide-vue-next";
 import { CONSENT_VERSION } from "@shared/access/invite.ts";
 import { ownSignOut } from "../../composables/useOwnSignOut";
 import { claimPush } from "../../composables/usePush";
@@ -74,7 +74,7 @@ const title = computed(() => (mine.value ? "I tuoi dati" : page.value?.name === 
     </nav>
   </div>
   <template v-else>
-    <header class="nx-own-top"><p class="nx-home"><AppMark />PCoach</p><button type="button" class="nx-button" @click="ownSignOut"><LogOut :size="18" aria-hidden="true" />Esci</button></header>
+    <header class="nx-own-top"><p class="nx-home"><AppMark />PCoach</p><button type="button" class="nx-button" @click="ownSignOut">Esci</button></header>
     <main class="nx-own">
       <LoadError v-if="auth.roleError" text="Il server non risponde: controlla la connessione e riprova." :busy="retrying" @retry="retry" />
       <div v-else-if="auth.role !== 'athlete'" class="nx-own-form">

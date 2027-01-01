@@ -8,7 +8,6 @@ import { useRacesStore } from "../stores/races";
 import { useWorkoutsStore } from "../stores/workouts";
 import { todayISO } from "@shared/workouts/calendar.ts";
 import { confirmDialog } from "./useConfirmDialog";
-import { nextUi } from "./useNextUi";
 import { profileErrors } from "../domain/profileErrors";
 import { sameData } from "../domain/stableText";
 import { type PoolLength, poolOf } from "@shared/workouts/pool.ts";
@@ -115,7 +114,7 @@ export function useZoneChange() {
     }
     const warning = warningFor(changes);
     if (warning && !confirmed) {
-      const ok = await confirmDialog(`Stai cambiando il sistema di zone. ${warning}`, { confirmLabel: "Salva e segna le sedute", cancelLabel: "Non salvare", tone: "primary" });
+      const ok = await confirmDialog(`Stai cambiando il sistema di zone. ${warning}`, { confirmLabel: "Salva e segna le sedute", cancelLabel: "Non salvare" });
       if (!ok) return { ok: false, message: "", cancelled: true };
     }
     const write = alongside.plan?.() ?? null;
@@ -123,7 +122,7 @@ export function useZoneChange() {
     // Le conseguenze si guardano su cio' che e' stato scritto davvero, non su cio' che si e' cambiato nel frattempo.
     const marks = ok && wrote?.before ? await mark({ athleteId: wrote.id, changes: zoneChanges(wrote.before, wrote.after), before: wrote.before.constraints, pool: poolOf(wrote.before.physiological_thresholds) }) : null;
     // Una gara presa dal calendario dell'atleta si segna da qualunque pagina si salvi: se no risulterebbe da inviare (ADR 0099).
-    if (ok && wrote && nextUi.value) await useRacesStore().register(wrote.id);
+    if (ok && wrote) await useRacesStore().register(wrote.id);
     const out = marks ?? { ok, message };
     return ok && write ? { ...out, message: `${out.message} ${await write()}` } : out;
   }

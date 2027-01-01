@@ -1,6 +1,6 @@
 // Testi della cronologia di una seduta: un nome per evento e, se serve, cosa e' cambiato.
 import type { WorkoutEventRecord } from "../stores/workouts";
-import { formatDate } from "../constants";
+import { fromTo } from "../constants";
 import { formatMinutes } from "./workoutState";
 
 type EventText = Pick<WorkoutEventRecord, "type" | "before" | "after" | "note">;
@@ -52,6 +52,6 @@ export function eventDetail(e: EventText): string {
   const [before, after] = [e.before as Record<string, unknown>, e.after as Record<string, unknown>];
   const changed = Object.keys(FIELD_LABELS)
     .filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]))
-    .map((k) => (k === "planned_date" ? `data dal ${formatDate(String(before[k]), false)} al ${formatDate(String(after[k]), false)}` : FIELD_LABELS[k]));
+    .map((k) => (k === "planned_date" ? `data ${fromTo(String(before[k]), "dal")} ${fromTo(String(after[k]), "al")}` : FIELD_LABELS[k]));
   return changed.length ? `: ${changed.join(", ")}` : "";
 }

@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare l'aspetto di fasi e ore svolte nel dialogo di generazione (`WeeksOutlook.vue`).
 
-**Stato**: attiva. Cambia l'aspetto deciso in [0067](0067-fasi-visibili-e-ciclo-che-riparte.md), non i dati né la scelta del ciclo. Con i minuti decisi le fasi diventano barre con le ore, e data, settimane e ciclo stanno dietro una riga ([0077](0077-minuti-decisi-dal-coach.md)).
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md), che nella pagina del piano mostra le stesse settimane in un solo elenco. Cambia l'aspetto deciso in [0067](0067-fasi-visibili-e-ciclo-che-riparte.md), non i dati né la scelta del ciclo. Con i minuti decisi le fasi diventano barre con le ore, e data, settimane e ciclo stanno dietro una riga ([0077](0077-minuti-decisi-dal-coach.md)).
 
 ## Contesto
 

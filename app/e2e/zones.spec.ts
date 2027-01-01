@@ -1,262 +1,215 @@
-// Zone e soglie allineate fra PCoach e Intervals.icu (ADR 0029, 0030) nella tab «Anomalie» (ADR 0031),
-// con le azioni nei due sensi, e modelli di zone in Impostazioni.
-import { expect, test } from "@playwright/test";
+// Zone e Sweet Spot fra PCoach e Intervals.icu (ADR 0029, 0063, 0096): il passaggio da 7 a 5 zone e viceversa fino all'invio,
+// le Anomalie che portano dove si sistema, i limiti nelle Impostazioni. Soglie e rulli stanno in thresholds.spec.ts.
+import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
-import { openSection } from "./helpers";
 
-const profileOf = (state: MockState) => state.tables.athletes[0].data as Record<string, any>;
+test.describe.configure({ mode: "parallel" });
+type Any = Record<string, any>;
+const A = `./#/atleta/${ATHLETE_ID}`;
+const ZONES = "./#/impostazioni?parte=zone";
+const thresholds = (s: MockState) => (s.tables.athletes[0].data as Any).physiological_thresholds;
+const fiveZones = (s: MockState) => { thresholds(s).running.zone_system = "5-zone"; };
+const models = (s: MockState) => s.tables.app_settings[0].zone_models as Any;
+const byTitle = (s: MockState, title: string) => s.tables.workouts.find((w) => w.title === title)! as Any;
+const reasons = (s: MockState) => Object.fromEntries(s.tables.workouts.filter((w) => w.needs_review).map((w) => [w.title, w.needs_review]));
+const changed = (from: number, to: number) => `Il sistema di zone della corsa è passato da ${from} a ${to} zone il 10/10/2026: adatta le zone della seduta.`;
+const RUNS = ["Corsa rigenerativa", "Tempo", "Lungo"];
+async function start(page: Page, url: string, change?: (s: MockState) => void) {
+  const s = createState();
+  change?.(s);
+  await installMockBackend(page, s);
+  await page.goto(url);
+  return s;
+}
+const which = (page: Page) => page.locator(".nx-which");
+const confirm = (page: Page) => page.getByRole("alertdialog");
+/** Il riepilogo appena aperto ignora un doppio tocco. */
+const settle = (page: Page) => page.waitForTimeout(450);
+const save = (page: Page) => page.getByRole("button", { name: "Salva", exact: true });
+const toast = (page: Page, text: string | RegExp) => expect(page.locator(".toast").getByText(text)).toBeVisible();
 
-test("con zone e soglie allineate la scheda non mostra anomalie", async ({ page }) => {
-  await installMockBackend(page, createState());
-  await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
-  await expect(page.getByRole("heading", { name: "Giulia Ferri" })).toBeVisible();
-  // Nessun numero accanto a «Anomalie».
-  await expect(page.getByRole("tab", { name: "Anomalie", exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Anomalie" }).click();
+test("da 7 a 5 zone: le corse vanno verificate, e Intervals.icu cambia con il primo invio di una verificata", async ({ page }) => {
+  const s = await start(page, `${A}/profilo?parte=soglia-running`);
+  await page.getByRole("radio", { name: "5 zone" }).check({ force: true });
+  await save(page).click();
+  await expect(confirm(page)).toContainText("Stai cambiando il sistema di zone. Se procedi, le 3 sedute di corsa (da 7 a 5 zone)");
+  // «Non salvare» lascia tutto com'era.
+  await confirm(page).getByRole("button", { name: "Non salvare" }).click();
+  await expect(confirm(page)).toHaveCount(0);
+  expect(thresholds(s).running.zone_system).toBe("7-zone");
+  expect(reasons(s)).toEqual({});
+
+  await save(page).click();
+  await confirm(page).getByRole("button", { name: "Salva e segna le sedute" }).click();
+  await toast(page, /3 sedute sono da verificare/);
+  expect(thresholds(s).running.zone_system).toBe("5-zone");
+  expect(reasons(s)).toEqual(Object.fromEntries(RUNS.map((t) => [t, changed(7, 5)])));
+
+  const order: string[] = [];
+  page.on("request", (r) => {
+    if (!r.url().includes("/functions/v1/intervals-sync") || r.method() !== "POST") return;
+    const { action } = r.postDataJSON() as Any;
+    if (action === "sport_apply" || action === "apply") order.push(action);
+  });
+  const first = byTitle(s, "Corsa rigenerativa");
+  await page.goto(`${A}/piano?seduta=${first.id}`);
+  const session = page.locator(".nx-session");
+  await expect(session).toContainText(changed(7, 5));
+  await session.getByRole("button", { name: "Va bene così" }).click();
+  await session.getByRole("button", { name: "Invia solo questa" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator(".nx-fixes")).toContainText(/Corsa, zone\s*7 zone\s*5 zone/);
+  await settle(page);
+  await dialog.getByRole("button", { name: "Aggiorna Intervals.icu e invia" }).click();
+  await expect(dialog.getByText("1 inviata")).toBeVisible();
+  expect(s.sportApplyCalls).toEqual([expect.objectContaining({ discipline: "running", values: ["zones"], seen: { zones: { pcoach: "5 zone", intervals: "7 zone" } } })]);
+  expect(s.icuSportSettings[1].pace_zones).toEqual([77.5, 87.7, 94.3, 100, 999]);
+  // Prima le zone, poi la seduta; le altre due restano da verificare e non partono.
+  expect(order).toEqual(["sport_apply", "apply"]);
+  expect(s.applyCalls.map((c) => c.workout_id)).toEqual([first.id]);
+  expect(Object.keys(reasons(s)).sort()).toEqual(["Lungo", "Tempo"]);
+});
+
+test("zone diverse: si prendono le 7 di Intervals.icu, e là non si scrive niente", async ({ page }) => {
+  const s = await start(page, `${A}/anomalie`, fiveZones);
+  await expect(page.locator(".nx-anomaly")).toHaveCount(1);
+  await expect(page.locator(".nx-anomaly")).toContainText("Corsa: zone diverse");
+  await expect(page.locator(".nx-anomaly")).toContainText("Ferma: invio di 3 sedute a Intervals.icu");
+  await which(page).getByRole("radio", { name: /^7 zone/ }).check({ force: true });
+  await which(page).getByRole("button", { name: "Usa 7 zone" }).click();
+  await expect(confirm(page)).toContainText("le 3 sedute di corsa (da 5 a 7 zone) da oggi in poi tornano «Da verificare»");
+  expect(thresholds(s).running.zone_system).toBe("5-zone");
+  await confirm(page).getByRole("button", { name: "Usa 7 zone in PCoach" }).click();
+  await toast(page, /3 sedute sono da verificare/);
+  // Le zone sono a posto: adesso ferma l'invio ciò che resta da verificare.
+  await expect(which(page)).toHaveCount(0);
+  await expect(page.locator(".nx-anomaly")).toContainText("3 sedute da verificare");
+  expect(thresholds(s).running.zone_system).toBe("7-zone");
+  expect(reasons(s)).toEqual(Object.fromEntries(RUNS.map((t) => [t, changed(5, 7)])));
+  expect(s.sportApplyCalls).toEqual([]);
+});
+
+test("zone diverse: «Aggiorna Intervals.icu» dice i limiti nuovi e li scrive", async ({ page }) => {
+  const s = await start(page, `${A}/anomalie`, fiveZones);
+  await expect(which(page)).toContainText("Su Intervals.icu i limiti diventano, in % della velocità di soglia: Z1 fino a 77,5, Z2 fino a 87,7, Z3 fino a 94,3, Z4 fino a 100.");
+  await which(page).getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
+  await toast(page, "Intervals.icu aggiornato.");
+  await expect(which(page)).toHaveCount(0);
+  expect(s.sportApplyCalls).toEqual([expect.objectContaining({ discipline: "running", values: ["zones"], seen: { zones: { pcoach: "5 zone", intervals: "7 zone" } } })]);
+  expect(s.icuSportSettings[1].pace_zones).toEqual([77.5, 87.7, 94.3, 100, 999]);
+  expect(thresholds(s).running.zone_system).toBe("5-zone");
+  expect(reasons(s)).toEqual({});
+});
+
+test("con la scheda modificata «Quale vale?» non fa niente e dice perché", async ({ page }) => {
+  const s = await start(page, `${A}/profilo?parte=dati`, fiveZones);
+  await page.getByLabel("Peso").fill("61");
+  await page.getByRole("navigation", { name: "Pagine dell'atleta" }).filter({ visible: true }).getByRole("link", { name: /^Anomalie/ }).click();
+  await which(page).getByRole("radio", { name: /^7 zone/ }).check({ force: true });
+  await which(page).getByRole("button", { name: "Usa 7 zone" }).click();
+  // Un errore resta finché non lo si chiude.
+  await expect(page.getByRole("alert")).toHaveText("Salva o annulla prima le modifiche della scheda.");
+  await expect(confirm(page)).toHaveCount(0);
+  expect(thresholds(s).running.zone_system).toBe("5-zone");
+  expect(reasons(s)).toEqual({});
+  expect(s.sportApplyCalls).toEqual([]);
+});
+
+test("Anomalie: uno sport senza soglia porta alla sua parte della scheda", async ({ page }) => {
+  await start(page, `${A}/anomalie`, (x) => { (x.tables.athletes[0].data as Any).disciplines.push({ sport: "swimming", priority: "secondary" }); });
+  const missing = page.locator(".nx-anomaly").filter({ hasText: "Manca la CSS del nuoto" });
+  await missing.getByRole("button", { name: "Aggiungila nella scheda" }).click();
+  await expect(page).toHaveURL(/\/profilo\?/);
+  await expect(page.locator(".nx-week-side").getByRole("heading", { level: 2, name: "Nuoto" })).toBeVisible();
+  await expect(page.getByText("Senza, le sedute di questo sport non partono e non si giudicano.")).toBeVisible();
+});
+
+test("Anomalie: si apre la seduta da verificare, «Va bene così», e «indietro» torna alle Anomalie senza più niente", async ({ page }) => {
+  const WHY = "Il giovedì l'atleta ha al massimo 60 minuti: le sedute del giorno ne fanno 67.";
+  const s = await start(page, `${A}/anomalie`, (x) => { byTitle(x, "Tempo").needs_review = WHY; });
+  const anomaly = page.locator(".nx-anomaly");
+  await expect(anomaly).toContainText("Una seduta da verificare");
+  await expect(anomaly).toContainText("Ferma: invio a Intervals.icu");
+  await expect(anomaly).toContainText(WHY);
+  await anomaly.getByRole("button", { name: /Tempo/ }).click();
+  await expect(page.locator(".nx-session h2")).toContainText("Tempo");
+  await page.getByRole("button", { name: "Va bene così" }).click();
+  await expect(page.getByRole("button", { name: "Va bene così" })).toHaveCount(0);
+  await page.goBack();
   await expect(page.getByRole("heading", { name: "Nessuna anomalia" })).toBeVisible();
+  expect(byTitle(s, "Tempo").needs_review).toBeNull();
 });
 
-test("zone diverse: «Usa 7 zone in PCoach» aggiorna e salva la scheda", async ({ page }) => {
-  const state = createState();
-  profileOf(state).physiological_thresholds.running.zone_system = "5-zone";
-  await installMockBackend(page, state);
-  await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
-  // Il numero nell'etichetta della tab e' l'unico richiamo fuori dalla tab.
-  await expect(page.getByRole("tab", { name: /Anomalie/ })).toContainText("1");
-  await page.getByRole("tab", { name: /Anomalie/ }).click();
-  // Solo le sedute che le usano (ADR 0096).
-  await expect(page.getByText("Ferma: invio di 3 sedute a Intervals.icu", { exact: true })).toBeVisible();
-  await expect(page.getByText("Corsa: zone diverse")).toBeVisible();
-  // Il dettaglio dice solo la differenza (ADR 0060).
-  await expect(page.getByText("5 zone in PCoach, 7 zone su Intervals.icu.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Usa 7 zone in PCoach" }).click();
-  // Con un piano in corso la conferma avvisa delle sedute da ricontrollare.
-  await expect(page.getByRole("alertdialog")).toContainText("le 3 sedute di corsa (da 5 a 7 zone) da oggi in poi tornano «Da verificare»");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Usa 7 zone in PCoach" }).click();
-  await expect(page.getByText("3 sedute sono da verificare")).toBeVisible();
-  await expect(page.getByText("Corsa: zone diverse")).toHaveCount(0);
-  // Le sedute tornate da verificare ora fermano l'invio: sono elencate nella stessa tab.
-  await expect(page.getByText("Ferma: invio a Intervals.icu", { exact: true })).toBeVisible();
-  await expect(page.getByText("3 sedute da verificare")).toBeVisible();
-  expect(profileOf(state).physiological_thresholds.running.zone_system).toBe("7-zone");
-  const runs = state.tables.workouts.filter((w) => w.discipline === "running" && String(w.planned_date) >= "2026-10-10");
-  expect(runs.map((w) => w.needs_review)).toEqual(Array(3).fill("Il sistema di zone della corsa è passato da 5 a 7 zone il 10/10/2026: adatta le zone della seduta."));
-  expect(state.sportApplyCalls).toHaveLength(0);
-});
-
-test("zone diverse: «Aggiorna Intervals.icu» mostra i limiti e li scrive dopo la conferma", async ({ page }) => {
-  const state = createState();
-  profileOf(state).physiological_thresholds.running.zone_system = "5-zone";
-  await installMockBackend(page, state);
-  await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
-  await page.getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText("Corsa, zone: 7 zone → 5 zone");
-  await expect(dialog).toContainText("Z1 fino a 77,5, Z2 fino a 87,7, Z3 fino a 94,3, Z4 fino a 100.");
-  await dialog.getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await expect(page.getByText("Intervals.icu aggiornato.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Nessuna anomalia" })).toBeVisible();
-  expect(state.sportApplyCalls).toEqual([expect.objectContaining({ discipline: "running", values: ["zones"], seen: { zones: { pcoach: "5 zone", intervals: "7 zone" } } })]);
-  expect(state.icuSportSettings[1].pace_zones).toEqual([77.5, 87.7, 94.3, 100, 999]);
-  expect(profileOf(state).physiological_thresholds.running.zone_system).toBe("5-zone");
-});
-
-test("dopo un passaggio a 5 zone, con sedute ancora da verificare, Intervals.icu si aggiorna dalle Anomalie", async ({ page }) => {
-  const state = createState();
-  profileOf(state).physiological_thresholds.running.zone_system = "5-zone";
-  state.tables.workouts.find((w) => w.title === "Tempo")!.needs_review = "Il sistema di zone della corsa è passato da 7 a 5 zone il 10/10/2026: adatta le zone della seduta.";
-  await installMockBackend(page, state);
-  await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
-  await page.getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await expect.poll(() => state.sportApplyCalls.length).toBe(1);
-  expect(state.sportApplyCalls[0]).toMatchObject({ discipline: "running", values: ["zones"] });
-});
-
-test("in Impostazioni si sceglie il modello di zone da un preset o con limiti propri", async ({ page }) => {
-  const state = createState();
-  await installMockBackend(page, state);
-  await page.goto("./#/impostazioni");
-  await openSection(page, "Modelli di zone");
-  // Una misura alla volta, con un selettore a segmenti (ADR 0060): la prima è la potenza della bici.
-  const measure = page.getByRole("group", { name: "Misura" });
-  await expect(measure.getByRole("button")).toHaveText(["Potenza bici", "FC bici", "Passo corsa", "Passo nuoto"]);
-  await expect(measure.getByRole("button", { name: "Potenza bici" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#imp-modelli details")).toHaveCount(0);
-  await expect(page.locator("#imp-modelli")).not.toContainText("Fonte:");
-  // Solo modelli a 5 e 7 zone (ADR 0050).
-  await expect(page.getByRole("combobox", { name: "Modello a 3 zone" })).toHaveCount(0);
-  const model5 = page.getByRole("combobox", { name: "Modello a 5 zone" }).first();
-  await expect(model5).toHaveValue("coggan5");
-  const z1 = page.getByRole("group", { name: "Bici, potenza, 5 zone: limiti in percentuale" }).getByLabel("Z1 fino a");
+// ---------- Impostazioni ----------
+test("Impostazioni: a 5 zone si sceglie un modello, o i limiti tuoi", async ({ page }) => {
+  const s = await start(page, ZONES);
+  const model = page.getByLabel("Modello", { exact: true });
+  const size = (n: number) => page.getByRole("group", { name: "Quante zone" }).getByRole("radio", { name: `${n} zone` }).check({ force: true });
+  await size(5);
+  await expect(model).toHaveValue("coggan5");
+  await page.getByText("Cambia i limiti").click();
+  const z1 = page.getByLabel("Z1 fino a");
   await z1.fill("110");
   await expect(page.getByText("I valori devono crescere da una zona alla successiva.")).toBeVisible();
+  // Con un limite sbagliato non si salva niente, e non si chiede niente.
+  await save(page).click();
+  await expect(page.getByRole("alert")).toHaveText("Correggi i modelli di zone prima di salvare.");
+  await expect(confirm(page)).toHaveCount(0);
+  expect(models(s)).toBeUndefined();
   await z1.fill("50");
-  await expect(model5).toHaveValue("custom");
-  await page.getByRole("button", { name: "Salva", exact: true }).click();
-  // I modelli valgono per tutti gli atleti: il salvataggio lo dice e chiede conferma (UX-41).
-  await expect(page.getByRole("alertdialog")).toContainText("cambiano la durata stimata degli step a distanza");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Salva i modelli" }).click();
-  await expect(page.getByText("Impostazioni salvate.")).toBeVisible();
-  expect((state.tables.app_settings[0].zone_models as Record<string, any>).cycling_power[5]).toEqual({ preset: "custom", bounds: [50, 75, 90, 105] });
+  await expect(model).toHaveValue("custom");
+  // Un'altra misura, con un modello già pronto.
+  await page.getByRole("group", { name: "Misura" }).getByRole("radio", { name: "FC bici" }).check({ force: true });
+  await size(5);
+  await expect(model).toHaveValue("friel5");
+  await model.selectOption("coggan5hr");
+  await save(page).click();
+  await toast(page, "Impostazioni salvate.");
+  expect(models(s).cycling_power[5]).toEqual({ preset: "custom", bounds: [50, 75, 90, 105] });
+  expect(models(s).cycling_hr[5]).toEqual({ preset: "coggan5hr", bounds: [68, 83, 94, 105] });
 });
 
-test("cambiare il sistema di zone nel Profilo con un piano in corso: conferma, poi le sedute da oggi tornano da verificare", async ({ page }) => {
-  const state = createState();
-  // Intervals.icu allineato al nuovo sistema, per non mostrare anche l'avviso sulle zone.
-  state.icuSportSettings[1].pace_zones = [77.5, 87.7, 94.3, 100, 999];
-  await installMockBackend(page, state);
-  await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
-  await openSection(page, "Soglie e zone");
-  await page.getByRole("combobox", { name: "Sistema di zone" }).selectOption("5-zone");
-  await page.getByRole("button", { name: "Salva", exact: true }).click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText("Stai cambiando il sistema di zone. Se procedi, le 3 sedute di corsa (da 7 a 5 zone) da oggi in poi tornano «Da verificare»");
-
-  // «Non salvare» lascia tutto com'era.
-  await dialog.getByRole("button", { name: "Non salvare" }).click();
-  expect(profileOf(state).physiological_thresholds.running.zone_system).toBe("7-zone");
-  expect(state.tables.workouts.every((w) => !w.needs_review)).toBe(true);
-
-  await page.getByRole("button", { name: "Salva", exact: true }).click();
-  await dialog.getByRole("button", { name: "Salva e segna le sedute" }).click();
-  await expect(page.getByText("Scheda salvata. 3 sedute sono da verificare")).toBeVisible();
-  expect(profileOf(state).physiological_thresholds.running.zone_system).toBe("5-zone");
-  const marked = state.tables.workouts.filter((w) => w.needs_review).map((w) => w.title);
-  expect(marked.sort()).toEqual(["Corsa rigenerativa", "Lungo", "Tempo"]);
-});
-
-test("soglia diversa da Intervals.icu: «Aggiorna Intervals.icu» scrive il valore della scheda dopo la conferma", async ({ page }) => {
-  const state = createState();
-  profileOf(state).physiological_thresholds.running.thresholds_log = [{ date: "2026-09-30", source: "manual", threshold_pace_per_km: "4:00" }];
-  await installMockBackend(page, state);
-  await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
-  await expect(page.getByText("Corsa: passo di soglia diverso")).toBeVisible();
-  await expect(page.getByText("4:00/km in PCoach, 4:46/km su Intervals.icu.")).toBeVisible();
-  await page.getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("Corsa, passo di soglia: 4:46/km → 4:00/km.");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await expect(page.getByText("Intervals.icu aggiornato.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Nessuna anomalia" })).toBeVisible();
-  expect(state.sportApplyCalls).toEqual([expect.objectContaining({ discipline: "running", values: ["threshold"] })]);
-});
-
-test("sport praticato senza soglia: l'anomalia porta alle soglie nel Profilo", async ({ page }) => {
-  const state = createState();
-  profileOf(state).physiological_thresholds.running.thresholds_log = [];
-  await installMockBackend(page, state);
-  await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
-  await expect(page.getByText("Manca il passo di soglia della corsa")).toBeVisible();
-  // Senza la soglia della scheda non c'e' nulla da confrontare: nessuna soglia diversa.
-  await expect(page.getByText(/passo di soglia diverso/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Aggiungila nella scheda" }).click();
-  await expect(page.getByRole("tab", { name: "Profilo" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: /^Soglie e zone/ })).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("button", { name: /^Soglie e zone/ })).toBeInViewport();
-});
-
-test("seduta da verificare: dalla tab si apre il pannello della seduta, e «indietro» torna alle anomalie", async ({ page }) => {
-  const state = createState();
-  state.tables.workouts.find((w) => w.title === "Tempo")!.needs_review = "Il giovedì l'atleta ha al massimo 60 minuti: le sedute del giorno ne fanno 67.";
-  await installMockBackend(page, state);
-  await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
-  await expect(page.getByRole("tab", { name: /Anomalie/ })).toContainText("1");
-  await page.getByRole("tab", { name: /Anomalie/ }).click();
-  await expect(page.getByText("ne fanno 67.")).toBeVisible();
-  await page.getByRole("button", { name: /Tempo/ }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Segna verificata" })).toBeVisible();
-  await page.goBack();
-  await expect(page.getByText("Ferma: invio a Intervals.icu", { exact: true })).toBeVisible();
-});
-
-test("modello di zone non valido: niente conferma prima del rifiuto, sezione segnata e riaperta (A-14)", async ({ page }) => {
-  await installMockBackend(page, createState());
-  await page.goto("./#/impostazioni?sezione=imp-modelli");
-  const section = page.locator("#imp-modelli");
-  // La prima misura mostrata è la potenza della bici (ADR 0060).
-  await section.locator("input[type=number]").first().fill("500");
-  await expect(section.getByText("Ogni valore va da 1 a 400.")).toBeVisible();
-  await section.locator(".section-toggle").click();
-  await expect(section.locator(".section-summary")).toHaveText("Un limite non è valido");
-  await expect(section.locator(".section-summary")).toHaveClass(/has-anomaly/);
-
-  await page.getByRole("button", { name: "Salva", exact: true }).click();
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect(page.getByRole("alert")).toContainText("Correggi i modelli di zone prima di salvare.");
-  await expect(section.locator(".section-toggle")).toHaveAttribute("aria-expanded", "true");
-  await expect(section.getByRole("button", { name: "Potenza bici" })).toHaveAttribute("aria-pressed", "true");
-});
-
-test("anomalie con la scheda modificata: «Salva o annulla prima…» è un errore che resta (A-19)", async ({ page }) => {
-  const state = createState();
-  profileOf(state).physiological_thresholds.running.zone_system = "5-zone";
-  await installMockBackend(page, state);
-  await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
-  await openSection(page, "Note libere");
-  await page.locator("textarea[aria-label='Note libere']").fill("modifica non salvata");
-  await page.getByRole("tab", { name: /Anomalie/ }).click();
-  await page.getByRole("button", { name: "Usa 7 zone in PCoach" }).click();
-  // Spiega perché l'azione non è partita: errore persistente (role=alert), non un messaggio che sparisce.
-  await expect(page.getByRole("alert")).toHaveText("Salva o annulla prima le modifiche della scheda.");
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  expect(profileOf(state).physiological_thresholds.running.zone_system).toBe("5-zone");
-});
-
-// ---------- Sweet Spot (ADR 0063) ----------
-test("SS diversa da Intervals.icu: l'anomalia la porta ai limiti di Impostazioni senza toccare le zone", async ({ page }) => {
-  const state = createState();
-  Object.assign(state.icuSportSettings[0], { sweet_spot_min: 88, sweet_spot_max: 94 });
-  await installMockBackend(page, state);
-  await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
-  await expect(page.getByText("Bici: Sweet Spot diverso")).toBeVisible();
-  await expect(page.getByText("84-97% in PCoach, 88-94% su Intervals.icu.", { exact: true })).toBeVisible();
-  // Nessuna seduta in piano la usa (ADR 0096).
-  await expect(page.getByText("Non ferma niente: nessuna seduta da oggi in poi lo usa", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await expect(page.getByText("Intervals.icu aggiornato.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Nessuna anomalia" })).toBeVisible();
-  expect(state.sportApplyCalls).toEqual([expect.objectContaining({ discipline: "cycling", values: ["sweet_spot"] })]);
-});
-
-test("in Impostazioni i limiti della SS stanno con la potenza della bici", async ({ page }) => {
-  const state = createState();
-  await installMockBackend(page, state);
-  await page.goto("./#/impostazioni");
-  await openSection(page, "Modelli di zone");
-  const group = page.getByRole("group", { name: "Sweet Spot (SS), a 5 e a 7 zone" });
-  await expect(group.getByLabel("SS da")).toHaveValue("84");
-  await group.getByLabel("SS fino a").fill("80");
+test("Impostazioni: i limiti dello Sweet Spot stanno con la potenza, il minimo sotto il massimo", async ({ page }) => {
+  const s = await start(page, ZONES);
+  await expect(page.getByLabel("Da, %", { exact: true })).toHaveValue("84");
+  const max = page.getByLabel("Fino a, %", { exact: true });
+  await max.fill("80");
   await expect(page.getByText("Il minimo della SS deve essere più basso del massimo.")).toBeVisible();
-  await group.getByLabel("SS fino a").fill("94");
-  await page.getByRole("button", { name: "Passo corsa" }).click();
-  await expect(group).toHaveCount(0);
-  await page.getByRole("button", { name: "Salva", exact: true }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Salva i modelli" }).click();
-  await expect(page.getByText("Impostazioni salvate.")).toBeVisible();
-  expect((state.tables.app_settings[0].zone_models as Record<string, any>).sweet_spot).toEqual({ min: 84, max: 94 });
+  await save(page).click();
+  await expect(page.getByRole("alert")).toHaveText("Correggi i modelli di zone prima di salvare.");
+  await expect(confirm(page)).toHaveCount(0);
+  expect(models(s)).toBeUndefined();
+  await max.fill("94");
+  await page.getByRole("group", { name: "Misura" }).getByRole("radio", { name: "Corsa", exact: true }).check({ force: true });
+  await expect(page.getByRole("heading", { name: /^Sweet Spot/ })).toHaveCount(0);
+  await save(page).click();
+  await confirm(page).getByRole("button", { name: "Salva solo in PCoach" }).click();
+  await toast(page, "Impostazioni salvate.");
+  expect(models(s).sweet_spot).toEqual({ min: 84, max: 94 });
+  expect(s.sportApplyCalls).toEqual([]);
 });
 
-test("editor: la SS si sceglie solo per la bici in potenza, con i watt accanto, e si salva nello step", async ({ page }) => {
-  const state = createState();
-  await installMockBackend(page, state);
-  const vo2 = state.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!;
-  await page.goto(`./#/atleta/${ATHLETE_ID}/piano?seduta=${vo2.id}`);
-  const drawer = page.getByRole("dialog");
-  await drawer.getByRole("button", { name: "Modifica", exact: true }).click();
-  const zone = drawer.getByRole("combobox", { name: "Zona", exact: true }).first();
-  await zone.selectOption("SS");
-  // FTP 230 W, SS 84-97%.
-  await expect(drawer.getByText("193–223 W")).toBeVisible();
-  // Con i target in FC la SS non vale: errore sullo step, e il salvataggio e' fermo.
-  const metric = drawer.getByRole("group", { name: "Target espressi in" });
-  await metric.getByRole("button", { name: "Frequenza cardiaca" }).click();
-  await expect(drawer.getByText("La SS vale solo per la bici con i target in potenza: scegli una zona.")).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Salva modifiche" })).toBeDisabled();
-  await metric.getByRole("button", { name: "Potenza" }).click();
-  await drawer.getByRole("button", { name: "Salva modifiche" }).click();
-  await expect(drawer.locator(".wv-zone", { hasText: /^SS$/ })).toBeVisible();
-  const saved = state.tables.workouts.find((w) => w.id === vo2.id)!.structure as { steps: { target: unknown }[] };
-  expect(saved.steps[0].target).toEqual({ zone: 3, zone_to: 4, sweet_spot: true });
+// ---------- Modifica di una seduta ----------
+test("lo Sweet Spot si sceglie solo per la bici in potenza, con i watt accanto, e si salva nel blocco", async ({ page }) => {
+  const s = await start(page, `${A}/piano`);
+  const ride = byTitle(s, "VO2max 5 × 4'");
+  const target = () => ride.structure.steps[1].steps[0].target;
+  await page.goto(`${A}/piano?seduta=${ride.id}&modifica=1`);
+  const editor = page.locator(".nx-editor");
+  const sweet = editor.getByRole("checkbox", { name: "Sweet Spot" });
+  await sweet.check();
+  // FTP 230 W, dall'84 al 97%.
+  await expect(editor.getByText("193–223 W")).toBeVisible();
+  await expect(editor.getByText("Salvata", { exact: true })).toBeVisible();
+  await expect.poll(target).toEqual({ zone: 3, zone_to: 4, sweet_spot: true });
+  // A battiti non vale: lo dice, e quel che è scritto non si tocca.
+  await editor.getByRole("combobox", { name: "Zone in" }).selectOption("hr");
+  await expect(editor.getByText("La SS vale solo per la bici con i target in potenza: scegli una zona.")).toBeVisible();
+  await expect(editor.getByText("Da correggere: non è salvata")).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(ride.primary_target).toBe("power");
+  await editor.getByRole("group", { name: "Zona" }).getByRole("button", { name: "Z4" }).click();
+  await expect(editor.getByText("Salvata", { exact: true })).toBeVisible();
+  await expect(sweet).toHaveCount(0);
+  await expect.poll(() => [ride.primary_target, target()]).toEqual(["hr", { zone: 4 }]);
 });

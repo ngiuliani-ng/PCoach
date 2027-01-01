@@ -1,10 +1,10 @@
 <script setup lang="ts">
-// La Settimana della nuova interfaccia (ADR 0092): a sinistra le sedute giorno per giorno, a destra quella scelta; sul
+// La Settimana (ADR 0092): a sinistra le sedute giorno per giorno, a destra quella scelta; sul
 // telefono una alla volta. Un pulsante solo per bozze, modifiche e sedute tolte, con il numero di righe del riepilogo.
 import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
 import { ChevronLeft, ChevronRight, Info } from "lucide-vue-next";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
-import { pendingReview, sendLabel } from "../../domain/sendReview";
+import { pendingReview, sendLabel, toDecide } from "../../domain/sendReview";
 import { dayText, hoursText, mainWork, minutesOf, offPlan } from "../../domain/sessionText";
 import { weekScale } from "../../domain/sessionShape";
 import { weekSpan } from "../../domain/squad";
@@ -94,7 +94,7 @@ function word(w: WorkoutRecord) {
 /** Minuti svolti: quelli scritti sulla seduta, o quelli che sa il feedback. */
 const doneOf = (w: WorkoutRecord) => w.activity_minutes ?? nowOf.value.get(w.id)?.minutes ?? null;
 /** Disegno vuoto: niente di svolto, o non si sa. */
-const HOLLOW = new Set(["senza attività", "mai inviata", "senza dati", "assente", "non fatta", "dati in arrivo"]);
+const HOLLOW = new Set(["senza attività", "mai inviata", "senza dati", "assente", "non fatta", "dati in arrivo", "da decidere"]);
 /** «Svolta» la dicono gia' la barra e i minuti: si legge solo dal lettore di schermo. */
 const quiet = (w: WorkoutRecord) => word(w)?.text === "svolta";
 
@@ -136,7 +136,10 @@ const waiting = computed(() => absences.absences.filter((a) => a.athlete_id === 
 /** Senza chiave non si invia nulla: le bozze si approvano e basta. */
 const toApprove = computed(() => pending.value.filter((r) => r.approve).map((r) => r.workoutId));
 const label = computed(() => {
-  if (hasKey.value) return sendLabel(pending.value, waiting.value);
+  if (hasKey.value) {
+    const open = toDecide(store.workouts, store.syncRows, from.value, to.value, today.value).length;
+    return sendLabel(pending.value, waiting.value) ?? (open ? `${open} da decidere` : null);
+  }
   const drafts = toApprove.value.length;
   return drafts ? (drafts === 1 ? "Approva la seduta" : `Approva ${drafts} sedute`) : null;
 });
@@ -175,7 +178,7 @@ useShellAction(computed(() => !!label.value));
         <p class="nx-command-row"><button type="button" class="nx-button" @click="emit('absence', null, fromDay(r), r.id)">Segna assente</button><button type="button" class="nx-button" @click="asRead(r)">Segna come letta</button></p>
       </div>
       <slot name="note" />
-      <p v-if="!listed.length && !days.some((d) => d.away)" class="nx-empty">Nessuna seduta in questa settimana.</p>
+      <p v-if="!listed.length && !days.some((d) => d.away)" v-show="store.workouts.length || store.plans.length" class="nx-empty">Nessuna seduta in questa settimana.</p>
       <ol v-else class="nx-days-list">
         <li v-for="d in days" :key="d.date" :class="{ today: d.date === today, empty: !d.items.length && !d.away }">
           <p class="nx-day"><template v-if="d.date === today">oggi</template><template v-else>{{ dayText(d.date).split(" ")[0] }}</template><b>{{ dayText(d.date).split(" ")[1] }}</b></p>
@@ -185,7 +188,7 @@ useShellAction(computed(() => !!label.value));
               <SessionShape :workout="w" :scale="scale" :pace="pace" :height="30" :done="doneOf(w)" :hollow="!isActiveStatus(w.status) || HOLLOW.has(word(w)?.text ?? '')" />
               <span class="nx-row-text">
                 <span class="nx-row-title"><component :is="disciplineIcon(w.discipline)" :size="19" aria-hidden="true" /><span class="visually-hidden">{{ disciplineLabel(w.discipline) }}: </span>{{ w.title }}</span>
-                <span class="nx-row-sub"><b v-if="askedOn.has(w.id)">{{ reportWord(askedOn.get(w.id)!) }}</b><b v-if="word(w)" :class="[word(w)!.tone, { 'visually-hidden': quiet(w) }]">{{ word(w)!.text }}</b><span v-if="mainWork(w, pace)">{{ mainWork(w, pace) }}</span></span>
+                <span class="nx-row-sub"><b v-if="askedOn.has(w.id)">{{ reportWord(askedOn.get(w.id)!) }}</b><b v-if="word(w)" :class="[word(w)!.tone, { 'visually-hidden': quiet(w) }]">{{ word(w)!.text }}</b><span v-if="mainWork(w, pace)">{{ mainWork(w, pace) }}</span><span v-if="w.completed_at && w.activity_rpe != null">RPE {{ w.activity_rpe }}</span></span>
               </span>
               <span class="nx-row-time">{{ hoursText(doneOf(w) ?? minutesOf(w, pace)) }}<small v-if="doneOf(w) !== null && offPlan(doneOf(w)!, minutesOf(w, pace))">di {{ hoursText(minutesOf(w, pace)) }}</small></span>
             </button>

@@ -3,11 +3,11 @@
 import { computed, ref, watch } from "vue";
 import { Copy, Share2 } from "lucide-vue-next";
 import { isEmail, mayBeMinor, normalEmail } from "@shared/access/invite.ts";
-import { formatDate, fullName } from "../../constants";
+import { fromTo, fullName } from "../../constants";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { showToast } from "../../composables/useToast";
 import { useToday } from "../../composables/useToday";
-import { accessLine, dayOf, inviteLink, inviteMessage, untilText } from "../../domain/access";
+import { accessLine, inviteLink, inviteMessage, onDay, untilText } from "../../domain/access";
 import { useAccessStore } from "../../stores/access";
 import { useAthletesStore } from "../../stores/athletes";
 import { useSettingsStore } from "../../stores/settings";
@@ -103,8 +103,8 @@ async function reload() { again.value = true; await access.refresh(); again.valu
   <div class="nx-part">
     <LoadError v-if="!access.loaded" text="Non so ancora chi può entrare: controlla la connessione e riprova." :busy="again" @retry="reload" />
     <template v-else>
-      <div v-if="row?.consent_withdrawn_at" class="nx-alert"><b>Ha ritirato il consenso il {{ dayOf(row.consent_withdrawn_at, today) }}</b><p>PCoach non legge più Intervals.icu e non manda più i suoi dati a Claude. Se smette di allenarsi con te, elimina la scheda.</p></div>
-      <p v-if="state !== 'withdrawn'" role="status">{{ line }}.<template v-if="state === 'open'"> Ha accettato come usi i suoi dati il {{ dayOf(row!.consent_at, today) }}.<template v-if="access.notified"> Notifiche {{ access.notified.includes(athleteId) ? "accese" : "spente" }}.</template></template></p>
+      <div v-if="row?.consent_withdrawn_at" class="nx-alert"><b>Ha ritirato il consenso {{ onDay(row.consent_withdrawn_at, today, 'il') }}</b><p>PCoach non legge più Intervals.icu e non manda più i suoi dati a Claude. Se smette di allenarsi con te, elimina la scheda.</p></div>
+      <p v-if="state !== 'withdrawn'" role="status">{{ line }}.<template v-if="state === 'open'"> Ha accettato come usi i suoi dati {{ onDay(row!.consent_at, today, 'il') }}.<template v-if="access.notified"> Notifiche {{ access.notified.includes(athleteId) ? "accese" : "spente" }}.</template></template></p>
 
       <template v-if="oldEmail">
         <p>{{ entered ? "Entra ancora con" : "L'invito è per" }} {{ oldEmail }}.</p>
@@ -131,7 +131,7 @@ async function reload() { again.value = true; await access.refresh(); again.valu
         </section>
       </template>
       <p class="nx-note">In PCoach l'atleta vede le sedute che gli hai inviato, le gare, le settimane fino alla gara, i messaggi approvati e i suoi dati. Mai bozze e note tue.</p>
-      <p v-if="row?.guardian_ok_at" class="nx-note">Consenso di un genitore segnato il {{ formatDate(row.guardian_ok_at.slice(0, 10)) }}.</p>
+      <p v-if="row?.guardian_ok_at" class="nx-note">Consenso di un genitore segnato {{ fromTo(row.guardian_ok_at.slice(0, 10), "il", true) }}.</p>
     </template>
   </div>
 </template>

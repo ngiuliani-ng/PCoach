@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di toccare la Scheda dell'atleta, «Nuovo atleta», le Impostazioni o le Anomalie nella nuova interfaccia, i controlli prima di salvare una scheda, o la metodologia per tutti e per il singolo atleta.
 
-**Stato**: attiva. Le pagine valgono con «Nuova interfaccia» accesa ([0091](0091-nuova-interfaccia-squadra.md)); con l'interruttore spento restano le sezioni di [0035](0035-pagina-da-fare-sezioni-e-guida.md) e [0060](0060-profilo-e-impostazioni-compatti.md). La metodologia per tutti (punto 5), i controlli prima di salvare (punto 6) e il salvataggio (punto 7) valgono con entrambe; in quella di prima un errore si legge nel messaggio, senza aprire la sua sezione.
+**Stato**: attiva. Prende il posto delle sezioni di [0035](0035-pagina-da-fare-sezioni-e-guida.md) e [0060](0060-profilo-e-impostazioni-compatti.md).
 
 ## Contesto
 

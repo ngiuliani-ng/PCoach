@@ -6,7 +6,7 @@ import { addDaysISO, daysBetween } from "@shared/workouts/calendar.ts";
 import { weekPlanOf, type PlanWithWeeks, type StoredMinutes, type StoredWeekMeta } from "@shared/workouts/planWeek.ts";
 import { contentOf, workoutTotals, type Discipline, type WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
-import { formatDate } from "../constants";
+import { fromTo } from "../constants";
 import { ENDURANCE, EASY_MIN, fitMinutes } from "./alignMinutes";
 import type { LoadRules } from "./loadRules";
 import { hasLong } from "./minutesPlan";
@@ -118,7 +118,7 @@ function longRuns(o: ReduceInput, now: (w: WeekWorkout) => number): string[] {
   return runs.filter((x) => x.planned_date > o.week.end).flatMap((x) => {
     const longest = over(x, now);
     if (longest === null || over(x, (w) => minutesOf(w, o.pace)) !== null) return [];
-    return [`«${x.title}» del ${formatDate(x.planned_date, false)}: ${Math.round(minutesOf(x, o.pace))}', oltre il 110% della corsa più lunga dei 30 giorni prima (${Math.round(longest)}').`];
+    return [`«${x.title}» ${fromTo(x.planned_date, "del")}: ${Math.round(minutesOf(x, o.pace))}', oltre il 110% della corsa più lunga dei 30 giorni prima (${Math.round(longest)}').`];
   });
 }
 

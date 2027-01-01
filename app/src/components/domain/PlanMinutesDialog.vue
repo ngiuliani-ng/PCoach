@@ -25,7 +25,7 @@ const total = ref(now ? String(now.total) : "");
 const long = ref(now?.long ? String(now.long) : "");
 const sessions = ref(t.sessions[props.sport] ? String(t.sessions[props.sport]) : "");
 const day = ref(t.longDay[props.sport] === undefined ? "" : String(t.longDay[props.sport]));
-const withLong = computed(() => hasLong(props.sport) && (!props.week || auto.value?.cell?.long != null || !!now?.long));
+const withLong = hasLong(props.sport);
 /** null: campo vuoto. */
 const read = (v: string | number) => { const n = Math.round(Number(v)); return String(v).trim() === "" || !Number.isFinite(n) ? null : Math.max(0, n); };
 
@@ -36,13 +36,13 @@ function setOwn(value: { total?: number | null; long?: number | null } | null) {
 }
 function save() {
   const minutes = read(total.value);
-  const longest = withLong.value ? read(long.value) || null : null;
+  const longest = withLong ? read(long.value) || null : null;
   const fits = longest === null || !minutes ? longest : Math.min(longest, minutes);
   if (props.week) {
     const c = auto.value?.cell;
     // Gli stessi di PCoach: la settimana torna a seguire i conti.
-    const same = minutes === null || (!!c && minutes === c.total && (!withLong.value || fits === c.long));
-    setOwn(same ? null : { total: minutes, ...(withLong.value ? { long: minutes ? fits : null } : {}) });
+    const same = minutes === null || (!!c && minutes === c.total && (!withLong || fits === c.long));
+    setOwn(same ? null : { total: minutes, ...(withLong ? { long: minutes ? fits : null } : {}) });
   } else {
     if (!minutes) { delete t.level[props.sport]; delete t.own[props.sport]; delete t.sessions[props.sport]; delete t.longDay[props.sport]; }
     else {
@@ -86,8 +86,8 @@ const minutesScope = computed(() => props.m.scoped === "minutes");
       </div>
       <p v-if="week" class="nx-command-row"><button type="button" class="nx-link" @click="free">{{ minutesScope ? "Lascia le sedute come sono" : "Lascia decidere a Claude" }}</button><button v-if="m.step === 'preview'" type="button" class="nx-link" @click="emit('level')">Sedute, lungo e settimana di carico</button></p>
       <footer>
-        <button type="button" class="nx-button" @click="emit('close')">Annulla</button>
         <button type="submit" class="nx-button solid">{{ week ? "Fissa" : "Salva" }}</button>
+        <button type="button" class="nx-button" @click="emit('close')">Annulla</button>
       </footer>
     </form>
   </div>

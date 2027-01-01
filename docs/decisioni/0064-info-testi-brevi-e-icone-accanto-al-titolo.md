@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di scrivere o cambiare un testo d'aiuto, il pannello della guida o la posizione di un'icona Info.
 
-**Stato**: attiva, tranne il punto 3: la posizione dell'icona è quella di [0065](0065-icone-info-a-destra.md). Modifica la forma della guida di [0035](0035-pagina-da-fare-sezioni-e-guida.md) (punto 3) ed estende a tutte le sezioni la posizione dell'icona di [0059](0059-feedback-un-livello-di-card.md) (punto 4). La fonte unica dei testi resta quella di [0027](0027-aiuti-contestuali-dei-campi.md).
+**Stato**: attiva per la forma dei testi; la guida laterale e la posizione delle icone sono superate da [0106](0106-una-sola-interfaccia.md). Modifica la forma della guida di [0035](0035-pagina-da-fare-sezioni-e-guida.md) (punto 3) ed estende a tutte le sezioni la posizione dell'icona di [0059](0059-feedback-un-livello-di-card.md) (punto 4). La fonte unica dei testi resta quella di [0027](0027-aiuti-contestuali-dei-campi.md).
 
 ## Contesto
 

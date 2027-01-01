@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// Impostazioni nella nuova interfaccia (ADR 0095): a sinistra si legge com'e' impostato PCoach, a destra si cambia una parte
+// Impostazioni (ADR 0095): a sinistra si legge com'e' impostato PCoach, a destra si cambia una parte
 // sola, aperta dall'indirizzo (?parte=). Un valore diverso da quello di partenza lo dice sotto, e si rimette.
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { ChevronLeft, LogOut } from "lucide-vue-next";
+import { ChevronLeft } from "lucide-vue-next";
 import { SUPPORTED_MODELS } from "@shared/claude/models.ts";
 import { DEFAULT_FEEDBACK_PARAMS, validateFeedbackParams, type FeedbackParams } from "@shared/feedback/params.ts";
 import { isValidTimeZone } from "@shared/feedback/period.ts";
@@ -15,7 +15,6 @@ import { indoorPctError } from "@shared/workouts/thresholds.ts";
 import { DEFAULT_PLAN_PREFERENCES, formatDate, INTENSITY_OPTIONS } from "../../constants";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { afterLeaving } from "../../composables/useLeaving";
-import { nextUi, setNextUi } from "../../composables/useNextUi";
 import { usePhone } from "../../composables/usePhone";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { saveSettings } from "../../composables/useSettingsSave";
@@ -207,12 +206,6 @@ watch(() => settings.isDirty, (d) => { if (d) discarded.value = null; });
 function discard() { const was = JSON.stringify(s.value); settings.settings = JSON.parse(settings.baseline); discarded.value = was; }
 function restore() { if (discarded.value) settings.settings = JSON.parse(discarded.value); discarded.value = null; }
 async function save() { const result = await saveSettings(); if (!result.cancelled) showResultToast(result); }
-/** Cambia la cornice e la pagina si rimonta: il fuoco torna sulla casella. */
-async function onSwitch(on: boolean) {
-  // Nell'interfaccia di prima la metodologia per tutti non c'e': un valore sbagliato fermerebbe «Salva» senza poterlo correggere.
-  if (!on && Object.keys(errors.value.metodologia).length && before.value.methodology) s.value.methodology = before.value.methodology;
-  setNextUi(on); await nextTick(); document.getElementById("next-ui-switch")?.focus();
-}
 </script>
 
 <template>
@@ -223,11 +216,12 @@ async function onSwitch(on: boolean) {
     </template>
     <section class="nx-week nx-profile" :class="{ chosen: phone && part }">
       <div class="nx-week-list">
-        <!-- Senza le Impostazioni si puo' uscire, cambiare interfaccia e leggere la guida. -->
+        <!-- Senza le Impostazioni si puo' uscire e leggere la guida. -->
         <LoadError v-if="settings.loadError && !settings.loaded" :text="settings.loadError" :busy="settings.loading" @retry="settings.load()" />
         <p v-else-if="!settings.loaded" class="nx-wait" role="status">Leggo le Impostazioni</p>
         <template v-else>
         <p v-if="discarded" class="nx-note" role="status">Modifiche annullate. <button type="button" class="nx-link" @click="restore">Rimetti</button></p>
+        <h2 class="visually-hidden">Principali</h2>
         <div class="nx-facts">
           <FactRow name="Claude" part="claude" :open="part === 'claude'" :changed="changed('claude_api_key', 'claude_model', 'plan_generation_prompt_template')" @open="open"><b>{{ settings.hasClaudeKey ? "chiave salvata" : s.claude_api_key.trim() ? "chiave da salvare" : "manca la chiave" }}</b><span>{{ MODELS.find(([id]) => id === s.claude_model)?.[1] ?? s.claude_model }}</span><span class="nx-gray">preferenze {{ custom.claude ? "tue" : "predefinite" }}</span></FactRow>
           <FactRow name="Feedback" part="feedback" :open="part === 'feedback'" :changed="changed('weekly_feedback_time', 'weekly_feedback_timezone', 'weekly_feedback_prompt_template')" :wrong="wrongParts.includes('feedback')" @open="open"><b>lunedì alle {{ Number(s.weekly_feedback_time.slice(0, 2)) }}</b><span class="nx-gray">ora di {{ place }}</span></FactRow>
@@ -247,9 +241,8 @@ async function onSwitch(on: boolean) {
           <FactRow name="Come si fa un piano" part="guida" :open="part === 'guida'" @open="open"><span class="nx-gray">7 passi</span></FactRow>
           <FactRow name="Versione" part="versione" :open="part === 'versione'" @open="open"><span>{{ APP_VERSION }}</span></FactRow>
           <FactRow name="Password" part="password" :open="part === 'password'" @open="open"><span class="nx-gray">entri con {{ email }}</span></FactRow>
-          <FactRow name="Interfaccia"><label class="nx-check"><input id="next-ui-switch" type="checkbox" :checked="nextUi" @change="onSwitch(($event.target as HTMLInputElement).checked)" />Nuova interfaccia</label><span class="nx-gray">solo su questo dispositivo</span></FactRow>
         </div>
-        <p class="nx-command-row nx-out"><button type="button" class="nx-button" @click="signOut"><LogOut :size="18" aria-hidden="true" />Esci</button></p>
+        <p class="nx-command-row nx-out"><button type="button" class="nx-button" @click="signOut">Esci</button></p>
       </div>
 
       <div class="nx-week-side">

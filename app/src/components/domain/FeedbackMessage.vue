@@ -7,7 +7,7 @@ import { useRouter } from "vue-router";
 import { Check, CircleAlert, Copy, Info, LoaderCircle } from "lucide-vue-next";
 import { AWAY } from "@shared/feedback/types.ts";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
-import { formatDate } from "../../constants";
+import { fromTo } from "../../constants";
 import { claudeErrorText, keptReason } from "../../domain/claudeErrors";
 import { reducedNote, saysReduced, withNote, withoutNote, type weekAhead } from "../../domain/reduceWeek";
 import { approvedBefore, messageState, messageText, notSent, previousText } from "../../domain/reviewMessage";
@@ -137,7 +137,7 @@ const before = computed(() => (isDraft.value ? previousText(reviews.reviews, r.v
 const usesBefore = computed(() => before.value !== null && text.value.trim() === before.value);
 async function swap() {
   const mine = !usesBefore.value && text.value.trim() !== (r.value.output_text ?? "").trim();
-  if (mine && !(await confirmDialog("Le correzioni fatte a questo testo si perdono.", { confirmLabel: "Riprendi quello di prima", cancelLabel: "Annulla", tone: "primary" }))) return;
+  if (mine && !(await confirmDialog("Le correzioni fatte a questo testo si perdono.", { confirmLabel: "Riprendi quello di prima", cancelLabel: "Annulla" }))) return;
   text.value = usesBefore.value ? r.value.output_text ?? "" : before.value!;
   void reviews.flushText(r.value.id);
 }
@@ -167,7 +167,7 @@ function addNote(keptQuality: boolean, row = r.value) {
 const LIGHT: Record<string, string> = { scarico: "di scarico", tapering: "di tapering", gara: "di gara", pausa: "di pausa" };
 const lightText = computed(() => {
   const meta = props.next?.meta;
-  if (props.next?.state === "reduced") return `La settimana che inizia è già ridotta: l'hai fatto il ${formatDate(meta!.reduced!.on, false)}${meta!.reduced!.kept_quality ? ", tenendo la qualità" : ""}.`;
+  if (props.next?.state === "reduced") return `La settimana che inizia è già ridotta: l'hai fatto ${fromTo(meta!.reduced!.on, "il")}${meta!.reduced!.kept_quality ? ", tenendo la qualità" : ""}.`;
   return props.next?.state === "light" ? `La settimana che inizia è già ${LIGHT[meta?.phase ?? ""] ?? (meta?.is_deload ? "di scarico" : "di recupero")}.` : "";
 });
 const askToSave = useSavedProfile();

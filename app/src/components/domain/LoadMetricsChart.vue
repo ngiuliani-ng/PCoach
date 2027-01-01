@@ -8,8 +8,7 @@
 // Mostra gli ultimi 90 giorni fino a oggi, con l'asse y stretto sui valori, oggi (se il log e' fermo da
 // giorni) e le gare del periodo (ADR 0055). Le x vengono dalle date, non dall'ordine delle voci.
 import { computed, ref } from "vue";
-import { formatDate, formatSigned, todayISO } from "../../constants";
-import { nextUi } from "../../composables/useNextUi";
+import { formatDate, formatSigned, fromTo, todayISO } from "../../constants";
 import { chartDomain, chartScale, chartWindow, dateRatio, eventsInDomain, LOAD_CHART_DAYS } from "../../domain/loadChart";
 
 type Entry = { date: string; ctl?: number; atl?: number; tsb?: number; workouts_count?: number };
@@ -96,9 +95,9 @@ const summary = computed(() => {
   if (c.ctl != null) parts.push(`fitness ${Math.round(c.ctl)}`);
   if (c.atl != null) parts.push(`fatica ${Math.round(c.atl)}`);
   if (c.tsb != null) parts.push(`forma ${formatSigned(c.tsb)}`);
-  const races = eventMarks.value.map((e) => `${e.name} il ${formatDate(e.date)}`);
-  return `Grafico del carico dal ${formatDate(domain.value?.start)} al ${formatDate(domain.value?.end)}. Valori attuali: ${parts.join(", ")}.` +
-    (todayX.value !== null ? ` Nessun dato dopo il ${formatDate(sorted.value.at(-1)?.date)}.` : "") +
+  const races = eventMarks.value.map((e) => `${e.name} ${fromTo(e.date, "il", true)}`);
+  return `Grafico del carico ${fromTo(domain.value!.start, "dal", true)} ${fromTo(domain.value!.end, "al", true)}. Valori attuali: ${parts.join(", ")}.` +
+    (todayX.value !== null ? ` Nessun dato dopo ${fromTo(sorted.value.at(-1)!.date, "il", true)}.` : "") +
     (races.length ? ` Gare: ${races.join(", ")}.` : "");
 });
 
@@ -150,7 +149,6 @@ function onKeydown(e: KeyboardEvent) {
   moveTo(to);
 }
 const slider = computed(() => {
-  if (!nextUi.value) return { role: "img", "aria-label": summary.value };
   const i = hoverIndex.value ?? sorted.value.length - 1;
   const e = sorted.value[i];
   return {
@@ -190,13 +188,13 @@ function fmt(v: number | undefined): string {
         <g v-for="t in scale.ticks" :key="'tick-' + t">
           <line
             :x1="padL" :x2="W - padR" :y1="y(t)" :y2="y(t)"
-            :stroke="t === 0 ? 'var(--text-muted)' : 'var(--border)'"
+            :stroke="t === 0 ? 'var(--gray)' : 'var(--line)'"
             :stroke-width="t === 0 ? 1 : 0.75"
           />
         </g>
-        <path v-if="tsbArea" :d="tsbArea" fill="var(--chart-tsb)" />
-        <path :d="pathFor('atl')" fill="none" stroke="var(--chart-atl)" stroke-width="1.25" />
-        <path :d="pathFor('ctl')" fill="none" stroke="var(--chart-ctl)" stroke-width="2.25" />
+        <path v-if="tsbArea" :d="tsbArea" fill="var(--chart-form)" />
+        <path :d="pathFor('atl')" fill="none" stroke="var(--gray)" stroke-width="1.25" />
+        <path :d="pathFor('ctl')" fill="none" stroke="var(--ink)" stroke-width="2.25" />
         <rect
           v-for="(e, i) in sorted"
           :key="'bar-' + i"
@@ -204,24 +202,24 @@ function fmt(v: number | undefined): string {
           :width="3"
           :y="stripTop + STRIP_H - barHeight(e.workouts_count || 0)"
           :height="barHeight(e.workouts_count || 0)"
-          fill="var(--chart-bar)"
+          fill="var(--neutral)"
         />
-        <line v-for="e in eventMarks" :key="'race-' + e.date" class="chart-race" :x1="e.x" :x2="e.x" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--text-muted)" stroke-width="1" />
-        <line v-if="todayX !== null" class="chart-today" :x1="todayX" :x2="todayX" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--border-control)" stroke-dasharray="4,3" />
-        <line v-if="hoverIndex !== null" :x1="x(hoverIndex)" :x2="x(hoverIndex)" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--border-control)" />
+        <line v-for="e in eventMarks" :key="'race-' + e.date" class="chart-race" :x1="e.x" :x2="e.x" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--gray)" stroke-width="1" />
+        <line v-if="todayX !== null" class="chart-today" :x1="todayX" :x2="todayX" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--edge)" stroke-dasharray="4,3" />
+        <line v-if="hoverIndex !== null" :x1="x(hoverIndex)" :x2="x(hoverIndex)" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--edge)" />
       </svg>
       <div class="chart-labels" aria-hidden="true">
-        <span v-for="t in scale.ticks" :key="'label-' + t" class="chart-tick chart-num" :style="{ top: (y(t) / H) * 100 + '%', right: (1 - (padL - 6) / W) * 100 + '%' }">{{ t }}</span>
+        <span v-for="t in scale.ticks" :key="'label-' + t" class="chart-tick" :style="{ top: (y(t) / H) * 100 + '%', right: (1 - (padL - 6) / W) * 100 + '%' }">{{ t }}</span>
       </div>
       </div>
-      <p v-if="nextUi" id="load-summary" class="visually-hidden">{{ summary }}</p>
+      <p id="load-summary" class="visually-hidden">{{ summary }}</p>
       <div class="chart-dates" aria-hidden="true" :style="{ paddingLeft: (padL / W) * 100 + '%', paddingRight: (padR / W) * 100 + '%' }">
-        <span class="chart-date">{{ formatDate(domain?.start) }}</span>
-        <span class="chart-date">{{ formatDate(domain?.end) }}</span>
+        <span>{{ formatDate(domain?.start) }}</span>
+        <span>{{ formatDate(domain?.end) }}</span>
       </div>
       <div class="chart-tooltip" :class="{ visible: hoverEntry }" :style="{ left: tooltipX + '%' }" aria-hidden="true">
         <template v-if="hoverEntry">
-          <div class="chart-tooltip-date">{{ formatDate(hoverEntry.date) }}</div>
+          <b>{{ formatDate(hoverEntry.date) }}</b>
           <dl>
             <dt>Fitness (CTL)</dt><dd>{{ fmt(hoverEntry.ctl) }}</dd>
             <dt>Fatica (ATL)</dt><dd>{{ fmt(hoverEntry.atl) }}</dd>
@@ -232,12 +230,12 @@ function fmt(v: number | undefined): string {
         </template>
       </div>
       <ul class="chart-legend">
-        <li><i class="swatch swatch-line" style="background: var(--chart-ctl)"></i>Fitness (CTL)<strong v-if="current.ctl != null">{{ Math.round(current.ctl) }}</strong></li>
-        <li><i class="swatch swatch-line swatch-thin" style="background: var(--chart-atl)"></i>Fatica (ATL)<strong v-if="current.atl != null">{{ Math.round(current.atl) }}</strong></li>
-        <li><i class="swatch" style="background: var(--chart-tsb)"></i>Forma (TSB)<strong v-if="current.tsb != null">{{ formatSigned(current.tsb) }}</strong></li>
-        <li><i class="swatch swatch-bar" style="background: var(--chart-bar)"></i>Allenamenti al giorno</li>
-        <li v-if="eventMarks.length"><i class="swatch swatch-race"></i>{{ eventMarks.length === 1 ? "Gara" : "Gare" }}</li>
-        <li v-if="todayX !== null"><i class="swatch swatch-today"></i>Oggi</li>
+        <li><i class="line" style="background: var(--ink)"></i>Fitness (CTL)<strong v-if="current.ctl != null">{{ Math.round(current.ctl) }}</strong></li>
+        <li><i class="line thin" style="background: var(--gray)"></i>Fatica (ATL)<strong v-if="current.atl != null">{{ Math.round(current.atl) }}</strong></li>
+        <li><i style="background: var(--chart-form)"></i>Forma (TSB)<strong v-if="current.tsb != null">{{ formatSigned(current.tsb) }}</strong></li>
+        <li><i class="bar" style="background: var(--neutral)"></i>Allenamenti al giorno</li>
+        <li v-if="eventMarks.length"><i class="race"></i>{{ eventMarks.length === 1 ? "Gara" : "Gare" }}</li>
+        <li v-if="todayX !== null"><i class="today"></i>Oggi</li>
       </ul>
     </template>
   </div>

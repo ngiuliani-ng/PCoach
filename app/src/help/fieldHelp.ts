@@ -1,7 +1,6 @@
-// Testi d'aiuto dei campi (ADR 0027, 0035, 0064): non compaiono sotto i campi ma nella guida di ogni
-// gruppo di dati (help/guide.ts), aperta dall'icona Info della sezione. Le chiavi sono i percorsi dello
-// schema della scheda (`[]` per gli elementi di un elenco), `settings.*` per le Impostazioni,
-// `review.*` per il feedback e `workout.*` per il pannello della seduta.
+// Testi d'aiuto (ADR 0027, 0035, 0064, 0095): non stanno sotto i campi ma in «Come funziona», in fondo a ogni parte
+// (help/guide.ts). Le chiavi sono i percorsi dello schema della scheda (`[]` per gli elementi di un elenco),
+// `settings.*` per le Impostazioni, `review.*` per il feedback e `workout.*` per la seduta.
 // Come si scrivono: `text` dice cos'e' in una frase; `points` cosa cambia per il coach, un fatto per
 // punto. fieldHelp.test.ts verifica le lunghezze, che le chiavi esistano nello schema, che cio' che un
 // aiuto dice sull'invio a Claude corrisponda al contesto di planPrompt.ts e che le etichette fra «»
@@ -57,10 +56,10 @@ export const FIELD_HELP = {
   physiological_thresholds: {
     text: "Per ogni sport conta la rilevazione più recente, la sola che va a Claude.",
     points: [
-      "Le rilevazioni superate sono in sola lettura: si riaprono per un errore di scrittura, un nuovo test si aggiunge.",
+      "Un nuovo test si aggiunge con «Nuova rilevazione»; «Correggi» serve per un errore di scrittura.",
       "Watt e passi di una seduta vengono dalla rilevazione valida quel giorno: un campo vuoto vale «come prima».",
       "Senza passo di soglia o CSS le sedute di quello sport non partono e non si giudicano.",
-      "Lo stesso se la soglia è diversa da Intervals.icu: si corregge da Anomalie.",
+      "Lo stesso se la soglia è diversa da Intervals.icu: la sistema «Quale vale?», qui o nelle Anomalie.",
       "Senza un FTP la bici si pianifica in frequenza cardiaca, e serve la FC di soglia."
     ],
     claude: "latest_thresholds"
@@ -98,7 +97,7 @@ export const FIELD_HELP = {
       "Dopo una gara A il ciclo riparte da «carico 1»; una C è un allenamento e non lo ferma.",
       "Il calo dei minuti, se non lo indichi, è quello delle Impostazioni: a Claude arrivano già ridotti.",
       "Un evento senza una data valida non conta per il piano.",
-      "Le gare passate restano in sola lettura."
+      "Una gara passata si cambia solo con «Correggi»."
     ],
     claude: "goals.target_events"
   },
@@ -171,7 +170,7 @@ export const FIELD_HELP = {
   "settings.weekly_feedback_schedule": {
     text: "Ogni lunedì, da quest'ora, PCoach prepara il feedback della settimana appena finita.",
     points: [
-      "Lo trovi in «Da fare» e nei Feedback dell'atleta.",
+      "Lo trovi nella Squadra e nel Feedback dell'atleta.",
       "Il fuso orario decide quando inizia il lunedì."
     ]
   },
@@ -189,7 +188,7 @@ export const FIELD_HELP = {
       "Se una gara ha la sua percentuale di tapering, vale quella.",
       "La settimana ridotta vale dopo una gara A e all'inizio di un rientro, senza qualità.",
       "Crescita e scarico normali stanno in Metodologia.",
-      "Cambiano la tabella dei minuti, non i piani già generati."
+      "Cambiano i minuti dei prossimi piani, non quelli dei piani già fatti."
     ]
   },
   "settings.warmup_max": {
@@ -208,7 +207,7 @@ export const FIELD_HELP = {
       "Le sedute si misurano sulla durata prevista, gli scostamenti sul volume settimanale di ogni disciplina.",
       "Una qualità riesce da «Svolta da» in su, ed è troppa oltre la percentuale e i minuti scelti. Una facile, fino all'RPE scelto.",
       "Le ripetute di corsa, e in bici con la potenza, si giudicano sulla media di ognuna.",
-      "Valgono per tutti, nel feedback e nel Piano: sono regole pratiche, non valori fisiologici."
+      "Valgono per tutti, nel Feedback e nella Settimana: sono regole pratiche, non valori fisiologici."
     ]
   },
   "settings.data_quality": {
@@ -223,7 +222,7 @@ export const FIELD_HELP = {
     points: [
       "Valgono per tutti gli atleti.",
       "Danno i watt e i passi mostrati nelle sedute e la durata stimata degli step a distanza.",
-      "Se su Intervals.icu sono diversi, «Aggiorna Intervals.icu», in Anomalie, li scrive sull'account dell'atleta.",
+      "Se su Intervals.icu sono diversi, «Aggiorna Intervals.icu», nella Scheda o nelle Anomalie, li scrive lì.",
       "Cambiali dopo aver ricevuto i feedback: la qualità già fatta e non ancora giudicata resta senza giudizio."
     ]
   },
@@ -232,7 +231,7 @@ export const FIELD_HELP = {
     points: [
       "Dipende dai limiti del modello: non si imposta a parte.",
       "Una zona che contiene la soglia è media, come la Z4 di Coggan.",
-      "La usano la generazione, il feedback e «Intensità alta» nella seduta."
+      "La usano la generazione, il feedback e l'intensità prevista della settimana."
     ]
   },
   "settings.sweet_spot": {
@@ -254,7 +253,7 @@ export const FIELD_HELP = {
     text: "Ogni lunedì PCoach confronta la settimana con le sedute approvate e Claude scrive il feedback.",
     points: [
       "Se correggi il messaggio, si salva da solo.",
-      "«Approva» lo rende definitivo: all'atleta lo consegni tu.",
+      "Chi usa PCoach lo legge appena lo approvi; per gli altri si copia, e lo mandi tu.",
       "«Rigenera» rifà la valutazione con i dati aggiornati e riscrive il testo, anche dopo l'approvazione."
     ]
   },
@@ -307,91 +306,6 @@ export const FIELD_HELP = {
       "Si salva sull'attività in Intervals.icu, e PCoach la rilegge da lì.",
       "Se l'atleta ha già messo il suo valore, resta quello.",
       "Per correggere un valore già salvato, vai su Intervals.icu."
-    ]
-  },
-  // Dialogo del piano: icone Info (ADR 0081).
-  "plan.scope": {
-    text: "Quanto del piano rifare nel periodo scelto.",
-    points: [
-      "Tutto: Claude riscrive le settimane e le sedute nuove sostituiscono quelle di prima.",
-      "Solo i minuti: PCoach allunga o accorcia le parti facili delle stesse sedute, senza Claude.",
-      "Solo la qualità: Claude riscrive le sedute con lavoro oltre la Z2; giorni e minuti restano.",
-      "Negli ultimi due casi le sedute sono le stesse e quelle approvate restano approvate."
-    ]
-  },
-  "plan.minutes": {
-    text: "Quanti minuti fare ogni settimana, disciplina per disciplina.",
-    points: [
-      "La prima riga è una settimana di carico piena: PCoach la propone, decidi tu.",
-      "«Lungo» è la seduta più lunga ed è già compreso nel totale accanto.",
-      "Le righe sotto le calcola PCoach: crescono nel carico, calano nello scarico e vicino a una gara.",
-      "Una cella che cambi resta fissa, e le settimane di carico dopo ripartono da lì.",
-      "«Rientro prudente» riparte più basso e senza qualità, dopo una pausa o un infortunio."
-    ]
-  },
-  "plan.preview": {
-    text: "PCoach porta le sedute di Claude ai minuti della tabella; il numero barrato è quello di Claude.",
-    points: [
-      "Cambia solo riscaldamento, defaticamento e parti facili: le ripetute restano quelle.",
-      "I punti da controllare sono avvisi: la proposta si può applicare lo stesso.",
-      "Un avviso sui minuti compare se mancano o avanzano più di 10 minuti e più del 10%."
-    ]
-  },
-  // Guida «Come si fa un piano» (ADR 0085): che cosa fare a ogni passo; il perche' resta nelle icone Info.
-  "plan.how.profile": {
-    text: "Claude e PCoach partono da qui: dai un'occhiata prima di ogni piano.",
-    points: [
-      "Guarda discipline, giorni e durate, metodologia e gare.",
-      "Se una soglia è vecchia, valuta un test: passi e watt partono da lì.",
-      "Per inviare le sedute serve la chiave Intervals.icu dell'atleta."
-    ]
-  },
-  "plan.how.period": {
-    text: "Apri il menu «Piano», poi scegli il primo giorno e quante settimane.",
-    points: [
-      "«Prosegui il piano» aggiunge settimane in fondo. «Ripianifica da…» cambia quelle che ci sono già.",
-      "Se ripianifichi, scegli anche che cosa rifare: tutto, solo i minuti o solo la qualità.",
-      "Con «Solo i minuti» salti il passo 4, con «Solo la qualità» il passo 3."
-    ]
-  },
-  "plan.how.minutes": {
-    text: "Nella prima riga scrivi una settimana di carico piena, con il lungo.",
-    points: [
-      "Controlla anche quante sedute fare e il giorno del lungo.",
-      "Leggi le settimane sotto e correggi solo le celle che non ti convincono.",
-      "Dopo una pausa o un infortunio, spunta «Rientro prudente»."
-    ]
-  },
-  "plan.how.claude": {
-    text: "Scrivi a Claude quello che i dati non dicono, poi premi «Genera la proposta».",
-    points: [
-      "Per esempio: è stanco dopo la gara, è in viaggio, ha meno tempo.",
-      "Se rifai tutto, spunta le sedute da mantenere: senza spunta restano solo quelle svolte.",
-      "Se Claude non è configurato, copia il prompt in Claude e incolla la risposta nel dialogo."
-    ]
-  },
-  "plan.how.preview": {
-    text: "Guarda che cosa cambia, giorno per giorno: finché non applichi, il piano resta quello di prima.",
-    points: [
-      "Leggi gli avvisi: puoi applicare lo stesso, decidi tu.",
-      "Una seduta «Da verificare» resta in bozza e non parte finché non la sistemi.",
-      "Se non ti convince, premi «Modifica i parametri» e riprova."
-    ]
-  },
-  "plan.how.send": {
-    text: "«Applica e invia» approva le sedute nuove e manda tutto il periodo a Intervals.icu.",
-    points: [
-      "Con «Applica senza inviare» le nuove restano in bozza: approvale e inviale dal Piano, una settimana alla volta.",
-      "Una seduta cambiata a mano su Intervals.icu resta com'è. Dal Piano, prima dell'invio, decidi tu se sovrascriverla.",
-      "Le sedute che usano una soglia o una zona diversa da Intervals.icu non partono; le altre sì."
-    ]
-  },
-  "plan.how.monday": {
-    text: "Nel Feedback leggi com'è andata e decidi la settimana che inizia.",
-    points: [
-      "Se serve alleggerire, usa «Riduci la settimana» prima di approvare: la frase per l'atleta entra nel messaggio.",
-      "Correggi il messaggio, premi «Approva» e mandalo tu all'atleta.",
-      "Il feedback arriva se c'è la chiave Intervals.icu e almeno una seduta approvata in quella settimana."
     ]
   },
   "workout.primary_target": {

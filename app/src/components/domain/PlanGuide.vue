@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// «Come si fa un piano» nella nuova interfaccia (ADR 0095): sette passi che si leggono in un minuto, il resto dietro la «i».
+// «Come si fa un piano» (ADR 0085, 0095): sette passi che si leggono in un minuto, il resto dietro la «i».
 import InfoTip from "../ui/InfoTip.vue";
 
 const STEPS = [
@@ -9,7 +9,7 @@ const STEPS = [
   ["Scrivi che cosa è cambiato", "Stanchezza, viaggi, meno tempo: Claude non lo sa dai dati.", "Scegli anche le sedute da mantenere. Quelle già svolte restano sempre. Niente motivi di salute."],
   ["Leggi la proposta", "Finché non la applichi, il piano resta quello di prima.", "Gli avvisi sono da leggere, non da ubbidire: decidi tu. Ogni seduta si apre e si ritocca."],
   ["Applica e invia", "Le sedute arrivano sul calendario dell'atleta.", "Se una soglia o una zona è diversa su Intervals.icu, le sedute che la usano non partono: il riepilogo propone di aggiornarla."],
-  ["Ogni lunedì, leggi il feedback", "Correggi il messaggio, approvalo e mandalo tu.", "Se serve alleggerire, riduci la settimana prima di approvare: la frase per l'atleta entra nel messaggio."]
+  ["Ogni lunedì, leggi il feedback", "Correggi il messaggio e approvalo.", "Chi usa PCoach lo legge da lì; agli altri lo mandi tu. Se serve alleggerire, riduci la settimana prima di approvare: la frase per l'atleta entra nel messaggio."]
 ];
 </script>
 

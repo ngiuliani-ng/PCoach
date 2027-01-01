@@ -4,7 +4,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
 import { planState } from "./planState";
 import { onMonday, seasonState } from "./seasonState";
-import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 type Any = Record<string, any>;
@@ -14,7 +13,6 @@ async function start(page: Page, url = WEEK, change?: (s: MockState) => void) {
   const state = createState();
   change?.(state);
   await installMockBackend(page, state);
-  await withNextUi(page);
   await page.goto(url);
   return state;
 }
@@ -186,7 +184,6 @@ async function season(page: Page, state: MockState, query: string, absences: Any
   (state.tables as Any).athlete_absences = absences;
   await installMockBackend(page, state);
   await onMonday(page);
-  await withNextUi(page);
   await page.goto(`./#/atleta/${ATHLETE_ID}/${query}`);
   return state;
 }
@@ -202,7 +199,7 @@ test("piano: la settimana con due giorni assente perde i minuti di quei giorni, 
   await expect(noteOf(page, "2 giorni assente")).toBeVisible();
   await noteOf(page, "2 giorni assente").getByRole("button", { name: /Perché/ }).click();
   await expect(page.getByText("Tolti i minuti che di solito cadono in quei giorni: non si recuperano.")).toBeVisible();
-  await expect(page.locator(".nx-choices-page, .nx-plan").getByText("Pausa di", { exact: false })).toHaveCount(0);
+  await expect(page.locator(".nx-plan").getByText("Pausa di", { exact: false })).toHaveCount(0);
 });
 
 test("piano: dopo una settimana ferma il rientro prudente è già acceso e si spegne con un tocco", async ({ page }) => {
@@ -235,7 +232,7 @@ test("«Torna com'era» rimette la settimana ridotta com'era prima", async ({ pa
   await expect(page.getByRole("link", { name: /^Carico 1, ridotta/ })).toBeVisible();
   expect(mine()).not.toEqual(before);
   await page.getByRole("link", { name: /^Carico 1, ridotta/ }).click();
-  await page.locator(".plan-menu").getByRole("button", { name: "Piano" }).click();
+  await page.getByRole("button", { name: "Piano", exact: true }).click();
   await page.getByRole("button", { name: "Torna com'era" }).click();
   await dialog(page).getByRole("button", { name: "Rimetti senza inviare" }).click();
   await expect(dialog(page)).toHaveCount(0);
@@ -247,6 +244,11 @@ test("feedback e Storico: le sedute dei giorni assenti non contano, e si vede qu
   await season(page, seasonState(), "feedback", [ROW({ start_date: "2026-10-07", end_date: "2026-10-07" })]);
   await expect(page.locator(".nx-week-sum")).toContainText("4 di 6 svolte, 2 in parte, 1 giorno assente");
   await expect(page.locator(".nx-past-item").filter({ hasText: "Bici facile sui colli" })).toContainText("assente");
+  // Nella seduta: perché non conta, e come si dice che invece l'ha fatta.
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano?settimana=2026-10-05`);
+  await page.locator(".nx-row").filter({ hasText: "Bici facile sui colli" }).click();
+  await expect(page.locator(".nx-session")).toContainText("Quel giorno era assente: non conta. Se l'ha svolta lo stesso, scegli l'attività o segnala come svolta.");
+  await expect(page.locator(".nx-session").getByRole("button", { name: "Segna come svolta" })).toBeVisible();
   await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica?vista=storico`);
   await expect(page.locator(".nx-week-rows")).toContainText("1 giorno assente");
   await page.getByLabel("Esito").selectOption("assente");
@@ -259,12 +261,11 @@ test("assenze non lette: il piano lo dice e «Riprova» le legge, la finestra no
   (state.tables as Any).athlete_absences = [ROW({ start_date: "2026-10-31", end_date: "2026-11-01" })];
   await installMockBackend(page, state);
   await page.route("http://e2e.supabase.test/rest/v1/athlete_absences*", (route) => (broken ? route.fulfill({ status: 500, json: { message: "giù" } }) : route.fallback()));
-  await withNextUi(page);
   await onMonday(page);
   await page.goto(`./#/atleta/${ATHLETE_ID}/piano?dialogo=assenza`);
   await expect(page.getByText("Non riesco a leggere le assenze: controlla la connessione e riprova.")).toBeVisible();
   await expect(dialog(page)).toHaveCount(0);
-  await page.locator(".plan-menu").getByRole("button", { name: "Piano" }).click();
+  await page.getByRole("button", { name: "Piano", exact: true }).click();
   await page.getByRole("button", { name: /Ripianifica/ }).first().click();
   const alert = page.locator(".nx-alert").filter({ hasText: "Non riesco a leggere assenze e limiti" });
   await expect(alert).toBeVisible();

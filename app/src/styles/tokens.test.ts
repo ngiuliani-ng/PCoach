@@ -24,23 +24,16 @@ function contrast(a: string, b: string): number {
 }
 
 const light = block(":root {");
-const dark = { ...light, ...block(':root[data-theme="dark"]') };
+const dark = { ...light, ...block("(prefers-color-scheme: dark) {\n  :root {") };
+const THEMES = [["chiaro", light], ["scuro", dark]] as const;
 
-describe.each([["chiaro", light], ["scuro", dark]])("tema %s", (_, t) => {
-  it("testo normale almeno 4,5:1", () => {
-    const pairs: [string, string][] = [["text", "bg"], ["text", "surface"], ["text-muted", "bg"], ["text-muted", "surface"], ["text-muted", "surface-2"],
-      ["warning", "warning-bg"], ["warning", "bg"], ["danger", "danger-bg"], ["danger", "bg"], ["accent", "bg"], ["accent-contrast", "accent"]];
-    for (const [fg, bg] of pairs) expect(contrast(t[fg], t[bg]), `${fg} su ${bg}`).toBeGreaterThanOrEqual(4.5);
+describe.each(THEMES)("tema %s", (_, t) => {
+  it("testo almeno 4,5:1 sui due fondi, e sul pulsante pieno", () => {
+    for (const fg of ["ink", "gray", "red"]) for (const bg of ["paper", "panel"]) expect(contrast(t[fg], t[bg]), `${fg} su ${bg}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t["on-ink"], t.ink)).toBeGreaterThanOrEqual(4.5);
   });
-
-  it("confini dei campi almeno 3:1", () => {
-    for (const bg of ["bg", "surface"]) expect(contrast(t["border-control"], t[bg]), `border-control su ${bg}`).toBeGreaterThanOrEqual(3);
-  });
-
-  it("il colore del fatto si vede (3:1) e non sembra l'accento delle azioni (ADR 0061)", () => {
-    for (const bg of ["bg", "surface"]) expect(contrast(t["chart-done"], t[bg]), `chart-done su ${bg}`).toBeGreaterThanOrEqual(3);
-    expect(deltaE(t["chart-done"], t.accent), "chart-done contro accent").toBeGreaterThanOrEqual(15);
-    for (const kind of ["protan", "deutan"] as const) expect(deltaE(t["chart-done"], t.accent, kind), `chart-done contro accent, ${kind}`).toBeGreaterThanOrEqual(8);
+  it("confini di campi e pulsanti almeno 3:1", () => {
+    for (const bg of ["paper", "panel"]) expect(contrast(t.edge, t[bg]), `edge su ${bg}`).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -90,52 +83,26 @@ describe.each([["chiaro", light, [0.43, 0.78]], ["scuro", dark, [0.48, 0.7]]] as
       for (const kind of ["protan", "deutan"] as const) expect(deltaE(a, b, kind), `${name} ${kind}`).toBeGreaterThanOrEqual(8);
     }
   });
-  it("nessuna zona sembra l'accento o uno stato", () => {
-    const limits: [string, number][] = [["accent", 12], ["warning", 10], ["danger", 10]];
+  it("nessuna zona sembra l'inchiostro o il rosso di ciò che non funziona", () => {
+    const limits: [string, number][] = [["ink", 12], ["red", 10]];
     for (const z of zones) for (const [token, min] of limits) expect(deltaE(z, t[token]), `${z} contro ${token}`).toBeGreaterThanOrEqual(min);
   });
-  it("ogni zona si vede sulla superficie (almeno 2:1)", () => {
-    for (const z of zones) expect(contrast(z, t.surface), `${z} su surface`).toBeGreaterThanOrEqual(2);
-  });
-});
-
-describe("tema scuro", () => {
-  it("i due blocchi del tema scuro hanno gli stessi colori", () => {
-    expect(block(':root:not([data-theme="light"])')).toEqual(block(':root[data-theme="dark"]'));
+  it("ogni zona si vede sul fondo (almeno 2:1)", () => {
+    for (const z of zones) expect(contrast(z, t.paper), `${z} su paper`).toBeGreaterThanOrEqual(2);
   });
 });
 
 // I controlli nativi (date, menu, caselle, barre di scorrimento) seguono il tema solo se il documento lo
 // dichiara con color-scheme (audit A-05).
-describe("color-scheme", () => {
-  const declared = (selector: string) => {
-    const start = css.indexOf(selector);
-    return css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start)).match(/color-scheme:\s*(\w+)/)?.[1];
-  };
-  it("chiaro nella radice, scuro nei due blocchi del tema scuro", () => {
-    expect(declared(":root {")).toBe("light");
-    expect(declared(':root:not([data-theme="light"])')).toBe("dark");
-    expect(declared(':root[data-theme="dark"]')).toBe("dark");
-  });
+it("color-scheme: chiaro nella radice, scuro nel tema scuro", () => {
+  expect([...css.matchAll(/color-scheme:\s*(\w+);/g)].map((m) => m[1])).toEqual(["light", "dark"]);
 });
 
-// Nuova interfaccia (ADR 0091): i colori di next.css nei due temi.
-describe("next.css", () => {
-  const next = readFileSync(fileURLToPath(new URL("./next.css", import.meta.url)), "utf8");
-  const tokens = (selector: string) => {
-    const start = next.indexOf(`${selector} {`);
-    return Object.fromEntries([...next.slice(start, next.indexOf("}", start)).matchAll(/--([\w-]+):\s*(#[0-9A-Fa-f]{6})/g)].map((m) => [m[1], m[2]]));
-  };
-  const day = tokens(":root.next-ui");
-  const night = tokens(':root.next-ui[data-theme="dark"]');
-
-  it("i due blocchi del tema scuro hanno gli stessi colori", () => {
-    expect(Object.keys(night)).toHaveLength(10);
-    expect(tokens(':root.next-ui:not([data-theme="light"])')).toEqual(night);
-  });
-  it.each([["chiaro", day], ["scuro", night]])("tema %s: testo 4,5:1, confini dei controlli 3:1", (_, t) => {
-    for (const fg of ["ink", "gray", "red"]) for (const bg of ["paper", "panel"]) expect(contrast(t[fg], t[bg]), `${fg} su ${bg}`).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(t["on-ink"], t.ink)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(t.edge, t.paper)).toBeGreaterThanOrEqual(3);
-  });
+// Un colore o una misura fuori da tokens.css sfuggirebbe a questi controlli e al tema scuro.
+it.each(["base.css", "pages.css"])("%s usa solo i colori di tokens.css", (name) => {
+  const sheet = readFileSync(fileURLToPath(new URL(`./${name}`, import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  expect(sheet.match(/#[0-9A-Fa-f]{3,8}\b(?=[^{}]*[;}])|rgba?\([^)]*\)/g) ?? []).toEqual([]);
+  const defined = new Set([...`${css}${sheet}`.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+  const inline = ["--n", "--parts", "--gaps", "--one", "--races", "--plot"];
+  expect([...new Set([...sheet.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter((v) => !defined.has(v) && !inline.includes(v))).toEqual([]);
 });

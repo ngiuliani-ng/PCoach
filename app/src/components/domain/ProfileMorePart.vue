@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // Scheda, le parti corte (ADR 0095): obiettivo, che cosa sapere, discipline, metodologia, dati personali, chiave, gestione.
 import { computed } from "vue";
-import { Download, Plus, Trash2, X } from "lucide-vue-next";
+import { Plus, X } from "lucide-vue-next";
 import { disciplineIcon, disciplineLabel, LEVEL_OPTIONS, LIFESTYLE_FACTOR_OPTIONS, OBJECTIVE_OPTIONS, PERIODIZATION_LABELS, SHARED_OBJECTIVE_OPTIONS, TRAINING_SPORT_OPTIONS } from "../../constants";
+import { keepFocus } from "../../composables/keepFocus";
+import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useMethodology } from "../../composables/useMethodology";
 import { useToday } from "../../composables/useToday";
 import { practicingSince } from "../../domain/athlete";
@@ -48,6 +50,16 @@ const races = useRacesStore();
 const watch = computed(() => races.watchOf(athletes.currentId));
 const acceptWatch = async () => { if (!(await races.acceptWatch(athletes.currentId!))) showToast("Non sono riuscito a salvare: riprova.", "error"); };
 const SEX: [string, string][] = [["unspecified", "Non indicato"], ["male", "Maschile"], ["female", "Femminile"]];
+/** Uno sport gia' salvato ha livello e storia: non sparisce con un tocco. */
+async function removeSport(e: Event, i: number) {
+  const focus = keepFocus(e);
+  const { sport } = p.value.disciplines[i];
+  const saved = athletes.athletes[athletes.currentId ?? ""]?.disciplines.some((d) => d.sport === sport);
+  if (saved && !(await confirmDialog(`Togliere ${disciplineLabel(sport).toLowerCase()} dalle discipline?`, { confirmLabel: "Togli", cancelLabel: "Mantieni" }))) return;
+  const at = p.value.disciplines.findIndex((d) => d.sport === sport);
+  if (at >= 0) p.value.disciplines.splice(at, 1);
+  await focus();
+}
 </script>
 
 <template>
@@ -69,7 +81,7 @@ const SEX: [string, string][] = [["unspecified", "Non indicato"], ["male", "Masc
 
     <template v-else-if="part === 'discipline'">
       <section v-for="(d, i) in p.disciplines" :key="d.sport" class="nx-set">
-        <h3 class="nx-sport"><component :is="disciplineIcon(d.sport)" :size="20" aria-hidden="true" />{{ disciplineLabel(d.sport) }}<button type="button" class="nx-arrow" :aria-label="`Togli ${disciplineLabel(d.sport).toLowerCase()}`" @click="p.disciplines.splice(i, 1)"><X :size="20" aria-hidden="true" /></button></h3>
+        <h3 class="nx-sport"><component :is="disciplineIcon(d.sport)" :size="20" aria-hidden="true" />{{ disciplineLabel(d.sport) }}<button type="button" class="nx-arrow" :aria-label="`Togli ${disciplineLabel(d.sport).toLowerCase()}`" @click="removeSport($event, i)"><X :size="20" aria-hidden="true" /></button></h3>
         <div class="nx-fields">
           <FormField label="Livello" type="select" :options="LEVEL_OPTIONS" :model-value="d.level" @update:model-value="d.level = $event" />
           <FormField label="Pratica dal" type="number" placeholder="anno" :path="`disciplines.${i}.practicing_since`" :error="errors[`disciplines.${i}.practicing_since`]" :model-value="since(d)" @update:model-value="setSince(d, $event)" />
@@ -118,7 +130,7 @@ const SEX: [string, string][] = [["unspecified", "Non indicato"], ["male", "Masc
     </template>
 
     <template v-else>
-      <p class="nx-command-row"><button type="button" class="nx-button" @click="$emit('export')"><Download :size="18" aria-hidden="true" />Esporta la scheda</button><button type="button" class="nx-button" @click="$emit('remove')"><Trash2 :size="18" aria-hidden="true" />Elimina l'atleta</button></p>
+      <p class="nx-command-row"><button type="button" class="nx-button" @click="$emit('export')">Esporta la scheda</button><button type="button" class="nx-button" @click="$emit('remove')">Elimina l'atleta</button></p>
       <p class="nx-note">Il file non contiene la chiave di Intervals.icu.</p>
     </template>
   </div>

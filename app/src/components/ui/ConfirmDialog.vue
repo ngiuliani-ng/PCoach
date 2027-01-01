@@ -1,7 +1,6 @@
 <script setup lang="ts">
-// Dialog modale di conferma: all'apertura il focus va su "Annulla" (la scelta non
-// distruttiva), Tab resta dentro il dialog, Esc annulla e alla chiusura il focus
-// torna all'elemento che lo aveva aperto.
+// La domanda di `confirmDialog` e `choiceDialog`: all'apertura il focus va su ciò che lascia tutto com'è, Tab resta dentro,
+// Esc annulla e alla chiusura il focus torna a chi l'ha aperta. Sta sopra le altre finestre, che intanto non ascoltano.
 import { nextTick, ref, watch } from "vue";
 import { useConfirmDialog } from "../../composables/useConfirmDialog";
 
@@ -42,20 +41,13 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="confirm-overlay" v-if="visible" @click.self="resolve(null)">
-    <div
-      ref="boxEl"
-      class="confirm-box"
-      role="alertdialog"
-      aria-modal="true"
-      aria-describedby="confirm-message"
-      @keydown="onKeydown"
-    >
+  <div v-if="visible" class="nx-veil nx-asking" @click.self="resolve(null)">
+    <div ref="boxEl" class="nx-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-message" @keydown="onKeydown">
       <p id="confirm-message">{{ message }}</p>
-      <div class="confirm-actions">
-        <button ref="cancelEl" type="button" class="secondary" @click="resolve(null)">{{ cancelLabel }}</button>
-        <button v-for="c in choices" :key="c.value" type="button" :class="c.tone" @click="resolve(c.value)">{{ c.label }}</button>
-      </div>
+      <footer :class="{ many: choices.length > 1 }">
+        <button v-for="(c, i) in choices" :key="c.value" type="button" class="nx-button" :class="{ solid: i === 0 }" @click="resolve(c.value)">{{ c.label }}</button>
+        <button ref="cancelEl" type="button" class="nx-button" @click="resolve(null)">{{ cancelLabel }}</button>
+      </footer>
     </div>
   </div>
 </template>

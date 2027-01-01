@@ -26,7 +26,6 @@ vi.mock("../services/supabase", () => {
   };
   return { supabase: { from: query } };
 });
-vi.mock("../composables/useNextUi", () => ({ nextUi: { value: true } }));
 vi.mock("./athletes", () => ({ useAthletesStore: () => ({ currentId: "A", athletes: {}, paceContexts: {} }) }));
 vi.mock("./absences", () => ({ useAbsencesStore: () => ({ loaded: true, absences: [] }) }));
 

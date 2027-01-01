@@ -3,7 +3,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, step, workout, type MockState } from "./mockBackend";
 import { ownState } from "./ownState";
-import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 type Any = Record<string, any>;
@@ -15,7 +14,6 @@ async function start(page: Page, url: string, change?: (s: MockState) => void) {
   const s = createState();
   change?.(s);
   await installMockBackend(page, s);
-  await withNextUi(page);
   await page.goto(url);
   return s;
 }

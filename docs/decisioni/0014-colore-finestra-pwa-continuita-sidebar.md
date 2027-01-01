@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: per capire come è definito il colore della barra del titolo/stato della PWA e perché riflette lo sfondo della sidebar anziché quello della pagina o un colore di accento.
 
-**Stato**: attiva.
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md): senza la barra laterale il colore segue il fondo della pagina.
 
 ## Contesto
 

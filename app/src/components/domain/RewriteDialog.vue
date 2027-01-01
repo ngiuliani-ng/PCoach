@@ -26,8 +26,8 @@ useModalFocus(root, () => emit("close"), field);
         <p>Claude rilegge i dati della settimana. Il testo di adesso si può riprendere.<template v-if="approved"> {{ name }} ha quello approvato finché non approvi il nuovo.</template></p>
       </div>
       <footer>
-        <button type="button" class="nx-button" @click="emit('close')">Annulla</button>
         <button type="submit" class="nx-button solid">Rigenera</button>
+        <button type="button" class="nx-button" @click="emit('close')">Annulla</button>
       </footer>
     </form>
   </div>

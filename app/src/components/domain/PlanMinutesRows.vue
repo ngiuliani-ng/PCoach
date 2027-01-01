@@ -8,7 +8,7 @@ import type { Discipline } from "@shared/workouts/structure.ts";
 import type { PlanMaker } from "../../composables/usePlanMaker";
 import { useToday } from "../../composables/useToday";
 import { useWeekResults } from "../../composables/useWeekResults";
-import { disciplineIcon, disciplineLabel, formatDate } from "../../constants";
+import { disciplineIcon, disciplineLabel, formatDate, fromTo } from "../../constants";
 import type { PlanWeek } from "../../domain/planWeeks";
 import { wasPhase } from "../../domain/planView";
 import { hoursText, minutesOf } from "../../domain/sessionText";
@@ -119,14 +119,14 @@ function notesOf(w: PlanWeek): Note[] {
           <span v-if="r.known || r.before !== null" class="nx-hours-bar" aria-hidden="true"><i v-if="r.before" class="planned" :style="width(r.before)"></i><i v-if="r.after" class="next" :class="{ over: r.before }" :style="width(r.after)"></i></span>
           <span v-else class="nx-hours-bar" aria-hidden="true"><i class="guess" :style="{ width: `${shape(r.week)}%` }"></i></span>
           <span class="nx-row-time">
-            <button v-if="single && r.known" type="button" class="nx-cell" :aria-label="`${disciplineLabel(m.disciplines[0])}, settimana del ${day(r.week.weekStart)}: ${r.cells[m.disciplines[0]] ? hoursText(r.cells[m.disciplines[0]]!.total) : freeText}. Cambia`" @click="emit('cell', m.disciplines[0], r.week.weekStart)">{{ r.after === null ? freeText : hoursText(r.after) }}</button>
+            <button v-if="single && r.known" type="button" class="nx-cell" :aria-label="`${disciplineLabel(m.disciplines[0])}, settimana ${fromTo(r.week.weekStart, 'del')}: ${r.cells[m.disciplines[0]] ? hoursText(r.cells[m.disciplines[0]]!.total) : freeText}. Cambia`" @click="emit('cell', m.disciplines[0], r.week.weekStart)">{{ r.after === null ? freeText : hoursText(r.after) }}</button>
             <template v-else-if="r.known">{{ hoursText(r.after ?? 0) }}</template>
             <template v-else-if="r.before !== null">{{ hoursText(r.before) }}</template>
             <small v-if="r.free.length && !single">più {{ r.free.map(lower).join(", ") }}</small>
             <small v-else-if="r.known && r.before !== null && Math.abs(r.before - (r.after ?? 0)) >= 5">era {{ hoursText(r.before) }}</small>
           </span>
           <span v-if="m.minutesOn && !single && r.known" class="nx-cells">
-            <button v-for="d in m.disciplines" :key="d" type="button" class="nx-cell" :class="{ own: r.cells[d]?.own }" :aria-label="`${disciplineLabel(d)}, settimana del ${day(r.week.weekStart)}: ${r.cells[d] ? hoursText(r.cells[d]!.total) : freeText}${r.cells[d]?.own ? ', fissati da te' : ''}. Cambia`" @click="emit('cell', d, r.week.weekStart)">
+            <button v-for="d in m.disciplines" :key="d" type="button" class="nx-cell" :class="{ own: r.cells[d]?.own }" :aria-label="`${disciplineLabel(d)}, settimana ${fromTo(r.week.weekStart, 'del')}: ${r.cells[d] ? hoursText(r.cells[d]!.total) : freeText}${r.cells[d]?.own ? ', fissati da te' : ''}. Cambia`" @click="emit('cell', d, r.week.weekStart)">
               <component :is="disciplineIcon(d)" class="sport" :size="17" aria-hidden="true" /><Lock v-if="r.cells[d]?.own" :size="14" aria-hidden="true" />{{ r.cells[d] ? hoursText(r.cells[d]!.total) : freeText }}
             </button>
           </span>

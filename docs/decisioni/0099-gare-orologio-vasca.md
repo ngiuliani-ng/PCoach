@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare come le gare arrivano su Intervals.icu o da lì in PCoach, che cosa si dice dell'orologio, o il controllo delle distanze nel nuoto.
 
-**Stato**: attiva. Usa il riepilogo di [0092](0092-settimana-seduta-e-riepilogo.md), la creazione unica di [0089](0089-una-sola-creazione-e-messaggio-che-resta.md) e l'aggiunta o il rifiuto di [0097](0097-assenze-limiti-rientro.md). Le finestre valgono con «Nuova interfaccia» accesa ([0091](0091-nuova-interfaccia-squadra.md)).
+**Stato**: attiva. Usa il riepilogo di [0092](0092-settimana-seduta-e-riepilogo.md), la creazione unica di [0089](0089-una-sola-creazione-e-messaggio-che-resta.md) e l'aggiunta o il rifiuto di [0097](0097-assenze-limiti-rientro.md).
 
 ## Contesto
 
@@ -26,7 +26,7 @@ Scelte dell'assistente:
 11. **Di un evento scritto dall'atleta PCoach cambia solo giorno e priorità**, tiene l'ora e non lo toglie. Aggiunta così com'è, non si scrive niente sul suo conto.
 12. **Le gare passate restano com'erano.** Una gara spostata nel passato, o senza più un giorno, si toglie dal calendario.
 13. **Dell'orologio si dice «spento» solo quando è certo**: nessun servizio riceve e non ce n'è uno di cui Intervals.icu non dice nulla (Polar, Hammerhead, Sigma, iGPSPORT). Una seduta che l'orologio non ha ricevuto lo dice, con il motivo di Intervals.icu. «Va bene così» vale finché resta spento.
-14. **Senza una vasca scelta valgono i multipli di 50 m**, che vanno bene in tutte e due. A Claude arriva la vasca, con la regola sulle distanze, solo dalla nuova interfaccia.
+14. **Senza una vasca scelta valgono i multipli di 50 m**, che vanno bene in tutte e due. A Claude arriva la vasca, con la regola sulle distanze.
 15. **In Squadra c'è solo una gara già partita e ora diversa, da una parte o dall'altra, o non riuscita**, e una scritta dall'atleta se cade nel piano in corso. Le gare mai inviate non si segnalano: all'inizio sarebbero tutte.
 
 ## Conseguenze

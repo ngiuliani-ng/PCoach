@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di toccare le pagine Feedback, Percorso o Storico della nuova interfaccia, il conto delle sedute svolte di una settimana, l'approvazione di un messaggio per l'atleta o «Rigenera».
 
-**Stato**: attiva. Vale con «Nuova interfaccia» accesa ([0091](0091-nuova-interfaccia-squadra.md)); con l'interruttore spento restano la tab Feedback di [0083](0083-il-feedback-guida-la-settimana.md) e il messaggio approvato in sola lettura. Le regole del server valgono con entrambe.
+**Stato**: attiva. Prende il posto della pagina del Feedback di [0083](0083-il-feedback-guida-la-settimana.md) e del messaggio approvato in sola lettura.
 
 ## Contesto
 

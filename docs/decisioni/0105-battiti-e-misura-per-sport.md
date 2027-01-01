@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di toccare la FC di soglia, la misura in cui si scrivono le sedute di bici e di corsa, le zone di frequenza, o come il feedback giudica una seduta a battiti.
 
-**Stato**: attiva. Cambia la scelta della metrica di [0017](0017-sedute-entita-proprie-sincronizzazione-intervals.md) (punto 6), il punto 4 di [0047](0047-seduta-in-visualizzazione-e-target-assoluti.md) e, per la corsa, il modello della FC di [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md). Completa [0096](0096-quale-valore-vale.md). La scelta della misura, «Quale vale?» sui battiti e i limiti della FC di corsa si usano nella nuova interfaccia ([0091](0091-nuova-interfaccia-squadra.md)); le regole valgono sempre.
+**Stato**: attiva. Cambia la scelta della metrica di [0017](0017-sedute-entita-proprie-sincronizzazione-intervals.md) (punto 6), il punto 4 di [0047](0047-seduta-in-visualizzazione-e-target-assoluti.md) e, per la corsa, il modello della FC di [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md). Completa [0096](0096-quale-valore-vale.md).
 
 ## Contesto
 

@@ -8,8 +8,10 @@ import { usesZones } from "@shared/workouts/icuDiff.ts";
 import { measuresOf } from "@shared/workouts/measures.ts";
 import { entryOf, formatPace, heartOf, indoorFtp, indoorPctError, indoorPctOf, parsePace } from "@shared/workouts/thresholds.ts";
 import { zoneCountOf } from "@shared/workouts/zones.ts";
-import { BIKE_THRESHOLD_FIELDS, formatDate, RUN_THRESHOLD_FIELDS, SOURCE_OPTIONS, SWIM_THRESHOLD_FIELDS } from "../../constants";
+import { BIKE_THRESHOLD_FIELDS, formatDate, fromTo, RUN_THRESHOLD_FIELDS, SOURCE_OPTIONS, SWIM_THRESHOLD_FIELDS } from "../../constants";
 import { alsoIntervals, type IcuAlignment } from "../../composables/useIcuAlignment";
+import { keepFocus } from "../../composables/keepFocus";
+import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useToday } from "../../composables/useToday";
 import { MAIN_THRESHOLD, type ThresholdSport } from "../../domain/profileErrors";
 import { logOf, sportsWithThreshold, THRESHOLD_EXAMPLE, THRESHOLD_NAME, THRESHOLD_SPORTS, THRESHOLD_UNIT, thresholdCell, type Entry } from "../../domain/profileView";
@@ -75,6 +77,15 @@ function add() {
   rows.value.push(row);
   edit(rows.value.at(-1)!);
   focusValue(rows.value.length - 1);
+}
+/** Una rilevazione gia' salvata non sparisce con un tocco. */
+async function remove(e: Event, row: Entry, i: number) {
+  const focus = keepFocus(e);
+  const known = (saved.value?.physiological_thresholds?.[props.sport]?.thresholds_log ?? []).length;
+  if (i < known && !(await confirmDialog(`Togliere la rilevazione${row.date ? ` ${fromTo(row.date, "del", true)}` : ""}?`, { confirmLabel: "Togli la rilevazione", cancelLabel: "Mantieni" }))) return;
+  const at = rows.value.indexOf(row);
+  if (at >= 0) rows.value.splice(at, 1);
+  await focus();
 }
 const set = (row: Entry, k: string, v: unknown) => { if (v === undefined || v === "") delete row[k]; else row[k] = v; };
 /** Gli sport senza soglia in elenco: la loro si puo' scrivere lo stesso. */
@@ -157,7 +168,7 @@ const sweetSpot = computed(() => {
               <FormField label="Nota" :model-value="row.note" @update:model-value="row.note = $event" />
             </div>
           </details>
-          <p class="nx-command-row"><button type="button" class="nx-link" @click="rows.splice(index, 1)">Togli la rilevazione</button></p>
+          <p class="nx-command-row"><button type="button" class="nx-link" @click="remove($event, row, index)">Togli la rilevazione</button></p>
         </template>
         <template v-else>
           <p class="nx-threshold"><b>{{ cell.value ?? "Nessun valore" }} <small v-if="cell.value">{{ THRESHOLD_UNIT[sport] }}</small></b><span>{{ [row.date ? formatDate(row.date) : "senza data", brief(row, key), heart.lthr && `FC di soglia ${heart.lthr}`].filter(Boolean).join(", ") }}</span></p>
@@ -210,7 +221,7 @@ const sweetSpot = computed(() => {
     <section v-if="others.length" class="nx-set">
       <h3>{{ others.some((s) => s.index > main) ? "Altre rilevazioni" : "Prima" }}</h3>
       <ul class="nx-older">
-        <template v-for="{ row, index } in others" :key="index"><li><span>{{ brief(row) }}<small>{{ [row.date ? formatDate(row.date) : "senza data", row.note].filter(Boolean).join(", ") }}</small></span><button type="button" class="nx-link" :aria-label="`Correggi la rilevazione del ${formatDate(row.date) || 'giorno non indicato'}`" @click="correct(row, index)">Correggi</button></li></template>
+        <template v-for="{ row, index } in others" :key="index"><li><span>{{ brief(row) }}<small>{{ [row.date ? formatDate(row.date) : "senza data", row.note].filter(Boolean).join(", ") }}</small></span><button type="button" class="nx-link" :aria-label="row.date ? `Correggi la rilevazione ${fromTo(row.date, 'del', true)}` : 'Correggi la rilevazione senza data'" @click="correct(row, index)">Correggi</button></li></template>
       </ul>
     </section>
     <p v-if="otherSports.length" class="nx-command-row"><button v-for="s in otherSports" :key="s" type="button" class="nx-link" @click="emit('open', `soglia-${s}`)">Soglia {{ s === "swimming" ? "del nuoto" : s === "cycling" ? "della bici" : "della corsa" }}</button></p>

@@ -1,12 +1,11 @@
-// Nuova interfaccia: interruttore, Squadra, navigazione e pulsante principale (ADR 0091).
+// Squadra, navigazione e pulsante principale (ADR 0091).
 import { expect, test, type Page } from "@playwright/test";
 import { createState, installMockBackend, type MockState } from "./mockBackend";
-import { athleteId, squadState, withNextUi } from "./squadState";
+import { athleteId, squadState } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 
 async function open(page: Page, state: MockState = squadState(), url = "./#/") {
-  await withNextUi(page);
   await installMockBackend(page, state);
   await page.goto(url);
   return state;
@@ -15,30 +14,6 @@ const rows = (page: Page) => page.locator(".nx-squad tbody tr");
 const names = (page: Page) => page.locator(".nx-squad .nx-cover").allInnerTexts();
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 760;
 const views = (page: Page) => page.locator(isPhone(page) ? ".nx-nav" : ".nx-views");
-
-test("l'interruttore è spento all'inizio, vale subito e resta su questo dispositivo", async ({ page }) => {
-  await installMockBackend(page, squadState());
-  await page.goto("./#/");
-  await expect(page.getByRole("heading", { name: "Da fare", level: 1 })).toBeVisible();
-  await expect(page.locator(".nx-shell")).toHaveCount(0);
-  await page.goto("./#/impostazioni");
-  const box = page.getByRole("checkbox", { name: "Nuova interfaccia" });
-  await expect(box).not.toBeChecked();
-  await box.check();
-  await expect(page.locator(".nx-shell")).toBeVisible();
-  await expect(box).toBeFocused();
-  await expect(page.getByRole("heading", { name: "Impostazioni", level: 1 })).toHaveCount(1);
-  await page.getByRole("link", { name: "Squadra" }).click();
-  await expect(rows(page)).toHaveCount(10);
-  // La settimana conclusa si legge anche accendendo l'interruttore a pagina già aperta.
-  await expect(rows(page).filter({ hasText: "Marco Testa" }).getByRole("cell").nth(0)).toHaveText("4");
-  await page.reload();
-  await expect(rows(page)).toHaveCount(10);
-  await page.goto("./#/impostazioni");
-  await page.getByRole("checkbox", { name: "Nuova interfaccia" }).uncheck();
-  await expect(page.locator(".nx-shell")).toHaveCount(0);
-  await expect(page.locator("html")).not.toHaveClass(/next-ui/);
-});
 
 test("Squadra: ordine, numeri della settimana conclusa e una sola etichetta per atleta", async ({ page }) => {
   await open(page);

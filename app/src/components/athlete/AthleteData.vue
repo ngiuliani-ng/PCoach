@@ -3,9 +3,9 @@
 // riga per cosa: si tocca e si apre solo quella. La prima volta la stessa pagina chiede se e' tutto giusto.
 import { computed, nextTick, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Download, LogOut, Plus } from "lucide-vue-next";
+import { Plus } from "lucide-vue-next";
 import type { RaceAsk } from "@shared/access/proposals.ts";
-import { disciplineLabel, formatDate, todayISO } from "../../constants";
+import { disciplineLabel, formatDate, fromTo, todayISO } from "../../constants";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { ownSignOut } from "../../composables/useOwnSignOut";
 import { showToast } from "../../composables/useToast";
@@ -125,17 +125,17 @@ async function goOn() { await router.replace({ name: "home" }); await nextTick()
             <PasswordForm :email="auth.me?.email || me.identity.email" @done="passwordFold = false" />
           </details>
           <details class="nx-fold">
-            <summary>Che cosa vede il tuo coach<small>accettato il {{ formatDate(localDate(auth.me?.consent_at)) }}</small></summary>
+            <summary>Che cosa vede il tuo coach<small>accettato {{ fromTo(localDate(auth.me?.consent_at), "il", true) }}</small></summary>
             <div class="nx-own-form">
               <PrivacyText :name="auth.me?.privacy_name ?? 'Il tuo coach'" :contact="contact" />
-              <p class="nx-command-row"><button type="button" class="nx-button" :disabled="copying" @click="save"><Download :size="18" aria-hidden="true" />{{ copying ? "Un momento…" : "Scarica i tuoi dati" }}</button><button type="button" class="nx-button" @click="withdraw">Ritira il consenso</button></p>
+              <p class="nx-command-row"><button type="button" class="nx-button" :disabled="copying" @click="save">{{ copying ? "Un momento…" : "Scarica i tuoi dati" }}</button><button type="button" class="nx-button" @click="withdraw">Ritira il consenso</button></p>
               <p class="nx-note">Il file ha i tuoi dati, ciò che hai scritto e i messaggi del coach. Il resto chiedilo al tuo coach.</p>
             </div>
           </details>
         </div>
       </template>
     </template>
-    <p v-if="!first || !me" class="nx-command-row"><button type="button" class="nx-button" @click="ownSignOut"><LogOut :size="18" aria-hidden="true" />Esci</button></p>
+    <p v-if="!first || !me" class="nx-command-row"><button type="button" class="nx-button" @click="ownSignOut">Esci</button></p>
     <AthleteAskDialog v-if="dialog && me" :kind="dialog.kind" :race-id="dialog.raceId" @close="dialog = null" />
   </div>
 </template>

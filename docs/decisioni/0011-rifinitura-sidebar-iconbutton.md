@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: per capire perché il footer della sidebar usa `IconButton` invece di bottoni testuali, e perché la logica del drawer mobile vive in `useMobileSidebar.ts`.
 
-**Stato**: attiva.
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md).
 
 ## Contesto
 

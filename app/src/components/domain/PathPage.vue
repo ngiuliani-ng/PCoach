@@ -9,7 +9,7 @@ import { mainRace, pathWeeks } from "../../domain/pathWeeks";
 import { raceEvents } from "../../domain/planWeeks";
 import { isActiveStatus } from "../../domain/regeneration";
 import { weekMinutes } from "../../domain/weekResult";
-import { formatDate, formatLongDate } from "../../constants";
+import { formatLongDate, fromTo } from "../../constants";
 import { useAthletesStore } from "../../stores/athletes";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useIntervalsSync } from "../../composables/useIntervalsSync";
@@ -35,7 +35,7 @@ const races = computed(() => raceEvents(profile.value?.goals?.target_events));
 const goal = computed(() => mainRace(races.value, today.value));
 const event = computed(() => profile.value?.goals?.target_events?.find((e) => e.date === goal.value?.date && ((e.name ?? "").trim() || "gara") === goal.value?.name));
 const planEnd = computed(() => (store.activePlan?.end_date && store.activePlan.end_date >= today.value ? store.activePlan.end_date : null));
-const title = computed(() => goal.value?.name ?? (planEnd.value ? `Piano fino al ${formatDate(planEnd.value, false)}` : "Nessun piano"));
+const title = computed(() => goal.value?.name ?? (planEnd.value ? `Piano fino ${fromTo(planEnd.value, "al")}` : "Nessun piano"));
 const ready = computed(() => store.isLoadedFor(props.athleteId));
 
 const weeks = computed(() => pathWeeks({
@@ -80,7 +80,7 @@ const hasKey = computed(() => !!profile.value?.integrations?.intervals_icu_api_k
     </div>
     <div class="nx-week-side">
       <h2 class="nx-side-title">Carico
-        <small v-if="last">{{ last.date === today ? "oggi" : `al ${formatDate(last.date, false)}` }}</small>
+        <small v-if="last">{{ last.date === today ? "oggi" : fromTo(last.date, 'al') }}</small>
         <PopMenu kind="info" trigger-class="nx-info" label="Che cosa vogliono dire fitness, fatica e forma">
           <template #trigger><Info :size="16" aria-hidden="true" /></template>
           <p>Fitness: il carico medio di 42 giorni (CTL). Fatica: quello di 7 giorni (ATL).</p>

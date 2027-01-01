@@ -67,8 +67,6 @@ export const SHARED_OBJECTIVE_OPTIONS = OBJECTIVE_OPTIONS.filter(
   ([v]) => v !== "preparazione_gara" && v !== "ripartenza_post_stop"
 );
 
-export const EVENT_PRIORITIES = ["A", "B", "C"];
-
 export const INTENSITY_OPTIONS: [string, string][] = [
   ["polarizzato_80_20", "Polarizzato 80/20"], ["piramidale", "Piramidale"],
   ["soglia_prevalente", "Soglia prevalente"], ["misto", "Misto"]
@@ -203,8 +201,9 @@ export function formatDate(value: string | null | undefined, withYear = true): s
     : { day: "numeric", month: "short" }
   ).format(d);
 }
+const ELIDED = { dal: "dall'", Dal: "Dall'", al: "all'", del: "dell'", il: "l'" };
 /** «dal 5 ott», «dall'8 ott», «al 1 nov», «all'11 nov», «il 4 gen», «l'8 gen». */
-export const fromTo = (date: string, prep: "dal" | "al" | "il") => (["8", "11"].includes(String(Number(date.slice(8)))) ? { dal: "dall'", al: "all'", il: "l'" }[prep] : `${prep} `) + formatDate(date, false);
+export const fromTo = (date: string, prep: keyof typeof ELIDED, withYear = false) => (["8", "11"].includes(String(Number(date.slice(8, 10)))) ? ELIDED[prep] : `${prep} `) + formatDate(date, withYear);
 
 /** Data per esteso con il giorno della settimana: «Sabato 29 novembre 2026». */
 export function formatLongDate(value: string | null | undefined): string {

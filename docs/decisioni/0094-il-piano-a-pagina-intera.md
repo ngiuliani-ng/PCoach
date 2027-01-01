@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di toccare «Genera», «Prosegui» o «Ripianifica» nella nuova interfaccia, il modo in cui la risposta di Claude arriva all'app, i ritocchi a una proposta o il motivo dello scarto.
 
-**Stato**: attiva. Vale con «Nuova interfaccia» accesa ([0091](0091-nuova-interfaccia-squadra.md)); con l'interruttore spento resta il dialogo di [0077](0077-minuti-decisi-dal-coach.md), [0081](0081-ripianifica-mirata.md) e [0082](0082-applica-e-invia.md). La risposta scritta dal server (punto 2) vale con entrambe.
+**Stato**: attiva. Prende il posto del dialogo di [0077](0077-minuti-decisi-dal-coach.md), [0081](0081-ripianifica-mirata.md) e [0082](0082-applica-e-invia.md), di cui restano le regole.
 
 ## Contesto
 

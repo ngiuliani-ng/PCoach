@@ -310,12 +310,6 @@ export function regenerationDiff(candidates: ExistingForRegen[], keepIds: Set<st
   return [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, items]) => ({ date, items }));
 }
 
-export function diffCounts(days: DiffDay[]): Record<DiffItem["kind"], number> {
-  const counts = { keep: 0, replace: 0, add: 0, remove: 0 };
-  days.forEach((d) => d.items.forEach((i) => counts[i.kind]++));
-  return counts;
-}
-
 export interface ApplyPayload {
   generation_id: string;
   athlete_id: string;

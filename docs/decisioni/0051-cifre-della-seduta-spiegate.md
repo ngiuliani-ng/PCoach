@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare le cifre in cima alla seduta (durata, distanza, intensità alta), la distanza nelle righe delle sedute o il modo di stimare la distanza di una seduta.
 
-**Stato**: attiva. Precisa le cifre di [0049](0049-vista-della-seduta-cifre-esecuzione-e-rpe.md); i domini d'intensità sono in [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md).
+**Stato**: attiva per la distanza stimata; la riga di dettaglio è superata da [0106](0106-una-sola-interfaccia.md). Precisa le cifre di [0049](0049-vista-della-seduta-cifre-esecuzione-e-rpe.md); i domini d'intensità sono in [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md).
 
 ## Contesto
 

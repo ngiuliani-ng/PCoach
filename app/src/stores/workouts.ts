@@ -380,7 +380,7 @@ export const useWorkoutsStore = defineStore("workouts", {
         .eq("athlete_id", athleteId).eq("discipline", discipline).gte("planned_date", from)
         .in("status", ["draft", "approved"]).is("completed_at", null)
         .select(WORKOUT_COLUMNS);
-      if (error) return { ok: false, message: "Le sedute non sono state segnate da verificare: riprova dal Piano." };
+      if (error) return { ok: false, message: "Le sedute non sono state segnate da verificare: riprova dalla Settimana." };
       const updated = new Map((data ?? []).map((r) => { const w = normalize(r as Record<string, unknown>); return [w.id, w]; }));
       this.workouts = this.workouts.map((w) => updated.get(w.id) ?? w);
       return { ok: true, value: updated.size };
@@ -394,7 +394,7 @@ export const useWorkoutsStore = defineStore("workouts", {
         const { data, error } = await supabase.from("workouts").update({ needs_review: reason })
           .in("id", items.filter((i) => i.reason === reason).map((i) => i.id))
           .in("status", ["draft", "approved"]).is("completed_at", null).select(WORKOUT_COLUMNS);
-        if (error) return { ok: false, message: "Le sedute non sono state segnate da verificare: riprova dal Piano." };
+        if (error) return { ok: false, message: "Le sedute non sono state segnate da verificare: riprova dalla Settimana." };
         const updated = new Map((data ?? []).map((r) => { const w = normalize(r as Record<string, unknown>); return [w.id, w]; }));
         this.workouts = this.workouts.map((w) => updated.get(w.id) ?? w);
         marked += updated.size;

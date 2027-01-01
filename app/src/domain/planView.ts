@@ -45,7 +45,7 @@ export const finalOf = <T extends OldSession>(i: PlanItem<T>): T | NewSession | 
 
 /** Dentro la sua settimana un avviso non ripete quale settimana e'. */
 export function noteText(text: string): string {
-  const short = text.replace(/^Settimana del [^:,(]+(?: \([^)]*\))?[:,] /, "");
+  const short = text.replace(/^Settimana del(?:l'| )[^:,(]+(?: \([^)]*\))?[:,] /, "");
   return short.charAt(0).toUpperCase() + short.slice(1);
 }
 

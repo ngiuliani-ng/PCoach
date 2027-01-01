@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare le cifre in cima alla Panoramica, la riga sotto il nome dell'atleta o l'ordine degli atleti nella pagina «Da fare».
 
-**Stato**: attiva. I punti 1 e 2 sono modificati da [0062](0062-correzioni-dopo-la-revisione-del-coach.md): sotto il nome tornano le discipline, e le cifre sono quattro (con il tempo svolto e i giorni alla gara).
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md). I punti 1 e 2 sono modificati da [0062](0062-correzioni-dopo-la-revisione-del-coach.md): sotto il nome tornano le discipline, e le cifre sono quattro (con il tempo svolto e i giorni alla gara).
 
 ## Contesto
 

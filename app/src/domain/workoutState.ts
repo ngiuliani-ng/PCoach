@@ -1,27 +1,6 @@
 // Stati derivati di una seduta. I tre assi restano separati (ADR 0017):
 // approvazione (salvata), esecuzione (derivata), sincronizzazione (workout_sync).
-import { workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
-import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { isActiveStatus } from "./regeneration";
-
-/** Durata minima della scala della barra mini: una lista di sedute brevi non riempie la barra. */
-export const MINI_BAR_MIN_SECONDS = 3600;
-
-/**
- * Riferimento della barra mini in una lista di sedute (ADR 0055): la seduta piu' lunga fra quelle con
- * struttura occupa tutta la barra, le altre in proporzione, con un minimo di 60 minuti.
- */
-export function miniBarScaleSeconds(
-  workouts: Pick<WorkoutContent, "discipline" | "duration_min" | "structure">[],
-  pace?: PaceContext | null
-): number {
-  let max = MINI_BAR_MIN_SECONDS;
-  for (const w of workouts) {
-    if (!w.structure?.steps?.length) continue;
-    max = Math.max(max, workoutTotals(w, pace).seconds);
-  }
-  return max;
-}
 
 /** "unrecorded": data passata e nessuna attivita' registrata. Non vuol dire "non svolta": il
  * sistema sa solo che non c'e' un'attivita' abbinata (dato mancante, non prestazione negativa). */
@@ -40,37 +19,6 @@ export function execState(w: { status: string; planned_date: string; completed_a
 /** Svolta, ma molto meno del prescritto (esiti "partial" e "short" dell'abbinamento): decisione D-10. */
 export function isPartlyDone(w: { completed_at: string | null; completion_outcome?: string | null }): boolean {
   return !!w.completed_at && (w.completion_outcome === "partial" || w.completion_outcome === "short");
-}
-
-/** Durata breve per i badge: "42 min", "1 h 05". */
-function shortMinutes(m: number): string {
-  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`;
-}
-
-/**
- * Testo del badge d'esecuzione (ADR 0056). Con `plannedSeconds` (la riga della seduta) l'esito dice anche i
- * minuti svolti su quelli previsti: "Svolta 42/49 min", "Svolta in parte 20/49 min", "Svolta 1 h 32/1 h 40".
- * Senza minuti dell'attivita' (segnata a mano) solo "Svolta". Null se la seduta non ha ancora un esito.
- */
-export function execBadgeText(
-  w: { status: string; planned_date: string; completed_at: string | null; completion_outcome?: string | null; activity_minutes?: number | null },
-  today: string,
-  plannedSeconds?: number,
-  neverSent = false,
-  away = false
-): string | null {
-  const e = execState(w, today, neverSent, away);
-  if (e === "unsent") return "Mai inviata";
-  if (e === "away") return "Assente";
-  if (e === "unrecorded") return "Non registrata";
-  if (e !== "done") return null;
-  const label = isPartlyDone(w) ? "Svolta in parte" : "Svolta";
-  if (plannedSeconds == null || w.activity_minutes == null) return label;
-  const done = Math.round(w.activity_minutes);
-  const planned = Math.round(plannedSeconds / 60);
-  if (!planned) return `${label} ${shortMinutes(done)}`;
-  const pair = done < 60 && planned < 60 ? `${done}/${planned} min` : `${shortMinutes(done)}/${shortMinutes(planned)}`;
-  return `${label} ${pair}`;
 }
 
 /** Seduta che a oggi conta nel totale di «Svolte»: svolta, oppure approvata con la data passata. Quella di oggi non ancora
@@ -128,25 +76,6 @@ export function activitySummary(
   if (w.activity_rpe != null) parts.push(`RPE ${w.activity_rpe}`);
   return parts.join(", ");
 }
-
-/**
- * Glossario degli stati (audit UI/UX di ottobre 2026, D-03): un nome per concetto, senza parole con la
- * stessa radice su assi diversi. Badge, filtri, anomalie e feedback usano queste etichette.
- */
-export const STATE_LABELS = {
-  /** Seduta proposta e non ancora approvata. */
-  draft: "Bozza",
-  approved: "Approvata",
-  cancelled: "Annullata",
-  superseded: "Sostituita",
-  /** Seduta che viola un vincolo o va ricontrollata (needs_review): non si invia. */
-  needsReview: "Da verificare",
-  /** Feedback settimanale pronto, in attesa dell'approvazione del coach. */
-  reviewDraft: "Da approvare"
-} as const;
-
-/** Numero progressivo delle modifiche di una seduta o di un feedback. */
-export const versionLabel = (n: number) => `Versione ${n}`;
 
 export const ROLE_LABELS: Record<string, string> = {
   warmup: "Riscaldamento",

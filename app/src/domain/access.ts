@@ -1,6 +1,6 @@
 // «Accesso» nella Scheda (ADR 0101): a che punto e' l'ingresso dell'atleta, in parole. Funzioni pure.
 import { accessState, type AccessRow, INVITE_HOURS } from "@shared/access/invite.ts";
-import { formatDate } from "../constants";
+import { formatDate, fromTo } from "../constants";
 
 /** Il giorno di un istante, con l'ora di questo dispositivo. */
 export function localDate(iso: string | null | undefined): string {
@@ -10,6 +10,8 @@ export function localDate(iso: string | null | undefined): string {
 }
 /** «5 ott», con l'anno se non e' questo. */
 export const dayOf = (iso: string | null | undefined, today: string): string => { const d = localDate(iso); return formatDate(d, d.slice(0, 4) !== today.slice(0, 4)); };
+/** «dal 5 ott», «l'8 ott», con l'anno se non e' questo. */
+export const onDay = (iso: string | null | undefined, today: string, prep: "dal" | "il"): string => { const d = localDate(iso); return fromTo(d, prep, d.slice(0, 4) !== today.slice(0, 4)); };
 
 /** La riga della Scheda. `strong`: qualcosa da guardare. */
 export function accessLine(row: AccessRow | null | undefined, now: string): { text: string; strong: boolean } {
@@ -18,10 +20,10 @@ export function accessLine(row: AccessRow | null | undefined, now: string): { te
     case "never": return { text: "nessun invito", strong: false };
     case "invited": return { text: `invito di ${localDate(row!.invited_at) === today ? "oggi" : "ieri"}, non ancora usato`, strong: false };
     case "expired": return { text: "invito scaduto", strong: false };
-    case "waiting": return { text: `entra dal ${dayOf(row!.entered_at, today)}, deve ancora accettare`, strong: false };
-    case "open": return { text: `entra dal ${dayOf(row!.entered_at, today)}`, strong: false };
+    case "waiting": return { text: `entra ${onDay(row!.entered_at, today, "dal")}, deve ancora accettare`, strong: false };
+    case "open": return { text: `entra ${onDay(row!.entered_at, today, "dal")}`, strong: false };
     case "withdrawn": return { text: "consenso ritirato", strong: true };
-    case "closed": return { text: `accesso tolto il ${dayOf(row!.closed_at, today)}`, strong: false };
+    case "closed": return { text: `accesso tolto ${onDay(row!.closed_at, today, "il")}`, strong: false };
   }
 }
 

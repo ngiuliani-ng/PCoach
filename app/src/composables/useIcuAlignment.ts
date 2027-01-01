@@ -5,7 +5,7 @@ import { computed, onScopeDispose, ref, watch } from "vue";
 import { icuDiffs, usesDiff, type DiffValue, type IcuDiff } from "@shared/workouts/icuDiff.ts";
 import { currentThresholds, entryOf, formatPace, heartOf, indoorPctOf, type LogEntry } from "@shared/workouts/thresholds.ts";
 import type { IcuSportSettings } from "@shared/workouts/zoneModels.ts";
-import type { ZoneDiscipline } from "@shared/workouts/zones.ts";
+import type { ZoneCount, ZoneDiscipline } from "@shared/workouts/zones.ts";
 import { MAIN_THRESHOLD } from "../domain/profileErrors";
 import { stableText } from "../domain/stableText";
 import { isZoneChangeReason } from "../domain/zoneChange";
@@ -17,7 +17,6 @@ import { useWorkoutsStore } from "../stores/workouts";
 import { confirmDialog } from "./useConfirmDialog";
 import { showResultToast, showToast } from "./useToast";
 import { useToday } from "./useToday";
-import { nextUi } from "./useNextUi";
 import { alongside, useZoneChange } from "./useZoneChange";
 
 /** Una differenza, con quante sedute da oggi in poi usano quel valore. */
@@ -34,6 +33,8 @@ export interface SportCompare {
   since: string;
   /** Lo stesso, per la FC di soglia. */
   sinceHr: string;
+  /** Quante zone ha questo sport nella scheda. */
+  zones: ZoneCount;
 }
 /** Il numero di zone, di potenza, passo o frequenza: nella scheda e' uno. */
 const isZones = (d: IcuDiff) => d.value === "zones" || d.value === "hr_zones";
@@ -97,13 +98,12 @@ export function useIcuAlignment() {
 
   const compares = computed<SportCompare[]>(() => (["running", "cycling", "swimming"] as const).map((sport) => {
     const mine = diffs.value.filter((d) => d.discipline === sport);
-    // L'interfaccia di prima non aggiorna Intervals.icu dall'invio: li' la differenza resta fra le anomalie.
     // Le zone di frequenza contano solo se qualcuno le usa: a chi va a passo non si dice niente.
-    const waiting = nextUi.value && mine.some((d) => isZones(d) && (!d.aside || ahead.value.some((w) => usesDiff(w, d)))) && ahead.value.some((w) => w.discipline === sport && isZoneChangeReason(w.needs_review));
+    const waiting = mine.some((d) => isZones(d) && (!d.aside || ahead.value.some((w) => usesDiff(w, d)))) && ahead.value.some((w) => w.discipline === sport && isZoneChangeReason(w.needs_review));
     const two = mine.filter((d) => d.pcoach !== null && !(d.value === "indoor" && d.intervals === null) && !(waiting && isZones(d)));
     const since = (key: string) => String(entryOf(saved.value?.physiological_thresholds?.[sport]?.thresholds_log as LogEntry[] | undefined, key)?.date ?? "");
     return {
-      sport, waiting, since: since(MAIN_THRESHOLD[sport]), sinceHr: since("lthr_bpm"), oneSided: mine.filter((d) => d.pcoach === null || (d.value === "indoor" && d.intervals === null)),
+      sport, waiting, since: since(MAIN_THRESHOLD[sport]), sinceHr: since("lthr_bpm"), zones: (sport === "swimming" ? 7 : Number.parseInt(saved.value?.physiological_thresholds?.[sport]?.zone_system ?? "7")) as ZoneCount, oneSided: mine.filter((d) => d.pcoach === null || (d.value === "indoor" && d.intervals === null)),
       rows: two.map((d) => ({ d, used: ahead.value.filter((w) => usesDiff(w, d)).length }))
         // I battiti di uno sport che non va a frequenza si dicono solo se una seduta li usa (ADR 0105).
         .filter((r) => r.used || !(r.d.aside || accepted.value.includes(mark(r.d))))
@@ -151,7 +151,7 @@ export function useIcuAlignment() {
       // Con un piano in corso le sedute da svolgere tornano da verificare: l'avviso e' nella conferma.
       const change = { discipline: sport, from: Number.parseInt(zones.pcoach!) as 5 | 7, to: zones.take as 5 | 7 };
       const warning = zoneChange.warningFor([change]);
-      if (warning && !(await confirmDialog(warning, { confirmLabel: `Usa ${zones.take} zone in PCoach`, tone: "primary" }))) return false;
+      if (warning && !(await confirmDialog(warning, { confirmLabel: `Usa ${zones.take} zone in PCoach` }))) return false;
       if (athletes.currentId !== id) return false;
     }
     // Durante il salvataggio il coach puo' aprire un altro atleta: si lavora su questo fino in fondo.
@@ -181,7 +181,7 @@ export function useIcuAlignment() {
   /** Valori di soglie e zone in modifica che su Intervals.icu sono diversi: il salvataggio li porta anche li'. */
   const pending = computed<IcuDiff[]>(() => {
     const [now, was] = [athletes.currentProfile?.physiological_thresholds, saved.value?.physiological_thresholds];
-    if (!nextUi.value || busy.value || !athletes.isDirty || !icu.value) return [];
+    if (busy.value || !athletes.isDirty || !icu.value) return [];
     const [a, b] = [currentThresholds(was), currentThresholds(now)];
     const general = settings.savedZoneModels.indoor_pct;
     const pct = indoorPctOf(was, general) !== indoorPctOf(now, general);

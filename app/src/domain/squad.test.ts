@@ -181,7 +181,8 @@ describe("Squadra: numeri della riga", () => {
     expect(one(goals(["2026-10-17", "B"], ["2026-11-27", "A"])).race!.label).toBe("B sab");
     expect(one(goals(["2026-10-18", "B"], ["2026-11-27", "A"])).race!.label).toBe("48");
     expect(one(goals(["2026-10-15", "B"], ["2026-10-11", "A"])).race!.label).toBe("domani");
-    expect(one(goals(["2026-10-09", "A"], ["2026-10-20", "C"])).race).toBeNull();
+    expect(one(goals(["2026-10-09", "A"], ["2026-10-20", "C"])).race).toEqual({ label: "C 10", long: "C 10 g" });
+    expect(one(goals(["2026-10-09", "A"])).race).toBeNull();
   });
 
   it("settimana conclusa: una seduta mai arrivata sul calendario non conta come saltata (ADR 0090)", () => {

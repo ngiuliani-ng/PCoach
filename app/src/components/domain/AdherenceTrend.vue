@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Andamento dell'aderenza nella tab Feedback (ADR 0046): una barra per settimana, le ultime 8.
+// Andamento dell'aderenza nel feedback (ADR 0046): una barra per settimana, le ultime 8.
 // Una sola serie, quindi niente legenda: il titolo la nomina. Barre in HTML, non in SVG, perche' ogni
 // settimana e' un pulsante (tastiera, lettori di schermo) che apre quella settimana nell'elenco.
 // Il valore e' scritto sull'ultima settimana e in un tooltip al passaggio o al focus; il nome
@@ -55,20 +55,17 @@ const last = computed(() => weeks.value.length - 1);
 </script>
 
 <template>
-  <section class="block adherence-trend" aria-labelledby="trend-title">
-    <h2 id="trend-title">Aderenza delle ultime settimane</h2>
-    <div class="trend-card">
+  <section aria-labelledby="trend-title">
+    <h3 id="trend-title" class="data-title">Aderenza delle ultime settimane</h3>
     <div class="trend-plot" @mouseleave="hover = null">
       <!-- Griglia recessiva: 0, 50 e 100%. -->
       <div class="trend-grid" aria-hidden="true">
-        <span v-for="t in [100, 50, 0]" :key="t" class="trend-gridline" :style="{ bottom: t + '%' }"><span class="trend-tick">{{ t }}%</span></span>
+        <span v-for="t in [100, 50, 0]" :key="t" :style="{ bottom: t + '%' }"><small>{{ t }}%</small></span>
       </div>
       <ol class="trend-cols">
         <li v-for="(w, i) in weeks" :key="w.id">
           <button
             type="button"
-            class="trend-col"
-            :class="{ selected: selected === w.id }"
             :aria-current="selected === w.id ? 'true' : undefined"
             :aria-label="`Settimana ${w.range}: ${w.adherence}. ${w.status}. Apri il feedback`"
             @click="emit('open', w.id)"
@@ -80,20 +77,19 @@ const last = computed(() => weeks.value.length - 1);
               <span v-if="w.pct !== null" class="trend-bar" :style="{ height: Math.max(w.pct, 1) + '%' }">
                 <span v-if="i === last" class="trend-value">{{ w.pct }}%</span>
               </span>
-              <span v-else class="trend-nc">n.c.</span>
+              <span v-else>n.c.</span>
             </span>
             <span class="trend-week" aria-hidden="true">{{ w.short }}</span>
           </button>
         </li>
       </ol>
-      <div class="chart-tooltip trend-tooltip" :class="{ visible: hovered }" :style="{ left: tooltipLeft + '%' }" aria-hidden="true">
+      <div class="chart-tooltip" :class="{ visible: hovered }" :style="{ left: tooltipLeft + '%' }" aria-hidden="true">
         <template v-if="hovered">
-          <div class="chart-tooltip-date">{{ hovered.range }}</div>
+          <b>{{ hovered.range }}</b>
           <div>{{ hovered.adherence }}</div>
-          <div class="review-muted">{{ hovered.status }}</div>
+          <small>{{ hovered.status }}</small>
         </template>
       </div>
-    </div>
     </div>
   </section>
 </template>

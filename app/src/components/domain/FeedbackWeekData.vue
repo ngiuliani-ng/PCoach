@@ -11,7 +11,7 @@ import { disciplineLabel, formatSigned } from "../../constants";
 import { intensityText } from "../../domain/weekSummary";
 import { trendText } from "../../domain/feedbackText";
 
-// part: quale voce dei «Dettagli» della settimana (FeedbackWeek.vue) mostrare.
+// part: quale gruppo di «Altri dati» (FeedbackPage.vue) mostrare.
 const props = defineProps<{ input: FeedbackInput; part: "volume" | "wellness" }>();
 
 interface Volume { planned_min: number; matched_min: number; extra_min: number; volume_ratio: number | null }
@@ -83,85 +83,79 @@ const trend = computed(() => {
 </script>
 
 <template>
-  <div class="week-data">
+  <div v-if="part === 'volume' && volumes.length">
+    <h3 class="data-title">Volume rispetto al piano</h3>
+    <ul class="data-rows">
+      <li v-for="v in volumes" :key="v.d" class="data-row">
+        <span>{{ v.label }}</span>
+        <span class="vol-track" aria-hidden="true">
+          <span class="vol-planned" :style="{ width: v.plannedW + '%' }"></span>
+          <span class="vol-done" :style="{ width: v.doneW + '%' }"></span>
+          <span v-if="v.extra_min" class="vol-extra" :style="{ left: v.doneW + '%', width: v.extraW + '%' }"></span>
+        </span>
+        <span>{{ v.text }}<template v-if="v.extra_min">, +{{ v.extra_min }} min extra</template></span>
+      </li>
+    </ul>
+    <ul class="chart-legend" aria-hidden="true">
+      <li><i class="int-2"></i>Svolto nelle sedute</li>
+      <li><i class="outline"></i>Previsto</li>
+      <li v-if="volumes.some((v) => v.extra_min)"><i class="hatch"></i>Attività extra</li>
+    </ul>
+  </div>
 
-    <div v-if="part === 'volume' && volumes.length" class="week-data-group">
-      <p class="week-data-label">Volume rispetto al piano</p>
-      <ul class="vol-rows">
-        <li v-for="v in volumes" :key="v.d" class="vol-row">
-          <span class="vol-name">{{ v.label }}</span>
-          <span class="vol-track" aria-hidden="true">
-            <span class="vol-planned" :style="{ width: v.plannedW + '%' }"></span>
-            <span class="vol-done" :style="{ width: v.doneW + '%' }"></span>
-            <span v-if="v.extra_min" class="vol-extra" :style="{ left: v.doneW + '%', width: v.extraW + '%' }"></span>
+  <div v-if="part === 'volume' && intensities.length">
+    <h3 class="data-title">Intensità prevista e svolta</h3>
+    <template v-for="it in intensities" :key="it.d">
+      <p class="int-name">{{ it.label }}</p>
+      <div class="data-rows">
+        <div v-for="[name, shares] in ([['Previsto', it.planned], ['Svolto', it.observed]] as const)" :key="name" class="data-row">
+          <span>{{ name }}</span>
+          <span class="int-bar" :class="{ none: !shares }" aria-hidden="true">
+            <span v-for="(s, i) in shares ?? []" v-show="s > 0" :key="i" :class="`int-${i}`" :style="{ flexGrow: s }"></span>
           </span>
-          <span class="vol-text">{{ v.text }}<template v-if="v.extra_min">, +{{ v.extra_min }} min extra</template></span>
-        </li>
-      </ul>
-      <ul class="chart-legend week-data-legend" aria-hidden="true">
-        <li><i class="swatch" style="background: var(--chart-done)"></i>Svolto nelle sedute</li>
-        <li><i class="swatch swatch-outline"></i>Previsto</li>
-        <li v-if="volumes.some((v) => v.extra_min)"><i class="swatch swatch-hatch"></i>Attività extra</li>
-      </ul>
-    </div>
-
-    <div v-if="part === 'volume' && intensities.length" class="week-data-group">
-      <p class="week-data-label">Intensità prevista e svolta</p>
-      <div v-for="it in intensities" :key="it.d" class="int-block">
-        <p class="int-name">{{ it.label }}</p>
-        <div v-for="[name, shares] in ([['Previsto', it.planned], ['Svolto', it.observed]] as const)" :key="name" class="int-row">
-          <span class="int-kind">{{ name }}</span>
-          <span v-if="shares" class="int-bar" aria-hidden="true">
-            <span v-for="(s, i) in shares" v-show="s > 0" :key="i" class="int-seg" :class="`int-${i}`" :style="{ flexGrow: s }"></span>
-          </span>
-          <span v-else class="int-bar int-empty" aria-hidden="true"></span>
-          <span class="int-text">{{ shareText(shares) }}</span>
+          <span>{{ shareText(shares) }}</span>
         </div>
-        <p v-if="!it.reportable" class="helper-text">Svolto su {{ it.basis_min }} minuti con i dati delle zone: troppo pochi per confrontarlo con il previsto.</p>
       </div>
-      <ul class="chart-legend week-data-legend" aria-hidden="true">
-        <li><i class="swatch" style="background: var(--chart-int-low)"></i>Bassa</li>
-        <li><i class="swatch" style="background: var(--chart-int-mid)"></i>Media</li>
-        <li><i class="swatch" style="background: var(--chart-int-high)"></i>Alta</li>
-      </ul>
-    </div>
+      <p v-if="!it.reportable" class="nx-note">Svolto su {{ it.basis_min }} minuti con i dati delle zone: troppo pochi per confrontarlo con il previsto.</p>
+    </template>
+    <ul class="chart-legend" aria-hidden="true">
+      <li><i class="int-0"></i>Bassa</li>
+      <li><i class="int-1"></i>Media</li>
+      <li><i class="int-2"></i>Alta</li>
+    </ul>
+  </div>
 
-    <div v-if="part === 'wellness' && wellness.length" class="week-data-group">
-      <table class="wellness-table">
-        <caption class="week-data-label">Benessere e RPE</caption>
-        <thead>
-          <tr><th scope="col">Metrica</th><th scope="col" class="num">Settimana</th><th scope="col" class="num">Media 28 gg</th><th scope="col" class="num">Variazione</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="t in wellness" :key="t.label">
-            <th scope="row">{{ t.label }}</th>
-            <td data-label="Settimana" class="num">{{ t.week }}</td>
-            <td data-label="Media 28 gg" class="num" :class="{ 'review-muted': t.base === '—' }">{{ t.base }}</td>
-            <td data-label="Variazione" class="num" :class="{ 'review-muted': t.change === '—' }">{{ t.change }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-if="rpeNote" class="helper-text">{{ rpeNote }}</p>
-    </div>
+  <div v-if="part === 'wellness' && wellness.length">
+    <table class="wellness-table">
+      <caption class="data-title">Benessere e RPE</caption>
+      <thead>
+        <tr><th scope="col">Metrica</th><th scope="col">Settimana</th><th scope="col">Media 28 gg</th><th scope="col">Variazione</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="t in wellness" :key="t.label">
+          <th scope="row">{{ t.label }}</th><td>{{ t.week }}</td><td>{{ t.base }}</td><td>{{ t.change }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <p v-if="rpeNote" class="nx-note">{{ rpeNote }}</p>
+  </div>
 
-    <div v-if="part === 'wellness' && (load || trend)" class="week-data-group">
-      <p class="week-data-label">Carico e settimana precedente</p>
-      <!-- Cifre come testo, senza riquadri; cosa sono CTL e ATL lo dice la guida del feedback (ADR 0059). -->
-      <dl class="figures">
-        <div v-if="load">
-          <dt>Fitness (CTL)</dt>
-          <dd>{{ load.ctl_start !== null ? `${num(load.ctl_start, 1)} → ` : "" }}{{ num(load.ctl_end, 1) }}</dd>
-        </div>
-        <div v-if="load && load.atl_end !== null">
-          <dt>Fatica (ATL)</dt>
-          <dd>{{ num(load.atl_end, 1) }}</dd>
-        </div>
-        <div v-if="trend" class="figure-wide">
-          <dt>Endurance rispetto alla settimana prima</dt>
-          <dd>{{ trend.value }}</dd>
-          <dd class="figure-detail">{{ trend.detail }}</dd>
-        </div>
-      </dl>
-    </div>
+  <div v-if="part === 'wellness' && (load || trend)">
+    <h3 class="data-title">Carico e settimana precedente</h3>
+    <!-- Cosa sono CTL e ATL lo dice «Come funziona», in fondo alla pagina (ADR 0059). -->
+    <dl class="figures">
+      <div v-if="load">
+        <dt>Fitness (CTL)</dt>
+        <dd>{{ load.ctl_start !== null ? `${num(load.ctl_start, 1)} → ` : "" }}{{ num(load.ctl_end, 1) }}</dd>
+      </div>
+      <div v-if="load && load.atl_end !== null">
+        <dt>Fatica (ATL)</dt>
+        <dd>{{ num(load.atl_end, 1) }}</dd>
+      </div>
+      <div v-if="trend" class="wide">
+        <dt>Endurance rispetto alla settimana prima</dt>
+        <dd>{{ trend.value }}<small>{{ trend.detail }}</small></dd>
+      </div>
+    </dl>
   </div>
 </template>

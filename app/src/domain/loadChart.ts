@@ -21,7 +21,7 @@ export function chartWindow<T extends { date?: string }>(log: T[], days = LOAD_C
 }
 
 /**
- * Ultima voce del log con la forma (TSB), non oltre oggi: la cifra «Forma» della Panoramica e la sidebar
+ * Ultima voce del log con la forma (TSB), non oltre oggi: la «forma» in cima alle pagine dell'atleta e nella Squadra
  * (ADR 0057). Una voce di domani e' una proiezione di Intervals.icu, non la forma di oggi.
  */
 export function latestLoad<T extends { date?: string; tsb?: number | null }>(log: T[] | null | undefined, today: string): (T & { date: string; tsb: number }) | null {

@@ -1,7 +1,7 @@
 import { DEFAULT_MEASURES } from "@shared/workouts/measures.ts";
 import { describe, expect, it } from "vitest";
 import type { ExistingForRegen } from "./regeneration";
-import { buildApplyPayload, changedAfterRequest, diffCounts, parseProposal, regenerationCandidates, regenerationDiff, workoutsAfterPeriod } from "./regeneration";
+import { buildApplyPayload, changedAfterRequest, parseProposal, regenerationCandidates, regenerationDiff, workoutsAfterPeriod } from "./regeneration";
 import type { PlanWithWeeks } from "./planWeeks";
 
 describe("proposta di Claude", () => {
@@ -73,7 +73,8 @@ describe("rigenerazione da una data", () => {
   it("mantiene svolte e scelte del coach, sostituisce, aggiunge e toglie il resto", () => {
     const cands = regenerationCandidates(existing, "2026-10-12", 1);
     const diff = regenerationDiff(cands, new Set(["bloccata"]), proposal.workouts);
-    expect(diffCounts(diff)).toEqual({ keep: 2, replace: 1, add: 2, remove: 1 });
+    const count = (kind: string) => diff.flatMap((d) => d.items).filter((i) => i.kind === kind).length;
+    expect(["keep", "replace", "add", "remove"].map(count)).toEqual([2, 1, 2, 1]);
     const day14 = diff.find((d) => d.date === "2026-10-14")!;
     expect(day14.items[0]).toMatchObject({ kind: "replace", old: { id: "da-sostituire" } });
   });

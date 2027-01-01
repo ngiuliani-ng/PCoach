@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare la lunghezza della barra mini della struttura nelle righe delle sedute, la scala, il periodo o le etichette del grafico Carico e forma.
 
-**Stato**: attiva.
+**Stato**: attiva per il grafico su 90 giorni; la barra mini è superata da [0106](0106-una-sola-interfaccia.md).
 
 ## Contesto
 

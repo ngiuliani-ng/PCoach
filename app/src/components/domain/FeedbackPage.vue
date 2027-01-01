@@ -21,6 +21,7 @@ import { useWeekResults } from "../../composables/useWeekResults";
 import AdherenceTrend from "./AdherenceTrend.vue";
 import FeedbackMessage from "./FeedbackMessage.vue";
 import FeedbackWeekData from "./FeedbackWeekData.vue";
+import PartGuide from "./PartGuide.vue";
 import SessionRows from "./SessionRows.vue";
 import LoadError from "../ui/LoadError.vue";
 import PopMenu from "../ui/PopMenu.vue";
@@ -72,7 +73,7 @@ const fineText = computed(() => (off.value.length ? `${fine.value.length} come p
 const changed = computed(() => (review.value?.status === "draft" || latest.value ? result.value?.changed ?? [] : []));
 /** Il prossimo RPE che manca; finiti, «Rigenera». */
 function afterRpe() {
-  (document.querySelector<HTMLElement>(".nx-feedback .nx-past-more .link-btn") ?? document.querySelector<HTMLElement>(".nx-message [data-rewrite]"))?.focus({ preventScroll: true });
+  (document.querySelector<HTMLElement>('.nx-feedback [aria-label^="Aggiungi RPE"]') ?? document.querySelector<HTMLElement>(".nx-message [data-rewrite]"))?.focus({ preventScroll: true });
 }
 
 // ---------- La settimana che inizia ----------
@@ -143,20 +144,24 @@ const toWeek = (week: string) => ({ name: "athlete", params: { id: props.athlete
               <PopMenu v-if="nextSports" kind="info" trigger-class="nx-info" label="Le ore per sport"><template #trigger><Info :size="16" aria-hidden="true" /></template><p>{{ nextSports }}.</p></PopMenu>
             </span>
           </div>
-          <details v-if="input" class="nx-fold nx-other">
-            <summary>Altri dati</summary>
-            <div>
-              <FeedbackWeekData :input="input" part="volume" />
-              <AdherenceTrend :reviews="list" :selected="review.id" :pct-of="adherence" @open="(id) => show(list.find((r) => r.id === id))" />
-              <FeedbackWeekData :input="input" part="wellness" />
-              <template v-if="moods.length"><h3>Come stava</h3><ul class="nx-limits"><li v-for="m in moods" :key="m.day">{{ dayMonthText(m.day) }}: {{ MOOD_CHOICES.find(([x]) => x === m.mood)?.[1].toLowerCase() }}</li></ul></template>
-              <template v-if="limits.length"><h3>Limiti dei dati</h3><ul class="nx-limits"><li v-for="l in limits" :key="l">{{ l }}</li></ul></template>
-            </div>
-          </details>
         </div>
       </template>
       <p v-else-if="!store.isLoadedFor(athleteId) && !store.loadError" class="nx-empty">Carico le sedute…</p>
       <p v-else-if="!store.loadError" class="nx-empty">Nessuna seduta in questa settimana.</p>
+      <!-- Anche senza sedute: i dati di quella settimana restano. -->
+      <div class="nx-folds">
+        <details v-if="input" class="nx-fold nx-other">
+          <summary>Altri dati</summary>
+          <div>
+            <FeedbackWeekData :input="input" part="volume" />
+            <AdherenceTrend :reviews="list" :selected="review.id" :pct-of="adherence" @open="(id) => show(list.find((r) => r.id === id))" />
+            <FeedbackWeekData :input="input" part="wellness" />
+            <template v-if="moods.length"><h3 class="data-title">Come stava</h3><ul class="nx-limits"><li v-for="m in moods" :key="m.day">{{ dayMonthText(m.day) }}: {{ MOOD_CHOICES.find(([x]) => x === m.mood)?.[1].toLowerCase() }}</li></ul></template>
+            <template v-if="limits.length"><h3 class="data-title">Limiti dei dati</h3><ul class="nx-limits"><li v-for="l in limits" :key="l">{{ l }}</li></ul></template>
+          </div>
+        </details>
+        <PartGuide :guides="['feedback']" />
+      </div>
     </div>
     <div class="nx-week-side">
       <!-- La chiave e' la settimana: «Rigenera» crea una versione nuova, ma il riquadro resta quello. -->

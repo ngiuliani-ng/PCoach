@@ -1,8 +1,7 @@
-// Nuova interfaccia: Settimana, seduta e riepilogo prima di ogni invio (ADR 0092).
+// Settimana, seduta e riepilogo prima di ogni invio (ADR 0092).
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, recordVersion, type MockState } from "./mockBackend";
 import { CONSENT_VERSION } from "../../supabase/functions/_shared/access/invite.ts";
-import { withNextUi } from "./squadState";
 import { livedWeek } from "./weekState";
 
 test.describe.configure({ mode: "parallel" });
@@ -18,7 +17,6 @@ const lines = (page: Page) => review(page).locator(".nx-lines > li");
 async function open(page: Page, state = createState(), url = WEEK) {
   // Le versioni di partenza stanno gia' nella cronologia, come nel database vero.
   for (const w of state.tables.workouts) recordVersion(state, { ...w, revision: 1 }, "created");
-  await withNextUi(page);
   await installMockBackend(page, state);
   await page.goto(url);
   await expect(page.locator(".nx-week")).toBeVisible();
@@ -351,7 +349,7 @@ test("segnata a mano: si registra su Intervals.icu, o si segna non svolta", asyn
   const s = await open(page, livedWeek(), LIVED);
   await openSession(page, "Tecnica in vasca");
   await page.getByRole("button", { name: "Registrala su Intervals.icu" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Registra su Intervals.icu" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Registra", exact: true }).click();
   await expect.poll(() => s.manualActivityCalls.map((c) => c.op)).toEqual(["create"]);
   await page.getByRole("button", { name: "Non l'ha svolta" }).click();
   await expect(page.getByRole("button", { name: "Segna come svolta" })).toBeVisible();
@@ -362,7 +360,7 @@ test("una bozza mai inviata si elimina, e l'indirizzo non resta su di lei", asyn
   const s = await open(page);
   await openSession(page, "VO2max 5 × 4'");
   await page.getByRole("button", { name: "Elimina la bozza" }).click();
-  await page.locator(".confirm-box").getByRole("button", { name: "Elimina la bozza" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Elimina la bozza" }).click();
   await expect(row(page, "VO2max")).toHaveCount(0);
   await expect(page).not.toHaveURL(/seduta=/);
   expect(s.tables.workouts.some((w) => w.title === "VO2max 5 × 4'")).toBe(false);
@@ -512,7 +510,7 @@ test("se la rete non risponde si può uscire lo stesso, dopo una domanda", async
   await page.route(/\/rest\/v1\/workouts/, (r) => (r.request().method() === "PATCH" ? undefined : r.fallback()));
   await page.getByRole("button", { name: "Allunga" }).click();
   await page.evaluate(() => { location.hash = "#/"; });
-  const ask = page.locator(".confirm-box");
+  const ask = page.getByRole("alertdialog");
   await expect(ask).toContainText("La rete non risponde");
   await ask.getByRole("button", { name: "Esci" }).click();
   await expect(page.locator(".nx-week")).toHaveCount(0);
@@ -527,7 +525,7 @@ test("«Segna come svolta» mentre la durata si sta salvando: valgono tutte e du
   const before = minutesIn(s, "Tempo");
   await page.getByRole("button", { name: "Allunga" }).click();
   await page.getByRole("button", { name: "Segna come svolta" }).click();
-  await page.getByRole("dialog").getByRole("slider").fill("6");
+  await page.getByRole("dialog").getByRole("radio", { name: /^6,/ }).check({ force: true });
   await page.getByRole("dialog").getByRole("button", { name: "Segna come svolta" }).click();
   await expect.poll(() => !!find(s, "Tempo").completed_at).toBe(true);
   expect(minutesIn(s, "Tempo")).toBeGreaterThan(before);
@@ -542,4 +540,12 @@ test("un motivo che riguarda il giorno se ne va cambiando giorno, anche se i min
   await page.getByRole("radio", { name: "sab 17" }).check({ force: true });
   await expect.poll(() => find(s, "Lungo").needs_review).toBe(null);
   await expect(page.getByRole("button", { name: "Va bene così" })).toHaveCount(0);
+});
+
+test("piano senza più nessuna seduta: la settimana lo dice, non resta vuota", async ({ page }) => {
+  const s = createState();
+  s.tables.workouts = [];
+  await open(page, s);
+  await expect(page.getByText("Nessuna seduta in questa settimana.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nessun piano" })).toHaveCount(0);
 });

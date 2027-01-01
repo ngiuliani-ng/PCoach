@@ -4,7 +4,7 @@ import { computed, watchEffect } from "vue";
 import { useRoute } from "vue-router";
 import { ChevronRight } from "lucide-vue-next";
 import { weekSpan } from "../../domain/squad";
-import { dayOf } from "../../domain/access";
+import { onDay } from "../../domain/access";
 import { useOwnStore } from "../../stores/own";
 
 const own = useOwnStore();
@@ -18,7 +18,7 @@ watchEffect(() => { if (shown.value && shown.value === list.value[0]) own.markRe
   <section class="nx-week both nx-own-page">
     <div class="nx-week-list">
       <template v-if="shown">
-        <header class="nx-own-race"><h2>Settimana {{ weekSpan(shown.week, true) }}</h2><small>scritto il {{ dayOf(shown.at, own.view!.today) }}</small></header>
+        <header class="nx-own-race"><h2>Settimana {{ weekSpan(shown.week, true) }}</h2><small>scritto {{ onDay(shown.at, own.view!.today, "il") }}</small></header>
         <p class="nx-own-text">{{ shown.text }}</p>
       </template>
       <div v-else class="nx-own-calm"><h2>Nessun messaggio</h2><p>Il tuo coach ti scrive com'è andata la settimana: lo trovi qui.</p></div>

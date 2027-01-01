@@ -10,14 +10,15 @@ import { useModalFocus } from "../../composables/useModalFocus";
 import { useSendPlan } from "../../composables/useSendPlan";
 import { showToast } from "../../composables/useToast";
 import { isAway } from "@shared/workouts/absences.ts";
-import { nextUi } from "../../composables/useNextUi";
 import { useAbsencesStore } from "../../stores/absences";
 import { reducePayload, reduceWeek, restorePayload, restoreWeek, weekAhead, type ReduceEvent, type Reduction, type Restoration } from "../../domain/reduceWeek";
-import { formatMinutes } from "../../domain/workoutState";
-import { formatDate, todayISO } from "../../constants";
-import UpdatePreview from "./UpdatePreview.vue";
+import { dayText, hoursText } from "../../domain/sessionText";
+import { weekSpan } from "../../domain/squad";
+import { todayISO } from "../../constants";
+import InfoTip from "../ui/InfoTip.vue";
 import SendReport from "./SendReport.vue";
-import { CloudUpload, RotateCcw, X } from "lucide-vue-next";
+import SessionChanges from "./SessionChanges.vue";
+import { ArrowRight, CircleAlert, LoaderCircle, X } from "lucide-vue-next";
 
 const props = defineProps<{ athleteId: string; start: string; /** «Torna com'era»: rimette le sedute com'erano prima di ridurle (ADR 0097). */ undo?: boolean }>();
 const emit = defineEmits<{ (e: "close"): void; (e: "reduced", keptQuality: boolean): void; (e: "restored"): void }>();
@@ -25,11 +26,12 @@ const store = useWorkoutsStore();
 const athletes = useAthletesStore();
 const settings = useSettingsStore();
 const root = ref<HTMLElement | null>(null);
+const heading = ref<HTMLElement | null>(null);
 const { state: sendState, running, canRetry, run, retry } = useSendPlan();
 const applying = ref(false);
 const sending = ref(false);
 const busy = () => applying.value || running.value;
-useModalFocus(root, () => { if (!busy()) emit("close"); });
+useModalFocus(root, () => { if (!busy()) emit("close"); }, heading);
 onBeforeRouteUpdate((to) => to.query.dialogo !== undefined || !busy());
 onBeforeRouteLeave(() => !busy());
 
@@ -53,9 +55,13 @@ if (props.undo) void readEvents();
 const off = computed(() => useAbsencesStore().offOf(props.athleteId));
 const restored = shallowRef<Restoration | null>(null);
 const back = computed<Restoration>(() => restored.value ?? restoreWeek({ week: week.value, events: events.value ?? [], off: off.value, pace: pace.value }));
-const backTotal = (k: "before" | "after") => back.value.changes.reduce((t, c) => t + c[k], 0);
+const total = computed(() => {
+  const sum = (k: "before" | "after") => back.value.changes.reduce((t, c) => t + c[k], 0);
+  return props.undo ? { before: sum("before"), after: sum("after") } : { before: plan.value.before, after: plan.value.after };
+});
 
 const hasKey = computed(() => !!athletes.athletes[props.athleteId]?.integrations?.intervals_icu_api_key?.trim());
+const changes = computed(() => (props.undo ? back.value : plan.value).changes);
 const canApply = computed(() => !applying.value && (props.undo ? week.value.state === "reduced" && back.value.changes.length > 0 : week.value.state === "ok" && plan.value.changes.length > 0));
 
 async function apply(andSend: boolean) {
@@ -69,7 +75,7 @@ async function apply(andSend: boolean) {
   if (!res.ok) { showToast(res.message, "error"); return; }
   if (props.undo) { restored.value = undone; emit("restored"); } else { applied.value = mine; emit("reduced", keepQuality.value); }
   if (!andSend) {
-    showToast(props.undo ? "Settimana com'era. Le sedute si inviano dalla Settimana." : nextUi.value ? "Settimana ridotta. Le sedute si inviano dalla Settimana." : "Settimana ridotta. Le sedute si inviano con «Sincronizza settimana» nel Piano.");
+    showToast(`Settimana ${props.undo ? "com'era" : "ridotta"}. Le sedute si inviano dalla Settimana.`);
     emit("close");
     return;
   }
@@ -79,53 +85,43 @@ async function apply(andSend: boolean) {
 </script>
 
 <template>
-  <div class="sheet-backdrop" @click="!busy() && emit('close')"></div>
-  <div class="dialog-wrap">
-    <div ref="root" class="dialog-box" role="dialog" aria-modal="true" aria-labelledby="reduce-title">
-      <header class="dialog-head">
-        <div>
-          <h2 id="reduce-title">{{ undo ? "Torna com'era" : "Riduci la settimana" }}</h2>
-          <p>{{ sending ? `La settimana è ${undo ? "com'era" : "ridotta"}. ${running ? "Ora va a Intervals.icu." : "Ecco com'è andato l'invio."}` : `Dal ${formatDate(week.from, false)} al ${formatDate(week.end, false)}. Nulla cambia finché non confermi.` }}</p>
-        </div>
-        <button v-if="!busy()" type="button" class="icon-btn" aria-label="Chiudi" @click="emit('close')"><X :size="18" aria-hidden="true" /></button>
+  <div class="nx-veil" @click.self="!busy() && emit('close')">
+    <div ref="root" class="nx-dialog nx-reduce" role="dialog" aria-modal="true" aria-labelledby="reduce-title">
+      <header>
+        <h2 id="reduce-title" ref="heading" tabindex="-1">{{ undo ? "Torna com'era" : "Riduci la settimana" }}</h2>
+        <button v-if="!busy()" type="button" class="nx-close" aria-label="Chiudi" @click="emit('close')"><X :size="20" aria-hidden="true" /></button>
       </header>
-      <div class="dialog-body">
-        <SendReport v-if="sending" :send="sendState" />
-        <template v-else-if="undo">
-          <p v-if="unread" role="alert">Non riesco a leggere com'erano le sedute. <button type="button" class="link-btn" @click="readEvents">Riprova</button></p>
-          <p v-else-if="!events" role="status">Leggo com'erano le sedute…</p>
-          <template v-else>
-            <p v-if="back.changes.length" class="summary-line">Da {{ formatMinutes(backTotal("before") * 60) }} a {{ formatMinutes(backTotal("after") * 60) }}</p>
-            <UpdatePreview v-if="back.changes.length" :changes="back.changes" structure />
-            <p v-else>Nessuna seduta da rimettere.</p>
-            <ul v-if="back.kept.length" class="reduce-kept"><li v-for="w in back.kept" :key="w.id">{{ w.title }}, {{ formatDate(w.planned_date, false) }}: {{ isAway(off, w.planned_date, w.discipline) ? "quel giorno è assente, resta ridotta" : "cambiata dopo, resta" }}</li></ul>
-          </template>
+      <p class="nx-about">{{ weekSpan(start) }}<InfoTip v-if="!undo" label="Che cosa cambia" text="Palestra, sedute svolte e bloccate restano come sono. Le settimane dopo non cambiano." /></p>
+
+      <SendReport v-if="sending" :send="sendState" :did="undo ? 'La settimana è com\'era' : 'La settimana è ridotta'" />
+      <template v-else-if="undo && !events">
+        <p v-if="unread" role="alert">Non riesco a leggere com'erano le sedute. <button type="button" class="nx-link" @click="readEvents">Riprova</button></p>
+        <p v-else class="nx-wait" role="status"><LoaderCircle class="spin" :size="20" aria-hidden="true" />Leggo com'erano le sedute</p>
+      </template>
+      <p v-else-if="!undo && !applied && week.state !== 'ok'">Questa settimana non si può ridurre: è già leggera o non ha sedute da svolgere.</p>
+      <template v-else>
+        <label v-if="!undo" class="nx-check"><input v-model="keepQuality" type="checkbox" :disabled="applying" /><span>Tieni la qualità</span><InfoTip label="Tieni la qualità" text="Si accorciano solo le parti facili." /></label>
+        <template v-if="!undo">
+          <p v-if="week.lightNext" class="nx-reason" role="note"><CircleAlert :size="20" aria-hidden="true" />La settimana dopo è già leggera: riducendo questa sarebbero due di fila.</p>
+          <p v-for="w in plan.warnings" :key="w" class="nx-reason" role="note"><CircleAlert :size="20" aria-hidden="true" />{{ w }}</p>
         </template>
-        <p v-else-if="!applied && week.state !== 'ok'">Questa settimana non si può ridurre: è già leggera o non ha sedute da svolgere.</p>
-        <template v-else>
-          <p class="summary-line">Corsa, bici e nuoto: da {{ formatMinutes(plan.before * 60) }} a {{ formatMinutes(plan.after * 60) }}</p>
-          <label class="checkbox-line"><input type="checkbox" v-model="keepQuality" :disabled="applying" />Tieni la qualità: si accorciano solo le parti facili</label>
-          <p v-if="week.lightNext" class="drawer-note warn" role="note">La settimana dopo è già leggera: riducendo questa sarebbero due di fila.</p>
-          <div v-if="plan.warnings.length" class="drawer-note warn proposal-warnings" role="note">
-            <strong>Nelle settimane dopo</strong>
-            <ul><li v-for="w in plan.warnings" :key="w">{{ w }}</li></ul>
-          </div>
-          <UpdatePreview v-if="plan.changes.length" :changes="plan.changes" structure />
-          <p v-else>Nessuna seduta si può accorciare: sono già a 20 minuti o fatte solo di lavoro intenso.</p>
-          <p class="helper-text">Palestra, sedute svolte e bloccate restano come sono. Le settimane dopo non cambiano.</p>
-          <p v-if="!hasKey" class="helper-text">Per inviare le sedute serve la chiave Intervals.icu dell'atleta, nella scheda.</p>
-        </template>
-      </div>
-      <footer class="dialog-foot">
+        <SessionChanges v-if="changes.length" :changes="changes" :pace="pace" />
+        <p v-else>{{ undo ? "Nessuna seduta da rimettere." : "Nessuna seduta si può accorciare: sono già a 20 minuti o fatte solo di lavoro intenso." }}</p>
+        <p v-if="changes.length" class="nx-total">{{ undo ? "Settimana" : "Corsa, bici e nuoto" }} <s>{{ hoursText(total.before) }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ hoursText(total.after) }}</b></p>
+        <p v-for="w in undo ? back.kept : []" :key="w.id" class="nx-note">{{ w.title }}, {{ dayText(w.planned_date) }}: {{ isAway(off, w.planned_date, w.discipline) ? "quel giorno è assente, resta ridotta" : "cambiata dopo, resta" }}</p>
+        <p v-if="!hasKey" class="nx-note">Per inviare serve la chiave Intervals.icu, nella Scheda.</p>
+      </template>
+
+      <footer :class="{ many: hasKey && !sending }">
         <template v-if="!sending">
-          <button type="button" class="secondary" :disabled="applying" @click="emit('close')">Annulla</button>
-          <button type="button" :class="hasKey ? 'secondary' : 'primary'" :disabled="!canApply" @click="apply(false)">{{ undo ? "Rimetti senza inviare" : "Riduci senza inviare" }}</button>
-          <button v-if="hasKey" type="button" class="primary" :disabled="!canApply" @click="apply(true)"><CloudUpload :size="16" aria-hidden="true" />{{ applying ? "Salvataggio…" : undo ? "Rimetti e invia" : "Riduci e invia" }}</button>
+          <button v-if="hasKey" type="button" class="nx-button solid" :disabled="!canApply" @click="apply(true)">{{ applying ? "Salvo…" : undo ? "Rimetti e invia" : "Riduci e invia" }}</button>
+          <button type="button" class="nx-button" :class="{ solid: !hasKey }" :disabled="!canApply" @click="apply(false)">{{ undo ? "Rimetti senza inviare" : "Riduci senza inviare" }}</button>
+          <button type="button" class="nx-button" :disabled="busy()" @click="emit('close')">Annulla</button>
         </template>
-        <button v-else-if="running" type="button" class="secondary" disabled>Invio in corso…</button>
+        <p v-else-if="running" class="nx-progress">Invio in corso</p>
         <template v-else>
-          <button v-if="canRetry" type="button" class="secondary" @click="retry"><RotateCcw :size="16" aria-hidden="true" />Riprova</button>
-          <button type="button" class="primary" @click="emit('close')">Chiudi</button>
+          <button v-if="canRetry" type="button" class="nx-button solid" @click="retry">Riprova</button>
+          <button type="button" class="nx-button" :class="{ solid: !canRetry }" @click="emit('close')">Chiudi</button>
         </template>
       </footer>
     </div>

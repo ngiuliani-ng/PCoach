@@ -1,4 +1,4 @@
-// Pagina «Squadra» della nuova interfaccia (ADR 0091): una riga per atleta con la settimana conclusa, la forma, la gara
+// Pagina «Squadra» (ADR 0091): una riga per atleta con la settimana conclusa, la forma, la gara
 // e ciò che aspetta il coach. Un ordine solo per le righe, per le voci di un atleta e per il pulsante principale:
 //   1 ciò che è fermo e riguarda una seduta di oggi o domani; 2 i feedback, tutti insieme; 3 il resto, per data.
 // A pari livello prima la data più vicina, poi ciò che non funziona, poi il nome. Funzioni pure, provate in squad.test.ts.
@@ -14,7 +14,7 @@ import { daysSpan, returnToConfirm } from "./absenceChanges";
 import { neverHad, type SyncableWorkout } from "@shared/workouts/sync.ts";
 import { disciplineOfProblem, missingValues } from "@shared/workouts/icuDiff.ts";
 import { type FoundRace, type Race, type RaceRow, raceTasks, undecided } from "@shared/workouts/raceEvent.ts";
-import { formatDate } from "../constants";
+import { formatDate, fromTo } from "../constants";
 import { claudeErrorText } from "./claudeErrors";
 import { currentRequest, NO_ANSWER, type RequestRow } from "./planRequest";
 import { latestLoad } from "./loadChart";
@@ -317,7 +317,7 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
   const drafts = workouts.filter((w) => w.status === "draft" && !w.needs_review && w.planned_date <= addDaysISO(today, TODO_DRAFT_DAYS));
   if (drafts.length) {
     add({
-      key: "drafts", short: many(drafts.length, "1 bozza", "bozze"), text: many(drafts.length, "Una seduta in bozza", "sedute in bozza"), detail: `Dal ${formatDate(drafts[0].planned_date, false)}.`,
+      key: "drafts", short: many(drafts.length, "1 bozza", "bozze"), text: many(drafts.length, "Una seduta in bozza", "sedute in bozza"), detail: `${fromTo(drafts[0].planned_date, "Dal")}.`,
       verb: drafts.length === 1 ? "Approva la bozza" : "Approva le bozze", date: drafts[0].planned_date, to: page(a.id, "piano", { settimana: weekStartISO(drafts[0].planned_date) })
     });
   }
@@ -335,7 +335,7 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
   if (request) {
     const { row, state } = request;
     const place = page(a.id, "piano", { dialogo: PLAN_DIALOGS[row.kind] });
-    const span = `${row.weeks === 1 ? "Una settimana" : `${row.weeks} settimane`} dal ${formatDate(row.from_date, false)}`;
+    const span = `${row.weeks === 1 ? "Una settimana" : `${row.weeks} settimane`} ${fromTo(row.from_date, "dal")}`;
     if (state === "waiting") add({ key: "request", short: "Proposta in arrivo", text: "Proposta in preparazione", detail: `${span}.`, verb: "Guarda la richiesta", waiting: true, to: place });
     else if (state === "ready") add({ key: "request", short: "Proposta da leggere", text: "Proposta da leggere", detail: `${span}.`, verb: "Leggi la proposta", date: today, to: place });
     else if (state === "manual") add({ key: "request", short: "Risposta da incollare", text: "Risposta di Claude da incollare", detail: `${span}.`, verb: "Incolla la risposta", date: today, to: place });
@@ -389,24 +389,31 @@ function compareItems(x: SquadItem | undefined, y: SquadItem | undefined): numbe
   return (x?.rank ?? RANK.none) - (y?.rank ?? RANK.none) || (x?.date ?? LATER).localeCompare(y?.date ?? LATER) || Number(y?.broken ?? false) - Number(x?.broken ?? false);
 }
 
-/** «48», «domani», «oggi» alla prossima gara A; «B dom» nei sette giorni prima di una B che viene prima della A. */
+/** «48», «domani», «oggi» alla prossima gara A; «B dom» nei sette giorni prima di una B che viene prima della A. Senza una gara A
+ *  davanti conta la prossima, con la sua lettera: «B 32». */
 function raceOf(a: Athlete, today: string): SquadRow["race"] {
-  const next = (p: string, within = Infinity) => raceEvents(a.profile?.goals?.target_events)
-    .filter((r) => r.priority === p && r.date >= today && daysBetween(today, r.date) <= within).sort((x, y) => x.date.localeCompare(y.date))[0];
+  const next = (p: string | null, within = Infinity) => raceEvents(a.profile?.goals?.target_events)
+    .filter((r) => (!p || r.priority === p) && r.date >= today && daysBetween(today, r.date) <= within).sort((x, y) => x.date.localeCompare(y.date))[0];
   const near = (n: number) => (n === 0 ? "oggi" : n === 1 ? "domani" : null);
   const b = next("B", RACE_B_DAYS);
-  const main = next("A");
-  if (b && !(main && main.date <= b.date)) {
+  const a1 = next("A");
+  if (b && !(a1 && a1.date <= b.date)) {
     const label = `B ${near(daysBetween(today, b.date)) ?? weekdayName(b.date).slice(0, 3)}`;
     return { label, long: label };
   }
+  const main = a1 ?? next(null);
   if (!main) return null;
   const days = daysBetween(today, main.date);
-  return { label: near(days) ?? String(days), long: near(days) ?? `${days} g` };
+  const letter = main.priority === "A" ? "" : `${main.priority} `;
+  return { label: letter + (near(days) ?? days), long: letter + (near(days) ?? `${days} g`) };
 }
 
-/** «gara A fra 48 giorni», «gara A domani», «gara B dom». */
-export const raceText = (race: SquadRow["race"]): string => !race ? "" : /^\d+$/.test(race.label) ? `gara A fra ${race.label} giorni` : `gara ${race.label.startsWith("B ") ? "" : "A "}${race.label}`;
+/** «gara A fra 48 giorni», «gara A domani», «gara B dom», «gara B fra 32 giorni». */
+export function raceText(race: SquadRow["race"]): string {
+  if (!race) return "";
+  const [, letter = "A", when] = /^(?:([BC]) )?(.*)$/.exec(race.label)!;
+  return `gara ${letter} ${/^\d+$/.test(when) ? `fra ${when} giorni` : when}`;
+}
 
 /** Dove si torna ad allenarsi: due assenze attaccate contano come una. */
 function awayOf(a: Athlete, { off, today }: SquadInput): string | null {

@@ -4,7 +4,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
 import { ownState } from "./ownState";
 import { illState, reportRow, reportState, RUN, SWIM } from "./reportState";
-import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 type Any = Record<string, any>;
@@ -227,7 +226,6 @@ test.describe("l'atleta", () => {
 test.describe("il coach", () => {
   async function start(page: Page, s: MockState, url = "./#/") {
     await installMockBackend(page, s);
-    await withNextUi(page);
     await page.goto(url);
     return s;
   }
@@ -336,14 +334,5 @@ test.describe("il coach", () => {
     await expect(page.getByRole("heading", { name: "Come stava" })).toBeVisible();
     await expect(page.locator(".nx-other li", { hasText: "così così" })).toHaveCount(1);
     await expect(page.locator(".nx-other li", { hasText: ": male" })).toHaveCount(0);
-  });
-
-  test("nell'interfaccia di prima non cambia niente", async ({ page }) => {
-    await installMockBackend(page, reportState());
-    const asked: string[] = [];
-    page.on("request", (r) => { if (/athlete_reports|athlete_moods|session_reports/.test(r.url())) asked.push(r.url()); });
-    await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
-    await expect(page.getByRole("button", { name: "Sincronizza settimana" })).toBeVisible();
-    expect(asked).toEqual([]);
   });
 });

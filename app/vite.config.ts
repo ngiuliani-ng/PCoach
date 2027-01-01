@@ -66,8 +66,8 @@ export default defineConfig({
         name: 'PCoach',
         short_name: 'PCoach',
         description: 'Allenamenti, settimane e messaggi, fra il coach e i suoi atleti.',
-        theme_color: '#1C2025',
-        background_color: '#1C2025',
+        theme_color: '#16181B',
+        background_color: '#16181B',
         display: 'standalone',
         // Desktop Chromium (Edge/Chrome): barra del titolo disegnata dall'app, senza nome/icona di sistema.
         // `standalone` resta il fallback per i browser che non supportano la modalità.

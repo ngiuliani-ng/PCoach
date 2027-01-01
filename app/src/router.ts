@@ -5,9 +5,9 @@
 // darebbe 404.
 import { createRouter, createWebHashHistory, type RouteLocationNormalized, type Router } from "vue-router";
 import InvitePage from "./components/athlete/InvitePage.vue";
-import HomePage from "./components/shell/HomePage.vue";
 import AthleteEditor from "./components/domain/AthleteEditor.vue";
-import SettingsView from "./components/domain/SettingsView.vue";
+import SettingsPage from "./components/domain/SettingsPage.vue";
+import SquadPage from "./components/domain/SquadPage.vue";
 import { useAthletesStore } from "./stores/athletes";
 import { useSettingsStore } from "./stores/settings";
 import { useReviewsStore } from "./stores/reviews";
@@ -16,29 +16,26 @@ import { showResultToast } from "./composables/useToast";
 import { endLeaving, startLeaving } from "./composables/useLeaving";
 import { useZoneChange } from "./composables/useZoneChange";
 import { saveSettings } from "./composables/useSettingsSave";
-import { nextUi } from "./composables/useNextUi";
 import { fullName } from "./constants";
 
 export type AthleteTab = "panoramica" | "piano" | "feedback" | "profilo" | "anomalie";
 
 export const router = createRouter({
   history: createWebHashHistory(),
-  // Nuova interfaccia: una pagina nuova si apre dall'inizio, «indietro» torna dov'era. In quella di prima i link a una
-  // sezione portano da soli al loro punto.
+  // Una pagina nuova si apre dall'inizio, «indietro» torna dov'era.
   scrollBehavior(to, from, saved) {
-    if (!nextUi.value && !to.meta.own && !from.meta.own) return false;
     const samePage = to.name === from.name && to.params.id === from.params.id && (to.params.tab || "panoramica") === (from.params.tab || "panoramica");
     if (samePage && !opensOver(to, from)) return false;
     return saved ?? { top: 0 };
   },
   routes: [
-    { path: "/", name: "home", component: HomePage },
+    { path: "/", name: "home", component: SquadPage },
     // Le pagine dell'atleta (ADR 0102): le mostra AthleteApp, e per il coach App.vue torna alla Squadra.
-    { path: "/settimana", name: "own-week", component: HomePage, meta: { own: true } },
-    { path: "/gara", name: "own-race", component: HomePage, meta: { own: true } },
-    { path: "/messaggi", name: "own-messages", component: HomePage, meta: { own: true } },
-    { path: "/tu", name: "own-data", component: HomePage, meta: { own: true } },
-    { path: "/impostazioni", name: "settings", component: SettingsView },
+    { path: "/settimana", name: "own-week", component: SquadPage, meta: { own: true } },
+    { path: "/gara", name: "own-race", component: SquadPage, meta: { own: true } },
+    { path: "/messaggi", name: "own-messages", component: SquadPage, meta: { own: true } },
+    { path: "/tu", name: "own-data", component: SquadPage, meta: { own: true } },
+    { path: "/impostazioni", name: "settings", component: SettingsPage },
     { path: "/atleta/nuovo", name: "new-athlete", component: AthleteEditor },
     { path: "/atleta/:id/:tab(panoramica|piano|feedback|profilo|anomalie)?", name: "athlete", component: AthleteEditor },
     // Si apre anche senza essere entrati (App.vue): il codice vale una volta sola, e si consuma scegliendo la password (ADR 0101).
@@ -73,8 +70,8 @@ export async function confirmLeaveProfile(): Promise<boolean> {
   const choice = await choiceDialog(
     `Hai modifiche non salvate alla scheda di ${name}.`,
     [
-      { value: "discard", label: "Esci senza salvare", tone: "danger" },
-      { value: "save", label: "Salva e continua", tone: "primary" }
+      { value: "save", label: "Salva e continua" },
+      { value: "discard", label: "Esci senza salvare" }
     ],
     "Resta"
   );
@@ -100,7 +97,7 @@ async function confirmLeaveFeedbackText(): Promise<boolean> {
   if (!reviews.hasUnsavedText || (await reviews.flushAllTexts())) return true;
   const choice = await choiceDialog(
     "Le correzioni al testo del feedback non sono state salvate.",
-    [{ value: "discard", label: "Esci senza salvare", tone: "danger" }],
+    [{ value: "discard", label: "Esci senza salvare" }],
     "Resta"
   );
   if (choice !== "discard") return false;
@@ -115,8 +112,8 @@ export async function confirmLeaveSettings(): Promise<boolean> {
   const choice = await choiceDialog(
     "Hai modifiche non salvate nelle Impostazioni.",
     [
-      { value: "discard", label: "Esci senza salvare", tone: "danger" },
-      { value: "save", label: "Salva e continua", tone: "primary" }
+      { value: "save", label: "Salva e continua" },
+      { value: "discard", label: "Esci senza salvare" }
     ],
     "Resta"
   );
@@ -135,7 +132,7 @@ export async function confirmLeaveSettings(): Promise<boolean> {
 
 export function installNavigationGuards(r: Router) {
   r.beforeEach(async (to, from) => {
-    // Il feedback aveva una sezione nella Panoramica: un link salvato prima (?feedback=ID) apre la tab Feedback (ADR 0046).
+    // Il feedback aveva una sezione nella Panoramica: un link salvato prima (?feedback=ID) apre il Feedback (ADR 0046).
     if (to.name === "athlete" && (!to.params.tab || to.params.tab === "panoramica") && typeof to.query.feedback === "string") {
       return { name: "athlete", params: { ...to.params, tab: "feedback" }, query: to.query, replace: true };
     }

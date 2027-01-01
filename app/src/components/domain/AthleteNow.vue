@@ -6,7 +6,7 @@ import { useRoute } from "vue-router";
 import { Info } from "lucide-vue-next";
 import { bodyChanges } from "../../domain/feedbackText";
 import { raceText, weekSpan } from "../../domain/squad";
-import { formatDate, formatSigned } from "../../constants";
+import { formatSigned, fromTo } from "../../constants";
 import { useWeekResults } from "../../composables/useWeekResults";
 import { useToday } from "../../composables/useToday";
 import { limitText, limitWhen } from "../../domain/absenceChanges";
@@ -57,7 +57,7 @@ const shown = computed(() => !!(low.value || week.value || row.value?.form || ra
     <span v-if="low"><b>{{ low }}</b></span>
     <span v-if="week"><span class="nx-gray">{{ weekSpan(start, true) }}</span> <b>{{ week }}</b></span>
     <span v-if="harder"><b>{{ harder === 1 ? "1 facile più dura" : `${harder} facili più dure` }}</b></span>
-    <span v-if="row?.form">forma <b>{{ formatSigned(row.form.value) }}</b><span v-if="row.form.since" class="nx-gray"> al {{ formatDate(row.form.since, false) }}</span></span>
+    <span v-if="row?.form">forma <b>{{ formatSigned(row.form.value) }}</b><span v-if="row.form.since" class="nx-gray">{{ ` ${fromTo(row.form.since, "al")}` }}</span></span>
     <span v-for="b in body" :key="b.name">{{ b.name }} <b>{{ b.change }}</b></span>
     <span v-if="race"><b>{{ race }}</b></span>
     <span v-if="off"><b>{{ off }}</b><span v-if="offMore" class="nx-gray"> +{{ offMore }}</span></span>

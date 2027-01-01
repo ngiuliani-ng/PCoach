@@ -5,13 +5,12 @@ import { watch } from "vue";
 import { useAthletesStore } from "../stores/athletes";
 import { useReportsStore } from "../stores/reports";
 import { useWorkoutsStore } from "../stores/workouts";
-import { nextUi } from "./useNextUi";
 
 export function useSettleReports() {
   const reports = useReportsStore();
   const workouts = useWorkoutsStore();
   const current = () => useAthletesStore().currentId;
   // `readAt` cambia a ogni lettura delle segnalazioni: cio' che non e' riuscito si riprova allora.
-  watch(() => [nextUi.value && !workouts.loading && reports.isStale(current()), reports.readAt] as const, ([stale]) => { if (stale) void workouts.refreshQuietly(); }, { immediate: true });
-  watch(() => [nextUi.value ? reports.ready(current()).map((x) => x.report.id).join() : "", reports.readAt] as const, ([ids]) => { if (ids) void reports.settle(current()); }, { immediate: true });
+  watch(() => [!workouts.loading && reports.isStale(current()), reports.readAt] as const, ([stale]) => { if (stale) void workouts.refreshQuietly(); }, { immediate: true });
+  watch(() => [reports.ready(current()).map((x) => x.report.id).join(), reports.readAt] as const, ([ids]) => { if (ids) void reports.settle(current()); }, { immediate: true });
 }

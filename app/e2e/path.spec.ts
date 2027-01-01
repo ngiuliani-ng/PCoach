@@ -1,9 +1,8 @@
-// Nuova interfaccia: Feedback, Percorso, Storico e le pagine di un atleta nella testata (ADR 0093).
+// Feedback, Percorso, Storico e le pagine di un atleta nella testata (ADR 0093).
 import { CONSENT_VERSION } from "../../supabase/functions/_shared/access/invite.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, installMockBackend, type MockState } from "./mockBackend";
 import { onMonday, seasonState } from "./seasonState";
-import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -21,7 +20,6 @@ const saved = (page: Page) => page.evaluate(() => new Promise((r) => setTimeout(
 async function open(page: Page, url: string, change?: (s: MockState) => void) {
   const s = seasonState();
   change?.(s);
-  await withNextUi(page);
   await page.addInitScript(() => {
     const w = window as unknown as { copied: string[]; copyFails?: boolean };
     w.copied = [];
@@ -154,14 +152,14 @@ test("RPE aggiunto e seduta segnata dalla riga: i numeri cambiano e il messaggio
   const s = await open(page, "feedback");
   await rowOf(page, "Tecnica in vasca").getByRole("button", { name: /Aggiungi RPE/ }).click();
   const ask = page.getByRole("dialog");
-  await ask.getByRole("slider").fill("3");
+  await ask.getByRole("radio", { name: /^3,/ }).check({ force: true });
   await ask.getByRole("button", { name: "Salva su Intervals.icu" }).click();
   await expect(ask).toHaveCount(0);
   expect(s.rpeCalls).toHaveLength(1);
   await expect(box(page).getByRole("note")).toContainText("Una seduta è cambiata dopo il messaggio");
   await expect(page.getByText("3 come previsto")).toBeVisible();
   await rowOf(page, "Bici facile sui colli").getByRole("button", { name: /Segna come svolta/ }).click();
-  await page.getByRole("dialog").getByRole("slider").fill("4");
+  await page.getByRole("dialog").getByRole("radio", { name: /^4,/ }).check({ force: true });
   await page.getByRole("dialog").getByRole("button", { name: "Segna come svolta" }).click();
   await expect(page.locator(".nx-week-sum")).toContainText("5 di 7 svolte, 2 in parte");
 });

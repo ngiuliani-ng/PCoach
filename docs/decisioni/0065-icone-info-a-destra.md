@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare la posizione dell'icona Info nell'intestazione di una sezione.
 
-**Stato**: attiva. Supera il punto 3 di [0064](0064-info-testi-brevi-e-icone-accanto-al-titolo.md) e il punto 4 di [0059](0059-feedback-un-livello-di-card.md).
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md). Supera il punto 3 di [0064](0064-info-testi-brevi-e-icone-accanto-al-titolo.md) e il punto 4 di [0059](0059-feedback-un-livello-di-card.md).
 
 ## Contesto
 

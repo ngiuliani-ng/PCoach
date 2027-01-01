@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// Cornice della nuova interfaccia (ADR 0091): in alto dove si è e, a destra, un solo pulsante principale; sul telefono il
-// pulsante e le viste stanno in basso, sotto il pollice. Le pagine non ancora rifatte vi mettono dentro «Salva» e lo
-// stato del salvataggio (#shell-actions, #shell-status).
+// Cornice dell'app per il coach (ADR 0091): in alto dove si è e, a destra, un solo pulsante principale; sul telefono il
+// pulsante e le viste stanno in basso, sotto il pollice. Le pagine con modifiche da salvare vi mettono «Salva» e
+// lo stato del salvataggio (#shell-actions, #shell-status).
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { CalendarDays, ChevronDown, ChevronLeft, CircleAlert, Flag, Settings2, TriangleAlert, UserPlus, UserRound } from "lucide-vue-next";
@@ -71,7 +71,7 @@ const nothingToDo = computed(() => isSquad.value && todo.loaded && !todo.error &
 const hasBar = computed(() => dirty.value || pageHasAction.value || !!action.value || nothingToDo.value);
 
 // ---------- Dati sempre aggiornati ----------
-// «Da fare» si legge all'accesso e a ogni cambio di pagina (App.vue). Accendendo l'interruttore manca la settimana conclusa.
+// «Da fare» si legge all'accesso e a ogni cambio di pagina (App.vue).
 onMounted(() => { if (todo.loaded && !todo.lastWeek) void todo.refresh(); });
 // Ciò che il coach sistema in una pagina sparisce dal pulsante senza cambiare pagina: un'approvazione di dieci sedute
 // si rilegge una volta sola, alla fine.
@@ -116,8 +116,8 @@ const sameTab = (id: string) => ({ name: "athlete", params: { id, tab: route.par
             <template #trigger><span>{{ athleteName }}</span><ChevronDown :size="16" aria-hidden="true" /></template>
             <RouterLink v-for="a in athletes.sortedList" :key="a.id" :to="sameTab(a.id)" :aria-current="a.id === athleteId ? 'true' : undefined">{{ a.name }}</RouterLink>
             <hr />
-            <RouterLink :to="{ name: 'new-athlete' }"><UserPlus :size="20" aria-hidden="true" />Nuovo atleta</RouterLink>
-            <RouterLink :to="{ name: 'settings' }"><Settings2 :size="20" aria-hidden="true" />Impostazioni</RouterLink>
+            <RouterLink :to="{ name: 'new-athlete' }">Nuovo atleta</RouterLink>
+            <RouterLink :to="{ name: 'settings' }">Impostazioni</RouterLink>
           </PopMenu>
         </div>
         <div v-if="hasViews" class="nx-views" role="group" aria-label="Atleti mostrati">

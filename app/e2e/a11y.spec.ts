@@ -5,9 +5,8 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { createState, installMockBackend } from "./mockBackend";
-import { ALL_SCREENS } from "./screens";
+import { SCREENS } from "./screens";
 import { onMonday } from "./seasonState";
-import { withNextUi } from "./squadState";
 
 // Ogni schermata ha la sua pagina e il suo backend finto: si provano insieme.
 test.describe.configure({ mode: "parallel" });
@@ -17,13 +16,12 @@ const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 for (const scheme of ["light", "dark"] as const) {
   test.describe(`axe, tema ${scheme === "light" ? "chiaro" : "scuro"}`, () => {
     test.use({ colorScheme: scheme });
-    for (const screen of ALL_SCREENS) {
+    for (const screen of SCREENS) {
       test(screen.name, async ({ page }) => {
         const state = createState();
         screen.state?.(state);
         await installMockBackend(page, state);
         if (screen.monday) await onMonday(page);
-        if (screen.next) await withNextUi(page);
         if (screen.noSession) await page.addInitScript(() => localStorage.clear());
         await page.goto(screen.url(state));
         await expect(page.locator("h1").first()).toBeVisible();

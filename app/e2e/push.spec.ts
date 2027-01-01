@@ -4,7 +4,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
 import { ownState } from "./ownState";
-import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 type Any = Record<string, any>;
@@ -16,7 +15,6 @@ async function start(page: Page, o: { permission?: "granted" | "denied" | "close
   const s = createState();
   o.change?.(s);
   await installMockBackend(page, s);
-  await withNextUi(page);
   const permission = o.permission ?? "granted";
   // Chi le ha accese qui la volta prima.
   if (o.of) await page.addInitScript((of) => { if (!sessionStorage.getItem("gia-di")) { localStorage.setItem("pcoach-notifiche-di", of); sessionStorage.setItem("gia-di", "1"); } }, o.of);

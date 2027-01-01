@@ -17,13 +17,6 @@ export function computeConnectionStatus(
   return "online";
 }
 
-export const CONNECTION_STATUS_LABELS: Record<ConnectionStatus, string> = {
-  unconfigured: "Unconfigured",
-  offline: "Offline",
-  error: "Error",
-  online: "Online"
-};
-
 const HEALTH_CHECK_INTERVAL_MS = 30000;
 const HEALTH_CHECK_TIMEOUT_MS = 5000;
 

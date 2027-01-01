@@ -4,7 +4,6 @@ import { nextTick } from "vue";
 vi.mock("../services/supabase", async () => (await import("./fakeDb")).fakeSupabase);
 const { showToast } = vi.hoisted(() => ({ showToast: vi.fn() }));
 vi.mock("../composables/useToast", () => ({ showToast }));
-vi.mock("../composables/useNextUi", () => ({ nextUi: { value: true } }));
 import { ownCard } from "@shared/access/proposals.ts";
 import { db } from "./fakeDb";
 import { useSettleProposals } from "../composables/useSettleProposals";

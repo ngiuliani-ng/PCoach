@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare l'elenco delle rilevazioni in Profilo › Soglie e zone.
 
-**Stato**: attiva.
+**Stato**: attiva. Nella Scheda non c'è il badge «Attuale»: la rilevazione che vale si legge da sola e le precedenti stanno sotto «Prima» ([0106](0106-una-sola-interfaccia.md)).
 
 ## Contesto
 

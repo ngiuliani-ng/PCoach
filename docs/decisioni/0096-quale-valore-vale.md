@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare come si confrontano soglie e zone con Intervals.icu, che cosa ferma l'invio di una seduta o il giudizio del feedback, la scrittura delle impostazioni sull'account dell'atleta, o l'FTP sui rulli.
 
-**Stato**: attiva. Supera di [0029](0029-zone-allineate-con-intervals.md) i punti 6 (le azioni sul server) e 7, e il confronto del solo numero di zone; di [0030](0030-soglie-allineate-e-stima-della-durata.md) i punti 4 e 5 per il feedback, il verso unico del punto 2 e il punto 7; di [0033](0033-zone-e-soglie-bloccano-l-invio.md) il punto 2; di [0063](0063-sweet-spot-come-target-della-bici.md) l'azione propria per la SS. «Quale vale?», l'effetto prima di salvare e le conferme dell'invio valgono con «Nuova interfaccia» accesa ([0091](0091-nuova-interfaccia-squadra.md)); le regole valgono sempre.
+**Stato**: attiva. Supera di [0029](0029-zone-allineate-con-intervals.md) i punti 6 (le azioni sul server) e 7, e il confronto del solo numero di zone; di [0030](0030-soglie-allineate-e-stima-della-durata.md) i punti 4 e 5 per il feedback, il verso unico del punto 2 e il punto 7; di [0033](0033-zone-e-soglie-bloccano-l-invio.md) il punto 2; di [0063](0063-sweet-spot-come-target-della-bici.md) l'azione propria per la SS.
 
 ## Contesto
 

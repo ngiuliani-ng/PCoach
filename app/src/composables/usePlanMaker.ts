@@ -1,8 +1,7 @@
 // La logica di «Genera», «Prosegui» e «Ripianifica» (ADR 0017, 0018, 0094), senza schermo: scelte, richiesta a Claude,
-// proposta, ritocchi, applicazione e invio. La usano il dialogo dell'interfaccia di prima e la pagina di quella nuova.
-// Nulla cambia nel piano finche' il coach non applica.
-// Con `next`: le scelte restano nella scheda del browser anche uscendo, la richiesta continua a pagina chiusa, la
-// proposta si puo' ritoccare seduta per seduta e resta li' finche' non ne arriva un'altra.
+// proposta, ritocchi, applicazione e invio. Nulla cambia nel piano finche' il coach non applica. Le scelte restano nella
+// scheda del browser anche uscendo, la richiesta continua a pagina chiusa, la proposta si puo' ritoccare seduta per seduta
+// e resta li' finche' non ne arriva un'altra.
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch, type UnwrapNestedRefs } from "vue";
 import { timeOn } from "@shared/workouts/absences.ts";
 import { DAY_KEYS, dayKey, daysBetween, weekStartISO } from "@shared/workouts/calendar.ts";
@@ -15,11 +14,10 @@ import { addDaysISO, DEFAULT_PLAN_PREFERENCES, formatDate, todayISO, fromTo } fr
 import { measuresOf } from "@shared/workouts/measures.ts";
 import { zoneLimits } from "../domain/athlete";
 import { poolOf } from "@shared/workouts/pool.ts";
-import { nextUi } from "./useNextUi";
 import { absencePlan, NO_ABSENCES } from "../domain/absencePlan";
 import { rulesByDay } from "../domain/availability";
 import { claudeErrorText } from "../domain/claudeErrors";
-import { alignProposal, capNotes, earlierInWeek, emptyTargets, hasLong, hasMinutes, impossibleMinutes, leftInWeek, minutesForPrompt, proposeLevel, runsBefore, storedMinutes, type LevelProposal, type MinutesTargets } from "../domain/minutesPlan";
+import { alignProposal, earlierInWeek, emptyTargets, hasLong, hasMinutes, impossibleMinutes, leftInWeek, minutesForPrompt, proposeLevel, runsBefore, storedMinutes, type LevelProposal, type MinutesTargets } from "../domain/minutesPlan";
 import { currentRequest, discardText, lastDiscard, noteAfterDiscard, NO_ANSWER, type DiscardReason } from "../domain/planRequest";
 import { keptWith } from "../domain/planView";
 import { continueFromDate, cycleAnchor, MAX_PLAN_WEEKS, parseLoadPattern, periodEnd, planWeeks, raceEvents, replanPeriod, restartChanges } from "../domain/planWeeks";
@@ -59,17 +57,13 @@ export interface PlanMakerInput {
   kind: GenerationKind;
   /** Primo giorno di «Ripianifica» indicato da un link (ADR 0088). */
   from?: string | null;
-  /** Nuova interfaccia. */
-  next?: boolean;
   /** Il piano e' cambiato: si va alla sua prima settimana. */
   onApplied: (fromDate: string) => void;
-  onClose: () => void;
 }
 
 export const dayLabel = (date: string) => new Intl.DateTimeFormat("it-IT", { weekday: "long" }).format(new Date(date + "T12:00:00"));
 
 export function usePlanMaker(input: PlanMakerInput) {
-  const next = !!input.next;
   const store = useWorkoutsStore();
   const athletes = useAthletesStore();
   const settings = useSettingsStore();
@@ -124,17 +118,14 @@ export function usePlanMaker(input: PlanMakerInput) {
   const failure = ref("");
   /** C'e' una proposta da leggere mentre il coach cambia le scelte. */
   const waiting = ref(false);
-  function fail(message: string) {
-    failure.value = message;
-    if (!next) showToast(message, "error");
-  }
+  function fail(message: string) { failure.value = message; }
 
   const endDate = computed(() => periodEnd(fromDate.value, weeks.value));
   const candidates = computed(() => (fromDate.value ? regenerationCandidates(store.workouts, fromDate.value, weeks.value) : []));
   const after = computed(() => (fromDate.value ? workoutsAfterPeriod(store.workouts, fromDate.value, weeks.value) : []));
   const isKept = (w: (typeof candidates.value)[number]) => isForcedKeep(w) || (keep.value[w.id] ?? defaultKeep(w));
   /** Con «Solo i minuti» e «Solo la qualità» resta ferma una seduta svolta, bloccata o che il coach ha scelto di tenere. */
-  const isStill = (w: (typeof candidates.value)[number]) => (scoped.value === "all" ? isKept(w) : isForcedKeep(w) || w.locked || (next && !!keep.value[w.id]));
+  const isStill = (w: (typeof candidates.value)[number]) => (scoped.value === "all" ? isKept(w) : isForcedKeep(w) || w.locked || !!keep.value[w.id]);
   const keptIds = computed(() => candidates.value.filter(isKept).map((w) => w.id));
   const keptWorkouts = computed(() => candidates.value.filter((w) => keptIds.value.includes(w.id)));
   /** Sedute di adesso che restano applicando: quelle da tenere e quelle rimesse leggendo la proposta. */
@@ -212,14 +203,13 @@ export function usePlanMaker(input: PlanMakerInput) {
     if (!complete) return;
     await Promise.all([loadRecentWeeks(), loadHistory()]);
     if (!levelEdited.value) applyLevel();
-    if (next && step.value === "params") {
+    if (step.value === "params") {
       // Dopo una richiesta non riuscita le scelte sono le sue: «Ricomincia da capo» torna a quelle proposte.
       startDraft.value = levelEdited.value ? "" : draft.value;
       restoreChoices();
       if (!levelEdited.value) applyLevel();
     }
     initialized.value = true;
-    initialChoices.value = choices.value;
     if (step.value === "generating" && resumed.value) void waitAnswer(resumed.value);
   };
 
@@ -244,7 +234,7 @@ export function usePlanMaker(input: PlanMakerInput) {
   /** Le sedute tenute da una richiesta. Con la sola qualita' le facili non erano una scelta: si ricordano solo quelle di qualita' lasciate com'erano. */
   function keepOnly(kept: Set<string>) {
     const asked = new Set(requested.value.map((x) => x.id));
-    keep.value = next && scoped.value === "quality"
+    keep.value = scoped.value === "quality"
       ? Object.fromEntries(qualityToRewrite(candidates.value).filter((w) => !asked.has(w.id)).map((w) => [w.id, true]))
       : Object.fromEntries(candidates.value.map((w) => [w.id, kept.has(w.id)]));
   }
@@ -269,11 +259,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     // sedute dei giorni trascorsi senza attivita' registrata.
     for (const old of found.open.filter((r) => answered(r) && r.from_date < today)) {
       await store.discardGeneration(old.id);
-      showToast(`La proposta del ${formatDate(old.created_at.slice(0, 10))} partiva dal ${formatDate(old.from_date, false)}, una data già passata: è stata scartata.`);
-    }
-    if (!next) {
-      const pending = found.open.find((r) => answered(r) && r.from_date >= today);
-      return pending ? openProposal(pending) : true;
+      showToast(`La proposta ${fromTo(old.created_at.slice(0, 10), "del", true)} partiva ${fromTo(old.from_date, "dal")}, una data già passata: è stata scartata.`);
     }
     const full = new Map(found.open.map((r) => [r.id, r]));
     const now = currentRequest(found.recent.map((r) => ({ ...r, answered: full.has(r.id) && answered(full.get(r.id)!) })), today, Date.now());
@@ -322,15 +308,14 @@ export function usePlanMaker(input: PlanMakerInput) {
   /** Le sedute scelte restano scelte: chi esce dal periodo non conta, chi ci rientra e' ancora spuntata (ADR 0088). */
   function setFromDate(value: string) {
     fromDate.value = value < todayISO() ? todayISO() : value;
-    if (next) planOver.value = false;
+    planOver.value = false;
   }
 
   // Scale di passo dell'atleta: durata degli step a distanza come Intervals.icu (ADR 0030).
   const pace = computed(() => athletes.paceContexts[id] ?? null);
   const limits = computed(() => zoneLimits(profile.value));
   const measures = computed(() => measuresOf(profile.value.physiological_thresholds));
-  /** Con l'interfaccia di prima la vasca non si puo' scegliere: li' non si controlla. */
-  const pool = computed(() => (nextUi.value ? poolOf(profile.value.physiological_thresholds) : null));
+  const pool = computed(() => poolOf(profile.value.physiological_thresholds));
   /** Assenze e limiti (ADR 0097): nel calendario per Claude, nei controlli e nei minuti. */
   const off = computed(() => useAbsencesStore().offOf(id));
   const progression = computed(() => loadProgressionOf(profile.value.methodology_preferences));
@@ -431,15 +416,15 @@ export function usePlanMaker(input: PlanMakerInput) {
     progression: progression.value, afterRaceA: followsRaceA(planned.value, races.value), today: todayISO(), pace: pace.value,
     absent: targets.goOn ? { ...absent.value, pauses: [] } : absent.value
   }));
-  /** Nella nuova interfaccia le celle fissate dal coach restano: sono sue, qualunque periodo guardi. */
+  /** Le celle fissate dal coach restano: sono sue, qualunque periodo guardi. */
   function applyLevel() {
     const { own, comebackOwn, goOn } = targets;
     // Dopo una pausa il rientro si accende da solo, finche' il coach non decide lui.
-    const comeback = next && !comebackOwn ? absent.value.prudent : targets.comeback;
-    Object.assign(targets, { ...emptyTargets(), comeback, comebackOwn, goOn }, copyOf(level.value.targets), next ? { own } : {});
+    const comeback = !comebackOwn ? absent.value.prudent : targets.comeback;
+    Object.assign(targets, { ...emptyTargets(), comeback, comebackOwn, goOn }, copyOf(level.value.targets), { own });
   }
   // Cambiando periodo puo' non esserci piu' un rientro: il segno che ha messo PCoach segue, quello del coach resta.
-  watch(() => absent.value.prudent, (on) => { if (next && initialized.value && !targets.comebackOwn && step.value === "params") targets.comeback = on; });
+  watch(() => absent.value.prudent, (on) => { if (initialized.value && !targets.comebackOwn && step.value === "params") targets.comeback = on; });
   watch([fromDate, weeks, restart, kind, () => targets.goOn, () => offStore.loaded], () => { if (initialized.value && !levelEdited.value && step.value === "params") applyLevel(); });
   const tableOf = (list: typeof planned.value, own = targets.own) => buildMinutes({
     weeks: list, level: targets.level, lastLoad: level.value.lastLoad,
@@ -461,10 +446,6 @@ export function usePlanMaker(input: PlanMakerInput) {
   const minutesOn = computed(() => hasMinutes(targets) && minutesTable.value.some((w) => Object.keys(w.cells).length));
   const plannedMinutes = computed(() => (minutesOn.value ? new Map(minutesTable.value.map((w) => [w.weekStart, Object.values(w.cells).reduce((t, c) => t + c.total, 0)])) : null));
   const runsKnown = computed(() => runs.value.some((r) => daysBetween(r.date, weekStartISO(fromDate.value)) <= 30));
-  const minutesNotes = computed(() => [
-    ...(levelEdited.value ? [] : level.value.notes),
-    ...capNotes(minutesTable.value, runsKnown.value, !!targets.level.running)
-  ]);
   const minutesIssues = computed(() => (minutesOn.value
     ? impossibleMinutes(targets, planned.value, minutesTable.value, (d) => activeDays.value.filter((i) => i !== targets.longDay[d]).map((i) => dayRules.value[DAY_KEYS[i]]?.maxMinutes ?? 24 * 60))
     : []));
@@ -511,7 +492,7 @@ export function usePlanMaker(input: PlanMakerInput) {
 
   // ---------- Solo i minuti, solo la qualita' (ADR 0081) ----------
   /** Con «Solo la qualità» si puo' tenerne qualcuna com'e'. */
-  const rewritable = computed(() => qualityToRewrite(candidates.value).filter((w) => !next || !keep.value[w.id]));
+  const rewritable = computed(() => qualityToRewrite(candidates.value).filter((w) => !keep.value[w.id]));
   /** Sedute da svolgere nel giorno di una gara: i soli minuti non le tolgono. */
   const raceDay = computed(() => (scoped.value === "minutes" ? onRaceDay(candidates.value.filter((w) => !isStill(w)), races.value) : []));
   /** Sedute cambiate sul posto; null con il piano intero. Si ricalcola a ogni modifica dei minuti. */
@@ -568,8 +549,7 @@ export function usePlanMaker(input: PlanMakerInput) {
       ?? (others ? methodIssue(model, sharesOf(inLoads.filter((w) => w.discipline === race)), loads, races.value, WHERE[race]) : null);
     return text ? { week: loads[0]?.weekStart ?? null, text } : null;
   });
-  const warnings = computed(() => [...(proposal.value?.warnings ?? updates.value?.warnings ?? []), ...(methodNote.value ? [methodNote.value.text] : [])]);
-  /** Gli stessi avvisi con la settimana di cui parlano; quelli di una seduta stanno sulla seduta. */
+  /** Gli avvisi con la settimana di cui parlano; quelli di una seduta stanno sulla seduta. */
   const notes = computed<PlanNote[]>(() => [...(proposal.value?.notes ?? updates.value?.notes ?? []), ...(methodNote.value ? [methodNote.value] : [])]);
 
   /** Minuti da Z4 in su, settimana per settimana, prima e dopo: il lavoro duro di tutte le discipline insieme. */
@@ -586,7 +566,6 @@ export function usePlanMaker(input: PlanMakerInput) {
     const n = race ? Math.floor(daysBetween(todayISO(), race.date) / 7) : 0;
     return `Intensità del periodo: ${intensityText(shares)}.${race ? ` «${race.name}» ${n < 1 ? "è fra meno di una settimana" : `fra ${n} ${n === 1 ? "settimana" : "settimane"}`}.` : ""}`;
   });
-  const periodText = computed(() => (fromDate.value ? `${weeks.value} ${weeks.value === 1 ? "settimana" : "settimane"}, ${fromTo(fromDate.value, "dal")} ${fromTo(endDate.value, "al")}` : ""));
 
   // ---------- Richiesta a Claude ----------
   const canGenerate = computed(() => (scoped.value === "minutes" ? minutesOn.value && !raceDay.value.length && candidates.value.some((w) => !isStill(w)) : scoped.value === "quality" ? rewritable.value.length > 0 : true));
@@ -628,7 +607,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     const preferences = settings.settings.plan_generation_prompt_template;
     const common = { ...choicesNow, reviews: await useReviewsStore().analysesBefore(id, row.fromDate, REVIEW_WEEKS) };
     // Uscendo la richiesta parte lo stesso; a mano no, perche' va copiata da qui.
-    if (!alive && (manual || !next)) return;
+    if (!alive && manual) return;
     const prompt = rewrite.length
       ? buildQualityPrompt(profile.value, { ...common, rewrite, others: kept }, preferences)
       : buildPlanPrompt(profile.value, { ...common, fixed: kept, minutes }, preferences);
@@ -645,10 +624,6 @@ export function usePlanMaker(input: PlanMakerInput) {
 
     if (manual) {
       promptText.value = promptAsText(prompt);
-      if (!next) {
-        const copied = await copyToClipboardFallback(promptText.value);
-        showToast(copied ? "Claude non è configurato: prompt copiato negli appunti. Incolla qui la risposta." : "Claude non è configurato: copia il prompt qui sotto e incolla la risposta.");
-      }
       step.value = "paste";
       return;
     }
@@ -664,19 +639,13 @@ export function usePlanMaker(input: PlanMakerInput) {
   }
   const waitAnswer = async (row: GenerationRecord) => receive(row.id, await requests.wait(row.id, Date.parse(row.created_at)));
 
-  async function copyPrompt(): Promise<boolean> {
-    const ok = await copyToClipboardFallback(promptText.value);
-    if (next) return ok;
-    if (ok) showToast("Prompt copiato negli appunti.");
-    else showToast("Copia non riuscita: seleziona il testo e copialo a mano.", "error");
-    return ok;
-  }
+  const copyPrompt = () => copyToClipboardFallback(promptText.value);
 
   /** `checked`: le sedute cambiate dopo la richiesta sono gia' state riconosciute. */
   async function handleResponse(text: string, truncated = false, checked = false) {
     const generation = generationId.value!;
     // Mentre Claude scriveva il coach puo' aver bloccato, aggiunto o spostato sedute da un'altra pagina.
-    if (next && resumed.value && !checked) {
+    if (resumed.value && !checked) {
       const changes = await store.changesSince(id, resumed.value.created_at);
       if (generationId.value !== generation) return;
       // Cronologia non letta: «Riprova» rilegge la richiesta, e la risposta e' nella sua riga o ancora nel riquadro.
@@ -689,7 +658,7 @@ export function usePlanMaker(input: PlanMakerInput) {
       : parseProposal(raw, parseOptions(fromDate.value, weeks.value));
     if (!parsed || "error" in parsed) {
       // Una risposta incollata male si incolla di nuovo: la richiesta resta aperta.
-      if (next && step.value === "paste") { failure.value = "La risposta non si legge: copiala tutta, comprese le parentesi."; return; }
+      if (step.value === "paste") { failure.value = "La risposta non si legge: copiala tutta, comprese le parentesi."; return; }
       await store.saveGenerationResult(generation, { raw_response: text, status: "failed", error: parsed ? parsed.error : "JSON non valido" });
       await toChoices();
       return fail(parsed ? parsed.error : truncated
@@ -700,7 +669,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     // Quella nuova prende il posto delle altre: non devono ricomparire dopo.
     await store.closeOlderGenerations(id, generation);
     if (generationId.value !== generation) return;
-    if (next) forgetChoices(id, input.kind);
+    forgetChoices(id, input.kind);
     delete requests.pasted[generation];
     failure.value = "";
     waiting.value = false;
@@ -717,7 +686,7 @@ export function usePlanMaker(input: PlanMakerInput) {
   async function send(approve: () => string[], remove: string[] = []) {
     if (store.loadError) await store.reload();
     if (store.loadError) {
-      showToast("Il piano è applicato, ma non riesco a rileggere le sedute: non è partito nulla. Invia dal Piano.", "error");
+      showToast("Il piano è applicato, ma non riesco a rileggere le sedute: non è partito nulla. Invia dalla Settimana.", "error");
       return input.onApplied(fromDate.value);
     }
     step.value = "sending";
@@ -733,7 +702,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     saveTimer = undefined;
     const generation = generationId.value;
     // Il motivo dello scarto di prima serviva a Claude: nello Storico direbbe che il piano vecchio e' finito per quello.
-    await store.saveGenerationResult(generation, { targets: targetsToSave(), ...(next ? { reason: noteAfterDiscard(reason.value.trim(), null) } : {}) });
+    await store.saveGenerationResult(generation, { targets: targetsToSave(), reason: noteAfterDiscard(reason.value.trim(), null) });
     const payload = buildApplyPayload({
       generationId: generation, athleteId: id, fromDate: fromDate.value,
       weeks: weeks.value, proposal: proposal.value, diff: diff.value, after: after.value, plans: store.plans
@@ -743,9 +712,8 @@ export function usePlanMaker(input: PlanMakerInput) {
     if (!result.ok) {
       const stale = result.message.includes("ricalcola");
       // Le sedute sono cambiate da un'altra parte: la proposta si rilegge contro quelle di adesso.
-      if (next && stale) await backToProposal();
-      fail(next && stale ? "Nel frattempo le sedute sono cambiate: ricontrolla. Il piano è ancora com'era." : result.message);
-      if (!next && stale) step.value = "params";
+      if (stale) await backToProposal();
+      fail(stale ? "Nel frattempo le sedute sono cambiate: ricontrolla. Il piano è ancora com'era." : result.message);
       return;
     }
     done();
@@ -773,7 +741,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     done();
     if (andSend) return send(() => changedIds);
     const n = result.value;
-    showToast(!n ? "Minuti delle settimane aggiornati: nessuna seduta è cambiata." : `${n === 1 ? "Una seduta aggiornata" : `${n} sedute aggiornate`}. Quelle già su Intervals.icu si inviano di nuovo dal Piano.`);
+    showToast(!n ? "Minuti delle settimane aggiornati: nessuna seduta è cambiata." : `${n === 1 ? "Una seduta aggiornata" : `${n} sedute aggiornate`}. Quelle già su Intervals.icu si inviano di nuovo dalla Settimana.`);
     input.onApplied(fromDate.value);
   }
   function done() {
@@ -799,7 +767,6 @@ export function usePlanMaker(input: PlanMakerInput) {
     generationId.value = null;
     waiting.value = false;
     step.value = "params";
-    if (!next) return;
     const older = (await store.generations(id))?.open.find((r) => (r.proposal || r.raw_response) && r.from_date >= todayISO());
     if (older && !generationId.value) { generationId.value = older.id; waiting.value = true; }
   }
@@ -836,7 +803,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     if (scoped.value === "minutes") return toChoices();
     if (!(await drop(discardText(why)))) return;
     // Le scelte gia' cambiate dopo averla letta valgono piu' di quelle con cui era stata chiesta.
-    if (next) restoreChoices();
+    restoreChoices();
     reason.value = noteAfterDiscard(reason.value, discardText(why));
     showToast("Proposta scartata.");
     step.value = "params";
@@ -848,40 +815,24 @@ export function usePlanMaker(input: PlanMakerInput) {
     await toChoices();
   }
 
-  // Minuti, nota e sedute scelte sono lavoro del coach. Si confrontano con quelle dell'apertura: una spunta messa e
-  // tolta, o una proposta ripresa e scartata, non contano.
-  const choices = computed(() => JSON.stringify([
-    levelEdited.value ? [targets.level, targets.sessions, targets.longDay] : null, targets.own, targets.comeback, reason.value.trim(),
-    candidates.value.filter((w) => !isForcedKeep(w) && isKept(w) !== defaultKeep(w)).map((w) => w.id)
-  ]));
-  const initialChoices = ref<string | null>(null);
-  /** Chiudendo si perderebbe qualcosa: solo nell'interfaccia di prima, dove le scelte non si ritrovano. */
-  const edited = computed(() => {
-    const changed = initialChoices.value !== null && choices.value !== initialChoices.value;
-    if (step.value === "paste") return pastedText.value.trim() !== "" || changed;
-    // Solo i minuti: l'anteprima non e' una proposta salvata, i minuti sono ancora solo qui.
-    if (step.value !== "params" && !(step.value === "preview" && scoped.value === "minutes")) return false;
-    return changed;
-  });
-  const busy = computed(() => applying.value || sending.value || (!next && (starting.value || step.value === "generating")));
-  const isApplied = () => applied;
+  const busy = computed(() => applying.value || sending.value);
 
   // In fondo: leggono tutto cio' che c'e' sopra.
-  if (next) watch(draft, (now) => {
+  watch(draft, (now) => {
     if (!initialized.value || applied || (step.value !== "params" && !(step.value === "preview" && scoped.value === "minutes"))) return;
     if (now === startDraft.value) forgetChoices(id, input.kind); else saveChoices(id, input.kind, now);
   });
   // La risposta incollata si ritrova tornando su questa pagina.
-  if (next) watch(pastedText, (text) => { if (generationId.value && step.value === "paste") requests.pasted[generationId.value] = text; });
+  watch(pastedText, (text) => { if (generationId.value && step.value === "paste") requests.pasted[generationId.value] = text; });
   watch(dataReady, onReady, { immediate: true });
 
   return {
-    next, athleteId, profile, kind, replan, scope, scoped, requested, skipped, edits, step, fromDate, weeks, reason, restart, keep, generationId, rawProposal, proposal,
-    pastedText, promptText, applying, starting, resumed, changedSince, failure, waiting, endDate, candidates, after, isKept, isStill, keptIds, keptWorkouts, stayingIds, staying, planOver,
-    setDefaultPeriod, switchToContinue, touched, reset, dataReady, initialized, absencesUnread, setFromDate, pace, limits, progression, pattern, patternMissing, races, raceNote, planned, phases, canRestart, canGoOn, absent, setComeback,
-    recentWeeks, oldThreshold, history, targets, levelEdited, disciplines, dayMax, level, applyLevel, minutesTable, calculated, minutesOn, plannedMinutes, runsKnown, minutesNotes, minutesIssues, lightWeeks,
-    rewritable, raceDay, updates, chosen, toggleSkip, planAfter, warnings, notes, hardWeeks, intensity, periodText, canGenerate, generate, copyPrompt, handleResponse, diff,
-    hasKey, apply, applyUpdates, applyAny, canApply, sendState, sending, canRetry, retry, changeChoices, backToProposal, drop, discardFor, cancelRequest, flush, onFlush, edited, busy, isApplied
+    athleteId, profile, kind, replan, scope, scoped, skipped, edits, step, fromDate, weeks, reason, restart, keep, proposal,
+    pastedText, promptText, applying, starting, resumed, changedSince, failure, waiting, endDate, candidates, after, isStill, planOver,
+    switchToContinue, touched, reset, dataReady, initialized, absencesUnread, setFromDate, pace, patternMissing, races, raceNote, planned, phases, canRestart, canGoOn, absent, setComeback,
+    oldThreshold, history, targets, levelEdited, disciplines, level, minutesTable, calculated, minutesOn, plannedMinutes, runsKnown, minutesIssues, lightWeeks,
+    rewritable, raceDay, updates, toggleSkip, notes, hardWeeks, intensity, canGenerate, generate, copyPrompt, handleResponse, diff,
+    hasKey, applyAny, canApply, sendState, sending, canRetry, retry, changeChoices, backToProposal, discardFor, cancelRequest, onFlush, busy
   };
 }
 export type PlanMaker = UnwrapNestedRefs<ReturnType<typeof usePlanMaker>>;

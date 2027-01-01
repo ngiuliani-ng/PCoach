@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// «Genera», «Prosegui» e «Ripianifica» nella nuova interfaccia (ADR 0094): le scelte, l'attesa, la proposta da leggere e
+// «Genera», «Prosegui» e «Ripianifica» (ADR 0094): le scelte, l'attesa, la proposta da leggere e
 // ritoccare, l'invio. La logica e' in composables/usePlanMaker.ts; la voce aperta sta nell'indirizzo (?voce=).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router";
@@ -9,7 +9,7 @@ import { usePlanMaker } from "../../composables/usePlanMaker";
 import { usePhone } from "../../composables/usePhone";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { useShellAction } from "../../composables/useShellAction";
-import { addDaysISO, formatDate, todayISO } from "../../constants";
+import { addDaysISO, formatDate, fromTo, todayISO } from "../../constants";
 import { findItem, planCounts, planView, readingOrder, toCheck, updatesView, type PlanWeekView } from "../../domain/planView";
 import type { DiscardReason } from "../../domain/planRequest";
 import { hoursText } from "../../domain/sessionText";
@@ -34,7 +34,7 @@ const emit = defineEmits<{ (e: "close"): void; (e: "applied", fromDate: string):
 const store = useWorkoutsStore();
 const phone = usePhone();
 const route = useRoute();
-const m = reactive(usePlanMaker({ kind: props.kind, from: props.from, next: true, onApplied: (from) => emit("applied", from), onClose: () => emit("close") }));
+const m = reactive(usePlanMaker({ kind: props.kind, from: props.from, onApplied: (from) => emit("applied", from) }));
 
 const TITLES: Record<GenerationKind, string> = { initial: "Genera il piano", continue: "Prosegui il piano", regenerate: "Ripianifica" };
 const period = computed(() => (m.fromDate ? `${m.weeks} ${m.weeks === 1 ? "settimana" : "settimane"}, ${formatDate(m.fromDate, false)} – ${formatDate(m.endDate, false)}` : ""));
@@ -200,8 +200,8 @@ useShellAction(hasAction);
             <template #trigger><Info :size="16" aria-hidden="true" /></template>
             <p>Applica e invia: approva le sedute e le manda a Intervals.icu; le vecchie si tolgono quando arrivano le nuove. Quelle con un avviso restano da verificare.</p>
             <p>Applica senza inviare: ti porta alla prima settimana, da leggere e approvare.<template v-if="onCalendar"> {{ onCalendar === 1 ? "Una seduta vecchia resta" : `${onCalendar} sedute vecchie restano` }} sul calendario dell'atleta finché non invii.</template></p>
-            <p v-if="oldPlan">Le sostituite restano nello Storico, nel piano «{{ oldPlan.name }}»<template v-if="oldPlan.start_date < m.fromDate">, che si chiude il {{ formatDate(addDaysISO(m.fromDate, -1), false) }}</template>.</p>
-            <p v-if="m.after.length">Dopo il {{ formatDate(m.endDate, false) }} non cambia nulla.</p>
+            <p v-if="oldPlan">Le sostituite restano nello Storico, nel piano «{{ oldPlan.name }}»<template v-if="oldPlan.start_date < m.fromDate">, che si chiude {{ fromTo(addDaysISO(m.fromDate, -1), "il") }}</template>.</p>
+            <p v-if="m.after.length">Dopo {{ fromTo(m.endDate, "il") }} non cambia nulla.</p>
           </PopMenu>
           <span>{{ period }}</span>
         </div>
@@ -240,7 +240,7 @@ useShellAction(hasAction);
             <button v-if="checks.length" type="button" class="nx-link strong" @click="nextCheck">{{ checks.length }} da guardare</button>
             <button type="button" class="nx-link" :disabled="m.applying" @click="m.changeChoices()">Cambia le scelte</button>
             <button type="button" class="nx-link" :disabled="m.applying" @click="discard">{{ m.scoped === "minutes" ? "Annulla" : "Scarta" }}</button>
-            <span v-if="m.resumed && m.resumed.created_at.slice(0, 10) !== todayISO()" class="nx-gray">chiesta il {{ formatDate(m.resumed.created_at.slice(0, 10), false) }}</span>
+            <span v-if="m.resumed && m.resumed.created_at.slice(0, 10) !== todayISO()" class="nx-gray">chiesta {{ fromTo(m.resumed.created_at.slice(0, 10), "il") }}</span>
           </div>
           <p v-if="!m.hasKey" class="nx-reason"><CircleAlert :size="20" aria-hidden="true" /><span>Per inviare serve la chiave Intervals.icu. <button type="button" class="nx-link" @click="emit('go-profile', 'sec-intervals')">Aggiungi la chiave</button></span></p>
           <p v-if="m.changedSince.length" class="nx-reason"><CircleAlert :size="20" aria-hidden="true" /><span>{{ m.changedSince.length === 1 ? "Una seduta bloccata, aggiunta o spostata" : `${m.changedSince.length} sedute bloccate, aggiunte o spostate` }} dopo la richiesta: {{ m.changedSince.length === 1 ? "resta" : "restano" }}

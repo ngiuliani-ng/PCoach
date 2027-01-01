@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Squadra, la pagina iniziale della nuova interfaccia (ADR 0091): una riga per atleta, prima chi aspetta il coach. Una
+// Squadra, la pagina iniziale (ADR 0091): una riga per atleta, prima chi aspetta il coach. Una
 // cella vuota vuol dire che va tutto bene. Toccando la riga si va dove c'è la prima cosa da fare, o alla scheda.
 import { computed } from "vue";
 import { useRoute } from "vue-router";

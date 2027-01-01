@@ -5,15 +5,19 @@
 import { computed, ref, watch } from "vue";
 import type { DiffValue, IcuDiff } from "@shared/workouts/icuDiff.ts";
 import { diffText, diffTitle } from "@shared/workouts/icuDiff.ts";
+import { modelKeyForMetric } from "@shared/workouts/intensity.ts";
+import { ZONE_MODEL_INFO } from "@shared/workouts/zoneModels.ts";
 import type { SportCompare } from "../../composables/useIcuAlignment";
 import { useToday } from "../../composables/useToday";
-import { formatDate } from "../../constants";
+import { fromTo } from "../../constants";
+import { useSettingsStore } from "../../stores/settings";
 import FormField from "../ui/FormField.vue";
 import InfoTip from "../ui/InfoTip.vue";
 
 const props = defineProps<{ c: SportCompare; busy: boolean }>();
 const emit = defineEmits<{ resolve: [diffs: IcuDiff[], taken: DiffValue[], date: string]; accept: [] }>();
 const today = useToday();
+const settings = useSettingsStore();
 const picks = ref<Partial<Record<DiffValue, "pcoach" | "intervals">>>({});
 const date = ref(today.value);
 // Altri valori, altra scelta: si riparte da PCoach.
@@ -34,7 +38,7 @@ const since = computed(() => [taken.value.some((d) => d.value === "threshold") ?
 const badDate = computed(() => {
   if (!needsDate.value) return "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value) || date.value > today.value) return "Da oggi indietro.";
-  return date.value < since.value ? `Dal ${formatDate(since.value)}, l'ultima rilevazione, in poi.` : "";
+  return date.value < since.value ? `${fromTo(since.value, "Dal", true)}, l'ultima rilevazione, in poi.` : "";
 });
 const label = computed(() => {
   if (!taken.value.length) return "Aggiorna Intervals.icu";
@@ -47,6 +51,9 @@ const note = computed(() => {
   if (!used.value) return `Nessuna seduta in piano ${it} usa.`;
   return `${used.value === 1 ? `Una seduta ${it} usa` : `${used.value} sedute ${it} usano`}: cambia anche ciò che vede l'atleta.`;
 });
+/** Con il numero di zone o la FC di soglia su Intervals.icu si riscrivono tutti i limiti di quella scala: prima si leggono. */
+const limits = computed(() => [...new Set(kept.value.filter((d) => !d.locked && ["zones", "hr_zones", "lthr"].includes(d.value)).map((d) => modelKeyForMetric(d.discipline, d.value === "zones" ? d.metric : "hr")))]
+  .map((key) => `Su Intervals.icu i limiti diventano, in ${ZONE_MODEL_INFO[key].unit}: ${(settings.savedZoneModels[key][props.c.zones as 5 | 7]?.bounds ?? []).map((b, i) => `Z${i + 1} fino a ${b.toLocaleString("it-IT")}`).join(", ")}.`));
 const short = (s: string) => s.replace(/ \/?(100 m|km)$|\/(km|100 m)$| bpm$/, "");
 </script>
 
@@ -76,6 +83,7 @@ const short = (s: string) => s.replace(/ \/?(100 m|km)$|\/(km|100 m)$| bpm$/, ""
     </template>
     <FormField v-if="needsDate" label="Data della rilevazione" type="date" :min="since || undefined" :max="today" :error="badDate || undefined" :model-value="date" @update:model-value="date = $event" />
     <p v-if="note" class="nx-note">{{ note }}</p>
+    <p v-for="l in limits" :key="l" class="nx-note">{{ l }}</p>
     <p v-if="locked">{{ locked }}</p>
     <p class="nx-command-row">
       <button v-if="doable.length" type="button" class="nx-button solid" :disabled="busy || !!badDate" @click="emit('resolve', doable, taken.map((d) => d.value), date)">{{ busy ? "Aggiorno" : label }}</button>

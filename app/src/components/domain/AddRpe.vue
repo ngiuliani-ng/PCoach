@@ -13,13 +13,18 @@ const props = defineProps<{ workoutId: string; title: string; after?: () => void
 const store = useWorkoutsStore();
 const asking = ref(false);
 const saving = ref(false);
+const button = ref<HTMLButtonElement | null>(null);
 
 async function save(rpe: number) {
   asking.value = false;
   saving.value = true;
   const r = await store.addRpe(props.workoutId, rpe);
   saving.value = false;
-  if (!r.ok) return showToast(r.message, "error");
+  if (!r.ok) {
+    showToast(r.message, "error");
+    await nextTick();
+    return button.value?.focus();
+  }
   showToast(r.value.kept ? `L'atleta aveva già messo il suo RPE, ${r.value.rpe}: resta quello.` : `RPE ${r.value.rpe} salvato su Intervals.icu.`);
   await nextTick();
   props.after?.();
@@ -27,8 +32,8 @@ async function save(rpe: number) {
 </script>
 
 <template>
-  <button type="button" class="link-btn" :disabled="saving" :aria-label="`Aggiungi RPE a ${title}`" @click="asking = true">{{ saving ? "Salvo…" : "Aggiungi RPE" }}</button>
+  <button ref="button" type="button" class="nx-link" :disabled="saving" :aria-label="`Aggiungi RPE a ${title}`" @click="asking = true">{{ saving ? "Salvo…" : "Aggiungi RPE" }}</button>
   <Teleport to="body">
-    <MarkDoneDialog v-if="asking" :title="title" :heading="`RPE di «${title}»`" confirm-label="Salva su Intervals.icu" info="workout.rpe_add" @confirm="save" @cancel="asking = false" />
+    <MarkDoneDialog v-if="asking" :title="title" action="Aggiungi RPE" confirm-label="Salva su Intervals.icu" info="workout.rpe_add" @confirm="save" @cancel="asking = false" />
   </Teleport>
 </template>

@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare che cosa succede quando un atleta non si allena o deve evitare qualcosa: le sedute di quei giorni, l'evento su Intervals.icu, i minuti del piano, il rientro, i conti e il feedback.
 
-**Stato**: attiva. Integra [0067](0067-fasi-visibili-e-ciclo-che-riparte.md) con la fase «pausa», [0077](0077-minuti-decisi-dal-coach.md) con i minuti persi e con il rientro sport per sport, [0083](0083-il-feedback-guida-la-settimana.md) con «Torna com'era». Le finestre valgono con «Nuova interfaccia» accesa ([0091](0091-nuova-interfaccia-squadra.md)); le regole valgono sempre.
+**Stato**: attiva. Integra [0067](0067-fasi-visibili-e-ciclo-che-riparte.md) con la fase «pausa», [0077](0077-minuti-decisi-dal-coach.md) con i minuti persi e con il rientro sport per sport, [0083](0083-il-feedback-guida-la-settimana.md) con «Torna com'era».
 
 ## Contesto
 

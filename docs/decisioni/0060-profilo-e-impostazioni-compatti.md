@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare la disponibilità settimanale, le discipline o le rilevazioni delle soglie nel Profilo, i modelli di zone o la classificazione delle sedute nelle Impostazioni, le icone della guida, il dettaglio delle anomalie delle zone o quando compare «Salva».
 
-**Stato**: attiva. Modifica il punto 4 di [0053](0053-viste-della-scheda-stabili.md): nel Profilo «Salva» compare solo con modifiche.
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md). Modifica il punto 4 di [0053](0053-viste-della-scheda-stabili.md): nel Profilo «Salva» compare solo con modifiche.
 
 ## Contesto
 

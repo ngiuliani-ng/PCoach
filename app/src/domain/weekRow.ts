@@ -1,5 +1,5 @@
 // La parola accanto a una seduta della settimana (ADR 0092): una sola, la piu' importante. In ordine: com'e' andata,
-// tolta, da verificare, non partita, bozza, da inviare, da controllare. Vuota: e' sul calendario e va tutto bene.
+// tolta, da decidere, da verificare, non partita, bozza, da inviare, da controllare. Vuota: e' sul calendario e va tutto bene.
 import { localSyncState, type SyncableWorkout, type SyncRow } from "@shared/workouts/sync.ts";
 import type { SessionGroup } from "./weekResult";
 import { isPartlyDone } from "./workoutState";
@@ -19,7 +19,10 @@ export function rowWord(w: SyncableWorkout & { completion_outcome?: string | nul
   if (w.planned_date < today) {
     if (group === "done") return word("svolta", "plain");
     if (group === "away") return word("assente", "plain");
-    if (group === "partial" || group === "nodata") return word(group === "partial" ? "in parte" : "senza dati");
+    if (group === "partial") return word("in parte");
+    // L'atleta la vede ancora, in un giorno che deve venire: si decide nel riepilogo (ADR 0090).
+    if (w.status === "approved" && localSyncState(w, row, today) === "pending_delete") return word("da decidere");
+    if (group === "nodata") return word("senza dati");
     return word((group ? group === "unsent" : w.status === "draft" || neverSent) ? "mai inviata" : "senza attività");
   }
   const state = localSyncState(w, row, today);

@@ -1,9 +1,8 @@
-// Nuova interfaccia: il piano, dalle scelte all'invio (ADR 0094).
+// Il piano, dalle scelte all'invio (ADR 0094).
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, installMockBackend, type MockState } from "./mockBackend";
 import { planState } from "./planState";
 import { onMonday } from "./seasonState";
-import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -21,7 +20,6 @@ const applied = (s: MockState) => s.rpcCalls.filter((c) => c.name === "apply_pla
 async function open(page: Page, state = planState(), query = "?dialogo=ripianifica") {
   await installMockBackend(page, state);
   await onMonday(page);
-  await withNextUi(page);
   await page.goto(PLAN + query);
   await expect(page.locator(".nx-plan h2").first()).toBeVisible();
   return state;
@@ -380,7 +378,6 @@ test("dopo aver applicato con una seduta aperta, «indietro» non riporta alla p
   const s = planState();
   await installMockBackend(page, s);
   await onMonday(page);
-  await withNextUi(page);
   await page.goto(PLAN);
   await expect(page.locator(".nx-week .nx-row").first()).toBeVisible();
   await page.goto(PLAN + "?dialogo=ripianifica");
@@ -464,7 +461,6 @@ test("senza rete i dati non si leggono: si riprova da lì", async ({ page }) => 
   let broken = true;
   await page.route("**/rest/v1/plan_generations**", (route) => (broken ? route.fulfill({ status: 500, body: "{}" }) : route.fallback()));
   await onMonday(page);
-  await withNextUi(page);
   await page.goto(`${PLAN}?dialogo=ripianifica`);
   await expect(page.getByText("Non riesco a leggere la proposta")).toBeVisible();
   await expect(main(page)).toHaveCount(0);

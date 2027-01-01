@@ -433,7 +433,7 @@ async function zonesRead(db: SupabaseClient, athleteId: string) {
   if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu." }, 400);
   const res = await icu(apiKey, "GET", "/sport-settings");
   const sports = res.ok ? pickZones(res.data) : null;
-  // Lo stesso controllo del giro periodico (ADR 0037): la pagina «Da fare» si aggiorna appena si apre la scheda.
+  // Lo stesso controllo del giro periodico (ADR 0037): la pagina «Squadra» si aggiorna appena si apre la scheda.
   await db.from("athlete_checks").upsert(athleteCheck(athleteId, profile, true, sports, res.ok ? null : res.status ?? null, new Date(), await savedZoneModels(db)));
   if (!res.ok) return jsonResponse({ error: res.status === 401 || res.status === 403 ? "Chiave Intervals.icu non valida." : res.error }, 502);
   return jsonResponse({ settings: sports });

@@ -236,7 +236,7 @@ export interface PlanPromptInput {
   planWeeks?: PlanWeek[];
   /** Assenze e limiti, riportati nel calendario senza il motivo (ADR 0097). */
   off?: TimeOff;
-  /** Vasca dell'atleta; senza, le distanze del nuoto restano libere (interfaccia di prima). */
+  /** Vasca dell'atleta; senza, le distanze del nuoto restano libere. */
   pool?: PoolLength | null;
   reason: string;
   /** Sedute che restano nel periodo (svolte o mantenute dal coach). */

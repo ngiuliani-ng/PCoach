@@ -1,7 +1,6 @@
-// Scheda, nuovo atleta, Impostazioni e Anomalie nella nuova interfaccia (ADR 0095): si legge a sinistra, si cambia una parte sola.
+// Scheda, nuovo atleta, Impostazioni e Anomalie (ADR 0095): si legge a sinistra, si cambia una parte sola.
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, SUPABASE_URL, type MockState } from "./mockBackend";
-import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 type Any = Record<string, any>;
@@ -13,7 +12,6 @@ async function start(page: Page, url: string, change?: (s: MockState) => void) {
   const s = createState();
   change?.(s);
   await installMockBackend(page, s);
-  await withNextUi(page);
   await page.goto(url);
   return s;
 }
@@ -133,7 +131,6 @@ test("due «Salva» di fila: il secondo aspetta, e scrive ciò che si è aggiunt
     if (route.request().method() === "PATCH" && !(route.request().postData() ?? "").includes("load_metrics_log\":[{")) { writes++; await gate; }
     return route.fallback();
   });
-  await withNextUi(page);
   await page.goto(`${P}?parte=dati`);
   await page.getByLabel("Cognome").fill("Ferri Conti");
   await save(page).click();
@@ -236,7 +233,6 @@ test("Impostazioni non lette: lo dice, e si riprova", async ({ page }) => {
   await installMockBackend(page, s);
   let broken = true;
   await page.route(`${SUPABASE_URL}/rest/v1/app_settings*`, (route) => (broken && route.request().method() === "GET" ? route.fulfill({ status: 503, body: "{}" }) : route.fallback()));
-  await withNextUi(page);
   await page.goto(S);
   const retry = page.getByRole("button", { name: "Riprova" }).first();
   // La libreria riprova da sola per qualche secondo prima di arrendersi.
@@ -247,20 +243,11 @@ test("Impostazioni non lette: lo dice, e si riprova", async ({ page }) => {
   await expect(page.locator(".nx-facts").first()).toBeVisible();
 });
 
-test("Impostazioni: la nuova interfaccia si spegne da qui, e le impostazioni di prima la riaccendono", async ({ page }) => {
-  await start(page, S);
-  await page.getByLabel("Nuova interfaccia").uncheck();
-  await expect(page.locator("html")).not.toHaveClass(/next-ui/);
-  await page.getByLabel("Nuova interfaccia").check();
-  await expect(page.locator(".nx-facts").first()).toBeVisible();
-});
-
 test("Anomalie: se Intervals.icu non si legge non dice «Nessuna anomalia»", async ({ page }) => {
   const s = createState();
   await installMockBackend(page, s);
   let broken = true;
   await page.route(`${SUPABASE_URL}/functions/v1/intervals-sync`, (route) => (broken && (route.request().postData() ?? "").includes("zones_read") ? route.fulfill({ status: 502, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify({ error: "fermo" }) }) : route.fallback()));
-  await withNextUi(page);
   await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
   await expect(page.getByText("Zone e soglie non controllate.")).toBeVisible();
   await expect(page.getByText("Nessuna anomalia")).toHaveCount(0);

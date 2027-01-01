@@ -4,7 +4,7 @@ import { computed } from "vue";
 import { measuresOf } from "@shared/workouts/measures.ts";
 import type { TargetMetric } from "@shared/workouts/structure.ts";
 import { entryOf } from "@shared/workouts/thresholds.ts";
-import { disciplineLabel, formatDate } from "../../constants";
+import { disciplineLabel, fromTo } from "../../constants";
 import { ZONE_WORDS } from "../../domain/ownSession";
 import { MAIN_THRESHOLD } from "../../domain/profileErrors";
 import { THRESHOLD_NAME } from "../../domain/profileView";
@@ -35,7 +35,7 @@ const rows = computed(() => {
       <summary>{{ disciplineLabel(r.sport) }}<small>{{ r.groups.map((g) => g.value).join(", ") }}</small></summary>
       <div>
         <template v-for="g in r.groups" :key="g.name">
-          <p class="nx-gray">{{ [r.groups.length > 1 ? `${g.name} ${g.value}` : g.name, g.since && `dal ${formatDate(g.since)}`].filter(Boolean).join(", ") }}</p>
+          <p class="nx-gray">{{ [r.groups.length > 1 ? `${g.name} ${g.value}` : g.name, g.since && fromTo(g.since, 'dal', true)].filter(Boolean).join(", ") }}</p>
           <ol class="nx-own-zones"><li v-for="z in g.zones" :key="z.n"><i :style="{ background: zoneColor(z.n) }" aria-hidden="true"></i><span>{{ z.n }} <small>{{ ZONE_WORDS[z.n - 1] }}</small></span><b>{{ z.range }} <small v-if="g.unit">{{ g.unit }}</small></b></li></ol>
         </template>
       </div>

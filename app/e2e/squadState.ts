@@ -1,14 +1,8 @@
 // Dieci atleti finti per la pagina «Squadra» (ADR 0091): oggi è sabato 10 ottobre 2026, la settimana conclusa è 28 settembre–4 ottobre.
 import { ATHLETE_ID, createState, type MockState } from "./mockBackend";
-import { NEXT_UI_KEY } from "../src/composables/useNextUi";
 import type { Page } from "@playwright/test";
 
 type Row = Record<string, unknown>;
-
-/** Accende la nuova interfaccia prima di aprire l'app. */
-export async function withNextUi(page: Page) {
-  await page.addInitScript((key) => localStorage.setItem(key, "1"), NEXT_UI_KEY);
-}
 
 const NAMES: [string, string][] = [
   ["Giulia", "Ferri"], ["Davide", "Conti"], ["Luca", "De Santis"], ["Alessandra", "Martinelli Fontanarosa"], ["Tommaso", "Greco"],

@@ -1,7 +1,6 @@
 // Metodologia dell'atleta aperto (ADR 0095): quella di tutti, scelta nelle Impostazioni, oppure la sua. Cambiare un valore
 // gliene da' una sua, che parte da quella che valeva.
 import { computed } from "vue";
-import { sameData } from "../domain/stableText";
 import { DEFAULT_METHODOLOGY, hasOwnMethodology, methodologyOf, type Methodology } from "@shared/workouts/methodology.ts";
 import { useAthletesStore } from "../stores/athletes";
 import { useSettingsStore } from "../stores/settings";
@@ -20,11 +19,6 @@ export function useMethodology() {
   function change(patch: Partial<Methodology>) {
     if (athletes.currentProfile && known.value) athletes.currentProfile.methodology_preferences = { ...values.value, ...patch, custom: true };
   }
-  /** Come `change`, ma tornando ai valori di tutti l'atleta li segue ancora: per l'interfaccia di prima, che non lo chiede. */
-  function changeOrFollow(patch: Partial<Methodology>) {
-    change(patch);
-    if (!hasOwnMethodology(savedOne()) && sameData(methodologyOf(raw.value, settings.savedMethodology), methodologyOf(null, settings.savedMethodology))) setOwn(false);
-  }
   /** «Come per tutti»: se lo era gia' nella scheda salvata torna quella, e non resta nulla da salvare. */
   function setOwn(on: boolean) {
     const profile = athletes.currentProfile;
@@ -34,5 +28,5 @@ export function useMethodology() {
     else if (on) change({});
     else profile.methodology_preferences = { ...DEFAULT_METHODOLOGY };
   }
-  return { own, known, values, change, changeOrFollow, setOwn };
+  return { own, known, values, change, setOwn };
 }

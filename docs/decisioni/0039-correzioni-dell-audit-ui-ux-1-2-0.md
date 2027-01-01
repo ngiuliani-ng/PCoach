@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare i dialoghi di generazione, le conferme che proteggono lavoro non salvato, i toast, la barra laterale su telefono, il titolo della pagina o i controlli automatici di accessibilità.
 
-**Stato**: attiva.
+**Stato**: attiva, tranne la barra laterale (punto 6) e ciò che riguarda le tab: l'interfaccia di prima è tolta da [0106](0106-una-sola-interfaccia.md).
 
 ## Contesto
 

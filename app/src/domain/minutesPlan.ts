@@ -5,7 +5,7 @@ import { knownWeeks, type PlanWithWeeks, type StoredMinutes, type StoredWeekMeta
 import { workoutTotals, type Discipline, type WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import type { LoadProgression } from "@shared/feedback/params.ts";
-import { disciplineLabel, formatDate } from "../constants";
+import { disciplineLabel, formatDate, fromTo } from "../constants";
 import { REPEAT_SHARE, type AbsencePlan } from "./absencePlan";
 import { alignStrength, alignWorkouts, ENDURANCE, isEasy, withMinWarmup } from "./alignMinutes";
 import type { LoadRules } from "./loadRules";
@@ -147,7 +147,7 @@ export function proposeLevel(o: LevelInput): LevelProposal {
       else if (was || (level && lost)) note(d, "i minuti già in piano, senza contare l'assenza");
       else if (level) {
         note(d, "i minuti già in piano");
-        out.sums.push(`${disciplineLabel(d)}: ${sumText(plannedIn(here!, d).map((w) => minutesOf(w, o.pace)).filter((m) => m >= 1), level.total)}, le sedute in piano nella settimana del ${formatDate(here!, false)}.`);
+        out.sums.push(`${disciplineLabel(d)}: ${sumText(plannedIn(here!, d).map((w) => minutesOf(w, o.pace)).filter((m) => m >= 1), level.total)}, le sedute in piano nella settimana ${fromTo(here!, "del")}.`);
       }
     }
     if (!level && (going || past.some((w) => w.kind === "carico"))) {
@@ -236,7 +236,7 @@ function emptyNote(d: Discipline, history: TrainingHistory | null): string {
   const weeks = (history?.weeks ?? []).filter((w) => !w.current).slice(-4);
   const done = weeks.filter((w) => w.disciplines[d]?.minutes != null);
   if (!done.length) return "nessun minuto registrato nelle ultime 4 settimane";
-  return `svolti ${done.map((w) => `${w.disciplines[d]!.minutes}' nella settimana del ${formatDate(w.weekStart, false)}`).join(", ")}: troppo poco per proporre un livello`;
+  return `svolti ${done.map((w) => `${w.disciplines[d]!.minutes}' nella settimana ${fromTo(w.weekStart, "del")}`).join(", ")}: troppo poco per proporre un livello`;
 }
 
 /** Sedute di una disciplina in una settimana: quelle decise, meno la gara; null dove il numero non si chiede. */
@@ -261,25 +261,12 @@ export function impossibleMinutes(t: MinutesTargets, weeks: PlanWeek[], table: W
       const max = reachable(cell, n, dayMax(d));
       // Sotto i 10' e' solo l'arrotondamento della tabella: anche il riallineamento non avvisa.
       if (cell.total - max > 10) {
-        out.push(`Settimana del ${formatDate(w.weekStart, false)}, ${lower(d)}: con ${n} ${n === 1 ? "seduta" : "sedute"} e un lungo di ${cell.long}' si arriva a ${max}', non a ${cell.total}'. Aggiungi una seduta o allunga il lungo.`);
+        out.push(`Settimana ${fromTo(w.weekStart, "del")}, ${lower(d)}: con ${n} ${n === 1 ? "seduta" : "sedute"} e un lungo di ${cell.long}' si arriva a ${max}', non a ${cell.total}'. Aggiungi una seduta o allunga il lungo.`);
         break; // una per disciplina: le altre settimane hanno la stessa causa
       }
     }
   }
   return out;
-}
-
-/** Righe sul tetto della corsa piu' lunga (110% dei 30 giorni prima). */
-export function capNotes(table: WeekMinutes[], runsKnown: boolean, hasRunning: boolean): string[] {
-  if (!hasRunning) return [];
-  if (!runsKnown) return ["Nessuna corsa nei 30 giorni prima: il lungo non ha un tetto."];
-  const dates = (f: (c: NonNullable<WeekMinutes["cells"]["running"]>) => boolean) => table.filter((w) => w.cells.running && f(w.cells.running)).map((w) => formatDate(w.weekStart, false)).join(", ");
-  const lowered = dates((c) => !!c.capped);
-  const above = dates((c) => !!c.aboveCap);
-  return [
-    ...(lowered ? [`Lungo di corsa abbassato al 110% del più lungo dei 30 giorni prima: ${lowered}.`] : []),
-    ...(above ? [`Lungo di corsa oltre il 110% del più lungo dei 30 giorni prima: ${above}. L'hai deciso tu, PCoach non lo cambia.`] : [])
-  ];
 }
 
 // ---------- Richiesta a Claude ----------
@@ -329,7 +316,7 @@ export interface Aligned<T> {
 }
 
 const range = (w: PlanWeek, date: string) => date >= w.from && date <= w.to;
-const week = (start: string) => `Settimana del ${formatDate(start, false)}`;
+const week = (start: string) => `Settimana ${fromTo(start, "del")}`;
 
 /** Porta la proposta ai minuti decisi e dice dove non ci riesce. La qualita' non cambia mai. */
 export function alignProposal<T extends Planned & { title?: string }>(o: AlignInput<T>): Aligned<T> {

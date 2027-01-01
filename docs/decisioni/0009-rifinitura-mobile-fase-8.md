@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: per capire perché la sidebar su mobile è un drawer invece di un accordion, perché il grafico del carico unifica touch e mouse, e perché `training_status` è `required` nello schema.
 
-**Stato**: attiva.
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md), salvo il grafico che risponde allo stesso modo a dito e mouse e lo stato di allenamento obbligatorio.
 
 ## Contesto
 

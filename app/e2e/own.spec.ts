@@ -3,7 +3,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createState, installMockBackend, type MockState } from "./mockBackend";
 import { ownEmpty, ownState, SECRET } from "./ownState";
-import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 async function open(page: Page, url = "./#/", change?: (s: MockState) => void, base = ownState) {
@@ -181,9 +180,8 @@ test("esce dai suoi dati, e sul dispositivo non resta niente", async ({ page }) 
 test("le pagine dell'atleta non si aprono al coach, e viceversa", async ({ page, context }) => {
   await open(page, "./#/settimana", (s) => { s.who = "coach"; });
   await expect(page).toHaveURL(/#\/$/);
-  await expect(page).toHaveTitle("Da fare – PCoach");
+  await expect(page).toHaveTitle("Squadra – PCoach");
   const next = await context.newPage();
-  await withNextUi(next);
   await open(next, "./#/gara", (s) => { s.who = "coach"; });
   await expect(next.getByRole("heading", { name: "Squadra" })).toBeAttached();
   const mine = await context.newPage();

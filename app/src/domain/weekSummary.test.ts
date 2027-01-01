@@ -1,8 +1,8 @@
-// Riepilogo della settimana nella tab Piano (ADR 0056).
+// Riepilogo della settimana (ADR 0056).
 import { describe, expect, it } from "vitest";
 import { defaultZoneModels } from "@shared/workouts/zoneModels.ts";
 import type { WorkoutStep } from "@shared/workouts/structure.ts";
-import { intensityText, weekIntensity, weekProgress, workoutBands } from "./weekSummary";
+import { intensityText, weekIntensity, workoutBands } from "./weekSummary";
 
 const models = defaultZoneModels();
 const step = (minutes: number, zone: number | null, zone_to?: number): WorkoutStep =>
@@ -40,25 +40,5 @@ describe("intensità prevista della settimana", () => {
   it("senza tempo in zona non c'è intensità", () => {
     expect(weekIntensity([w("strength", [])], bandsOf)).toBeNull();
     expect(weekIntensity([], bandsOf)).toBeNull();
-  });
-});
-
-describe("avanzamento della settimana (ADR 0057, 0088)", () => {
-  const sess = (minutes: number, planned_date: string, over: Record<string, unknown> = {}) =>
-    ({ ...w("running", [step(minutes, 2)]), status: "approved", planned_date, completed_at: null as string | null, activity_minutes: null as number | null, ...over });
-  it("svolte su quelle già dovute, come «Svolte» nel Piano; tempo svolto sul previsto delle stesse", () => {
-    const today = "2026-10-10";
-    const list = [
-      sess(45, "2026-10-06", { completed_at: "x", activity_minutes: 46 }),
-      sess(60, "2026-10-08", { completed_at: "x" }),
-      sess(30, "2026-10-09"),
-      sess(50, "2026-10-10", { status: "draft" }),
-      sess(55, "2026-10-11"),
-      sess(40, "2026-10-07", { status: "cancelled", completed_at: "x", activity_minutes: 40 })
-    ];
-    expect(weekProgress(list, today)).toEqual({ done: 2, partial: 0, missing: 1, today: 1, due: 3, unsent: 0, doneSeconds: (46 + 60) * 60, dueSeconds: (45 + 60 + 30) * 60 });
-    // Una seduta di oggi si dice a parte finche' non e' svolta.
-    expect(weekProgress([sess(50, today)], today)).toMatchObject({ done: 0, due: 0, today: 1, doneSeconds: 0, dueSeconds: 0 });
-    expect(weekProgress([sess(50, today, { completed_at: "x" })], today)).toMatchObject({ done: 1, due: 1, today: 0, doneSeconds: 50 * 60, dueSeconds: 50 * 60 });
   });
 });

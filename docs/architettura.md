@@ -39,11 +39,11 @@ Applicazione con un solo coach, in beta, con un link non condiviso pubblicamente
 app/
   src/
     components/
-      ui/        Componenti generici riutilizzabili (toast, dialog di conferma, IconButton, sezioni comprimibili, indice, guida, stato del salvataggio, ...)
-      domain/    Componenti specifici del dominio PCoach (scheda atleta, sidebar, grafico carico, ...)
+      ui/        Componenti generici riutilizzabili (messaggi in basso, conferme, campi, righe da leggere, spiegazioni, password, stato del salvataggio, ...)
+      domain/    Componenti specifici del dominio PCoach (Squadra, settimana, seduta, piano, feedback, scheda, grafico del carico, ...)
       athlete/   Pagine di chi entra con un invito: invito, informativa, Oggi, Settimana, Gara, Messaggi, «I tuoi dati»
-      shell/     Cornice della nuova interfaccia (AppShell.vue) e scelta della pagina iniziale (HomePage.vue)
-    composables/ Logica riutilizzabile con stato reattivo (toast, dialog di conferma, stato mobile sidebar, invio del piano, livelli nella query dell'URL, ...)
+      shell/     Cornice delle pagine del coach (AppShell.vue)
+    composables/ Logica riutilizzabile con stato reattivo (messaggi, conferme, fuoco delle finestre, invio del piano, livelli nella query dell'URL, ...)
     constants.ts Opzioni condivise tra componenti (discipline, obiettivi, ...), prompt predefiniti e helper di presentazione (formatDate, formatSigned, icone ed etichette delle discipline)
     domain/      Funzioni pure delle sedute (e test dei moduli condivisi del feedback): calendario e vincoli di disponibilità, settimane e ciclo di carico, minuti di ogni settimana e riallineamento delle sedute, storico di allenamento, avvisi sul piano, invio di un periodo a Intervals.icu, lettura della proposta di Claude e differenze di una rigenerazione, stati derivati
     stores/      Pinia: athletes.ts (schede atleti, CRUD, polling), workouts.ts (sedute, piani e stato di sincronizzazione dell'atleta aperto), reviews.ts (valutazioni settimanali dell'atleta aperto), todo.ts (cosa c'è da fare per tutti gli atleti), absences.ts (assenze e limiti di tutti gli atleti), settings.ts (impostazioni globali del coach), auth.ts (sessione, e chi è entrato), own.ts (ciò che vede un atleta, solo in memoria)
@@ -51,7 +51,7 @@ app/
     help/        fieldHelp.ts: testi d'aiuto dei campi, con cosa va a Claude; guide.ts: la guida di ogni gruppo di dati e «Come si fa un piano» (verificati da fieldHelp.test.ts)
     version.ts   Versione, commit e data della build (iniettati da vite.config.ts, ADR 0036)
     schema/      athlete_profile.schema.json (sorgente di verità, vedi modello-dati.md), types.generated.ts (generato, non modificare a mano)
-    styles/      tokens.css (variabili di design), base.css (stili globali), next.css (nuova interfaccia, solo con la classe `next-ui`)
+    styles/      tokens.css (caratteri, colori, misure), base.css (pagina, campi, messaggi, grafici), pages.css (tutto il resto, classi `nx-`)
   public/
     favicon.svg, .ico       Icona della scheda del browser
     icons/2/                Icone dell'app installata e delle notifiche (sviluppo-deploy.md)
@@ -117,82 +117,43 @@ Nessuna chiamata di rete viene fatta direttamente nei componenti `.vue`: ogni ac
 ```
 App.vue
   ├─ athlete/InvitePage.vue     (rotta `#/invito/:codice`, si apre anche senza essere entrati)
-  ├─ LoginView.vue              (form email+password, mostrato se non autenticato)
-  ├─ (entrato, ma non il coach) athlete/AthleteApp.vue  (informativa o «I tuoi dati»; nessuno store del coach)
-  ├─ (coach, «Nuova interfaccia» accesa: composables/useNextUi.ts)
-  │  └─ shell/AppShell.vue        (testata con il menu degli atleti, pulsante principale, viste di Squadra o pagine dell'atleta, avviso di rete;
-  │       │                        riceve «Salva» e lo stato del salvataggio in #shell-actions e #shell-status)
-  │       └─ <RouterView>         (le stesse pagine di sotto; la rotta «/» mostra domain/SquadPage.vue)
-  └─ (coach)
-     ├─ domain/AthleteSidebar.vue
-     │    ├─ «Da fare» con il contatore globale, "Nuovo atleta" + lista atleti (nome, discipline e ultimo TSB)
-     │    ├─ pallino di stato connessione (useConnectionStatus)
-     │    └─ footer compatto: IconButton "Impostazioni" + IconButton "Esci" (auth.signOut)
-     ├─ <RouterView> (router.ts): una delle tre pagine seguenti
-     ├─ domain/AthleteEditor.vue  (/atleta/:id/:tab e /atleta/nuovo: header sticky con "Salva", viste Panoramica / Piano / Feedback / Profilo / Anomalie)
-     │    ├─ Panoramica
-     │    │    ├─ domain/LoadMetricsChart.vue   (grafico CTL/ATL/TSB, tooltip, legenda con valori attuali)
-     │    │    └─ oggi                          (domain/WorkoutRow.vue in sola lettura, collegamento al Piano)
-     │    ├─ Feedback: domain/FeedbackTab.vue   (i feedback li legge la scheda: numero sulla tab e anomalie)
-     │    │    └─ domain/WeeklyReviews.vue      (l'ultima settimana, poi le precedenti, chiuse)
-     │    │         ├─ domain/AdherenceTrend.vue (aderenza delle ultime 8 settimane, una barra-pulsante per settimana)
-     │    │         └─ domain/FeedbackWeek.vue  (una settimana: sedute con il giudizio, messaggio salvato in automatico,
-     │    │              │                        dettagli richiudibili)
-     │    │              ├─ domain/NextWeek.vue  (la settimana che inizia: segnali e «Riduci»)
-     │    │              │    └─ domain/ReduceWeekDialog.vue (prima e dopo, poi invio con SendReport)
-     │    │              └─ domain/FeedbackWeekData.vue (volume, intensità, benessere e carico)
-     │    ├─ Piano: domain/PlanTab.vue          (settimana o storico filtrabile)
-     │    │    ├─ domain/WorkoutRow.vue         (riga di una seduta: StructureBar mini + WorkoutBadges)
-     │    │    ├─ domain/WorkoutDrawer.vue      (pannello della seduta: visualizzazione o modifica, frecce della settimana, esecuzione, testo per Intervals.icu in modifica, cronologia)
-     │    │    │    ├─ domain/WorkoutView.vue   (seduta in sola lettura: cifre, struttura collegata alla barra, tempo per zona; zone in watt e passo da domain/zoneTargets.ts)
-     │    │    │    ├─ domain/MarkDoneDialog.vue (conferma di «Segna come svolta» con l'RPE; scala e messaggio per l'atleta in domain/rpe.ts)
-     │    │    │    ├─ domain/AddRpe.vue («Aggiungi RPE» a un'attività che non ce l'ha; anche nel Feedback)
-     │    │    │    └─ domain/StepEditor.vue    (editor della struttura, StepFields per ogni step)
-     │    │    ├─ domain/RegenerateDialog.vue   (genera o ripianifica: parametri, proposta di Claude, anteprima delle differenze)
-     │    │    ├─ domain/WeeksOutlook.vue       (nel dialogo di generazione: ore delle ultime settimane e fasi delle nuove)
-     │    │    ├─ domain/MinutesTable.vue       (nel dialogo di generazione: minuti decisi dal coach, per settimana e disciplina)
-     │    │    ├─ domain/MinutesWhy.vue         (sotto la tabella: il conto del livello e il motivo di ogni settimana)
-     │    │    ├─ domain/UpdatePreview.vue      (anteprima di «Ripianifica» solo i minuti o solo la qualità, con la scelta delle sedute)
-     │    │    ├─ domain/HardWeeks.vue          (nell'anteprima: minuti da Z4 in su di ogni settimana, prima e dopo)
-     │    │    ├─ domain/SendReport.vue         (nel dialogo di generazione: avanzamento ed esito di «Applica e invia»)
-     │    │    ├─ domain/SyncWeekDialog.vue     (Sincronizza settimana: anteprima, scelte, esito per riga)
-     │    │    └─ con la nuova interfaccia, al posto di settimana, pannello e «Sincronizza»:
-     │    │         ├─ domain/WeekPage.vue       (la settimana; domain/SessionPanel.vue per la seduta scelta, domain/SessionShape.vue per i disegni)
-     │    │         ├─ domain/SessionEditor.vue  (modifica completa a blocchi, con salvataggio automatico; domain/SessionHistory.vue per la cronologia)
-     │    │         ├─ domain/SendReviewDialog.vue (riepilogo prima di ogni invio, da composables/useSendReview.ts e domain/sendReview.ts)
-     │    │         └─ domain/PlanPage.vue       (genera, prosegui, ripianifica, al posto di RegenerateDialog; logica comune in composables/usePlanMaker.ts)
-     │    │              ├─ scelte: domain/PlanMinutesRows.vue o PlanKeepWeeks.vue, accanto a PlanChoices.vue; PlanMinutesDialog.vue
-     │    │              ├─ proposta: domain/PlanProposal.vue, accanto a PlanProposalSession.vue o PlanProposalWeek.vue (da domain/planView.ts)
-     │    │              └─ finestre: domain/PlanManualDialog.vue, PlanDiscardDialog.vue, PlanApplyDialog.vue; esito in SendReport.vue
-     │    ├─ con la nuova interfaccia, al posto di Panoramica, Feedback e storico, con domain/AthleteNow.vue in cima
-     │    │  (conti di ogni settimana da composables/useWeekResults.ts e domain/weekResult.ts, gli stessi di Squadra e Settimana):
-     │    │    ├─ domain/FeedbackPage.vue      (una settimana: domain/SessionRows.vue; messaggio in domain/FeedbackMessage.vue,
-     │    │    │                                regole in domain/reviewMessage.ts, «Rigenera» in domain/RewriteDialog.vue)
-     │    │    ├─ domain/PathPage.vue          (Percorso: domain/PathChart.vue e domain/PathWeekDetail.vue, da domain/pathWeeks.ts)
-     │    │    └─ domain/HistoryPage.vue       (Storico, da domain/historyWeeks.ts)
-     │    ├─ Profilo: ui/PageSection.vue per ogni sezione, ui/SectionNav.vue (indice), ui/GuidePanel.vue (?guida=);
-     │    │    l'editor tiene ordine, riepiloghi e stato condiviso, il contenuto di ogni sezione è una componente
-     │    │    ├─ domain/ProfileIdentity.vue, ProfileIntervals.vue (ui/PasswordField.vue), ProfileDisciplines.vue
-     │    │    ├─ domain/ProfileThresholds.vue  (disciplina in v-model; domain/MetricLogList.vue per le rilevazioni)
-     │    │    ├─ domain/ProfileTrainingStatus.vue, ProfileGoals.vue, ProfileConstraints.vue, ProfileMethodology.vue
-     │    │    └─ note libere ed esporta/elimina, direttamente nell'editor
-     │    ├─ con la nuova interfaccia, al posto del Profilo: domain/ProfilePage.vue (Scheda, da domain/profileView.ts)
-     │    │    ├─ domain/ProfileRows.vue (ciò che si legge), ProfileThresholdPart.vue (MeasurePick.vue), ProfileRacePart.vue,
-     │    │    │    ProfileDaysPart.vue, ProfileMorePart.vue (ciò che si cambia; campi in ui/FormField.vue), PartGuide.vue
-     │    │    └─ domain/NewAthletePage.vue  (/atleta/nuovo, in quattro passi)
-     │    ├─ sopra la pagina, da `?dialogo=`: domain/AbsenceFlow.vue (assenze, limiti, rientro) e domain/RaceFlow.vue
-     │    │    (gare sul calendario: domain/RaceDialog.vue; quelle scritte dall'atleta sono in domain/ProfileFoundRaces.vue)
-     │    └─ Anomalie: domain/AnomaliesTab.vue  (elenco da useAthleteAnomalies; differenze con Intervals.icu da useIcuAlignment,
-     │         le stesse della Scheda: domain/WhichValue.vue)
-     ├─ shell/HomePage.vue        (/: domain/TodoPage.vue, da stores/todo.ts e domain/todo.ts; con la nuova interfaccia
-     │                             domain/SquadPage.vue, da stores/todo.ts e domain/squad.ts)
-     └─ domain/SettingsView.vue   (/impostazioni: domain/SettingsPanel.vue; con la nuova interfaccia domain/SettingsPage.vue)
+  ├─ domain/LoginView.vue       (email e password, se non si è entrati)
+  ├─ (entrato, ma non il coach) athlete/AthleteApp.vue  (informativa, pagine dell'atleta o «I tuoi dati»; nessuno store del coach)
+  └─ (coach) shell/AppShell.vue (testata con il menu degli atleti, pulsante principale, viste di Squadra o pagine dell'atleta, avviso di rete;
+       │                         riceve «Salva» e lo stato del salvataggio in #shell-actions e #shell-status)
+       └─ <RouterView> (router.ts):
+          ├─ domain/SquadPage.vue      (/: da stores/todo.ts e domain/squad.ts)
+          ├─ domain/SettingsPage.vue   (/impostazioni: domain/MethodologyFields.vue, PlanGuide.vue, ui/PasswordForm.vue)
+          └─ domain/AthleteEditor.vue  (/atleta/:id/:tab e /atleta/nuovo: salvataggio, guardie, letture comuni alle pagine dell'atleta)
+               ├─ domain/AthleteNow.vue, in cima a Settimana, Percorso e Feedback (conti di ogni settimana da composables/useWeekResults.ts
+               │    e domain/weekResult.ts, gli stessi di Squadra e Settimana)
+               ├─ piano: domain/PlanTab.vue
+               │    ├─ domain/WeekPage.vue       (la settimana; domain/SessionPanel.vue per la seduta scelta, domain/SessionShape.vue per i disegni)
+               │    ├─ domain/SessionEditor.vue  (modifica completa a blocchi, con salvataggio automatico; domain/SessionHistory.vue per la cronologia)
+               │    ├─ domain/SendReviewDialog.vue (riepilogo prima di ogni invio, da composables/useSendReview.ts e domain/sendReview.ts)
+               │    ├─ domain/ReduceWeekDialog.vue (prima e dopo con domain/SessionChanges.vue, poi invio con domain/SendReport.vue)
+               │    ├─ domain/PlanGuideDialog.vue (?guida=piano)
+               │    └─ domain/PlanPage.vue       (genera, prosegui, ripianifica; logica in composables/usePlanMaker.ts)
+               │         ├─ scelte: domain/PlanMinutesRows.vue o PlanKeepWeeks.vue, accanto a PlanChoices.vue; PlanMinutesDialog.vue
+               │         ├─ proposta: domain/PlanProposal.vue, accanto a PlanProposalSession.vue o PlanProposalWeek.vue (da domain/planView.ts)
+               │         └─ finestre: domain/PlanManualDialog.vue, PlanDiscardDialog.vue, PlanApplyDialog.vue; esito in SendReport.vue
+               ├─ feedback: domain/FeedbackPage.vue (una settimana: domain/SessionRows.vue, FeedbackWeekData.vue, AdherenceTrend.vue;
+               │    messaggio in domain/FeedbackMessage.vue, regole in domain/reviewMessage.ts, «Rigenera» in domain/RewriteDialog.vue)
+               ├─ panoramica: domain/PathPage.vue (Percorso: domain/PathChart.vue, PathWeekDetail.vue, LoadMetricsChart.vue, da domain/pathWeeks.ts)
+               │    o, con ?vista=storico, domain/HistoryPage.vue (da domain/historyWeeks.ts)
+               ├─ profilo: domain/ProfilePage.vue (Scheda, da domain/profileView.ts)
+               │    └─ domain/ProfileRows.vue (ciò che si legge), ProfileThresholdPart.vue (MeasurePick.vue), ProfileRacePart.vue,
+               │         ProfileDaysPart.vue, ProfileAbsencesPart.vue, ProfileFoundRaces.vue, ProfileAccessPart.vue, ProfileMorePart.vue
+               │         (ciò che si cambia; campi in ui/FormField.vue), PartGuide.vue
+               ├─ anomalie: domain/AnomaliesTab.vue (elenco da useAthleteAnomalies; differenze con Intervals.icu da useIcuAlignment,
+               │    le stesse della Scheda: domain/WhichValue.vue)
+               ├─ domain/NewAthletePage.vue (/atleta/nuovo, in quattro passi)
+               └─ sopra la pagina, da `?dialogo=`: domain/AbsenceFlow.vue (assenze, limiti, rientro) e domain/RaceFlow.vue (gare sul calendario)
+  domain/MarkDoneDialog.vue e domain/ActivityChoiceDialog.vue si aprono da seduta e feedback (ui/EffortPick.vue per lo sforzo)
   ui/ConfirmDialog.vue + ui/ToastHost.vue  (montati una volta in App.vue, pilotati da composables condivisi)
 ```
 
 Ogni componente `domain/` incapsula markup e stato locale di una sezione; lo stato condiviso (schede atleta, impostazioni, sessione) vive nei store Pinia, mai passato per prop attraverso più livelli.
-
-Il drawer della sidebar su mobile (backdrop cliccabile, Esc, scroll-lock, gestione del focus) è interamente gestito dal composable `app/src/composables/useMobileSidebar.ts`, non da `App.vue` — vedi [design-ui.md](design-ui.md) per le regole mobile.
 
 ## Flussi principali
 
@@ -200,19 +161,20 @@ Il drawer della sidebar su mobile (backdrop cliccabile, Esc, scroll-lock, gestio
 
 | Rotta | Pagina |
 |---|---|
-| `#/` | «Da fare» per tutti gli atleti; con la nuova interfaccia «Squadra», con `?filtro=da-fare` per vedere solo chi ha qualcosa da fare |
+| `#/` | «Squadra», con `?filtro=da-fare` per vedere solo chi ha qualcosa da fare |
 | `#/impostazioni` | Impostazioni |
 | `#/invito/:codice` | la pagina di un invito, l'unica che si apre senza essere entrati |
 | `#/atleta/nuovo` | bozza di un nuovo atleta |
-| `#/atleta/:id/:tab` | scheda, con `tab` fra `panoramica`, `piano`, `feedback`, `profilo` e `anomalie`; `panoramica?feedback=<id>`, dei link salvati prima, apre la tab Feedback. Con la nuova interfaccia `piano` è la Settimana, `panoramica` il Percorso e `panoramica?vista=storico` lo Storico (`settimana`, `sport`, `esito`, `piano`) |
+| `#/settimana`, `#/gara`, `#/messaggi`, `#/tu` | le pagine dell'atleta; il coach torna alla Squadra |
+| `#/atleta/:id/:tab` | un atleta: `piano` è la Settimana, `panoramica` il Percorso e `panoramica?vista=storico` lo Storico (`settimana`, `sport`, `esito`, `piano`), `feedback`, `profilo` la Scheda, `anomalie`. `panoramica?feedback=<id>`, dei link salvati prima, apre il Feedback |
 
-Il pannello della seduta, i dialoghi del piano e la guida sono parametri di query (`?seduta=<id>`, `?dialogo=genera|prosegui|ripianifica|sincronizza`, `?guida=<gruppo>`, composable `useQueryLayer`): «indietro» li chiude e un ricaricamento li riapre. Passare a un'altra seduta dal pannello (frecce della settimana, link a una seduta sostitutiva) sostituisce il parametro senza una nuova voce della cronologia. Altri parametri portano a un punto della pagina: `?feedback=<id>` (una settimana del feedback), `?sezione=<id>` (una sezione del Profilo o delle Impostazioni), `?settimana=<data>` (la settimana del Piano). Con la nuova interfaccia Scheda e Impostazioni aprono una parte con `?parte=<nome>` (`soglia-<sport>`, `gara-<numero>`, `giorni`…); `?sezione=` porta alla parte corrispondente, e `?campo=` al campo da correggere.
+Ciò che si apre sopra o accanto alla pagina è un parametro di query (composable `useQueryLayer`): `?seduta=<id>` con `modifica=1` per l'editor, `?dialogo=` per le finestre e la pagina del piano (`genera`, `prosegui`, `ripianifica`, `sincronizza` per il riepilogo prima dell'invio, `riduci`, `assenza`, `gara`…), `?guida=piano`, `?parte=<nome>` per una parte della Scheda o delle Impostazioni (`soglia-<sport>`, `gara-<numero>`, `giorni`…). «Indietro» chiude l'ultimo aperto e un ricaricamento lo riapre; passare a un'altra seduta sostituisce il parametro senza una nuova voce della cronologia. Altri portano a un punto della pagina: `?feedback=<id>`, `?settimana=<data>`, `?sezione=<id>` (la parte corrispondente) e `?campo=` (il campo da correggere).
 
-La guardia globale (`router.ts`) chiede «Salva e continua / Esci senza salvare / Resta» quando si lascia una scheda o le Impostazioni con modifiche non salvate; «Esci» fa la stessa domanda. Con «Resta» o con un salvataggio rifiutato la navigazione non avviene e la scheda, anche la bozza di un nuovo atleta, resta com'era: la bozza si chiude solo in `afterEach` di una navigazione completata (vue-router chiama `afterEach` anche per quelle annullate, con `failure`). La chiusura della pagina usa l'avviso del browser (`beforeunload` in `App.vue`). Il pannello della seduta e i dialoghi hanno guardie proprie: conferma per le modifiche della seduta, nessuna chiusura durante generazione, applicazione o sincronizzazione.
+La guardia globale (`router.ts`) chiede «Salva e continua / Esci senza salvare / Resta» quando si lascia una scheda o le Impostazioni con modifiche non salvate; «Esci» fa la stessa domanda. Con «Resta» o con un salvataggio rifiutato la navigazione non avviene e la scheda, anche la bozza di un nuovo atleta, resta com'era: la bozza si chiude solo in `afterEach` di una navigazione completata (vue-router chiama `afterEach` anche per quelle annullate, con `failure`). La chiusura della pagina usa l'avviso del browser (`beforeunload` in `App.vue`). La modifica di una seduta e le finestre hanno guardie proprie: prima di uscire si salva ciò che manca, e non si chiude nulla mentre si applica o si invia.
 
 **Apertura scheda + sincronizzazione**
 ```
-Sidebar (click atleta) → router.push('/atleta/:id') → AthleteEditor (watch sulla rotta) → store athletes.openAthlete(id)
+Squadra o menu degli atleti → router.push('/atleta/:id') → AthleteEditor (watch sulla rotta) → store athletes.openAthlete(id)
   → sincrono: legge la scheda già in memoria (nessuna chiamata di rete); prima del primo caricamento mostra «Caricamento…»
   → popola il form (AthleteEditor.vue)
 AthleteEditor.vue → watch su apertura atleta
@@ -232,8 +194,8 @@ Il salvataggio scrive comunque l'intero blob `data`, ma l'update è condizionato
 
 **Generazione e rigenerazione delle sedute**
 ```
-PlanTab: con modifiche non salvate alla scheda chiede «Salva e genera» oppure «Genera con i dati salvati»
-  → RegenerateDialog: data di ripartenza, settimane (il periodo finisce di domenica), minuti di ogni settimana, motivo, sedute da mantenere; usa la scheda salvata
+PlanTab: con modifiche non salvate alla scheda chiede se salvarle o usare i dati salvati
+  → PlanPage: data di ripartenza, settimane (il periodo finisce di domenica), minuti di ogni settimana, motivo, sedute da mantenere; usa la scheda salvata
   → storico delle ultime settimane da Intervals.icu, o dai feedback settimanali se non risponde
   → services/planPrompt.ts: istruzioni (regole fisse + preferenze del coach) e messaggio (dati calcolati)
   → plan_generations (status proposed, con il prompt inviato); la richiesta vive in stores/planRequests.ts, non nella pagina
@@ -241,7 +203,7 @@ PlanTab: con modifiche non salvate alla scheda chiede «Salva e genera» oppure 
   → claude-proxy scrive nella generazione risposta, modello effettivo, stop_reason e token, anche se la pagina è stata chiusa
   → risposta salvata nella generazione → domain/regeneration.ts parseProposal (date nel periodo, metrica per disciplina, sedute portate ai minuti decisi)
   → anteprima: regenerationDiff (mantenute, sostituite, aggiunte, tolte)
-  → nella nuova interfaccia, ritocchi del coach alla proposta (domain/proposalEdit.ts) e riepilogo prima di applicare e inviare
+  → ritocchi del coach alla proposta (domain/proposalEdit.ts) e riepilogo prima di applicare e inviare
   → conferma del coach → rpc apply_plan_generation (una transazione)
   → con «Applica e invia»: approvazione, preview di tutte le settimane, apply una seduta alla volta (domain/sendPlan.ts)
 ```
@@ -254,25 +216,25 @@ Rifiuta l'applicazione se nel frattempo una seduta è cambiata, se una seduta da
 
 Con «Solo i minuti» e «Solo la qualità» il percorso è diverso: si cambiano le stesse sedute con `update_workouts` ([integrazioni.md](integrazioni.md#ripianifica-mirata)).
 
-Se non è configurata una chiave Claude, il prompt viene copiato negli appunti e la risposta si incolla nel dialogo. Dettagli in [backend.md](backend.md#funzioni-sql-delle-sedute) e [integrazioni.md](integrazioni.md#claude-generazione-delle-sedute).
+Se non è configurata una chiave Claude, il prompt viene copiato negli appunti e la risposta si incolla nella pagina. Dettagli in [backend.md](backend.md#funzioni-sql-delle-sedute) e [integrazioni.md](integrazioni.md#claude-generazione-delle-sedute).
 
 **Modifica e approvazione di una seduta**
 ```
-PlanTab → WorkoutDrawer (bozza locale) → store workouts.update(id, patch)
+SessionPanel o SessionEditor (si salva da solo) → store workouts.update(id, patch)
   → update ... eq("revision", revisione nota)
   → trigger: revisione +1 se cambia il contenuto, evento in workout_events
 ```
 Se nessuna riga viene aggiornata, la seduta è cambiata altrove: lo store ricarica i dati e il coach riapplica le modifiche. Approvare cambia solo lo stato e non invia nulla a Intervals.icu.
 
-**Sincronizza settimana**
+**Invio a Intervals.icu**
 ```
-PlanTab → SyncWeekDialog → Edge Function intervals-sync (preview): eventi della settimana, eventi spariti, sedute svolte
+PlanTab → SendReviewDialog → Edge Function intervals-sync (preview): eventi della settimana, eventi spariti, sedute svolte
   → classifyWeek (modulo condiviso): da creare, da aggiornare, conflitti, da rimuovere, escluse
   → conferma del coach → nuova lettura: se è cambiato qualcosa si torna all'anteprima → intervals-sync (apply) una seduta alla volta → workout_sync + workout_events
 ```
 Dettagli e regole in [integrazioni.md](integrazioni.md#intervalsicu-sincronizzazione-delle-sedute).
 
-**Assenza o limite** (nuova interfaccia, [decisioni/0097](decisioni/0097-assenze-limiti-rientro.md))
+**Assenza o limite** ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md))
 ```
 Settimana, Scheda o Squadra → AbsenceFlow (?dialogo=assenza | limite | rientro) → AbsenceDialog o ReturnDialog
   → absenceRows, restoreRows, returnRows (domain/absenceChanges.ts): una proposta per seduta, decide il coach
@@ -288,9 +250,9 @@ pg_cron (ogni ora, service-role da Vault) → Edge Function weekly-feedback
     al posto di quella anticipata non ancora approvata e non corretta dal coach
   → coda: analisi deterministica (_shared/feedback: abbinamento, metriche, qualità dei dati)
   → Claude scrive il testo come output strutturato a schema fisso → validazione → «draft»
-Coach (tab Feedback, FeedbackWeek.vue) → rivede giudizi e limitazioni, corregge il testo
+Coach (FeedbackPage.vue) → rivede giudizi e limitazioni, corregge il testo
   → se serve, «Riduci la settimana» (domain/reduceWeek.ts → update_workouts → invio)
-  → il testo corretto si salva da solo in weekly_reviews.coach_text (RLS; in bozza e, con la nuova interfaccia, da approvato)
+  → il testo corretto si salva da solo in weekly_reviews.coach_text (RLS; in bozza e da approvato)
   → «Approva» (weekly-feedback, action approve) → messaggio definitivo, che il coach consegna all'atleta;
     corretto dopo, vale quello di prima finché il coach non approva di nuovo
   → oppure «Rigenera» (nuova revisione); il coach non crea feedback: li crea solo pg_cron
@@ -300,10 +262,10 @@ Dettagli in [backend.md](backend.md#weekly-feedback-edge-function) e [integrazio
 ## Convenzioni di codice
 
 - **Componenti**: `<script setup lang="ts">`, logica in cima, template sotto. Componenti generici e privi di conoscenza del dominio in `components/ui/`; componenti che conoscono `AthleteTrainingProfile` o altre strutture di dominio in `components/domain/`.
-- **Store (Pinia)**: un solo store per area di responsabilità (`athletes`, `workouts`, `settings`, `auth`). Le letture e le scritture sul database passano dalle azioni degli store. Le chiamate che orchestrano un flusso in più passi verso un servizio esterno (Claude per la generazione, `intervals-sync` per la sincronizzazione) partono dal componente che guida il flusso (`RegenerateDialog`, `SyncWeekDialog`) tramite `services/`, mai con un `fetch` diretto. Fanno eccezione i passi legati a una sola seduta, che restano nello store `workouts`, sempre tramite `services/`: `recordCompletions` (attività recenti) e `markDone`/`markUndone` (attività di una seduta segnata a mano).
+- **Store (Pinia)**: un solo store per area di responsabilità (`athletes`, `workouts`, `settings`, `auth`). Le letture e le scritture sul database passano dalle azioni degli store. Le chiamate che orchestrano un flusso in più passi verso un servizio esterno (Claude per la generazione, `intervals-sync` per la sincronizzazione) partono da chi guida il flusso (`usePlanMaker`, `useSendReview`) tramite `services/`, mai con un `fetch` diretto. Fanno eccezione i passi legati a una sola seduta, che restano nello store `workouts`, sempre tramite `services/`: `recordCompletions` (attività recenti) e `markDone`/`markUndone` (attività di una seduta segnata a mano).
 - **Services**: wrapper sottili attorno a un sistema esterno (Supabase, Intervals.icu, Claude). Restituiscono dati già nella forma attesa dall'app o un esito esplicito di errore (es. `{ ok: false, error }`), non lanciano eccezioni non gestite verso i componenti.
-- **Composables**: logica con stato reattivo riutilizzabile tra più componenti (es. toast, dialog di conferma, stato mobile sidebar). Quando la stessa logica è esprimibile come funzione pura (senza stato Vue), si preferisce una funzione pura testabile con Vitest a un composable, riservando i composable ai casi che hanno davvero bisogno di stato reattivo o lifecycle.
-- **Gestione errori**: gli errori verso l'utente passano dal sistema di toast (`showToast(msg, "error")`, o `showResultToast` per gli esiti `{ ok, message }` degli store); le azioni distruttive (eliminazione atleta, scarto di una bozza con dati, annullamento o eliminazione di una seduta) richiedono conferma esplicita tramite `useConfirmDialog`, mai `window.confirm`/`alert` nativi. Le rimozioni da Intervals.icu si confermano solo nel dialogo «Sincronizza settimana».
+- **Composables**: logica con stato reattivo riutilizzabile tra più componenti (es. messaggi, conferme, fuoco delle finestre). Quando la stessa logica è esprimibile come funzione pura (senza stato Vue), si preferisce una funzione pura testabile con Vitest a un composable, riservando i composable ai casi che hanno davvero bisogno di stato reattivo o lifecycle.
+- **Gestione errori**: gli errori verso l'utente passano dal sistema di toast (`showToast(msg, "error")`, o `showResultToast` per gli esiti `{ ok, message }` degli store); le azioni distruttive (eliminazione atleta, scarto di una bozza con dati, annullamento o eliminazione di una seduta) richiedono conferma esplicita tramite `useConfirmDialog`, mai `window.confirm`/`alert` nativi. Le rimozioni da Intervals.icu si confermano solo nel riepilogo prima dell'invio.
 - **Codice condiviso con le Edge Function**: i moduli puri in `supabase/functions/_shared/workouts/` non hanno dipendenze e importano i moduli vicini con l'estensione `.ts`, richiesta da Deno. L'app li importa con l'alias `@shared`, configurato in `vite.config.ts` e `tsconfig.app.json`.
 - **Naming**: identificatori di codice in inglese (variabili, funzioni, nomi di file); testo visibile all'utente, commenti e messaggi in italiano.
 

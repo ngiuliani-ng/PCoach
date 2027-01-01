@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare come si apre il pannello della seduta, il passaggio fra visualizzazione e modifica, o il modo in cui le zone diventano valori assoluti (watt, passo) e quale soglia si usa.
 
-**Stato**: attiva. Il punto 4 è superato da [0105](0105-battiti-e-misura-per-sport.md): accanto alla zona si leggono anche i battiti.
+**Stato**: attiva per le zone tradotte in watt e passo; il pannello è superato da [0106](0106-una-sola-interfaccia.md). Il punto 4 è superato da [0105](0105-battiti-e-misura-per-sport.md): accanto alla zona si leggono anche i battiti.
 
 ## Contesto
 

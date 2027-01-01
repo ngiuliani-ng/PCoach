@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SyncRow } from "@shared/workouts/sync.ts";
 import { buildIntervalsEvent, intervalsPayloadHash } from "@shared/workouts/intervals.ts";
 import type { SendableWorkout } from "./sendPlan";
-import { pendingReview, sendLabel } from "./sendReview";
+import { pendingReview, sendLabel, toDecide } from "./sendReview";
 import { rowWord } from "./weekRow";
 
 const TODAY = "2027-01-06";
@@ -40,9 +40,20 @@ describe("la parola di una riga (ADR 0092)", () => {
     expect(word(w("a", past), row(w("a", past)))).toBe("senza attività");
     expect(word(w("a", past), undefined, true)).toBe("mai inviata");
     expect(word(w("a", { ...past, status: "draft" }))).toBe("mai inviata");
+    // Spostata indietro senza inviarla: sul calendario e' ancora piu' avanti.
+    const moved = w("a", { ...past, revision: 2 });
+    expect(word(moved, row(moved, { synced_date: "2027-01-09" }), true)).toBe("da decidere");
     // Il feedback ne sa di piu' (ADR 0093).
     const known = (g: "done" | "partial" | "nodata" | "missing" | "unsent") => rowWord(w("a", past), row(w("a", past)), TODAY, false, g)?.text;
     expect([known("done"), known("partial"), known("nodata"), known("missing"), known("unsent")]).toEqual(["svolta", "in parte", "senza dati", "senza attività", "mai inviata"]);
+  });
+});
+
+describe("sedute da decidere", () => {
+  it("solo quelle con il giorno passato, ancora sul calendario da oggi in poi", () => {
+    const [moved, past, done] = [w("m", { planned_date: "2027-01-05" }), w("p", { planned_date: "2027-01-05" }), w("d", { planned_date: "2027-01-05", completed_at: "2027-01-05T10:00:00Z" })];
+    const rows = { m: row(moved, { synced_date: "2027-01-09" }), p: row(past), d: row(done, { synced_date: "2027-01-09" }) };
+    expect(toDecide([moved, past, done], rows, "2027-01-04", "2027-01-10", TODAY).map((x) => x.id)).toEqual(["m"]);
   });
 });
 

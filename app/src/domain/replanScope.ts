@@ -6,7 +6,7 @@ import { targetMetricOf, type Measures } from "@shared/workouts/measures.ts";
 import { contentOf, validateWorkout, workoutTotals, type Discipline, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { weekPlanOf, type PlanWithWeeks, type StoredMinutes, type StoredWeekMeta } from "@shared/workouts/planWeek.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
-import { formatDate } from "../constants";
+import { fromTo } from "../constants";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { ENDURANCE, fitMinutes, isEasy, withMinWarmup } from "./alignMinutes";
 import { poolIssue, type PoolLength } from "@shared/workouts/pool.ts";
@@ -52,7 +52,7 @@ export const canEdit = (w: Pick<EditableWorkout, "completed_at" | "locked">) => 
 const plain = (w: WorkoutContent): WorkoutContent => JSON.parse(JSON.stringify(contentOf(w))) as WorkoutContent;
 const minutesOf = (w: WorkoutContent, pace?: PaceContext | null) => Math.round(workoutTotals(w, pace).seconds / 60);
 const same = (a: WorkoutContent, b: WorkoutContent) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
-const label = (w: WorkoutContent) => `«${w.title}» del ${formatDate(w.planned_date, false)}`;
+const label = (w: WorkoutContent) => `«${w.title}» ${fromTo(w.planned_date, "del")}`;
 
 const EASY_TITLE: Record<Discipline, string> = { running: "Corsa facile", cycling: "Bici facile", swimming: "Nuoto facile", strength: "Palestra" };
 /** Seduta di qualita' resa continua in Z2, con gli stessi minuti (o `wanted`) e testi fissi. */
@@ -147,11 +147,11 @@ export function readQuality(raw: unknown, requested: RequestedWorkout[], workout
     };
     const before = minutesOf(old, o.pace);
     const fit = fitMinutes(withMinWarmup(written, o.rules, o.pace), before, o.rules, o.pace);
-    if (fit.off) warn(`«${written.title}» del ${formatDate(old.planned_date, false)}: ${Math.round(fit.got)}' invece di ${before}', il riscaldamento non basta a pareggiare.`, old.planned_date);
+    if (fit.off) warn(`«${written.title}» ${fromTo(old.planned_date, "del")}: ${Math.round(fit.got)}' invece di ${before}', il riscaldamento non basta a pareggiare.`, old.planned_date);
     const first = Object.values(validateWorkout(fit.workout))[0];
     if (same(old, fit.workout)) return; // Claude l'ha lasciata com'era
     const review = zoneIssue(fit.workout, o.zoneLimits) ?? (o.pool ? poolIssue(fit.workout, o.pool) : null) ?? (first ? `Struttura da completare: ${first}` : null);
-    if (review) warnings.push(`«${written.title}» del ${formatDate(old.planned_date, false)} è da verificare: ${review}`);
+    if (review) warnings.push(`«${written.title}» ${fromTo(old.planned_date, "del")} è da verificare: ${review}`);
     changes.push({ old, neu: { ...fit.workout, needs_review: review }, before, after: Math.round(fit.got) });
   });
   return { changes, warnings, notes };

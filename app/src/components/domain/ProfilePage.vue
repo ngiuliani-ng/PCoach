@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// La Scheda nella nuova interfaccia (ADR 0095): a sinistra si legge l'atleta, a destra si apre una parte sola. «Salva» e
+// La Scheda (ADR 0095): a sinistra si legge l'atleta, a destra si apre una parte sola. «Salva» e
 // «Annulla» stanno nella testata e compaiono con le modifiche (AthleteEditor). La parte aperta sta nell'indirizzo (?parte=).
 import { computed, nextTick, onMounted, ref, toRaw, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";

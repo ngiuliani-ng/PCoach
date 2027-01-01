@@ -42,8 +42,8 @@ async function read() {
         <p v-if="m.failure" class="nx-reason broken" role="alert"><CircleAlert :size="20" aria-hidden="true" />{{ m.failure }}</p>
       </div>
       <footer>
-        <button type="button" class="nx-button" @click="cancel">Annulla</button>
         <button type="submit" class="nx-button solid" :disabled="!m.pastedText.trim() || reading">Leggi la risposta</button>
+        <button type="button" class="nx-button" @click="cancel">Annulla</button>
       </footer>
     </form>
   </div>

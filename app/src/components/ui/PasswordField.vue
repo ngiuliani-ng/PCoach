@@ -13,35 +13,19 @@ const visible = ref(false);
 </script>
 
 <template>
-  <div class="password-field">
+  <div class="nx-secret">
     <input
       :id="inputId"
       :type="visible ? 'text' : 'password'"
-      class="mono-input"
       :placeholder="placeholder"
       autocomplete="new-password"
       :aria-describedby="describedBy"
       :value="modelValue"
       @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)"
     />
-    <button type="button" class="icon-btn password-toggle" :aria-label="visible ? 'Nascondi la chiave' : 'Mostra la chiave'" :aria-pressed="visible" @click="visible = !visible">
-      <EyeOff v-if="visible" :size="16" aria-hidden="true" />
-      <Eye v-else :size="16" aria-hidden="true" />
+    <button type="button" class="nx-button square" :aria-label="visible ? 'Nascondi la chiave' : 'Mostra la chiave'" :aria-pressed="visible" @click="visible = !visible">
+      <EyeOff v-if="visible" :size="20" aria-hidden="true" />
+      <Eye v-else :size="20" aria-hidden="true" />
     </button>
   </div>
 </template>
-
-<style scoped>
-.password-field {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
-.password-field .mono-input {
-  flex: 1;
-}
-.password-toggle {
-  flex: none;
-  line-height: 1;
-}
-</style>

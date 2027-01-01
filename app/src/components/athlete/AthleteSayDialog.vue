@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Le cose che l'atleta scrive al coach (ADR 0103): che cos'ha quando sta male, che non riesce, com'e' andata. Pochi tocchi,
 // due parole solo se vuole. Le sedute non cambiano: decide il coach.
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { CircleAlert, Minus, Plus, X } from "lucide-vue-next";
 import type { ReportReason } from "@shared/access/reports.ts";
 import type { OwnSession } from "@shared/access/ownView.ts";
@@ -11,10 +11,10 @@ import { showToast } from "../../composables/useToast";
 import { disciplineLabel } from "../../constants";
 import { BAD_CHOICES, CANNOT_CHOICES } from "../../domain/ownSay";
 import { longDay } from "../../domain/ownSession";
-import { RPE_SCALE, rpeFeel, rpeLabel } from "../../domain/rpe";
 import { hoursText, minutesOf } from "../../domain/sessionText";
 import type { Saying } from "../../services/own";
 import { useOwnStore } from "../../stores/own";
+import EffortPick from "../ui/EffortPick.vue";
 import FormField from "../ui/FormField.vue";
 import InfoTip from "../ui/InfoTip.vue";
 
@@ -38,6 +38,7 @@ const form = reactive({
   words: s?.said?.words ?? "", rpe: s?.said?.rpe ?? s?.done?.rpe ?? null as number | null, alone: late || !!s?.done?.mine,
   minutes: s?.said?.minutes ?? Math.max(5, Math.round((s ? minutesOf(s, own.pace) : 0) / 5) * 5)
 });
+watch(() => form.rpe, () => { wrong.first = ""; });
 const title = { bad: "Che cosa hai?", cannot: s ? longDay(s.planned_date).replace(/^./, (c) => c.toUpperCase()) : "", tell: "Com'è andata?", not_done: "Non l'hai fatta" }[props.kind];
 const to = computed(() => (form.more && form.reason === "cannot" ? form.to : s?.planned_date ?? today));
 /** Si chiede quale sport solo se in quei giorni ce n'e' piu' di uno. */
@@ -99,13 +100,7 @@ async function send() {
         </template>
       </template>
       <template v-else-if="kind === 'tell'">
-        <fieldset class="nx-pick">
-          <legend>Quanto è stato duro?</legend>
-          <div class="nx-efforts"><label v-for="n in 10" :key="n"><input v-model="form.rpe" type="radio" name="sforzo" :value="n" :aria-label="`${n}, ${rpeLabel(n).toLowerCase()}`" @change="wrong.first = ''" /><span>{{ n }}</span></label></div>
-          <p v-if="wrong.first" class="nx-wrong" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ wrong.first }}</p>
-          <p v-else class="nx-effort-word" aria-live="polite"><template v-if="form.rpe"><b>{{ rpeLabel(form.rpe) }}</b>, {{ rpeFeel(form.rpe) }}</template><template v-else>Tocca un numero</template></p>
-        </fieldset>
-        <details class="nx-efforts-all"><summary>Tutti i livelli</summary><ul><li v-for="l in RPE_SCALE" :key="l.from"><b>{{ l.from === l.to ? l.from : `${l.from}–${l.to}` }}</b><span><b>{{ l.label }}</b>, {{ l.feel }}</span></li></ul></details>
+        <EffortPick v-model="form.rpe" legend="Quanto è stato duro?" :wrong="wrong.first" />
         <template v-if="!recorded">
           <label v-if="!late" class="nx-check"><input v-model="form.alone" type="checkbox" /><span>L'ho fatta senza orologio</span></label>
           <div v-if="form.alone" class="nx-stepper" role="group" aria-label="Quanto è durata">

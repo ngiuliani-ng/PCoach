@@ -14,7 +14,7 @@ export const VOLUME_TOLERANCE_PCT = 5;
 
 type Planned = Pick<WorkoutContent, "planned_date" | "discipline" | "structure" | "duration_min">;
 
-const short = (date: string) => `${Number(date.slice(8, 10))}/${Number(date.slice(5, 7))}`;
+const ofWeek = (date: string) => { const d = Number(date.slice(8, 10)); return `Settimana ${d === 8 || d === 11 ? "dell'" : "del "}${d}/${Number(date.slice(5, 7))}`; };
 
 function isFull(w: PlanWeek): boolean {
   return w.from === w.weekStart && w.to === addDaysISO(w.weekStart, 6);
@@ -36,7 +36,7 @@ export function weeklyNotes(weeks: PlanWeek[], workouts: Planned[], sessionsTarg
     const n = inWeek(w).length;
     const races = w.races?.length ?? 0;
     if (sessionsTarget && sessionsTarget > 0 && n + races !== sessionsTarget) {
-      issues.push({ week: w.weekStart, text: `Settimana del ${short(w.weekStart)}: ${n} ${n === 1 ? "seduta" : "sedute"}${races ? " più la gara" : ""}, l'atleta ne prevede ${sessionsTarget}.` });
+      issues.push({ week: w.weekStart, text: `${ofWeek(w.weekStart)}: ${n} ${n === 1 ? "seduta" : "sedute"}${races ? " più la gara" : ""}, l'atleta ne prevede ${sessionsTarget}.` });
     }
   }
 
@@ -52,7 +52,7 @@ export function weeklyNotes(weeks: PlanWeek[], workouts: Planned[], sessionsTarg
       : [progression.increase_min_pct, progression.increase_max_pct];
     if (change < lo - VOLUME_TOLERANCE_PCT || change > hi + VOLUME_TOLERANCE_PCT) {
       const expected = lo === hi ? `${lo > 0 ? "+" : ""}${lo}%` : `+${lo}-${hi}%`;
-      issues.push({ week: cur.weekStart, text: `Settimana del ${short(cur.weekStart)} (${cur.phase}): volume ${change > 0 ? "+" : ""}${change}% rispetto alla precedente, atteso ${expected}.` });
+      issues.push({ week: cur.weekStart, text: `${ofWeek(cur.weekStart)} (${cur.phase}): volume ${change > 0 ? "+" : ""}${change}% rispetto alla precedente, atteso ${expected}.` });
     }
   }
   return issues;

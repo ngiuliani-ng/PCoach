@@ -1,4 +1,4 @@
-// Parole e numeri brevi di una seduta nella nuova interfaccia (ADR 0092): giorno, durata, lavoro principale e che cosa
+// Parole e numeri brevi di una seduta (ADR 0092): giorno, durata, lavoro principale e che cosa
 // cambia fra due versioni. Le usano la Settimana, la seduta e il riepilogo prima di ogni invio. Funzioni pure.
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { flattenSteps, peakZone, stepSeconds, workoutTotals, zoneLabel, type WorkoutContent } from "@shared/workouts/structure.ts";

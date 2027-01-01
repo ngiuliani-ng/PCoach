@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di toccare la Settimana della nuova interfaccia, il riquadro o la modifica di una seduta, il pulsante «Approva e invia», l'elenco che si conferma prima di un invio o il salvataggio automatico di una seduta.
 
-**Stato**: attiva. Vale con «Nuova interfaccia» accesa ([0091](0091-nuova-interfaccia-squadra.md)); con l'interruttore spento restano il pannello di [0047](0047-seduta-in-visualizzazione-e-target-assoluti.md) e [0049](0049-vista-della-seduta-cifre-esecuzione-e-rpe.md) e «Sincronizza settimana».
+**Stato**: attiva. Prende il posto del pannello di [0047](0047-seduta-in-visualizzazione-e-target-assoluti.md) e [0049](0049-vista-della-seduta-cifre-esecuzione-e-rpe.md) e di «Sincronizza settimana».
 
 ## Contesto
 

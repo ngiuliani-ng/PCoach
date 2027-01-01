@@ -3,7 +3,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
 import { ASKED, ownCardState } from "./ownState";
-import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 type Row = Record<string, any>;
@@ -13,7 +12,6 @@ async function open(page: Page, part: string | null, only: (keyof typeof ASKED)[
   s.who = "coach";
   s.tables.athlete_proposals = s.tables.athlete_proposals.filter((p) => only.some((k) => ASKED[k] === p.id));
   change?.(s);
-  await withNextUi(page);
   await installMockBackend(page, s);
   await page.goto(part ? `./#/atleta/${ATHLETE_ID}/profilo?parte=${part}` : "./#/");
   return s;

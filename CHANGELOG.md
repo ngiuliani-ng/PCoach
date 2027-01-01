@@ -12,6 +12,40 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Una seduta già svolta si può togliere, con conferma — si poteva solo nell'interfaccia di prima — docs: decisioni/0106.
+- Nella Settimana l'RPE accanto alle sedute svolte, e nella seduta «bloccata» e chi l'ha segnata — erano scritti solo nell'interfaccia di prima — docs: design-ui, decisioni/0106.
+- «Come funziona» in fondo al Feedback — spiega che cosa si conta e che cosa vuol dire ogni parola — docs: decisioni/0106.
+- In «Quale vale?» come diventano le zone su Intervals.icu prima di scriverle — si vedeva solo il nome del valore — docs: design-ui, decisioni/0106.
+- Il lungo in una sola settimana anche quando il livello non ne ha uno — la casella non c'era — docs: decisioni/0106.
+- In una seduta di un giorno assente, perché non conta e come segnarla svolta lo stesso — si leggeva solo «assente» — docs: decisioni/0106.
+
+### Modificato
+- C'è una sola interfaccia, quella nuova — con l'ultimo passo copre tutto, e ogni correzione andava fatta due volte — docs: tutti i documenti di stato, decisioni/0106.
+- Le finestre hanno tutte la stessa forma, con il pulsante pieno per primo: conferme, «Segna come svolta», «Aggiungi RPE», «Scegli l'attività», «Riduci la settimana», esito di un invio — avevano ancora quella di prima, e i pulsanti in ordine diverso — docs: design-ui, decisioni/0106.
+- Nella Squadra, per chi non ha una gara A, i giorni alla prossima gara con la sua lettera — la cella restava vuota fino a sette giorni prima — docs: design-ui, decisioni/0106.
+- La Settimana di un atleta senza piano, l'ingresso e le Anomalie hanno lo stile delle altre pagine — erano rimaste con riquadri e colonna stretta — docs: design-ui.
+- Nel grafico del carico la fatica è una linea grigia sottile, e gli errori in basso sono rossi su fondo carta — il lilla e il rosa non volevano dire niente — docs: design-ui, decisioni/0106.
+- Icone solo dove dicono qualcosa: tolte da «Esporta», «Elimina», «Esci», «Riprova» e dalle voci del menu «Piano» — erano decorazione — docs: design-ui, decisioni/0106.
+
+### Corretto
+- «Togli la gara», «Togli la rilevazione» e togliere uno sport chiedono conferma, se erano già salvati — bastava un tocco vicino ai campi, e salvando sparivano — docs: design-ui.
+- «Altri dati» di una settimana passata si vede anche se poi sono state tolte tutte le sue sedute — spariva con l'elenco — docs: nessuno.
+- Le date con l'articolo giusto: «fino all'8 nov», «settimana dell'11 gen» — si leggeva «al 8 nov» — docs: nessuno.
+- Una seduta spostata a un giorno passato, ma ancora più avanti sul calendario dell'atleta, è «da decidere» e il pulsante della Settimana apre la domanda — si leggeva «mai inviata», e l'atleta poteva rifarla — docs: design-ui.
+- Un errore nato dentro una finestra si legge sopra la finestra — restava coperto — docs: design-ui.
+- Dopo «Riprova» una seduta salvata risulta «Salvata» — la pagina continuava a dire «Non salvata» — docs: nessuno.
+- Da tastiera, quando un pulsante sparisce perché ha fatto il suo lavoro si riparte dal titolo della seduta, e salvato un RPE si passa al prossimo che manca — si tornava all'inizio della pagina, o su un altro comando — docs: design-ui.
+- I testi d'aiuto chiamano le pagine con il loro nome — dicevano ancora «Profilo» e «Da fare» — docs: nessuno.
+
+### Rimosso
+- L'interfaccia di prima e l'interruttore «Nuova interfaccia» — lo ha deciso il coach — docs: design-ui, architettura, limiti-roadmap, decisioni/0106.
+- La scelta di tenere sul calendario dell'atleta una seduta tolta — l'atleta vedrebbe una seduta che in PCoach non c'è — docs: decisioni/0106.
+
+### Interno
+- Stili in tre fogli, da 3.275 a circa 1.480 righe, e una prova che ferma i colori scritti fuori da `tokens.css`; tolte le funzioni che non usava più nessuno — docs: architettura, design-ui.
+- Le prove dell'interfaccia di prima riscritte sulle pagine di adesso — docs: sviluppo-deploy.
+
 ## [1.49.0] — 2027-01-01
 
 Le sedute di bici e la corsa facile si possono seguire a battiti, con la FC di soglia nella Scheda e i battiti accanto alle zone.

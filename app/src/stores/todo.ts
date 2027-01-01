@@ -1,6 +1,6 @@
-// Dati della pagina «Da fare» per tutti gli atleti (D-01): sedute attive non svolte, piani attivi, invii non
-// riusciti e feedback delle ultime settimane. Si rilegge a ogni cambio di pagina, cosi' quello che il
-// coach sistema in una scheda sparisce dalla home e dal contatore nella barra laterale.
+// Dati della Squadra (D-01, ADR 0091): sedute attive non svolte, piani attivi, invii non riusciti, feedback delle
+// ultime settimane e settimana conclusa di tutti gli atleti. Si rilegge a ogni cambio di pagina, cosi' quello che
+// il coach sistema in una scheda sparisce dall'elenco.
 import { defineStore } from "pinia";
 import { supabase } from "../services/supabase";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
@@ -11,8 +11,7 @@ import type { SessionResult } from "@shared/feedback/types.ts";
 import { buildSquad, lastWeekStart, type SquadInput, type SquadRow, type WeekWorkout } from "../domain/squad";
 import type { Rows } from "../domain/sendPlan";
 import { REMEMBER_MS, requestState, type RequestRow } from "../domain/planRequest";
-import { nextUi } from "../composables/useNextUi";
-import { buildTodo, type TodoInput, TODO_FEEDBACK_WEEKS, TODO_SEND_DAYS, type AthleteTodo, type TodoCheck, type TodoPlan, type TodoReview, type TodoSync, type TodoWorkout } from "../domain/todo";
+import { TODO_FEEDBACK_WEEKS, TODO_SEND_DAYS, type TodoCheck, type TodoInput, type TodoPlan, type TodoReview, type TodoSync, type TodoWorkout } from "../domain/todo";
 import { useAbsencesStore } from "./absences";
 import { useAccessStore } from "./access";
 import { useRacesStore } from "./races";
@@ -37,7 +36,7 @@ export const useTodoStore = defineStore("todo", {
     /** null finche' non sono letti. */
     plans: null as TodoPlan[] | null,
     sync: null as TodoSync | null,
-    /** Settimana conclusa, per Squadra (ADR 0091); null finche' non e' letta o con l'interfaccia di prima. */
+    /** Settimana conclusa, per Squadra (ADR 0091); null finche' non e' letta. */
     lastWeek: null as ({ start: string } & NonNullable<SquadInput["lastWeek"]>) | null,
     /** Piani chiesti a Claude, aperti o andati male nell'ultimo giorno (ADR 0094). */
     requests: [] as RequestRow[],
@@ -57,9 +56,6 @@ export const useTodoStore = defineStore("todo", {
         sync: state.sync,
         today: todayISO()
       };
-    },
-    list(): AthleteTodo[] {
-      return buildTodo(this.input);
     },
     /** Righe di Squadra, nell'ordine in cui si guardano. */
     squad(): SquadRow[] {
@@ -85,10 +81,10 @@ export const useTodoStore = defineStore("todo", {
       void useAbsencesStore().refresh();
       void useRacesStore().refresh();
       void useAccessStore().refresh();
-      if (nextUi.value) { void useReportsStore().refresh(); void useProposalsStore().refresh(); }
+      void useReportsStore().refresh();
+      void useProposalsStore().refresh();
       const start = lastWeekStart(today);
       const end = addDaysISO(start, 6);
-      const none = Promise.resolve({ data: null, error: null });
       const [w, s, r, c, p, approved, closed, rows, week, weekRows, judged, answered, asked] = await Promise.all([
         supabase.from("workouts").select("id, athlete_id, planned_date, title, status, needs_review, discipline, primary_target, structure").in("status", ["draft", "approved"]).is("completed_at", null),
         supabase.from("workout_sync").select("workout_id").eq("state", "error"),
@@ -100,12 +96,12 @@ export const useTodoStore = defineStore("todo", {
           .eq("status", "approved").is("completed_at", null).gte("planned_date", today).lte("planned_date", addDaysISO(today, TODO_SEND_DAYS)),
         supabase.from("workouts").select("id, athlete_id, status, superseded_by").in("status", ["superseded", "cancelled"]).gte("planned_date", today),
         supabase.from("workout_sync").select("*, workouts!inner(planned_date)").gte("workouts.planned_date", today),
-        nextUi.value ? supabase.from("workouts").select("id, athlete_id, planned_date, discipline, absence_id, status, completed_at, completion_outcome").in("status", ["draft", "approved"]).gte("planned_date", start).lte("planned_date", end) : none,
-        nextUi.value ? supabase.from("workout_sync").select("*, workouts!inner(planned_date)").gte("workouts.planned_date", start).lte("workouts.planned_date", end) : none,
-        nextUi.value ? supabase.from("weekly_reviews").select("sessions:input->sessions").eq("period_start", start).neq("status", "superseded") : none,
+        supabase.from("workouts").select("id, athlete_id, planned_date, discipline, absence_id, status, completed_at, completion_outcome").in("status", ["draft", "approved"]).gte("planned_date", start).lte("planned_date", end),
+        supabase.from("workout_sync").select("*, workouts!inner(planned_date)").gte("workouts.planned_date", start).lte("workouts.planned_date", end),
+        supabase.from("weekly_reviews").select("sessions:input->sessions").eq("period_start", start).neq("status", "superseded"),
         // Risposta arrivata, o richiesta dell'ultimo giorno. Il testo di Claude non serve: basta sapere che c'e'.
-        nextUi.value ? supabase.from("plan_generations").select(REQUEST_COLUMNS).eq("status", "proposed").not("raw_response", "is", null).gte("from_date", today) : none,
-        nextUi.value ? supabase.from("plan_generations").select(REQUEST_COLUMNS).gte("created_at", new Date(Date.now() - REMEMBER_MS).toISOString()) : none
+        supabase.from("plan_generations").select(REQUEST_COLUMNS).eq("status", "proposed").not("raw_response", "is", null).gte("from_date", today),
+        supabase.from("plan_generations").select(REQUEST_COLUMNS).gte("created_at", new Date(Date.now() - REMEMBER_MS).toISOString())
       ]);
       if (mine !== reads) return;
       clearTimeout(again);
@@ -126,7 +122,7 @@ export const useTodoStore = defineStore("todo", {
         closed: (closed.data ?? []) as TodoSync["closed"],
         rows: rowsOf(rows.data)
       };
-      if (nextUi.value) this.lastWeek = {
+      this.lastWeek = {
         start, workouts: (week.data ?? []) as WeekWorkout[], rows: rowsOf(weekRows.data),
         judged: Object.fromEntries(((judged.data ?? []) as unknown as { sessions: SessionResult[] | null }[]).flatMap((r) => r.sessions ?? []).map((s) => [s.workout_id, s]))
       };

@@ -1,4 +1,4 @@
-// Riepilogo e invio della nuova interfaccia (ADR 0092): legge il calendario dell'atleta, prepara l'elenco, e alla
+// Riepilogo prima dell'invio, e invio (ADR 0092): legge il calendario dell'atleta, prepara l'elenco, e alla
 // conferma rilegge tutto. Se qualcosa e' cambiato non parte nulla. Poi approva le bozze in elenco e invia una seduta
 // alla volta. Le regole sono in domain/sendReview.ts.
 import { computed, reactive } from "vue";

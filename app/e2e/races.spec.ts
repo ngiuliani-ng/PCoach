@@ -3,7 +3,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { raceHash } from "../../supabase/functions/_shared/workouts/raceEvent.ts";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
-import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 type Any = Record<string, any>;
@@ -20,7 +19,6 @@ async function start(page: Page, url = SHEET, o: { races?: Any[]; rows?: Any[]; 
   state.tables.race_events = o.rows ?? [];
   state.tables.athlete_checks = [CHECK(o.check)];
   await installMockBackend(page, state);
-  await withNextUi(page);
   await page.goto(url);
   return state;
 }
@@ -81,7 +79,15 @@ test("l'obiettivo non va sul calendario: salvarlo non apre niente", async ({ pag
 
 test("tolta dalla scheda: si toglie anche dal calendario, se la si manda", async ({ page }) => {
   const s = await start(page, `${SHEET}?parte=gara-0`, { races: [RACE], rows: [SENT()] });
+  // Con un tocco non sparisce: prima lo chiede.
+  const ask = page.getByRole("alertdialog");
   await page.getByRole("button", { name: "Togli la gara" }).click();
+  await expect(ask).toContainText(`Togliere «${RACE.name}» dalla scheda?`);
+  await ask.getByRole("button", { name: "Mantieni" }).click();
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue(RACE.name);
+  await expect(page.getByRole("button", { name: "Salva", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Togli la gara" }).click();
+  await ask.getByRole("button", { name: "Togli la gara" }).click();
   await save(page);
   await expect(dialog(page).getByRole("heading", { name: "Togli la gara dal calendario di Giulia" })).toBeVisible();
   await button(page, "Non ora").click();

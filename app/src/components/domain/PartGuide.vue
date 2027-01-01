@@ -6,7 +6,7 @@ import { FIELD_HELP, type FieldHelp } from "../../help/fieldHelp";
 import { GUIDES, type GuideKey } from "../../help/guide";
 
 const props = defineProps<{ guides: GuideKey[] }>();
-const entries = computed(() => props.guides.flatMap((g) => GUIDES[g].entries.map((e) => ({ label: e.label, ...(FIELD_HELP[e.help] as FieldHelp) }))));
+const entries = computed(() => props.guides.flatMap((g) => GUIDES[g].map((e) => ({ label: e.label, ...(FIELD_HELP[e.help] as FieldHelp) }))));
 </script>
 
 <template>

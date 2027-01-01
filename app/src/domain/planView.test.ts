@@ -32,6 +32,14 @@ function read(edits: ProposalEdits = noEdits(), races: RaceEvent[] = []) {
   return { proposal, weeks, rows: weeks.flatMap((w) => w.items).map((i) => `${i.key} ${i.date.slice(8)} ${i.kind}`) };
 }
 
+describe("avviso dentro la sua settimana", () => {
+  it("non ripete quale settimana è, anche l'8 e l'11", () => {
+    expect(noteText("Settimana del 19 ott: una seduta in meno.")).toBe("Una seduta in meno.");
+    expect(noteText("Settimana dell'11 gen, corsa: 160' invece di 200'.")).toBe("Corsa: 160' invece di 200'.");
+    expect(noteText("Settimana dell'8/2 (scarico): volume +10%.")).toBe("Volume +10%.");
+  });
+});
+
 describe("ritocchi alla proposta (ADR 0094)", () => {
   it("una seduta si riconosce dal suo posto nella risposta, anche dopo l'ordinamento", () => {
     expect(read().rows).toEqual(["n1 20 replace", "n2 21 add", "n3 22 add", "olungo 25 remove", "n0 26 replace"]);

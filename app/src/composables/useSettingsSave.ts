@@ -1,5 +1,5 @@
 // Salvataggio delle Impostazioni con l'avviso sui modelli di zone (audit UX-41): cambiarli cambia watt, passi e durata
-// stimata delle sedute di tutti gli atleti, quindi si chiede prima. Nella nuova interfaccia l'avviso dice quanti atleti e
+// stimata delle sedute di tutti gli atleti, quindi si chiede prima. L'avviso dice quanti atleti e
 // quante sedute, e con la conferma si aggiorna anche Intervals.icu (ADR 0096). Usato dal pulsante «Salva» delle Impostazioni
 // e dall'uscita dalla pagina.
 import { icuDiffs } from "@shared/workouts/icuDiff.ts";
@@ -9,8 +9,7 @@ import { readZones, writeToIntervals } from "../services/intervalsSync";
 import { useAthletesStore } from "../stores/athletes";
 import { useSettingsStore } from "../stores/settings";
 import { useTodoStore } from "../stores/todo";
-import { choiceDialog, confirmDialog } from "./useConfirmDialog";
-import { nextUi } from "./useNextUi";
+import { choiceDialog } from "./useConfirmDialog";
 import { showToast } from "./useToast";
 
 const many = (n: number, one: string, more: string) => (n === 1 ? one : `${n} ${more}`);
@@ -42,13 +41,6 @@ export async function saveSettings(): Promise<{ ok: boolean; message: string; ca
   if (settings.validationError) return settings.save();
   const no = { ok: false, message: "", cancelled: true };
   if (JSON.stringify(settings.settings.zone_models) === JSON.stringify(settings.savedZoneModels)) return settings.save();
-  if (!nextUi.value) {
-    const ok = await confirmDialog(
-      "Hai cambiato i modelli di zone. Valgono per tutti gli atleti: cambiano la durata stimata degli step a distanza (totali, durata massima del giorno, feedback) e i limiti che PCoach scrive su Intervals.icu. Salvare?",
-      { confirmLabel: "Salva i modelli", cancelLabel: "Non salvare", tone: "primary" }
-    );
-    return ok ? settings.save() : no;
-  }
   const store = useAthletesStore();
   const todo = useTodoStore();
   if (!todo.loaded) await todo.refresh();
@@ -64,7 +56,7 @@ export async function saveSettings(): Promise<{ ok: boolean; message: string; ca
     : `Cambia per ${who}: ${sessions ? `${many(sessions, "una seduta", "sedute")} da oggi in poi ${sessions === 1 ? "prende" : "prendono"} ${what}` : `nessuna seduta da oggi in poi prende ${what}`}.`;
   const answer = await choiceDialog(
     keyed.length && !onlyIndoor ? `${text} Se non aggiorni anche Intervals.icu, le sedute che usano quei valori non partono.` : text,
-    keyed.length ? [{ value: "both", label: "Salva e aggiorna Intervals.icu", tone: "primary" }, { value: "only", label: "Salva solo in PCoach", tone: "secondary" }] : [{ value: "only", label: "Salva", tone: "primary" }],
+    keyed.length ? [{ value: "both", label: "Salva e aggiorna Intervals.icu" }, { value: "only", label: "Salva solo in PCoach" }] : [{ value: "only", label: "Salva" }],
     "Non salvare"
   );
   if (!answer) return no;

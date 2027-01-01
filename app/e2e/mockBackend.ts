@@ -659,8 +659,8 @@ function athleteApp(state: MockState, body: Row): { body: Row; status?: number }
   return { body: { ok: true, view } };
 }
 
-/** L'app e' pronta quando sa chi e' entrato (my_role): prima c'e' solo «Caricamento…», senza barra laterale ne' pagina. */
-export const appReady = (page: Page) => page.locator("#athlete-sidebar").waitFor({ state: "attached" });
+/** L'app e' pronta quando sa chi e' entrato (my_role): prima c'e' solo «Caricamento…», senza testata ne' pagina. */
+export const appReady = (page: Page) => page.locator(".nx-shell").waitFor();
 
 export async function installMockBackend(page: Page, state: MockState) {
   // Le righe gia' inviate hanno l'impronta del contenuto attuale, come dopo un invio reale.

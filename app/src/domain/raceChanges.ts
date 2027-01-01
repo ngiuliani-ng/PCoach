@@ -2,7 +2,7 @@
 // nel piano con quelle che risultano oggi dalla scheda. Funzione pura.
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { StoredWeekMeta } from "@shared/workouts/planWeek.ts";
-import { formatDate } from "../constants";
+import { formatDate, fromTo } from "../constants";
 import { raceMeta, racePhase, racesInWeek, type RaceEvent } from "./planWeeks";
 
 const RACE_PHASES = ["tapering", "gara"];
@@ -24,7 +24,7 @@ function changesOf(weeks: StoredWeekMeta[], races: RaceEvent[], today: string): 
     starts.push(w.week_start);
     const special = racePhase(races, w.week_start)?.race;
     for (const r of [...racesInWeek(races, w.week_start), ...(special ? [special] : [])]) involved.set(r.date + r.name, r);
-    const week = `settimana del ${formatDate(w.week_start, false)}`;
+    const week = `settimana ${fromTo(w.week_start, "del")}`;
     if (now.phase !== before) parts.push(now.phase ? `la ${week} diventa ${NAMES[now.phase]}` : `la ${week} non è più ${NAMES[before]}`);
     else parts.push(`nella ${week} ${!w.race_date ? "c'è una gara" : now.race_date ? "la gara cambia giorno" : "la gara non c'è più"}`);
   }

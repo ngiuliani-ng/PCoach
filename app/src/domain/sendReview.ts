@@ -1,6 +1,6 @@
 // Riepilogo prima di ogni invio (ADR 0092): bozze, modifiche e sedute tolte in un elenco solo, con cio' che resta da
 // decidere e cio' che non parte. Il coach conferma l'elenco, e parte solo quello. Funzioni pure.
-import { changedRemotely, classifySyncOp, type RemoteSnapshot, type SyncOp } from "@shared/workouts/sync.ts";
+import { changedRemotely, classifySyncOp, localSyncState, type RemoteSnapshot, type SyncOp } from "@shared/workouts/sync.ts";
 import { buildIntervalsEvent, remoteEventHash } from "@shared/workouts/intervals.ts";
 import { alignedAfter, blockOf, fixesFor, type Alignment, type IcuDiff } from "@shared/workouts/icuDiff.ts";
 import { contentOf, type WorkoutContent } from "@shared/workouts/structure.ts";
@@ -184,6 +184,14 @@ export function reviewSignature(r: Review, revisionOf: (id: string) => number | 
 export function pendingReview(workouts: SendableWorkout[], rows: Rows, from: string, to: string, today: string, only?: string[]): Review {
   const events = Object.values(rows).filter((r) => r?.remote_event_id != null).map((r) => ({ id: r!.remote_event_id!, updated: r!.remote_updated, hash: r!.remote_hash ?? null, date: r!.synced_date }));
   return buildReview({ workouts, rows, remote: { events, missingIds: [] } as RemoteSnapshot, sent: {}, alignment: null, from, to, today, only });
+}
+
+/**
+ * Sedute con il giorno passato che l'atleta vede ancora piu' avanti (ADR 0090): si decide nel riepilogo. Le gia' svolte
+ * no: se l'evento e' abbinato all'attivita' lo dice solo Intervals.icu, e le propone il riepilogo dopo averlo letto.
+ */
+export function toDecide(workouts: SendableWorkout[], rows: Rows, from: string, to: string, today: string): SendableWorkout[] {
+  return scopeOf({ workouts, rows, from, to }).asked.filter((w) => w.status === "approved" && localSyncState(w, rows[w.id], today) === "pending_delete");
 }
 
 /** Testo del pulsante; null se non c'e' nulla da inviare. `others`: assenze e gare non ancora sul calendario (ADR 0097, 0099). */

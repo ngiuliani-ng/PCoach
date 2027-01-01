@@ -7,7 +7,7 @@ import { hourTicks, phaseSpans, showsDone, type PathWeek } from "../../domain/pa
 import { hoursText } from "../../domain/sessionText";
 import { weekSpan } from "../../domain/squad";
 import type { WeekResult } from "../../domain/weekResult";
-import { formatDate } from "../../constants";
+import { formatDate, fromTo } from "../../constants";
 import PathWeekDetail from "./PathWeekDetail.vue";
 import RaceBadge from "./RaceBadge.vue";
 
@@ -78,6 +78,6 @@ const opened = ref<string | null>(null);
         <p v-for="r in w.races" :key="r.name + r.date" class="nx-path-goal line"><RaceBadge :priority="r.priority" /><span>{{ r.name }}</span><span>{{ formatDate(r.date, false) }}</span></p>
       </li>
     </ol>
-    <p v-if="weeks.at(-1) && !weeks.at(-1)!.races.length" class="nx-note nx-path-end">Fino al {{ formatDate(addDaysISO(weeks.at(-1)!.start, 6), false) }}.</p>
+    <p v-if="weeks.at(-1) && !weeks.at(-1)!.races.length" class="nx-note nx-path-end">Fino {{ fromTo(addDaysISO(weeks.at(-1)!.start, 6), "al") }}.</p>
   </div>
 </template>

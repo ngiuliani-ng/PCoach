@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di aggiungere una sezione o un campo a Profilo e Impostazioni, di scrivere un testo d'aiuto, di aggiungere uno stato di seduta o feedback, o di cambiare la pagina iniziale.
 
-**Stato**: attiva. Supera [0027](0027-aiuti-contestuali-dei-campi.md) per la presentazione degli aiuti: `fieldHelp.ts` resta l'unica fonte dei testi.
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md), salvo i nomi degli stati e `fieldHelp.ts` come unica fonte dei testi. Supera [0027](0027-aiuti-contestuali-dei-campi.md) per la presentazione degli aiuti: `fieldHelp.ts` resta l'unica fonte dei testi.
 
 ## Contesto
 

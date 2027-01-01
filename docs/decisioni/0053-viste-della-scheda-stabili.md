@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare la larghezza della colonna di una pagina, la testata della scheda (titolo, «Salva», nuvola del salvataggio), la barra delle tab o lo spazio in cima a una vista.
 
-**Stato**: attiva. Supera il punto 4 di [0046](0046-tab-feedback-e-panoramica-di-oggi.md) (due colonne e colonna più larga nella tab Feedback). Il punto 4 è modificato da [0060](0060-profilo-e-impostazioni-compatti.md): «Salva» compare solo con modifiche anche nel Profilo. Il punto 7 è superato da [0071](0071-nessuno-scorrimento-orizzontale.md): le tab vanno a capo invece di scorrere.
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md). Supera il punto 4 di [0046](0046-tab-feedback-e-panoramica-di-oggi.md) (due colonne e colonna più larga nella tab Feedback). Il punto 4 è modificato da [0060](0060-profilo-e-impostazioni-compatti.md): «Salva» compare solo con modifiche anche nel Profilo. Il punto 7 è superato da [0071](0071-nessuno-scorrimento-orizzontale.md): le tab vanno a capo invece di scorrere.
 
 ## Contesto
 

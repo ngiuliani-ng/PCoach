@@ -11,7 +11,8 @@ export function useModalFocus(root: Ref<HTMLElement | null>, onEscape: () => voi
   function onKeydown(event: KeyboardEvent) {
     if (!root.value) return;
     // Un dialogo di conferma aperto sopra ha la precedenza.
-    if (document.querySelector(".confirm-overlay")) return;
+    const over = document.querySelector('[role="alertdialog"]');
+    if (over && over !== root.value) return;
     if (event.key === "Escape") {
       event.preventDefault();
       onEscape();

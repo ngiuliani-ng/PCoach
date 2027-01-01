@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // La seduta scelta nella Settimana (ADR 0092): disegno, parti, nota e i comandi di tutti i giorni. Giorno e durata si
 // salvano subito in PCoach; all'atleta non arriva nulla senza il riepilogo. Il resto e' in «Modifica la seduta».
-import { computed, onBeforeUnmount, ref, toRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router";
 import { ChevronLeft, ChevronRight, CircleAlert, Minus, Plus } from "lucide-vue-next";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
@@ -16,7 +16,7 @@ import { workoutBands } from "../../domain/weekSummary";
 import { activitySummary, formatMeters, lacksRpe, TARGET_LABELS } from "../../domain/workoutState";
 import { missingScaleNote, scaleFor, thresholdLabel, zoneColor } from "../../domain/zoneTargets";
 import { isActiveStatus } from "../../domain/regeneration";
-import { disciplineIcon, formatDate, formatLongDate } from "../../constants";
+import { disciplineIcon, formatLongDate, fromTo } from "../../constants";
 import { useAthletesStore } from "../../stores/athletes";
 import { useRacesStore } from "../../stores/races";
 import { useSettingsStore } from "../../stores/settings";
@@ -25,6 +25,7 @@ import { type CoachReport, openReports, reportDetail, reportFor, reportTitle, re
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { showToast } from "../../composables/useToast";
 import { confirmDialog } from "../../composables/useConfirmDialog";
+import { keepFocus } from "../../composables/keepFocus";
 import { useMarkDone } from "../../composables/useMarkDone";
 import { useSessionChecks } from "../../composables/useSessionChecks";
 import { useToday } from "../../composables/useToday";
@@ -86,6 +87,13 @@ async function run(job: () => Promise<void>) {
     const now = store.byId(props.workoutId);
     if (now && now.revision !== saved) restart();
   });
+  await keepPlace();
+}
+/** Il pulsante appena toccato puo' non esserci piu': chi usa la tastiera riparte dal titolo, non dall'inizio della pagina. */
+const titleEl = ref<HTMLElement | null>(null);
+async function keepPlace() {
+  await nextTick();
+  if (document.activeElement === document.body) titleEl.value?.focus({ preventScroll: true });
 }
 
 // ---------- Durata: si salva quando il coach smette di toccare ----------
@@ -164,10 +172,13 @@ async function moveTo(to: string) {
 }
 
 // ---------- Togli, rimetti, svolta ----------
-const remove = () => run(async () => {
-  const r = await store.cancel(props.workoutId, "");
-  showToast(r.ok ? "Seduta tolta." : r.message, r.ok ? "info" : "error");
-});
+const remove = async () => {
+  if (done.value && !(await confirmDialog("Togliere una seduta già svolta? Non conta più nel feedback. L'attività resta su Intervals.icu.", { confirmLabel: "Togli la seduta", cancelLabel: "Mantieni" }))) return;
+  await run(async () => {
+    const r = await store.cancel(props.workoutId, "");
+    showToast(r.ok ? "Seduta tolta." : r.message, r.ok ? "info" : "error");
+  });
+};
 /** Se il calendario ha ancora quella approvata torna com'era; altrimenti rientra come bozza. */
 const putBack = () => run(async () => {
   const still = row.value?.pending_delete && row.value.remote_event_id != null;
@@ -176,12 +187,14 @@ const putBack = () => run(async () => {
 });
 /** Una bozza che l'atleta non ha mai avuto non lascia traccia: si elimina. */
 const neverHad = computed(() => w.value.status === "draft" && !row.value);
-async function deleteDraft() {
+async function deleteDraft(e: Event) {
+  const focus = keepFocus(e);
   if (!(await confirmDialog("Eliminare questa bozza? L'atleta non l'ha mai avuta, e non resta nello storico.", { confirmLabel: "Elimina la bozza", cancelLabel: "Mantieni" }))) return;
   await run(async () => {
     const r = await store.deleteDraft(props.workoutId);
     showToast(r.ok ? "Bozza eliminata." : r.message, r.ok ? "info" : "error");
   });
+  await focus();
 }
 /** Manca qualcosa per poterla inviare: un nome, una durata, una zona. */
 const broken = computed(() => !closed.value && !done.value && Object.keys(validateWorkout(w.value)).length > 0);
@@ -253,6 +266,11 @@ const by = computed(() => (w.value.completed_by_athlete ? "L'ha segnata l'atleta
 const load = computed(() => (w.value.activity_rpe != null ? manualLoad(manualMinutes(w.value, pace.value), w.value.activity_rpe) : null));
 const choosing = ref(false);
 const canChoose = computed(() => hasKey.value && !manual.value && w.value.status === "approved" && (done.value || w.value.planned_date <= today.value));
+/** In un giorno assente: perche' non conta, e come si dice che l'ha fatta, con i comandi che ci sono. */
+const awayText = computed(() => {
+  const ways = [canChoose.value && "scegli l'attività", canMarkDone.value && "segnala come svolta"].filter(Boolean).join(" o ");
+  return `Quel giorno era assente: non conta.${ways ? ` Se l'ha svolta lo stesso, ${ways}.` : ""}`;
+});
 const markUndone = () => run(async () => {
   const r = await store.markUndone(props.workoutId);
   if (!r.ok) return showToast(r.message, "error");
@@ -304,7 +322,7 @@ const sources = computed(() => {
   const since = scaleFor(discipline, metric, scales.value)?.since;
   const t = workoutTotals(shown.value, pace.value);
   return [
-    label ? `${label}${since ? `, rilevazione del ${formatDate(since)}` : ""}.` : missingScaleNote(discipline, metric, scales.value) ?? (TARGET_LABELS[metric] ? `Zone in ${TARGET_LABELS[metric].toLowerCase()}.` : ""),
+    label ? `${label}${since ? `, rilevazione ${fromTo(since, "del", true)}` : ""}.` : missingScaleNote(discipline, metric, scales.value) ?? (TARGET_LABELS[metric] ? `Zone in ${TARGET_LABELS[metric].toLowerCase()}.` : ""),
     t.distanceSeconds ? `${t.allDistance ? "Durata stimata" : `${hoursText(t.distanceSeconds / 60)} stimati dai ${formatMeters(t.meters)}`} ${t.paceFromThreshold ? "dal passo delle zone" : "con un passo medio"}.` : "",
     hasZoneRange(shown.value.structure) ? "Un blocco su più zone conta in parti uguali in ciascuna." : ""
   ].filter(Boolean);
@@ -325,12 +343,13 @@ const reasons = computed(() => {
       <button type="button" class="nx-arrow" aria-label="Seduta prima" :disabled="!previous" @click="previous && emit('open', previous)"><ChevronLeft :size="20" aria-hidden="true" /></button>
       <button type="button" class="nx-arrow" aria-label="Seduta dopo" :disabled="!next" @click="next && emit('open', next)"><ChevronRight :size="20" aria-hidden="true" /></button>
     </div>
-    <h2><component :is="disciplineIcon(w.discipline)" :size="25" aria-hidden="true" />{{ shown.title }}</h2>
+    <h2 ref="titleEl" tabindex="-1"><component :is="disciplineIcon(w.discipline)" :size="25" aria-hidden="true" />{{ shown.title }}</h2>
     <p class="nx-session-facts">
       <span>{{ formatLongDate(w.planned_date) }}</span>
       <span>{{ hoursText(minutes) }}</span>
       <span v-if="mainWork(shown, pace)">{{ mainWork(shown, pace) }}</span>
       <b v-if="word" :class="word.tone">{{ word.text }}</b>
+      <span v-if="w.locked && !closed && !done">bloccata</span>
     </p>
     <p v-if="done && activitySummary(w, minutes * 60)" class="nx-session-facts"><span>{{ activitySummary(w, minutes * 60) }}</span><span v-if="chosenCount">{{ chosenCount === 1 ? "attività scelta da te" : `${chosenCount} attività scelte da te` }}</span></p>
     <section v-if="answering" class="nx-alert nx-answer" aria-labelledby="answer-title">
@@ -358,6 +377,7 @@ const reasons = computed(() => {
     <p v-if="word?.text === 'mai inviata'" class="nx-note">Quel giorno l'atleta non l'aveva sul calendario: non conta.</p>
     <p v-if="uncertain" class="nx-note">L'attività è abbinata per giorno e sport, non con certezza.<template v-if="canChoose"> Con «Scegli l'attività» la confermi.</template></p>
     <p v-if="manual && w.completed_activity_id" class="nx-note">{{ by }}, registrata su Intervals.icu<template v-if="load !== null">, carico {{ load }}</template>.</p>
+    <p v-if="manual && !w.completed_activity_id && !hasKey" class="nx-note">{{ by }}.</p>
     <p v-if="manual && !w.completed_activity_id && hasKey" class="nx-note">{{ by }}: il grafico del carico non la conta. <button type="button" class="nx-link" @click="registering = true">Registrala su Intervals.icu</button></p>
 
     <SessionShape :workout="shown" :scale="Math.max(minutes, w.activity_minutes ?? 0, 1)" :pace="pace" :height="170" :done="w.activity_minutes ?? counted?.minutes ?? null" :hollow="closed" fit />
@@ -381,6 +401,7 @@ const reasons = computed(() => {
         </div>
         <p v-if="issue" class="nx-note" role="status">{{ issue }}</p>
       </Teleport>
+      <p v-if="word?.text === 'assente'" class="nx-note">{{ awayText }}</p>
       <div class="nx-command-row">
         <button v-if="canMarkDone" type="button" class="nx-button" @click="marking = true">Segna come svolta</button>
         <button v-if="canSendAlone" type="button" class="nx-button" @click="send">{{ w.status === "draft" ? "Approva e invia solo questa" : "Invia solo questa" }}</button>
@@ -390,8 +411,8 @@ const reasons = computed(() => {
         <button v-if="canReset" type="button" class="nx-link" @click="toSent">Torna a quella che ha l'atleta</button>
         <button v-if="manual" type="button" class="nx-link" @click="markUndone">Non l'ha svolta</button>
         <button v-if="neverHad" type="button" class="nx-link" @click="deleteDraft">Elimina la bozza</button>
-        <button v-else-if="!closed && !done && !answering" type="button" class="nx-link" @click="remove">Togli la seduta</button>
-        <AddRpe v-if="done && lacksRpe(w) && hasKey" :workout-id="w.id" :title="w.title" />
+        <button v-else-if="!closed && !answering" type="button" class="nx-link" @click="remove">Togli la seduta</button>
+        <AddRpe v-if="done && lacksRpe(w) && hasKey" :workout-id="w.id" :title="w.title" :after="keepPlace" />
       </div>
       <div>
         <details v-if="shown.structure?.steps.length" class="nx-fold">
@@ -405,8 +426,8 @@ const reasons = computed(() => {
     </div>
     <Teleport to="body">
       <MarkDoneDialog v-if="marking" :title="w.title" @confirm="markDone" @cancel="marking = false" />
-      <MarkDoneDialog v-if="registering" :title="w.title" :initial="w.activity_rpe" :heading="`Registrare «${w.title}» su Intervals.icu?`" confirm-label="Registra su Intervals.icu" @confirm="register" @cancel="registering = false" />
-      <ActivityChoiceDialog v-if="choosing" :workout-id="w.id" :planned-seconds="minutes * 60" @saved="onChosen" @cancel="choosing = false" />
+      <MarkDoneDialog v-if="registering" :title="w.title" :initial="w.activity_rpe" action="Registra su Intervals.icu" confirm-label="Registra" @confirm="register" @cancel="registering = false" />
+      <ActivityChoiceDialog v-if="choosing" :workout-id="w.id" :planned-minutes="minutes" @saved="onChosen" @cancel="choosing = false" />
     </Teleport>
   </article>
 </template>

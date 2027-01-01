@@ -3,7 +3,6 @@
 import { CONSENT_VERSION } from "../../supabase/functions/_shared/access/invite.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState, TODAY } from "./mockBackend";
-import { withNextUi } from "./squadState";
 
 test.describe.configure({ mode: "parallel" });
 const CARD = `./#/atleta/${ATHLETE_ID}/profilo?parte=accesso`;
@@ -15,7 +14,7 @@ const INSIDE = { entered_at: "2026-10-05T09:00:00Z", consent_at: "2026-10-05T09:
 const identity = (s: MockState) => (s.tables.athletes[0].data as { identity: Access }).identity;
 
 /** Una scheda con l'email, e nome e contatto gia' scritti nelle Impostazioni. */
-async function start(page: Page, o: { who?: MockState["who"]; row?: Access; next?: boolean; change?: (s: MockState) => void } = {}) {
+async function start(page: Page, o: { who?: MockState["who"]; row?: Access; change?: (s: MockState) => void } = {}) {
   const s = createState();
   identity(s).email = EMAIL;
   Object.assign(s.tables.app_settings[0], { privacy_name: "Marco Testa", privacy_contact: "marco@example.com" });
@@ -23,7 +22,6 @@ async function start(page: Page, o: { who?: MockState["who"]; row?: Access; next
   s.who = o.who ?? "coach";
   o.change?.(s);
   await installMockBackend(page, s);
-  if (o.next ?? true) await withNextUi(page);
   return s;
 }
 const athlete = { athlete: ATHLETE_ID };
@@ -172,7 +170,7 @@ test.describe("chi ha il collegamento", () => {
 
   test("sceglie la password, legge, accetta e vede i suoi dati; il coach non gli carica niente", async ({ page }) => {
     const calls = coachCalls(page);
-    const s = await start(page, { who: "signed-out", row: {}, next: false, change: invited });
+    const s = await start(page, { who: "signed-out", row: {}, change: invited });
     await page.goto(`./#/invito/${TOKEN}`);
     await expect(page.getByRole("heading", { name: "Ciao Giulia" })).toBeVisible();
     await expect(page).toHaveTitle("Invito – PCoach");
@@ -364,11 +362,10 @@ test("dall'ingresso, il coach trova Squadra e l'atleta i suoi dati; se il server
 
 test.describe("La password del coach", () => {
   const MINE = "coach@example.com";
-  for (const next of [true, false]) test(`si cambia dalle Impostazioni sapendo quella di adesso, ${next ? "nuova interfaccia" : "interfaccia di oggi"}`, async ({ page }) => {
-    const s = await start(page, { next, change: (s) => { s.passwords[MINE] = "di-adesso"; } });
+  test("si cambia dalle Impostazioni sapendo quella di adesso", async ({ page }) => {
+    const s = await start(page, { change: (s) => { s.passwords[MINE] = "di-adesso"; } });
     await page.goto("./#/impostazioni");
-    const title = next ? /^Password/ : /^La tua password/;
-    await page.getByRole("button", { name: title }).click();
+    await page.getByRole("button", { name: /^Password/ }).click();
     const box = page.locator("form").filter({ has: page.getByLabel("Password di adesso") });
     const [now, fresh, go] = [box.getByLabel("Password di adesso"), box.getByLabel(/^Password nuova/), box.getByRole("button", { name: "Cambia la password" })];
     await now.fill("sbagliata");

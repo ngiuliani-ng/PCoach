@@ -3,7 +3,6 @@
 import { computed, type Ref } from "vue";
 import { validateWorkout, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { isPoolIssue, poolIssue, poolOf } from "@shared/workouts/pool.ts";
-import { nextUi } from "./useNextUi";
 import { availabilityIssues, isDayIssue } from "../domain/availability";
 import { isZoneIssue, zoneIssue, zoneLimits } from "../domain/athlete";
 import { isActiveStatus } from "../domain/regeneration";
@@ -25,7 +24,7 @@ export function useSessionChecks(workoutId: Ref<string>) {
     return availabilityIssues([...others, content], profile.value?.constraints, pace.value, useAbsencesStore().offOf(athleteId.value)).get(others.length) ?? null;
   }
   /** Distanze che non finiscono a bordo: a mano si dicono e basta (ADR 0099). */
-  const poolProblem = (content: WorkoutContent) => (nextUi.value ? poolIssue(content, poolOf(profile.value?.physiological_thresholds)) : null);
+  const poolProblem = (content: WorkoutContent) => poolIssue(content, poolOf(profile.value?.physiological_thresholds));
   const zoneProblem = (content: WorkoutContent) => zoneIssue(content, limits.value);
   /**
    * `needs_review` da salvare insieme al contenuto. Un motivo che riguarda il giorno, le zone o la struttura incompleta

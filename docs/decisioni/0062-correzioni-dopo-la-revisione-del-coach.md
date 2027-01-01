@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare una delle scelte di [0056](0056-tab-piano-ordinata.md)–[0059](0059-feedback-un-livello-di-card.md) che il coach ha corretto dopo averle provate: le cifre della Panoramica, la riga sotto il nome, i badge e il riepilogo della settimana nel Piano, il pannello della seduta, i dialoghi «Ripianifica» e «Sincronizza», le settimane del feedback.
 
-**Stato**: attiva. Modifica punti di [0056](0056-tab-piano-ordinata.md), [0057](0057-panoramica-con-le-cifre-dell-atleta.md), [0058](0058-pannello-della-seduta-e-dialoghi-asciutti.md) e [0059](0059-feedback-un-livello-di-card.md), indicati in ciascuna.
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md). Modifica punti di [0056](0056-tab-piano-ordinata.md), [0057](0057-panoramica-con-le-cifre-dell-atleta.md), [0058](0058-pannello-della-seduta-e-dialoghi-asciutti.md) e [0059](0059-feedback-un-livello-di-card.md), indicati in ciascuna.
 
 ## Contesto
 

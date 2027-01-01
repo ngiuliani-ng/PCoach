@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Un campo della nuova interfaccia (ADR 0095): nome, spiegazione facoltativa, valore ed errore sotto. I numeri si scrivono
+// Un campo (ADR 0095): nome, spiegazione facoltativa, valore ed errore sotto. I numeri si scrivono
 // con la virgola o con il punto: cio' che non e' un numero resta com'e' scritto, e lo segnala il controllo.
 import { computed, ref, useId, watch } from "vue";
 import { CircleAlert } from "lucide-vue-next";

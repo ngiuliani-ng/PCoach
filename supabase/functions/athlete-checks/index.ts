@@ -1,7 +1,7 @@
 // Edge Function athlete-checks (ADR 0037, 0097, 0099): ogni 30 minuti pg_cron la chiama con la service-role key e,
 // per ogni atleta con la chiave Intervals.icu:
 // - controlla chiave, zone e soglie rispetto alla scheda e salva il risultato in athlete_checks, letto
-//   dalla pagina «Da fare» e dal contatore della barra laterale;
+//   dalla pagina «Squadra»;
 // - aggiorna il carico (CTL, ATL, TSB) nella scheda senza cambiare updated_at, cosi' chi sta modificando
 //   la scheda non vede «modificata altrove». La scrittura vale solo se nessuno ha salvato nel frattempo;
 // - legge le assenze e le gare che l'atleta ha scritto sul calendario, e toglie il tipo dalle assenze finite da 90 giorni, e dopo lo stesso tempo che cosa l'atleta ha scritto di se';

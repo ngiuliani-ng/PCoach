@@ -1,40 +1,52 @@
+/* Caratteri, colori e misure dell'app: nessun altro colore e nessun'altra misura nei fogli di stile e nei componenti. Il tema è quello del dispositivo. */
+@font-face {
+  font-family: "Sofia Sans";
+  font-weight: 1 1000;
+  font-display: swap;
+  src: url("@fontsource-variable/sofia-sans/files/sofia-sans-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: "Sofia Sans";
+  font-weight: 1 1000;
+  font-display: swap;
+  src: url("@fontsource-variable/sofia-sans/files/sofia-sans-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1EFF;
+}
+@font-face {
+  font-family: "Sofia Sans Semi Condensed";
+  font-weight: 1 1000;
+  font-display: swap;
+  src: url("@fontsource-variable/sofia-sans-semi-condensed/files/sofia-sans-semi-condensed-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: "Sofia Sans Semi Condensed";
+  font-weight: 1 1000;
+  font-display: swap;
+  src: url("@fontsource-variable/sofia-sans-semi-condensed/files/sofia-sans-semi-condensed-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1EFF;
+}
+
 :root {
   /* I controlli nativi (date, menu, caselle) seguono il tema della pagina (audit A-05). */
   color-scheme: light;
-  --bg: #F5F6F8;
-  --surface: #FFFFFF;
-  --surface-2: #EEF0F3;
-  --border: #DDE1E7;
-  /* Bordo dei campi: almeno 3:1 con lo sfondo del campo e della pagina (WCAG 1.4.11). */
-  --border-control: #858D99;
-  --text: #14181F;
-  --text-muted: #626B79;
-  --accent: #0F6E64;
-  --accent-contrast: #FFFFFF;
-  --danger: #B3261E;
-  --danger-bg: #FBEAE9;
-  --warning: #8A5E00;
-  --warning-bg: #FBF1DA;
-  --focus: #0F6E64;
-  /* Grafico del carico: CTL e' la linea principale (inchiostro), ATL una linea sottile
-     di una tinta che non compare nelle zone, TSB una banda neutra attorno allo zero. */
-  --chart-ctl: var(--text);
-  --chart-atl: #7C3AED;
-  --chart-tsb: color-mix(in srgb, var(--text) 13%, transparent);
-  --chart-bar: color-mix(in srgb, var(--text-muted) 55%, transparent);
-  /* Fatto (aderenza, volume svolto, esecuzione di una seduta): un inchiostro neutro, non l'accento, che
-     resta il colore delle azioni (ADR 0061). Almeno 3:1 su sfondo e superficie, lontano dall'accento. */
-  --chart-done: #2A3240;
-  /* Intensita' del feedback (bassa / media / alta): una sola tinta, dal chiaro allo scuro, perche' i tre
-     domini sono ordinati (ADR 0046). Validata con lo script di dataviz: passi vicini ΔE ≥ 16; il tono
-     piu' tenue ha poco contrasto con la superficie, quindi le percentuali sono sempre scritte accanto. */
-  --chart-int-low: #A8D5CE;
-  --chart-int-mid: #4FA396;
-  --chart-int-high: #0F6E64;
-  /* Zone di allenamento 1 (recupero) -> 7 (massimale), solo come riempimento (barre, strisce,
-     quadratini), mai come testo (ADR 0048). Validate con lo script di dataviz per ogni tema: zone
-     vicine distinte anche per protanopi e deuteranopi (ΔE ≥ 8) e a vista normale (ΔE ≥ 15), lontane
-     da accento e colori semantici (tokens.test.ts). Le luminosita' si alternano fra zone vicine. */
+  --paper: #FFFFFF;
+  --panel: #EEEFF1;
+  --ink: #17191C;
+  --on-ink: #FFFFFF;
+  --gray: #595E65;
+  --line: #DADCE0;
+  /* Bordo di campi e pulsanti: almeno 3:1 con il fondo (WCAG 1.4.11). */
+  --edge: #7F858D;
+  --planned: #CDD1D6;
+  --neutral: #858B93;
+  --red: #B3122C;
+  /* Il velo dietro una finestra, uguale nei due temi. */
+  --veil: rgb(0 0 0 / 0.5);
+  /* Zone di allenamento 1 (recupero) -> 7 (massimale), solo come riempimento (barre, strisce, quadratini), mai come testo
+     (ADR 0048). Validate con lo script di dataviz per ogni tema: zone vicine distinte anche per protanopi e deuteranopi
+     (ΔE ≥ 8) e a vista normale (ΔE ≥ 15), lontane da inchiostro e rosso (tokens.test.ts). Le luminosità si alternano. */
   --zone-1: #5A86E0;
   --zone-2: #4CC0E6;
   --zone-3: #009635;
@@ -42,54 +54,39 @@
   --zone-5: #E07400;
   --zone-6: #E6002C;
   --zone-7: #9900A3;
-  --zone-unknown: var(--text-muted);
-  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* Scala tipografica: sei passi, nessuna dimensione fuori scala nei componenti. */
-  --fs-xs: 12px;
-  --fs-sm: 13px;
-  --fs-md: 14px;
-  --fs-lg: 16px;
-  --fs-xl: 20px;
-  --fs-2xl: 28px;
-  /* Spaziature su base 4px. */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 24px;
-  --sp-6: 32px;
-  --sp-7: 48px;
-  /* Due soli raggi: controlli (sm) e unita' di contenuto (md). Le sezioni non hanno bordo. */
-  --radius-sm: 6px;
-  --radius-md: 8px;
+  --zone-unknown: var(--gray);
+
+  --font-text: "Sofia Sans", "Segoe UI", system-ui, sans-serif;
+  --font-title: "Sofia Sans Semi Condensed", "Sofia Sans", "Segoe UI", system-ui, sans-serif;
+  --t-axis: 14px;
+  --t-small: 15px;
+  --t-text: 17px;
+  --t-medium: 20px;
+  --t-title: 28px;
+  /* Le cifre che si leggono da lontano (pagine dell'atleta). */
+  --t-far: 32px;
+  --round: 4px;
+  --touch: 44px;
+  --top-h: 80px;
+  --edge-space: 32px;
+  --nav-h: 0px;
   --titlebar-h: 0px;
+  /* Il fuoco da tastiera non finisce sotto la testata né sotto le barre in basso. */
+  scroll-padding-top: calc(var(--titlebar-h) + var(--top-h) + 8px);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root {
     color-scheme: dark;
-    --bg: #14171B;
-    --surface: #1C2025;
-    --surface-2: #262B31;
-    --border: #33393F;
-    --border-control: #6B7380;
-    --text: #EDEFF2;
-    --text-muted: #97A0AC;
-    --accent: #37C2AE;
-    --accent-contrast: #0A1512;
-    --danger: #E5867E;
-    --danger-bg: #3A1F1D;
-    --warning: #D9A441;
-    --warning-bg: #3D300F;
-    --focus: #37C2AE;
-    --chart-atl: #B79CFF;
-    --chart-tsb: color-mix(in srgb, var(--text) 16%, transparent);
-    --chart-done: #DCE2EA;
-    /* Tema scuro: il dominio piu' alto e' il piu' chiaro, il piu' evidente sullo sfondo scuro. */
-    --chart-int-low: #1E5A52;
-    --chart-int-mid: #2E9C8C;
-    --chart-int-high: #7ADCCB;
-    /* Zone: serie propria per lo sfondo scuro (ADR 0048). */
+    --paper: #16181B;
+    --panel: #22252A;
+    --ink: #F2F3F5;
+    --on-ink: #16181B;
+    --gray: #A9AFB7;
+    --line: #363A40;
+    --edge: #7C838D;
+    --planned: #474C54;
+    --neutral: #838A94;
+    --red: #FF9AA4;
     --zone-1: #4A68C2;
     --zone-2: #00A2DA;
     --zone-3: #2B8641;
@@ -98,36 +95,6 @@
     --zone-6: #F74857;
     --zone-7: #9E00A9;
   }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #14171B;
-  --surface: #1C2025;
-  --surface-2: #262B31;
-  --border: #33393F;
-  --border-control: #6B7380;
-  --text: #EDEFF2;
-  --text-muted: #97A0AC;
-  --accent: #37C2AE;
-  --accent-contrast: #0A1512;
-  --danger: #E5867E;
-  --danger-bg: #3A1F1D;
-  --warning: #D9A441;
-  --warning-bg: #3D300F;
-  --focus: #37C2AE;
-  --chart-atl: #B79CFF;
-  --chart-tsb: color-mix(in srgb, var(--text) 16%, transparent);
-  --chart-done: #DCE2EA;
-  --chart-int-low: #1E5A52;
-  --chart-int-mid: #2E9C8C;
-  --chart-int-high: #7ADCCB;
-  --zone-1: #4A68C2;
-  --zone-2: #00A2DA;
-  --zone-3: #2B8641;
-  --zone-4: #A69300;
-  --zone-5: #AA5600;
-  --zone-6: #F74857;
-  --zone-7: #9E00A9;
 }
 
 /* Altezza della barra di trascinamento quando la PWA desktop usa Window Controls Overlay

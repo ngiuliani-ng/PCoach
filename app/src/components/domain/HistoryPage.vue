@@ -14,7 +14,7 @@ import { messageText, notSent } from "../../domain/reviewMessage";
 import { hoursText } from "../../domain/sessionText";
 import { weekSpan } from "../../domain/squad";
 import { doneText, restText, weekMinutes, weekWords, type SessionNow, type WeekResult } from "../../domain/weekResult";
-import { disciplineLabel, formatDate } from "../../constants";
+import { disciplineLabel, formatDate, fromTo } from "../../constants";
 import { copyToClipboardFallback } from "../../services/claude";
 import { useReviewsStore } from "../../stores/reviews";
 import { useWorkoutsStore } from "../../stores/workouts";
@@ -53,7 +53,7 @@ const items = computed<HistoryItem[]>(() => store.workouts.map((w) => {
 }));
 const sports = computed(() => [...new Set(items.value.map((i) => i.discipline))].map((d) => [d, disciplineLabel(d)] as const).sort((a, b) => a[1].localeCompare(b[1], "it")));
 const outcomes = computed(() => outcomeOptions(items.value, choice.value));
-const plans = computed(() => store.plans.filter((p) => items.value.some((i) => i.plan === p.id)).map((p) => [p.id, p.status === "active" ? `${p.name}, attivo` : p.end_date ? `${p.name}, fino al ${formatDate(p.end_date, false)}` : p.name] as const));
+const plans = computed(() => store.plans.filter((p) => items.value.some((i) => i.plan === p.id)).map((p) => [p.id, p.status === "active" ? `${p.name}, attivo` : p.end_date ? `${p.name}, fino ${fromTo(p.end_date, "al")}` : p.name] as const));
 const found = computed(() => filterHistory(items.value, choice.value));
 const filterText = computed(() => [
   outcomes.value.find((o) => o.key === choice.value.outcome)?.label.toLowerCase(), choice.value.sport && disciplineLabel(choice.value.sport).toLowerCase(), plans.value.find(([id]) => id === choice.value.plan)?.[1]

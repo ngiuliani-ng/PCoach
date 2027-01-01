@@ -1,4 +1,4 @@
-// Schermo stretto, dove le due zone di una pagina si vedono una alla volta: la stessa misura di next.css.
+// Schermo stretto, dove le due zone di una pagina si vedono una alla volta: la stessa misura di pages.css.
 import { readonly, ref } from "vue";
 
 const query = typeof window === "undefined" ? null : window.matchMedia("(max-width: 759px)");

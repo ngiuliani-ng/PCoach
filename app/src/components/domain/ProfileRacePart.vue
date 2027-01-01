@@ -3,6 +3,9 @@
 import { computed, ref, watch } from "vue";
 import { Minus, Plus } from "lucide-vue-next";
 import { disciplineLabel, EVENT_DISCIPLINE_OPTIONS, formatDate } from "../../constants";
+import { raceId } from "@shared/workouts/raceEvent.ts";
+import { keepFocus } from "../../composables/keepFocus";
+import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useToday } from "../../composables/useToday";
 import { isPastEvent } from "../../domain/athlete";
 import { DEFAULT_TAPER_WEEKS } from "../../domain/planWeeks";
@@ -50,7 +53,18 @@ const store = useRacesStore();
 /** Salvata, ma sul calendario non c'e' o e' diversa. Con modifiche in corso lo chiede «Salva». */
 const task = computed(() => (props.hasKey && !athletes.isDirty ? store.tasksOf(athletes.currentId, today.value).find((t) => t.id === race.value.id) ?? null : null));
 const send = () => void router.push({ query: { ...route.query, dialogo: "gara", gara: race.value.id } });
-function remove() { goals.value.target_events!.splice(props.index, 1); emit("removed"); }
+/** Una gara gia' salvata non sparisce con un tocco: il pulsante sta vicino ai campi che si stanno scrivendo. */
+async function remove(e: Event) {
+  const focus = keepFocus(e);
+  const r = race.value;
+  const saved = (athletes.athletes[athletes.currentId ?? ""]?.goals.target_events ?? []).some((x) => raceId(x) === r.id);
+  if (saved && !(await confirmDialog(`Togliere ${r.name?.trim() ? `«${r.name.trim()}»` : "questa gara"} dalla scheda?`, { confirmLabel: "Togli la gara", cancelLabel: "Mantieni" }))) return;
+  const i = goals.value.target_events!.indexOf(r);
+  if (i < 0) return;
+  goals.value.target_events!.splice(i, 1);
+  emit("removed");
+  await focus();
+}
 </script>
 
 <template>

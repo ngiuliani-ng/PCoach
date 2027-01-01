@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di aggiungere, togliere o cambiare una notifica, di toccare il Service Worker, o per capire perché una cosa non viene notificata.
 
-**Stato**: attiva. Supera [0013](0013-pwa-manifest-only.md) solo dove dice «nessun Service Worker»: l'app resta senza uso offline. Le notifiche si accendono dalla nuova interfaccia ([0091](0091-nuova-interfaccia-squadra.md)).
+**Stato**: attiva. Supera [0013](0013-pwa-manifest-only.md) solo dove dice «nessun Service Worker»: l'app resta senza uso offline.
 
 ## Contesto
 

@@ -4,7 +4,7 @@
 // corretta, e uscendo la pagina lo chiede.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from "vue-router";
-import { ArrowLeft, ArrowRight, ChevronLeft, CircleAlert, Copy, Info, Minus, Plus, Repeat, Undo2 } from "lucide-vue-next";
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, CircleAlert, Copy, Info, Minus, Plus, Repeat, Undo2 } from "lucide-vue-next";
 import { DISCIPLINES, STEP_ROLES, allowsSweetSpot, blockSeconds, contentOf, stepSeconds, validateWorkout, workoutDistance, zoneLabel, type Discipline, type StepRole, type WorkoutContent, type WorkoutStructure } from "@shared/workouts/structure.ts";
 import { intervalsDescription } from "@shared/workouts/intervals.ts";
 import { isISODate } from "@shared/workouts/calendar.ts";
@@ -24,10 +24,10 @@ import { useSessionChecks } from "../../composables/useSessionChecks";
 import { useShellAction } from "../../composables/useShellAction";
 import { useToday } from "../../composables/useToday";
 import { useWeekResults } from "../../composables/useWeekResults";
+import { keepFocus } from "../../composables/keepFocus";
 import { leaveAfter, useUnsaved } from "../../composables/useUnsaved";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { showToast } from "../../composables/useToast";
-import DisclosureMenu from "../ui/DisclosureMenu.vue";
 import PopMenu from "../ui/PopMenu.vue";
 import SessionHistory from "./SessionHistory.vue";
 import SessionShape from "./SessionShape.vue";
@@ -190,15 +190,21 @@ async function save(): Promise<boolean> {
     revision = r.value.revision;
     savedText.value = sent;
     wrote.value = true;
+    failed.value = false;
     return true;
   }
   showToast(r.message, "error");
   // Cambiata altrove nel frattempo: si riparte da quella, che e' gia' stata riletta, e il coach la guarda prima di proseguire.
-  if (r.conflict && w.value) { conflicts++; reset(w.value); return false; }
+  if (r.conflict && w.value) { conflicts++; failed.value = false; reset(w.value); return false; }
   failed.value = true;
   return false;
 }
 onBeforeUnmount(() => { clearTimeout(timer); });
+async function retry(e: Event) {
+  const focus = keepFocus(e);
+  await flush();
+  await focus();
+}
 const status = computed(() => (!valid.value ? "Da correggere: non è salvata" : failed.value ? "Non salvata" : saving.value || dirty.value ? "Salvo…" : wrote.value ? "Salvata" : ""));
 
 let leaving = false;
@@ -362,7 +368,7 @@ function onTitle(e: Event) {
       <div class="nx-editor-nav">
         <button type="button" class="nx-back always" @click="emit('back')"><ChevronLeft :size="20" aria-hidden="true" />Seduta</button>
         <span class="nx-saved" :class="{ broken: !valid || failed }" role="status">{{ status }}</span>
-        <button v-if="failed" type="button" class="nx-link" @click="flush">Riprova</button>
+        <button v-if="failed" type="button" class="nx-link" @click="retry">Riprova</button>
         <button type="button" class="nx-button" :disabled="!past.length" aria-label="Annulla l'ultima modifica" @click="undo"><Undo2 :size="18" aria-hidden="true" />Annulla</button>
         <button v-if="canUndoAll" type="button" class="nx-link" @click="undoAll">Annulla tutto</button>
       </div>
@@ -452,12 +458,13 @@ function onTitle(e: Event) {
           <button type="button" class="nx-button square" :disabled="at.i === structure.steps.length - 1" :aria-label="repeat ? 'Sposta dopo la ripetuta' : 'Sposta dopo il blocco'" @click="act((s, k) => moveBlock(s, k, 1))"><ArrowRight :size="20" aria-hidden="true" /></button>
           <button type="button" class="nx-button square" :aria-label="repeat ? 'Duplica la ripetuta' : 'Duplica il blocco'" @click="act(duplicateBlock)"><Copy :size="18" aria-hidden="true" /></button>
           <button type="button" class="nx-button" @click="act(removeBlock)">{{ repeat ? "Togli la ripetuta" : "Togli il blocco" }}</button>
-          <DisclosureMenu v-if="repeat && at.j !== null" label="Parti">
-            <button type="button" class="secondary" @click="act(addPart)">Aggiungi una parte</button>
-            <button v-if="at.j > 0" type="button" class="secondary" @click="act((s, k) => movePart(s, k, -1))">Sposta «{{ ROLE_LABELS[step.role] }}» prima</button>
-            <button v-if="at.j < repeat.steps.length - 1" type="button" class="secondary" @click="act((s, k) => movePart(s, k, 1))">Sposta «{{ ROLE_LABELS[step.role] }}» dopo</button>
-            <button v-if="repeat.steps.length > 1" type="button" class="secondary" @click="act(removePart)">Togli «{{ ROLE_LABELS[step.role] }}»</button>
-          </DisclosureMenu>
+          <PopMenu v-if="repeat && at.j !== null" trigger-class="nx-button">
+            <template #trigger>Parti<ChevronDown :size="16" aria-hidden="true" /></template>
+            <button type="button" @click="act(addPart)">Aggiungi una parte</button>
+            <button v-if="at.j > 0" type="button" @click="act((s, k) => movePart(s, k, -1))">Sposta «{{ ROLE_LABELS[step.role] }}» prima</button>
+            <button v-if="at.j < repeat.steps.length - 1" type="button" @click="act((s, k) => movePart(s, k, 1))">Sposta «{{ ROLE_LABELS[step.role] }}» dopo</button>
+            <button v-if="repeat.steps.length > 1" type="button" @click="act(removePart)">Togli «{{ ROLE_LABELS[step.role] }}»</button>
+          </PopMenu>
         </div>
         <details class="nx-fold">
           <summary>Indicazione e tipo<small>{{ step.cue || ROLE_LABELS[step.role] }}</small></summary>

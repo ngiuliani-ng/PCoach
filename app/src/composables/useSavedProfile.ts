@@ -14,8 +14,8 @@ export function useSavedProfile() {
     const choice = await choiceDialog(
       "La scheda dell'atleta ha modifiche non salvate. Claude riceve la scheda salvata: vuoi salvarle prima di generare?",
       [
-        { value: "saved", label: "Genera con i dati salvati", tone: "secondary" },
-        { value: "save", label: "Salva e genera", tone: "primary" }
+        { value: "save", label: "Salva e genera" },
+        { value: "saved", label: "Genera con i dati salvati" }
       ]
     );
     if (choice !== "save") return !!choice;

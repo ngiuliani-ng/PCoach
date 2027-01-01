@@ -1,5 +1,5 @@
 // Aderenza della settimana in percentuale (ADR 0045): un solo calcolo per la sintesi del coach
-// (FeedbackWeek.vue) e per la riga che Claude copia nei numeri del messaggio all'atleta (output.ts).
+// (FeedbackPage.vue) e per la riga che Claude copia nei numeri del messaggio all'atleta (output.ts).
 // Modulo puro condiviso con l'app.
 import type { FeedbackInput } from "./contract.ts";
 

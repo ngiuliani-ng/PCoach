@@ -1,22 +1,8 @@
-// Dialog di conferma globale minimale, pilotato da una singola istanza condivisa.
-// L'etichetta di ogni scelta descrive l'azione ("Elimina", "Chiudi senza salvare", ...): mai un
-// generico "OK" ne' un'etichetta che non corrisponde all'azione.
+// Domanda in una finestra, una sola alla volta. Le scelte dicono l'azione («Elimina la bozza», «Esci senza salvare»), mai un
+// generico «OK»; la prima è il pulsante pieno, l'ultima a destra lascia tutto com'è.
 import { ref } from "vue";
 
-export type ChoiceTone = "primary" | "danger" | "secondary";
-
-export interface Choice<T extends string = string> {
-  value: T;
-  label: string;
-  tone: ChoiceTone;
-}
-
-export interface ConfirmOptions {
-  confirmLabel: string;
-  cancelLabel?: string;
-  /** Stile del pulsante di conferma: rosso solo per le azioni distruttive. */
-  tone?: ChoiceTone;
-}
+export interface Choice<T extends string = string> { value: T; label: string }
 
 const message = ref("");
 const visible = ref(false);
@@ -24,10 +10,7 @@ const choices = ref<Choice[]>([]);
 const cancelLabel = ref("Annulla");
 let resolver: ((value: string | null) => void) | null = null;
 
-/**
- * Domanda con piu' scelte oltre all'annullamento. Restituisce il valore della scelta, o null se
- * il coach annulla (pulsante, Esc o clic fuori dal dialog).
- */
+/** Il valore della scelta, o null se il coach lascia tutto com'è (pulsante, Esc o tocco fuori). */
 export function choiceDialog<T extends string>(msg: string, options: Choice<T>[], cancel = "Annulla"): Promise<T | null> {
   // Una domanda ancora aperta viene annullata: una sola domanda alla volta.
   resolver?.(null);
@@ -40,9 +23,8 @@ export function choiceDialog<T extends string>(msg: string, options: Choice<T>[]
   });
 }
 
-export async function confirmDialog(msg: string, options: ConfirmOptions): Promise<boolean> {
-  const answer = await choiceDialog(msg, [{ value: "ok", label: options.confirmLabel, tone: options.tone ?? "danger" }], options.cancelLabel ?? "Annulla");
-  return answer === "ok";
+export async function confirmDialog(msg: string, options: { confirmLabel: string; cancelLabel?: string }): Promise<boolean> {
+  return (await choiceDialog(msg, [{ value: "ok", label: options.confirmLabel }], options.cancelLabel)) === "ok";
 }
 
 export function useConfirmDialog() {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Discipline } from "@shared/workouts/structure.ts";
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { DEFAULT_LOAD_RULES } from "./loadRules";
-import { alignProposal, capNotes, earlierInWeek, emptyTargets, impossibleMinutes, leftInWeek, minutesForPrompt, proposeLevel, runsBefore, sessionsIn, storedMinutes, type LevelInput, type MinutesTargets } from "./minutesPlan";
+import { alignProposal, earlierInWeek, emptyTargets, impossibleMinutes, leftInWeek, minutesForPrompt, proposeLevel, runsBefore, sessionsIn, storedMinutes, type LevelInput, type MinutesTargets } from "./minutesPlan";
 import { planWeeks, type PlanWithWeeks, type RaceEvent } from "./planWeeks";
 import type { TrainingHistory } from "./trainingHistory";
 import { buildMinutes } from "./weekMinutes";
@@ -116,8 +116,8 @@ describe("minuti decisi: richiesta, proposta e piano salvato (ADR 0077)", () => 
     const two = setup("2027-01-04", 2, targets({ level: { running: { total: 200, long: 80 }, strength: { total: 50, long: null } }, sessions: { running: 3, strength: 1 } }));
     expect(alignProposal({ ...two, workouts: ws }).warnings).toEqual([
       "Settimana del 4 gen, palestra: 0' invece di 50': nessuna seduta in settimana.",
-      "Settimana del 11 gen, corsa: 0' invece di 215': nessuna seduta in settimana.",
-      "Settimana del 11 gen, palestra: 0' invece di 50': nessuna seduta in settimana."
+      "Settimana dell'11 gen, corsa: 0' invece di 215': nessuna seduta in settimana.",
+      "Settimana dell'11 gen, palestra: 0' invece di 50': nessuna seduta in settimana."
     ]);
     expect(alignProposal({ ...o, workouts: [...ws, s("2027-01-08", 30)] }).warnings).toContain("Settimana del 4 gen, corsa: 4 sedute invece di 3.");
   });
@@ -128,8 +128,6 @@ describe("minuti decisi: richiesta, proposta e piano salvato (ADR 0077)", () => 
     const high = setup("2027-01-04", 1, targets(), [], [{ date: "2026-12-27", minutes: 60 }]);
     const r = alignProposal({ ...high, workouts: [s("2027-01-05", 60), s("2027-01-07", 60), s("2027-01-10", 80)] });
     expect(r.warnings).toEqual(["10 gen, «running 2027-01-10»: 80', oltre il 110% della corsa più lunga dei 30 giorni prima (60')."]);
-    expect(capNotes(high.table, true, true)[0]).toContain("L'hai deciso tu");
-    expect(capNotes(high.table, false, true)).toEqual(["Nessuna corsa nei 30 giorni prima: il lungo non ha un tetto."]);
   });
 
   it("palestra: durata portata ai minuti decisi, sedute mantenute comprese", () => {
