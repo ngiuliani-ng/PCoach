@@ -58,6 +58,8 @@ export const useReviewsStore = defineStore("reviews", {
     loading: false,
     /** Lettura non riuscita: non vuol dire «nessun feedback» (ADR 0088). */
     loadError: "",
+    /** La pagina aperta mostra gli ultimi letti: la rilettura non e' riuscita. */
+    stale: false,
     /** Id della valutazione su cui e' in corso un'azione. */
     busy: null as string | null,
     /** Testo mostrato nel campo di ogni bozza: quello del coach se l'ha corretto, altrimenti quello di Claude. */

@@ -10,13 +10,15 @@ import { ownParts, ZONE_WORDS } from "../../domain/ownSession";
 import { hoursText, minutesOf } from "../../domain/sessionText";
 import { zoneHeight } from "../../domain/sessionShape";
 import { zoneColor } from "../../domain/zoneTargets";
+import { usePhone } from "../../composables/usePhone";
 import { useOwnStore } from "../../stores/own";
 import SessionShape from "../domain/SessionShape.vue";
 import InfoTip from "../ui/InfoTip.vue";
 import AthleteSay from "./AthleteSay.vue";
 
-const props = defineProps<{ session: OwnSession; /** Il giorno, se non e' gia' scritto sopra. */ day?: string }>();
+const props = defineProps<{ session: OwnSession; /** Il giorno, se non e' gia' scritto sopra. */ day?: string; /** Sul telefono, nell'elenco, c'e' ma non si vede. */ hidden?: boolean }>();
 const own = useOwnStore();
+const phone = usePhone();
 const s = computed(() => props.session);
 const minutes = computed(() => minutesOf(s.value, own.pace));
 const parts = computed(() => ownParts(s.value, own.scalesAt(s.value.planned_date)));
@@ -43,8 +45,8 @@ const tick = (zone: number | null) => ({ height: `${zone === null ? TICK * 0.44 
       <p v-if="day">{{ day }}</p>
     </header>
     <p v-if="done" class="nx-own-done"><Check v-if="!s.done!.partial" :size="20" aria-hidden="true" />{{ done }}</p>
-    <AthleteSay v-if="past" :session="s" />
-    <SessionShape v-if="minutes > 0" :workout="s" :scale="Math.max(minutes, s.done?.minutes ?? 0)" :pace="own.pace" :height="64" :done="s.done?.minutes" fit />
+    <AthleteSay v-if="past" :session="s" :visible="!hidden" />
+    <SessionShape v-if="minutes > 0" :workout="s" :scale="Math.max(minutes, s.done?.minutes ?? 0)" :pace="own.pace" :height="phone ? 96 : 132" :done="s.done?.minutes" fit />
     <ol v-if="parts.length" class="nx-own-parts">
       <li v-for="(p, i) in parts" :key="i">
         <p v-if="p.times" class="nx-own-times">{{ p.times }}</p>
@@ -57,6 +59,6 @@ const tick = (zone: number | null) => ({ height: `${zone === null ? TICK * 0.44 
       </li>
     </ol>
     <p v-if="s.notes_for_athlete?.trim()" class="nx-own-note"><MessageSquare :size="20" aria-hidden="true" /><span class="visually-hidden">Dal tuo coach: </span><span>{{ s.notes_for_athlete.trim() }}</span></p>
-    <AthleteSay v-if="!past" :session="s" />
+    <AthleteSay v-if="!past" :session="s" :visible="!hidden" />
   </article>
 </template>

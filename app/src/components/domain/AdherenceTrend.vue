@@ -47,7 +47,7 @@ const shown = computed(() => { const r = props.reviews.find((x) => x.id === prop
 <template>
   <section class="nx-adherence" aria-labelledby="trend-title">
     <h3><span id="trend-title">Aderenza {{ shown === null ? "non calcolabile" : `${shown}%` }}</span><InfoTip label="Che cos'è l'aderenza" :text="`Sedute svolte su quelle previste, settimana per settimana.\nIn parte e senza attività non contano come svolte; assenze e sedute senza dati restano fuori.`" /></h3>
-    <ol>
+    <ol v-if="weeks.some((w) => w.pct !== null)">
       <li v-for="w in weeks" :key="w.id">
         <button type="button" :aria-current="selected === w.id ? 'true' : undefined" :aria-label="`Settimana ${w.range}: ${w.adherence}. ${w.status}. Apri il feedback`" @click="emit('open', w.id)">
           <i aria-hidden="true" :style="{ height: `${Math.max(2, ((w.pct ?? 0) / 100) * FULL)}px` }"></i>

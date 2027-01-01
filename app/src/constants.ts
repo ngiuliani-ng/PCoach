@@ -262,3 +262,6 @@ export function blankProfile(): AthleteTrainingProfile {
     integrations: { intervals_icu_api_key: "" }
   };
 }
+
+/** Le pagine in cui si chiede un piano (`?dialogo=`): stanno all'indirizzo della Settimana. */
+export const PLAN_PAGES: ReadonlySet<string> = new Set(["genera", "prosegui", "ripianifica"]);

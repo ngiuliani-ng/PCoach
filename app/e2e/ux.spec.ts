@@ -40,7 +40,7 @@ test("Squadra: il pulsante apre il riepilogo della settimana giusta, e dopo l'in
   await expect(dialog.getByRole("heading", { level: 2 })).toHaveText("4 inviate");
   expect(s.applyCalls.map((c) => c.workout_id).sort()).toEqual(ids);
   await dialog.getByRole("button", { name: "Chiudi" }).last().click();
-  await page.locator(".nx-home").click();
+  await page.getByRole("link", { name: "Squadra", exact: true }).filter({ visible: true }).first().click();
   await expect(page.getByText("Niente da fare")).toBeVisible();
   await expect(first(page)).toHaveCount(0);
 });
@@ -61,7 +61,7 @@ test("Squadra: gare cambiate e piano finito aprono la pagina giusta, senza chied
   await expect(why).toContainText("«10 km del parco», 25 ott: la settimana del 12 ott diventa tapering, la settimana del 19 ott diventa di gara.");
 
   s.tables.training_plans[0].end_date = "2026-10-09";
-  await page.locator(".nx-home").click();
+  await page.getByRole("link", { name: "Squadra", exact: true }).filter({ visible: true }).first().click();
   await expect(first(page)).toHaveText("Piano da fare");
   await page.getByRole("link", { name: "Giulia: prosegui il piano" }).click();
   await expect(page).toHaveURL(/dialogo=prosegui/);
@@ -276,7 +276,6 @@ test("ogni pagina dice dove si è, e i titoli non saltano un livello", async ({ 
     [`${A}/piano?dialogo=ripianifica`, giulia("Piano"), ".nx-plan h2"],
     [`${A}/piano?dialogo=prosegui`, giulia("Piano"), ".nx-plan h2"],
     ...["soglia-running", "soglia-cycling", "obiettivo", "giorni", "assenze", "sapere", "discipline", "metodologia", "dati", "intervals", "accesso", "gestione"].map((p): [string, string, string] => [`${A}/profilo?parte=${p}`, giulia("Scheda"), ".nx-week-side h2"]),
-    [`${A}/anomalie`, giulia("Anomalie"), ".nx-anomalies > *"],
     ["./#/atleta/nuovo", "Nuovo atleta – PCoach", ".nx-week-side h2"],
     ["./#/atleta/nuovo?passo=4", "Nuovo atleta – PCoach", ".nx-week-side h2"]
   ];

@@ -9,6 +9,7 @@ import { ownSignOut } from "../../composables/useOwnSignOut";
 import { claimPush } from "../../composables/usePush";
 import { useToday } from "../../composables/useToday";
 import { longDay } from "../../domain/ownSession";
+import { pageHasAction } from "../../composables/useShellAction";
 import { useAuthStore } from "../../stores/auth";
 import { useOwnStore } from "../../stores/own";
 import AppMark from "../ui/AppMark.vue";
@@ -55,7 +56,7 @@ const title = computed(() => (mine.value ? "I tuoi dati" : page.value?.name === 
 </script>
 
 <template>
-  <div v-if="agreed" class="nx-shell has-nav nx-athlete">
+  <div v-if="agreed" class="nx-shell halves has-nav nx-athlete" :class="{ 'has-bar': pageHasAction }">
     <header class="nx-top">
       <div class="nx-where">
         <RouterLink class="nx-home" :to="{ name: 'home' }"><AppMark />PCoach</RouterLink>
@@ -65,6 +66,7 @@ const title = computed(() => (mine.value ? "I tuoi dati" : page.value?.name === 
         </nav>
         <div class="nx-tools"><RouterLink :to="{ name: 'own-data' }" :aria-current="mine ? 'page' : undefined"><UserRound :size="20" aria-hidden="true" /><span>{{ auth.me?.name || "I tuoi dati" }}</span></RouterLink></div>
       </div>
+      <div class="nx-bar"><div id="shell-actions"></div></div>
     </header>
     <main class="main">
       <p v-if="own.error && own.view" class="nx-network" role="status"><CircleAlert :size="20" aria-hidden="true" /><span>Non aggiornato: vedi gli ultimi dati letti.</span><button type="button" class="nx-link" :disabled="own.reading" @click="own.load()">Riprova</button></p>

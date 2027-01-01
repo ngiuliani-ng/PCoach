@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// La pagina di un atleta (ADR 0093, 0095): Settimana e piano, Feedback, Percorso e Storico, Scheda, Anomalie. Nome, voci e
+// La pagina di un atleta (ADR 0093, 0095, 0109): Settimana e piano, Feedback, Percorso e Storico, Scheda. Nome, voci e
 // pulsanti stanno nella testata comune (AppShell.vue); qui la scheda in memoria, il salvataggio e cio' che serve a tutte le
 // pagine. Atleta e pagina vengono dalla rotta (router.ts): /atleta/:id/:tab, oppure /atleta/nuovo per la bozza.
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useAthletesStore } from "../../stores/athletes";
 import { useAccessStore } from "../../stores/access";
@@ -27,13 +27,13 @@ import AthleteNow from "./AthleteNow.vue";
 import { useSettleProposals } from "../../composables/useSettleProposals";
 import { useSettleReports } from "../../composables/useSettleReports";
 import type { AthleteTab } from "../../router";
-import AnomaliesTab from "./AnomaliesTab.vue";
-import { useAthleteAnomalies } from "../../composables/useAthleteAnomalies";
+import AthleteFixes from "./AthleteFixes.vue";
+import { useAthleteFixes } from "../../composables/useAthleteFixes";
+import { useIcuAlignment } from "../../composables/useIcuAlignment";
 import { afterLeaving } from "../../composables/useLeaving";
 import { useZoneChange } from "../../composables/useZoneChange";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { useToday } from "../../composables/useToday";
-import { anomalyCount as shownAnomalies } from "../../composables/useShellAction";
 import LoadError from "../ui/LoadError.vue";
 
 const athletes = useAthletesStore();
@@ -206,24 +206,16 @@ watch(() => athletes.rejected.attempts, () => { if (athletes.rejected.path) show
 // Salvataggio rifiutato per il nome mancante, da qualunque pulsante.
 watch(() => athletes.nameRequiredAttempts, (n) => { if (n) showWrong("identity.nome"); });
 
-// ---------- Anomalie (ADR 0031) ----------
-const anomalies = useAthleteAnomalies({
-  openThresholds: (discipline) => goToSection("sec-soglie", discipline),
-  openIntervalsKey: () => goToSection("sec-intervals"),
-  openFeedback: (reviewId) => void router.push({ name: "athlete", params: { id: routeId.value, tab: "feedback" }, query: { feedback: reviewId } }),
-  // push e non replace: «indietro» chiude il pannello e torna alle anomalie.
-  openWorkout: (id) => void router.push({ name: "athlete", params: { id: routeId.value, tab: "piano" }, query: { seduta: id } })
-});
-watch(anomalies.count, (n) => { shownAnomalies.value = n; }, { immediate: true });
-onBeforeUnmount(() => { shownAnomalies.value = 0; });
+// ---------- Da sistemare (ADR 0109) ----------
+const alignment = useIcuAlignment();
+/** La chiave salvata, non quella che si sta scrivendo. */
+const { fixes } = useAthleteFixes(alignment, computed(() => intervalsSync.savedStatusFor(athletes.currentId) === "invalid"));
 const history = computed(() => route.query.vista === "storico");
 useSettleReports();
 useSettleProposals();
-/** «Come sta» in cima. Mentre si modifica una seduta serve lo spazio. */
-const showsNow = computed(() => !!athletes.currentId && (tab.value === "piano" || tab.value === "panoramica" || tab.value === "feedback") && !route.query.modifica);
 
 // ---------- Feedback (ADR 0046) ----------
-// I feedback si leggono con la scheda, non con la pagina: servono alla testata e alle anomalie.
+// I feedback si leggono con la scheda, non con la pagina: servono alla testata e alla riga in cima.
 watch(() => athletes.currentId, (id) => { if (id !== reviewsStore.athleteId) void reviewsStore.load(id); }, { immediate: true });
 </script>
 
@@ -245,13 +237,15 @@ watch(() => athletes.currentId, (id) => { if (id !== reviewsStore.athleteId) voi
       La scheda è salvata, ma le sedute da verificare non sono state segnate.
       <button type="button" class="nx-link" @click="onRetryMarks">Riprova</button>
     </p>
-    <AthleteNow v-if="showsNow" :key="`come-sta-${athletes.currentId}`" :athlete-id="athletes.currentId!" />
+    <template v-if="athletes.currentId">
+      <AthleteNow :key="`come-sta-${athletes.currentId}`" :athlete-id="athletes.currentId" />
+      <AthleteFixes :fixes="fixes" />
+    </template>
 
     <template v-if="athletes.currentId">
       <FeedbackPage v-if="tab === 'feedback'" :key="`feedback-${athletes.currentId}`" :athlete-id="athletes.currentId" />
       <PlanTab v-else-if="tab === 'piano'" :key="`piano-${athletes.currentId}`" @go-profile="goToSection" />
-      <AnomaliesTab v-else-if="tab === 'anomalie'" :anomalies="anomalies.anomalies.value" :alignment="anomalies.alignment" :checking="anomalies.checking.value" :busy="anomalies.busy.value" :gaps="anomalies.gaps.value" />
-      <ProfilePage v-else-if="tab === 'profilo'" :key="`scheda-${athletes.currentId}`" :alignment="anomalies.alignment" :key-text="intervalsSummary" :key-invalid="intervalsKeyStatus === 'invalid'"
+      <ProfilePage v-else-if="tab === 'profilo'" :key="`scheda-${athletes.currentId}`" :alignment="alignment" :key-text="intervalsSummary" :key-invalid="intervalsKeyStatus === 'invalid'"
         :has-key="hasIntervalsKey" :discarded="!!discarded" @export="athletes.exportCurrent()" @remove="onDelete" @restore="onRestore" />
       <HistoryPage v-else-if="history" :key="`storico-${athletes.currentId}`" :athlete-id="athletes.currentId" />
       <PathPage v-else :key="`percorso-${athletes.currentId}`" :athlete-id="athletes.currentId" @go-profile="goToSection" />

@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di toccare la cornice della nuova interfaccia, la pagina «Squadra», l'ordine delle cose da fare, il pulsante principale, i colori e i caratteri nuovi, o di togliere l'interfaccia di prima.
 
-**Stato**: attiva, tranne il punto 1: l'interruttore e l'interfaccia di prima sono tolti da [0106](0106-una-sola-interfaccia.md). Prende il posto di [0016](0016-direzione-visiva-dati-al-centro.md) per colori, caratteri e navigazione, e di [0035](0035-pagina-da-fare-sezioni-e-guida.md) per la pagina iniziale.
+**Stato**: attiva, tranne il punto 1: l'interruttore e l'interfaccia di prima sono tolti da [0106](0106-una-sola-interfaccia.md), e il punto 5 per il posto del pulsante sulle pagine di un atleta, superato da [0109](0109-i-problemi-nella-pagina-dell-atleta.md). Prende il posto di [0016](0016-direzione-visiva-dati-al-centro.md) per colori, caratteri e navigazione, e di [0035](0035-pagina-da-fare-sezioni-e-guida.md) per la pagina iniziale.
 
 ## Contesto
 

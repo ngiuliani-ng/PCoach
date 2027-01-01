@@ -1,5 +1,5 @@
 // Differenze fra la scheda e Intervals.icu (ADR 0096, 0105): soglia, FTP sui rulli, numero e limiti delle zone, Sweet Spot e
-// battiti, in un solo elenco. Lo leggono la Scheda e le Anomalie («Quale vale?»), l'invio, che ferma solo le sedute che usano il valore
+// battiti, in un solo elenco. Lo leggono la Scheda («Quale vale?»), l'invio, che ferma solo le sedute che usano il valore
 // diverso, il controllo periodico e la scrittura su Intervals.icu. Modulo puro condiviso tra app ed Edge Function.
 //
 // Uno step parte come «Z4» e Intervals.icu lo traduce con la sua soglia e i suoi limiti: se sono diversi da quelli di PCoach

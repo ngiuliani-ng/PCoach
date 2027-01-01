@@ -106,3 +106,9 @@ it.each(["base.css", "pages.css"])("%s usa solo i colori di tokens.css", (name) 
   const inline = ["--n", "--parts", "--gaps", "--one", "--races", "--plot"];
   expect([...new Set([...sheet.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter((v) => !defined.has(v) && !inline.includes(v))).toEqual([]);
 });
+
+// Con un dito `:hover` resta acceso su ciò che si è toccato: un pulsante sembrerebbe ancora premuto (ADR 0109).
+it.each(["base.css", "pages.css"])("%s: il passaggio del mouse vale solo dove c'è un mouse", (name) => {
+  const sheet = readFileSync(fileURLToPath(new URL(`./${name}`, import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  expect(sheet.split("\n").filter((l) => l.includes(":hover") && !l.includes("@media (hover: hover)"))).toEqual([]);
+});

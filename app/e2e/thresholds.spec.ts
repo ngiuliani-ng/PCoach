@@ -147,11 +147,14 @@ test("zone da 7 a 5 con sedute da verificare: Intervals.icu cambia con il primo 
   expect(s.sportApplyCalls).toEqual([]);
 });
 
-test("Anomalie: la differenza che ferma delle sedute si sceglie lì", async ({ page }) => {
-  const s = await start(page, `./#/atleta/${ATHLETE_ID}/anomalie`, (x) => { x.icuSportSettings[FOOT].threshold_pace = 1000 / 250; });
-  await expect(page.getByText("Ferma: invio di 3 sedute a Intervals.icu")).toBeVisible();
+test("la differenza che ferma delle sedute si legge in cima alla pagina, e da lì si sceglie", async ({ page }) => {
+  const s = await start(page, `./#/atleta/${ATHLETE_ID}/piano`, (x) => { x.icuSportSettings[FOOT].threshold_pace = 1000 / 250; });
+  const row = page.getByRole("region", { name: "Da sistemare" });
+  await row.getByRole("link", { name: "Soglia diversa da Intervals.icu" }).click();
+  await expect(page).toHaveURL(/parte=soglia-running/);
   await which(page).getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await expect(page.getByText("Nessuna anomalia")).toBeVisible();
+  await expect(which(page)).toHaveCount(0);
+  await expect(row.filter({ hasText: "Soglia diversa" })).toHaveCount(0);
   expect(s.sportApplyCalls).toHaveLength(1);
 });
 

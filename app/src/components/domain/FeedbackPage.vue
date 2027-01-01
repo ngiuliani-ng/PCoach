@@ -21,7 +21,6 @@ import { useWeekResults } from "../../composables/useWeekResults";
 import AdherenceTrend from "./AdherenceTrend.vue";
 import FeedbackMessage from "./FeedbackMessage.vue";
 import FeedbackWeekData from "./FeedbackWeekData.vue";
-import PartGuide from "./PartGuide.vue";
 import SessionRows from "./SessionRows.vue";
 import LoadError from "../ui/LoadError.vue";
 import PopMenu from "../ui/PopMenu.vue";
@@ -65,10 +64,10 @@ watch(preparing, (on) => { clearInterval(timer); if (on) timer = setInterval(() 
 onBeforeUnmount(() => clearInterval(timer));
 
 /** Arrivando da un'altra pagina l'elenco puo' essere di prima: si rilegge, e se non va si dice. */
-const stale = ref(false);
-async function readAgain() { stale.value = !(await reviews.refresh()); }
+async function readAgain() { reviews.stale = !(await reviews.refresh()); }
 onMounted(() => { if (reviews.athleteId === props.athleteId && !reviews.loading && !reviews.loadError) void readAgain(); });
-watch(() => reviews.reviews, () => { stale.value = false; });
+watch(() => reviews.reviews, () => { reviews.stale = false; });
+onBeforeUnmount(() => { reviews.stale = false; });
 
 // ---------- Com'e' andata ----------
 const start = computed(() => review.value?.period_start ?? "");
@@ -80,6 +79,8 @@ const scale = computed(() => weekScale([...(result.value?.sessions ?? []).flatMa
 const fineText = computed(() => (off.value.length ? `${fine.value.length} come previsto` : fine.value.length === 1 ? "Una seduta, come previsto" : `Tutte e ${fine.value.length} come previsto`));
 /** Una valutazione vecchia non si rincorre: conta finche' il messaggio e' da mandare, o e' l'ultimo. */
 const changed = computed(() => (review.value?.status === "draft" || latest.value ? result.value?.changed ?? [] : []));
+/** «Riduci la settimana che inizia» prende il posto del feedback, che resta montato. */
+const reducing = ref(false);
 /** Il prossimo RPE che manca; finiti, «Rigenera». */
 function afterRpe() {
   (document.querySelector<HTMLElement>('.nx-feedback [aria-label^="Aggiungi RPE"]') ?? document.querySelector<HTMLElement>(".nx-message [data-rewrite]"))?.focus({ preventScroll: true });
@@ -121,7 +122,8 @@ const toWeek = (week: string) => ({ name: "athlete", params: { id: props.athlete
     <p class="nx-empty-title">Nessun feedback</p>
     <p>Arriva il lunedì, per la settimana appena conclusa, se aveva sedute approvate.</p>
   </div>
-  <section v-else class="nx-week nx-feedback both">
+  <div v-else v-show="reducing" id="riduci-qui" class="nx-instead"></div>
+  <section v-if="review" v-show="!reducing" class="nx-week nx-feedback both">
     <div class="nx-week-list">
       <header class="nx-week-head">
         <button type="button" class="nx-arrow" aria-label="Feedback prima" :disabled="at >= list.length - 1" @click="show(list[at + 1])"><ChevronLeft :size="20" aria-hidden="true" /></button>
@@ -130,7 +132,7 @@ const toWeek = (week: string) => ({ name: "athlete", params: { id: props.athlete
         <span v-if="phase" class="nx-phase">{{ phase }}</span>
         <RouterLink class="nx-link" :to="toWeek(start)">Apri la settimana</RouterLink>
       </header>
-      <LoadError v-if="stale && !reviews.loadError" text="Feedback non aggiornati: vedi gli ultimi letti." @retry="readAgain" />
+      <LoadError v-if="reviews.stale && !reviews.loadError" text="Feedback non aggiornati: vedi gli ultimi letti." @retry="readAgain" />
       <LoadError v-if="store.loadError" :text="store.loadError" :busy="store.loading" @retry="store.reload()" />
       <template v-if="result?.sessions.length">
         <div class="nx-week-sum">
@@ -145,7 +147,7 @@ const toWeek = (week: string) => ({ name: "athlete", params: { id: props.athlete
             </PopMenu>
           </span>
         </div>
-        <SessionRows v-if="off.length || result.extras.length" :athlete-id="athleteId" :sessions="off" :extras="result.extras" :pace="pace" :scale="scale" actions :after-rpe="afterRpe" />
+        <SessionRows v-if="off.length || result.extras.length" :athlete-id="athleteId" :sessions="off" :extras="result.extras" :pace="pace" :scale="scale" head actions :after-rpe="afterRpe" />
         <div class="nx-folds">
           <details v-if="fine.length" :key="`bene-${start}`" class="nx-fold">
             <summary>{{ fineText }}</summary>
@@ -172,12 +174,11 @@ const toWeek = (week: string) => ({ name: "athlete", params: { id: props.athlete
             <FeedbackWeekData :input="input" part="rest" :moods="moods" :limits="limits" />
           </div>
         </details>
-        <PartGuide :guides="['feedback']" />
       </div>
     </div>
     <div class="nx-week-side">
       <!-- La chiave e' la settimana: «Rigenera» crea una versione nuova, ma il riquadro resta quello. -->
-      <FeedbackMessage :key="start" :review="review" :latest="latest" :changed="changed" :next="next" :mostly-missed="mostlyMissed" />
+      <FeedbackMessage :key="start" v-model:reducing="reducing" :review="review" :latest="latest" :changed="changed" :next="next" :mostly-missed="mostlyMissed" />
     </div>
   </section>
 </template>

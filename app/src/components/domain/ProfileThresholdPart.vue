@@ -114,7 +114,9 @@ const bounds = computed(() => (settings.savedZoneModels[MODEL[props.sport]] as R
 const threshold = computed(() => (props.sport === "cycling" ? Number(cell.value.value) || null : parsePace(cell.value.value)));
 const write = (pct: number, of = threshold.value!) => (props.sport === "cycling" ? String(Math.round((of * pct) / 100)) : formatPace((of * 100) / pct));
 // ---------- Rispetto a Intervals.icu, e prima di salvare (ADR 0096) ----------
-const compare = computed(() => (athletes.isDirty ? null : props.alignment.compares.value.find((c) => c.sport === props.sport) ?? null));
+const differs = computed(() => props.alignment.compares.value.find((c) => c.sport === props.sport) ?? null);
+/** Con la scheda da salvare non si sceglie: il valore scritto qui potrebbe non essere quello di prima. */
+const compare = computed(() => (athletes.isDirty ? null : differs.value));
 const toWrite = computed(() => props.alignment.pending.value.filter((d) => d.discipline === props.sport));
 const saved = computed(() => athletes.athletes[athletes.currentId ?? ""] ?? null);
 const pct = computed(() => indoorPctOf(profile.value.physiological_thresholds, settings.savedZoneModels.indoor_pct));
@@ -141,6 +143,7 @@ const sweetSpot = computed(() => {
 
 <template>
   <div ref="root" class="nx-part">
+    <p v-if="differs?.rows.length && !compare" class="nx-note">Su Intervals.icu è diversa. Salva o annulla le modifiche, poi scegli quale vale.</p>
     <WhichValue v-if="compare?.rows.length" :c="compare" :busy="alignment.busy.value" @resolve="(...x) => alignment.resolve(...x)" @accept="alignment.accept(compare)" />
 
     <template v-for="{ row, index } in shown" :key="index">
@@ -208,8 +211,8 @@ const sweetSpot = computed(() => {
     <p v-if="toWrite.length && !alsoIntervals" class="nx-note">Le sedute che usano quel valore non partono finché i due sono diversi.</p>
 
     <section v-if="sport !== 'swimming' || threshold" class="nx-set">
-      <h3>Zone<InfoTip label="Le zone" :text="sport === 'swimming' ? 'Il nuoto ha sempre 7 zone. I limiti stanno nelle Impostazioni.' : 'In quante zone si dividono le sedute. Il numero deve essere uguale su Intervals.icu; i limiti stanno nelle Impostazioni.'" /></h3>
-      <div v-if="sport !== 'swimming'" class="nx-choices short" role="group" aria-label="Quante zone"><label v-for="n in [5, 7] as const" :key="n"><input v-model="system" type="radio" :name="`zone-${sport}`" :value="n" /><span>{{ n }} zone</span></label></div>
+      <div class="nx-set-head"><h3>Zone<InfoTip label="Le zone" :text="sport === 'swimming' ? 'Il nuoto ha sempre 7 zone. I limiti stanno nelle Impostazioni.' : 'In quante zone si dividono le sedute. Il numero deve essere uguale su Intervals.icu; i limiti stanno nelle Impostazioni.'" /></h3>
+      <div v-if="sport !== 'swimming'" class="nx-choices short" role="group" aria-label="Quante zone"><label v-for="n in [5, 7] as const" :key="n"><input v-model="system" type="radio" :name="`zone-${sport}`" :value="n" /><span>{{ n }}<span class="visually-hidden"> zone</span></span></label></div></div>
       <ZoneScale v-if="threshold && bounds" :bounds="bounds" :write="(p: number) => write(p)" :note="sweetSpot" />
       <details v-if="heartBounds" class="nx-fold" :open="byHeart">
         <summary>In battiti<small>FC di soglia {{ heart.lthr }}</small></summary>

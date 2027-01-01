@@ -27,7 +27,8 @@ import { showResultToast, showToast } from "../../composables/useToast";
 import { useToday } from "../../composables/useToday";
 import LoadError from "../ui/LoadError.vue";
 import PopMenu from "../ui/PopMenu.vue";
-import ReduceWeekDialog from "./ReduceWeekDialog.vue";
+import PartGuide from "./PartGuide.vue";
+import ReduceWeek from "./ReduceWeek.vue";
 import RewriteDialog from "./RewriteDialog.vue";
 
 const props = defineProps<{
@@ -165,7 +166,7 @@ function addNote(keptQuality: boolean, row = r.value) {
   void reviews.flushText(row.id);
 }
 /** «Riduci» resta aperta finche' non la chiude il coach, anche se intanto un feedback nuovo toglie la settimana che inizia. */
-const reducing = ref(false);
+const reducing = defineModel<boolean>("reducing", { required: true });
 watch([() => layer.value.value === "riduci", () => !!props.next], ([open, has]) => { reducing.value = open && (has || reducing.value); }, { immediate: true });
 const LIGHT: Record<string, string> = { scarico: "di scarico", tapering: "di tapering", gara: "di gara", pausa: "di pausa" };
 const lightText = computed(() => {
@@ -201,15 +202,16 @@ useShellAction(computed(() => !!main.value));
 
 <template>
   <section class="nx-message" aria-labelledby="message-title">
-    <Teleport v-if="main" defer to="#shell-actions">
+    <Teleport v-if="main && !reducing" defer to="#shell-actions">
       <button type="button" class="nx-button solid" :disabled="main.off" @click="main.run()"><LoaderCircle v-if="busy && doing !== 'rewrite'" :size="18" class="spin" aria-hidden="true" />{{ main.text }}</button>
     </Teleport>
-    <h2 id="message-title">Messaggio
+    <div class="nx-side-head"><h2 id="message-title">Messaggio
       <small v-if="hasText && review.revision > 1">versione {{ review.revision }}</small>
       <small v-if="state === 'approved'" class="nx-state"><Check :size="18" aria-hidden="true" />approvato</small>
       <small v-else-if="state === 'again'" class="nx-state strong">{{ readsHere ? "correzione da approvare" : "da ricopiare" }}</small>
       <small v-else-if="old" class="nx-state">non mandato</small>
     </h2>
+      <PartGuide :guides="['feedback']" /></div>
     <LoadError v-if="reviews.loadError" :text="reviews.loadError" @retry="reviews.refresh()" />
 
     <div v-if="isPreparing">
@@ -266,7 +268,10 @@ useShellAction(computed(() => !!main.value));
     <!-- Nel body: dentro il riquadro, che resta fermo scorrendo, starebbero sotto la testata. -->
     <Teleport to="body">
       <RewriteDialog v-if="asking" v-model:note="note" :name="name" :approved="review.status === 'approved' || sent !== null" @close="asking = false" @confirm="rewrite" />
-      <ReduceWeekDialog v-if="reducing" :athlete-id="review.athlete_id" :start="addDaysISO(review.period_start, 7)" @close="layer.close()" @reduced="addNote($event)" />
+    </Teleport>
+    <!-- Nella pagina, al posto del feedback, che intanto resta com'è (ADR 0109). -->
+    <Teleport v-if="reducing" defer to="#riduci-qui">
+      <ReduceWeek :athlete-id="review.athlete_id" :start="addDaysISO(review.period_start, 7)" note @close="layer.close()" @reduced="addNote($event)" />
     </Teleport>
   </section>
 </template>

@@ -253,7 +253,7 @@ test("nella sua settimana la gara parte con le sedute", async ({ page }) => {
 test("orologio: acceso, spento e «Va bene così», una seduta non arrivata", async ({ page }) => {
   const s = await start(page, `${SHEET}?parte=intervals`, { check: { watch: { state: "off", service: "Garmin" } } });
   await expect(page.locator(".nx-facts").getByText("invio all'orologio spento")).toBeAttached();
-  await expect(page.getByText("Lo accende l'atleta su Intervals.icu, nelle impostazioni di Garmin.")).toBeVisible();
+  await expect(page.getByText("L'invio lo accende l'atleta su Intervals.icu, nelle impostazioni di Garmin.")).toBeVisible();
   await page.goto(`./#/atleta/${ATHLETE_ID}/piano?settimana=2026-10-12&dialogo=sincronizza`);
   await expect(dialog(page).getByText("Invio all'orologio spento")).toBeVisible();
   await button(page, "Va bene così").click();

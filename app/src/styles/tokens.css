@@ -73,6 +73,9 @@
   --round: 4px;
   --touch: 44px;
   --top-h: 80px;
+  /* Le due metà di una pagina (ADR 0109): a sinistra si legge, a destra, su fondo grigio, si agisce. `--split` è dove finisce la prima. */
+  --halves: minmax(0, 1.42fr) minmax(0, 1fr);
+  --split: calc(100% * 1.42 / 2.42);
   --edge-space: 32px;
   --nav-h: 0px;
   --titlebar-h: 0px;

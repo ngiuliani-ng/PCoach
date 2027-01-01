@@ -65,7 +65,7 @@ export interface TodoInput {
   today: string;
 }
 
-/** Settimane di feedback considerate: le stesse della pagina Anomalie. */
+/** Settimane di feedback considerate. */
 export const TODO_FEEDBACK_WEEKS = 4;
 /** Le bozze da approvare contano se cadono entro questi giorni. */
 export const TODO_DRAFT_DAYS = 14;

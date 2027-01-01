@@ -48,7 +48,8 @@ test("si accendono e si spengono subito, e il server conosce il dispositivo", as
   await expect.poll(() => devices(s).map((d) => [d.endpoint, d.p256dh, d.auth])).toEqual([[ENDPOINT, "chiave", "segreto"]]);
   await page.getByRole("button", { name: "Manda una prova" }).click();
   await expect(page.getByText("Mandata: arriva fra pochi secondi.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Salva", exact: true })).toBeDisabled();
+  // Qui non c'è niente da salvare.
+  await expect(page.getByRole("button", { name: "Salva", exact: true })).toHaveCount(0);
   await box(page).uncheck({ force: true });
   await expect(box(page)).not.toBeChecked();
   await expect.poll(() => devices(s).length).toBe(0);

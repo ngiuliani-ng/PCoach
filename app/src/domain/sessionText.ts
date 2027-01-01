@@ -1,7 +1,7 @@
 // Parole e numeri brevi di una seduta (ADR 0092): giorno, durata, lavoro principale e che cosa
 // cambia fra due versioni. Le usano la Settimana, la seduta e il riepilogo prima di ogni invio. Funzioni pure.
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
-import { flattenSteps, peakZone, stepSeconds, workoutTotals, zoneLabel, type WorkoutContent } from "@shared/workouts/structure.ts";
+import { flattenSteps, peakZone, stepSeconds, workoutTotals, zoneLabel, type WorkoutContent, type WorkoutStep } from "@shared/workouts/structure.ts";
 import { isLow, isStride } from "@shared/workouts/easy.ts";
 import { formatDate } from "../constants";
 import { formatMeters } from "./workoutState";
@@ -44,6 +44,21 @@ export function mainWork(w: Pick<WorkoutContent, "discipline" | "structure">, pa
   const [zone, steps] = top;
   const meters = steps.every((s) => s.duration.type === "distance") ? steps.reduce((t, s) => t + (s.duration.type === "distance" ? s.duration.meters : 0), 0) : null;
   return `${meters === null ? hoursText(seconds(steps) / 60) : formatMeters(meters)} in ${zone}`;
+}
+
+/** Il lavoro di una riga: quello principale, o la zona di una seduta tutta uguale («Z2»). */
+export function rowWork(w: Pick<WorkoutContent, "discipline" | "structure">, pace?: Pace): string {
+  const main = mainWork(w, pace);
+  if (main) return main;
+  const zones = new Set(flattenSteps(w.structure).filter((s) => !isStride(s, w.discipline)).map((s) => zoneLabel(s.target)));
+  return zones.size === 1 ? [...zones][0] : "";
+}
+
+/** Quanto dura uno step: «15 min», «4:30 min», «30 s», «1 km». */
+export function stepLength(s: WorkoutStep): string {
+  if (s.duration.type === "distance") return formatMeters(s.duration.meters);
+  const t = s.duration.seconds;
+  return t < 60 ? `${t} s` : t % 60 ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")} min` : hoursText(t / 60);
 }
 
 /** Una differenza da leggere: prima e dopo, oppure solo una frase. */

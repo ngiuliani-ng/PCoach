@@ -113,7 +113,7 @@ async function send() {
       </template>
       <FormField v-model="form.words as never" label="Due parole" placeholder="Se vuoi" :maxlength="200"><InfoTip v-if="kind === 'bad'" label="Che cosa scrivere" text="Basta il fatto, senza dettagli medici. Lo legge solo il tuo coach." /></FormField>
       <p v-if="wrong.all" class="nx-wrong" role="alert"><TriangleAlert :size="18" aria-hidden="true" />{{ wrong.all }}</p>
-      <footer><button type="submit" class="nx-button solid" :disabled="busy">{{ busy ? "Un momento…" : "Invia al coach" }}</button></footer>
+      <footer><button type="submit" class="nx-button solid" :disabled="busy">{{ busy ? "Un momento…" : "Invia al coach" }}</button><button type="button" class="nx-button" :disabled="busy" @click="$emit('close')">Annulla</button></footer>
     </form>
   </div>
 </template>

@@ -143,6 +143,7 @@ async function submit() {
       <footer>
         <button type="submit" class="nx-button solid" :disabled="busy">{{ busy ? "Un momento…" : asks ? "Invia al coach" : "Salva" }}</button>
         <button v-if="kind === 'race' && known && (!open || open.value)" type="button" class="nx-button" :disabled="busy" @click="propose(true)">Non la faccio più</button>
+        <button v-else type="button" class="nx-button" :disabled="busy" @click="$emit('close')">Annulla</button>
       </footer>
     </form>
   </div>

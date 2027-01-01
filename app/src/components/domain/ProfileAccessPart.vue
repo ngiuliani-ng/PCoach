@@ -27,7 +27,7 @@ const saved = computed(() => athletes.athletes[props.athleteId]?.identity);
 const email = computed(() => normalEmail(saved.value?.email));
 /** Nella scheda aperta, anche se non ancora salvata. */
 const typed = computed(() => athletes.currentProfile?.identity);
-const line = computed(() => accessLine(row.value, new Date().toISOString()).text.replace(/^./, (c) => c.toUpperCase()));
+const line = computed(() => accessLine(row.value, new Date().toISOString()).text);
 /** Entra, o entrerebbe con l'invito in giro, con un'email diversa da quella della scheda. */
 const oldEmail = computed(() => ((entered.value || state.value === "invited") && isEmail(email.value) && row.value && row.value.email !== email.value ? row.value.email : null));
 
@@ -104,7 +104,13 @@ async function reload() { again.value = true; await access.refresh(); again.valu
     <LoadError v-if="!access.loaded" text="Non so ancora chi può entrare: controlla la connessione e riprova." :busy="again" @retry="reload" />
     <template v-else>
       <div v-if="row?.consent_withdrawn_at" class="nx-alert"><b>Ha ritirato il consenso {{ onDay(row.consent_withdrawn_at, today, 'il') }}</b><p>PCoach non legge più Intervals.icu e non manda più i suoi dati a Claude. Se smette di allenarsi con te, elimina la scheda.</p></div>
-      <p v-if="state !== 'withdrawn'" role="status">{{ line }}.<template v-if="state === 'open'"> Ha accettato come usi i suoi dati {{ onDay(row!.consent_at, today, 'il') }}.<template v-if="access.notified"> Notifiche {{ access.notified.includes(athleteId) ? "accese" : "spente" }}.</template></template></p>
+      <dl v-if="state !== 'withdrawn'" class="nx-pairs">
+        <div><dt>Stato</dt><dd><span role="status">{{ line }}</span></dd></div>
+        <template v-if="state === 'open'">
+          <div><dt>Ha accettato la privacy</dt><dd>{{ onDay(row!.consent_at, today, "il") }}</dd></div>
+          <div v-if="access.notified"><dt>Notifiche</dt><dd>{{ access.notified.includes(athleteId) ? "accese" : "spente" }}</dd></div>
+        </template>
+      </dl>
 
       <template v-if="oldEmail">
         <p>{{ entered ? "Entra ancora con" : "L'invito è per" }} {{ oldEmail }}.</p>

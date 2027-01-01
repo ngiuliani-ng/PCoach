@@ -4,7 +4,7 @@
 import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
 import { useRoute } from "vue-router";
 
-const props = withDefaults(defineProps<{ label?: string; kind?: "menu" | "info"; triggerClass?: string }>(), { kind: "menu" });
+const props = withDefaults(defineProps<{ label?: string; kind?: "menu" | "info"; triggerClass?: string; /** Un testo lungo: scorre, anche da tastiera. */ panelClass?: string }>(), { kind: "menu" });
 const id = useId();
 const open = ref(false);
 const trigger = ref<HTMLButtonElement | null>(null);
@@ -60,7 +60,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
 
 <template>
   <button ref="trigger" type="button" :class="triggerClass" :popovertarget="id" :aria-expanded="open" :aria-label="label"><slot name="trigger" /></button>
-  <div :id="id" ref="panel" popover="auto" class="nx-pop" :class="kind" :role="isMenu ? undefined : 'status'" @beforetoggle="onBeforeToggle" @toggle="onToggle" @click="onClick" @keydown="onKeydown" @focusout="onFocusOut">
+  <div :id="id" ref="panel" popover="auto" class="nx-pop" :class="[kind, panelClass]" :tabindex="panelClass ? 0 : undefined" :role="isMenu ? undefined : 'status'" @beforetoggle="onBeforeToggle" @toggle="onToggle" @click="onClick" @keydown="onKeydown" @focusout="onFocusOut">
     <slot />
   </div>
 </template>

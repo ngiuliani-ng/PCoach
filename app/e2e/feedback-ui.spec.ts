@@ -114,8 +114,8 @@ async function withoutTwoRpe(page: Page) {
 const addRpe = (page: Page, title: string) => page.getByRole("button", { name: `Aggiungi RPE a ${title}` });
 async function giveRpe(page: Page, title: string, rpe: number) {
   await addRpe(page, title).click();
-  await page.getByRole("dialog").getByRole("radio", { name: new RegExp(`^${rpe},`) }).check({ force: true });
-  await page.getByRole("dialog").getByRole("button", { name: "Salva su Intervals.icu" }).click();
+  await page.getByRole("form").getByRole("radio", { name: new RegExp(`^${rpe},`) }).check({ force: true });
+  await page.getByRole("form").getByRole("button", { name: "Salva su Intervals.icu" }).click();
 }
 
 test("RPE che l'atleta ha già messo: resta il suo", async ({ page }) => {
@@ -171,7 +171,8 @@ test("«Altri dati»: minuti e intensità sport per sport, aderenza, benessere c
   await expect(table.getByRole("row")).toHaveText([/^Sport\s*Svolti\s*Previsti$/, /^Corsa\s*2 h 21\s*104%\s*2 h 15$/, /^Bici\s*più 40 min fuori dal piano\s*1 h 32\s*44%\s*3 h 30$/]);
   // In questi dati le sedute di quella settimana non ci sono: niente percentuale inventata.
   await expect(other.getByRole("heading", { name: /^Aderenza non calcolabile/ })).toBeVisible();
-  await expect(other.getByRole("button", { name: /^Settimana .*Apri il feedback$/ }).last()).toHaveAttribute("aria-current", "true");
+  // Nessuna settimana con un numero: niente colonne vuote.
+  await expect(other.getByRole("button", { name: /^Settimana .*Apri il feedback$/ })).toHaveCount(0);
   const row = (name: string | RegExp) => other.locator(".nx-data-rows > div").filter({ has: page.locator("dt", { hasText: name }) });
   await expect(row("Rispetto alla settimana prima")).toContainText(/due settimane di carico consecutive\s*\+9%\s*4 h 33 contro 4 h 10, atteso da \+5% a \+10%/);
   await expect(row("Intensità, corsa")).toContainText(/prevista: bassa 80%, media 10%, alta 10%\s*svolta: bassa 72%, media 8%, alta 20%/);
@@ -193,7 +194,8 @@ const minutes = (w: Any) => blocks(w).reduce((t, b) => t + b.duration.seconds, 0
 const byTitle = (s: MockState, title: string) => s.tables.workouts.find((w) => w.title === title) as Any;
 const weekMeta = (s: MockState) => (s.tables.training_plans[0].weeks_meta as Any[])[0];
 const reduce = (page: Page) => box(page).getByRole("button", { name: "Riduci la settimana che inizia" });
-const dialog = (page: Page) => page.getByRole("dialog", { name: "Riduci la settimana" });
+/** Sta nella pagina, al posto del feedback; i due pulsanti principali sono nella testata. */
+const reducing = (page: Page) => page.getByRole("region", { name: "Riduci la settimana" });
 
 test("«Riduci e invia» accorcia e manda solo quella settimana, e la frase resta anche dopo «Rigenera»", async ({ page }) => {
   // La settimana dopo ha una seduta approvata e mai inviata: non deve cambiare né partire.
@@ -202,20 +204,20 @@ test("«Riduci e invia» accorcia e manda solo quella settimana, e la frase rest
   const s = await open(page, (x) => { x.tables.workouts.push(later); });
   const text = String(review(s).output_text);
   await reduce(page).click();
-  await expect(dialog(page).locator(".nx-total")).toHaveText(/Corsa, bici e nuoto\s*3 h 20\s*2 h 35/);
-  const ride = dialog(page).locator(".nx-lines > li").filter({ hasText: "VO2max" });
+  await expect(reducing(page).locator(".nx-total")).toHaveText(/3 h 20\s*2 h 35\s*di corsa, bici e nuoto/);
+  const ride = reducing(page).locator(".nx-lines > li").filter({ hasText: "VO2max" });
   await expect(ride).toContainText("Bici facile");
   // Tenendo la qualità le ripetute restano; finché non si conferma non cambia niente.
-  const keep = dialog(page).getByRole("switch", { name: "Tieni la qualità" });
+  const keep = reducing(page).getByRole("switch", { name: "Tieni la qualità" });
   await keep.check();
   await expect(ride).not.toContainText("Bici facile");
   await keep.uncheck();
   await expect(ride).toContainText("Bici facile");
   expect(s.rpcCalls.filter((c) => c.name === "update_workouts")).toHaveLength(0);
-  await dialog(page).getByRole("button", { name: "Riduci e invia" }).click();
-  await expect(dialog(page).getByText("Fatto: Intervals.icu è allineato con il piano.")).toBeVisible();
-  await dialog(page).getByRole("button", { name: "Chiudi" }).last().click();
-  await expect(dialog(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Riduci e invia" }).click();
+  await expect(reducing(page).getByText("Fatto: Intervals.icu è allineato con il piano.")).toBeVisible();
+  await page.getByRole("button", { name: "Chiudi", exact: true }).click();
+  await expect(reducing(page)).toHaveCount(0);
 
   const week = ["Corsa rigenerativa", "Bici facile", "Tempo", "Lungo"].map((t) => byTitle(s, t));
   expect(week.map(minutes)).toEqual([35, 50, 35, 35]);
@@ -239,10 +241,10 @@ test("«Riduci senza inviare» non manda niente; tenendo la qualità le ripetute
   const s = await open(page);
   const reps = JSON.stringify(byTitle(s, "VO2max 5 × 4'").structure.steps[1]);
   await reduce(page).click();
-  await dialog(page).getByRole("switch", { name: "Tieni la qualità" }).check();
-  await dialog(page).getByRole("button", { name: "Riduci senza inviare" }).click();
+  await reducing(page).getByRole("switch", { name: "Tieni la qualità" }).check();
+  await reducing(page).getByRole("button", { name: "Riduci senza inviare" }).click();
   await toast(page, "Settimana ridotta. Le sedute si inviano dalla Settimana.");
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(reducing(page)).toHaveCount(0);
   await expect(message(page)).toHaveValue(new RegExp(KEPT));
   const ride = byTitle(s, "VO2max 5 × 4'");
   expect(JSON.stringify(ride.structure.steps[1])).toBe(reps);
@@ -256,25 +258,25 @@ test("«Riduci senza inviare» non manda niente; tenendo la qualità le ripetute
   expect(s.previewCalls).toEqual([]);
 });
 
-test("riduzione non salvata: l'errore si legge sopra la finestra, e si riprova o si annulla", async ({ page }) => {
+test("riduzione non salvata: l'errore si legge, e si riprova o si annulla", async ({ page }) => {
   const s = await open(page);
   const before = JSON.stringify(s.tables.workouts);
   await reduce(page).click();
   const broken = (route: Route) => route.abort();
   await page.route("**/rpc/update_workouts", broken);
-  await dialog(page).getByRole("button", { name: "Riduci senza inviare" }).click();
+  await reducing(page).getByRole("button", { name: "Riduci senza inviare" }).click();
   const error = page.locator(".toast.show.error");
   await expect(error).toBeVisible();
-  // Niente lo copre, nemmeno il velo della finestra.
+  // Niente lo copre.
   await expect.poll(() => error.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
-  await expect(dialog(page)).toBeVisible();
+  await expect(reducing(page)).toBeVisible();
   expect(JSON.stringify(s.tables.workouts)).toBe(before);
-  await dialog(page).getByRole("button", { name: "Annulla" }).click();
-  await expect(dialog(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Annulla" }).click();
+  await expect(reducing(page)).toHaveCount(0);
   await page.unroute("**/rpc/update_workouts", broken);
   await reduce(page).click();
-  await dialog(page).getByRole("button", { name: "Riduci senza inviare" }).click();
-  await expect(dialog(page)).toHaveCount(0);
+  await reducing(page).getByRole("button", { name: "Riduci senza inviare" }).click();
+  await expect(reducing(page)).toHaveCount(0);
   expect(minutes(byTitle(s, "Lungo"))).toBe(35);
 });
 
@@ -287,11 +289,11 @@ test("una settimana di scarico non si riduce; se è leggera quella dopo, lo dice
   plan({ label: "Scarico", is_deload: true, phase: "scarico" });
   await page.reload();
   await reduce(page).click();
-  await expect(dialog(page).getByText(WARNING)).toBeVisible();
+  await expect(reducing(page).getByText(WARNING)).toBeVisible();
   plan({ label: "Carico", is_deload: false });
   await page.goto(FEEDBACK);
   await page.reload();
   await reduce(page).click();
-  await expect(dialog(page).locator(".nx-total")).toBeVisible();
-  await expect(dialog(page).getByText(WARNING)).toHaveCount(0);
+  await expect(reducing(page).locator(".nx-total")).toBeVisible();
+  await expect(reducing(page).getByText(WARNING)).toHaveCount(0);
 });

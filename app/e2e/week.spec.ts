@@ -278,6 +278,7 @@ test("modifica: aggiungere, spostare e togliere; uscendo subito la modifica e' g
 
 test("modifica: spostata in un'altra settimana, la pagina la segue", async ({ page }) => {
   await openEditor(page, "Tempo");
+  await page.getByText("Data, sport e obiettivo").click();
   await page.getByLabel("Giorno").fill("2026-10-21");
   await saved(page);
   await page.getByRole("button", { name: "Seduta", exact: true }).click();
@@ -288,6 +289,7 @@ test("modifica: spostata in un'altra settimana, la pagina la segue", async ({ pa
 
 test("modifica: palestra e ritorno tengono i blocchi; la nota arriva nel testo per Intervals.icu", async ({ page }) => {
   await openEditor(page, "VO2max 5 × 4'");
+  await page.getByText("Data, sport e obiettivo").click();
   await page.getByLabel("Sport").selectOption("strength");
   await expect(page.getByLabel("Durata in minuti")).toHaveValue("65");
   await page.getByLabel("Sport").selectOption("cycling");
@@ -349,7 +351,7 @@ test("segnata a mano: si registra su Intervals.icu, o si segna non svolta", asyn
   const s = await open(page, livedWeek(), LIVED);
   await openSession(page, "Tecnica in vasca");
   await page.getByRole("button", { name: "Registrala su Intervals.icu" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Registra", exact: true }).click();
+  await page.getByRole("form").getByRole("button", { name: "Registra", exact: true }).click();
   await expect.poll(() => s.manualActivityCalls.map((c) => c.op)).toEqual(["create"]);
   await page.getByRole("button", { name: "Non l'ha svolta" }).click();
   await expect(page.getByRole("button", { name: "Segna come svolta" })).toBeVisible();
@@ -447,6 +449,7 @@ test("modifica: ripetute e minuti scritti a mano; «Annulla tutto» torna a com'
   await page.keyboard.press("Enter");
   await page.getByLabel("Durata", { exact: true }).fill("1:30");
   await expect(title(page)).toHaveValue("VO2max 8 × 90\"");
+  await page.getByText("Data, sport e obiettivo").click();
   await page.getByLabel("Obiettivo", { exact: true }).fill("Prova");
   await saved(page);
   const w = s.tables.workouts.find((x) => x.objective === "Prova")!;
@@ -525,8 +528,8 @@ test("«Segna come svolta» mentre la durata si sta salvando: valgono tutte e du
   const before = minutesIn(s, "Tempo");
   await page.getByRole("button", { name: "Allunga" }).click();
   await page.getByRole("button", { name: "Segna come svolta" }).click();
-  await page.getByRole("dialog").getByRole("radio", { name: /^6,/ }).check({ force: true });
-  await page.getByRole("dialog").getByRole("button", { name: "Segna come svolta" }).click();
+  await page.getByRole("form").getByRole("radio", { name: /^6,/ }).check({ force: true });
+  await page.getByRole("form").getByRole("button", { name: "Segna come svolta" }).click();
   await expect.poll(() => !!find(s, "Tempo").completed_at).toBe(true);
   expect(minutesIn(s, "Tempo")).toBeGreaterThan(before);
   await expect(page.getByText("modificata altrove")).toHaveCount(0);
@@ -548,4 +551,27 @@ test("piano senza più nessuna seduta: la settimana lo dice, non resta vuota", a
   await open(page, s);
   await expect(page.getByText("Nessuna seduta in questa settimana.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Nessun piano" })).toHaveCount(0);
+});
+
+// ---------- La testata sul telefono (ADR 0109) ----------
+test("sul telefono «Piano» resta intero accanto alla settimana, anche con «Feedback» e la fase", async ({ page }) => {
+  await open(page);
+  const menu = page.locator(".nx-week-menu");
+  await expect(menu).toBeVisible();
+  for (const width of [320, 360, 412]) {
+    await page.setViewportSize({ width, height: 800 });
+    const box = (await menu.getByRole("button", { name: "Piano" }).boundingBox())!;
+    expect(box.width).toBeGreaterThan(60);
+    expect(box.height).toBeLessThan(60);
+  }
+});
+
+test("sul computer la metà destra è grigia fino al bordo, barra di scorrimento compresa", async ({ page, isMobile }) => {
+  test.skip(isMobile, "sul telefono non ci sono due metà");
+  await open(page);
+  const [root, panel] = await page.evaluate(() => {
+    const probe = document.body.appendChild(Object.assign(document.createElement("i"), { style: "background: var(--panel)" }));
+    return [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(probe).backgroundColor];
+  });
+  expect(root).toBe(panel);
 });

@@ -1,4 +1,4 @@
-// «Come funziona» in fondo a ogni parte della Scheda, delle Impostazioni e del Feedback (ADR 0035, 0095): le spiegazioni
+// «Come funziona», la «i» accanto al titolo di ogni parte della Scheda, delle Impostazioni e del Feedback (ADR 0035, 0095): le spiegazioni
 // per intero, chiuse finche' non si chiedono (PartGuide.vue). Ogni voce prende il testo da FIELD_HELP, l'unica fonte dei
 // testi d'aiuto.
 import type { FieldHelpKey } from "./fieldHelp";

@@ -3,7 +3,6 @@
 // riga per cosa: si tocca e si apre solo quella. La prima volta la stessa pagina chiede se e' tutto giusto.
 import { computed, nextTick, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Plus } from "../ui/icons";
 import type { RaceAsk } from "@shared/access/proposals.ts";
 import { disciplineLabel, formatDate, fromTo, todayISO } from "../../constants";
 import { confirmDialog } from "../../composables/useConfirmDialog";
@@ -79,38 +78,42 @@ async function goOn() { await router.replace({ name: "home" }); await nextTick()
 </script>
 
 <template>
-  <div class="nx-own-form">
-    <LoadError v-if="!me && own.error" text="Non riesco a leggere i tuoi dati: controlla la connessione e riprova." :busy="own.reading" @retry="own.load()" />
-    <p v-else-if="!me" class="nx-wait" role="status">Leggo i tuoi dati</p>
-    <template v-else>
-      <div v-if="first"><h2 class="nx-own-sub">È tutto giusto?</h2><p>Li ha scritti il tuo coach. Tocca ciò che non va.</p></div>
-      <section aria-labelledby="chi-sei">
-        <h2 id="chi-sei" class="nx-own-sub">Chi sei<InfoTip label="A che cosa servono" text="Servono a preparare le sedute, e li cambi quando vuoi. Cognome ed email li vede solo il coach." /></h2>
-        <div class="nx-facts">
-          <FactRow name="Nome" part="name" @open="ask"><b>{{ who || "da scrivere" }}</b></FactRow>
-          <FactRow name="Email" part="email" @open="ask"><b>{{ me.identity.email || "da scrivere" }}</b><span v-if="otherEmail" class="nx-gray">entri ancora con {{ otherEmail }}</span></FactRow>
-          <FactRow name="Età e sesso" part="age" @open="ask"><b>{{ age || "da scrivere" }}</b></FactRow>
-          <FactRow name="Peso" part="weight" @open="ask"><b>{{ weight || "da scrivere" }}</b></FactRow>
-        </div>
-        <p v-if="own.isWaiting('profile')" class="nx-note" role="status">Non ancora partito: aspetta la rete.</p>
-      </section>
-      <section aria-labelledby="i-tuoi">
-        <h2 id="i-tuoi" class="nx-own-sub">I tuoi allenamenti<InfoTip label="Chi decide" text="Li conferma il coach. Finché non risponde, valgono quelli di adesso." /></h2>
-        <div class="nx-facts">
-          <FactRow name="Sport"><b>{{ me.sports.map((s) => disciplineLabel(s).toLowerCase()).join(", ") || "nessuno" }}</b></FactRow>
-          <FactRow name="Giorni" part="days" @open="ask"><b>{{ daysText(me.days) }}</b><span class="nx-gray">{{ minutesText(me.days) }}</span></FactRow>
-          <AthleteProposal v-for="p in asked('days')" :key="p.id" :proposal="p" />
-          <FactRow name="Da sapere" part="about" @open="ask"><b v-if="me.about.factors.length">{{ factorsText(me.about.factors) }}</b><span v-if="me.about.note">{{ me.about.note }}</span><b v-if="!me.about.factors.length && !me.about.note">niente</b></FactRow>
-          <AthleteProposal v-for="p in asked('about')" :key="p.id" :proposal="p" />
-          <template v-for="r in races" :key="r.id">
-            <FactRow :name="r.name || 'Gara'" :part="`race:${r.id}`" @open="ask"><b>{{ r.date ? formatDate(r.date) : "senza data" }}</b><span class="nx-gray">{{ [r.distance, PRIORITY_WORDS[r.priority]].filter(Boolean).join(", ") }}</span></FactRow>
-            <AthleteProposal v-for="p in r.asked" :key="p.id" :proposal="p" />
-          </template>
-        </div>
-        <p class="nx-command-row"><button type="button" class="nx-button" @click="ask('race')"><Plus :size="18" aria-hidden="true" />Aggiungi una gara</button></p>
-      </section>
-      <p v-if="first" class="nx-command-row nx-own-say"><button type="button" class="nx-button solid" @click="goOn">È tutto giusto</button><button type="button" class="nx-button" @click="goOn">Salta</button></p>
+  <section class="nx-week both">
+    <div class="nx-week-list nx-own-form">
+      <LoadError v-if="!me && own.error" text="Non riesco a leggere i tuoi dati: controlla la connessione e riprova." :busy="own.reading" @retry="own.load()" />
+      <p v-else-if="!me" class="nx-wait" role="status">Leggo i tuoi dati</p>
       <template v-else>
+        <div v-if="first"><h2 class="nx-own-sub">È tutto giusto?</h2><p>Li ha scritti il tuo coach. Tocca ciò che non va.</p></div>
+        <section aria-labelledby="chi-sei">
+          <h2 id="chi-sei" class="nx-own-sub">Chi sei<InfoTip label="A che cosa servono" text="Servono a preparare le sedute, e li cambi quando vuoi. Cognome ed email li vede solo il coach." /></h2>
+          <div class="nx-facts">
+            <FactRow name="Nome" part="name" @open="ask"><b>{{ who || "da scrivere" }}</b></FactRow>
+            <FactRow name="Email" part="email" @open="ask"><template v-if="otherEmail" #info><small class="note">entri ancora con {{ otherEmail }}</small></template><b>{{ me.identity.email || "da scrivere" }}</b></FactRow>
+            <FactRow name="Età e sesso" part="age" @open="ask"><b>{{ age || "da scrivere" }}</b></FactRow>
+            <FactRow name="Peso" part="weight" @open="ask"><b>{{ weight || "da scrivere" }}</b></FactRow>
+          </div>
+          <p v-if="own.isWaiting('profile')" class="nx-note" role="status">Non ancora partito: aspetta la rete.</p>
+        </section>
+        <section aria-labelledby="i-tuoi">
+          <h2 id="i-tuoi" class="nx-own-sub">I tuoi allenamenti<InfoTip label="Chi decide" text="Li conferma il coach. Finché non risponde, valgono quelli di adesso." /></h2>
+          <div class="nx-facts">
+            <FactRow name="Sport"><b>{{ me.sports.map((s) => disciplineLabel(s).toLowerCase()).join(", ") || "nessuno" }}</b></FactRow>
+            <FactRow name="Giorni" part="days" @open="ask"><template #info><small class="note">{{ minutesText(me.days) }}</small></template><b>{{ daysText(me.days) }}</b></FactRow>
+            <AthleteProposal v-for="p in asked('days')" :key="p.id" :proposal="p" />
+            <FactRow name="Da sapere" part="about" @open="ask"><template #info><small v-if="me.about.factors.length" class="note">{{ factorsText(me.about.factors) }}</small><small v-if="me.about.note" class="note">{{ me.about.note }}</small></template><b v-if="!me.about.factors.length && !me.about.note">niente</b></FactRow>
+            <AthleteProposal v-for="p in asked('about')" :key="p.id" :proposal="p" />
+            <template v-for="r in races" :key="r.id">
+              <FactRow :name="r.name || 'Gara'" :part="`race:${r.id}`" @open="ask"><template #info><small class="note">{{ [r.date ? formatDate(r.date) : "senza data", r.distance].filter(Boolean).join(", ") }}</small></template><b>{{ PRIORITY_WORDS[r.priority] }}</b></FactRow>
+              <AthleteProposal v-for="p in r.asked" :key="p.id" :proposal="p" />
+            </template>
+            <FactRow name="Aggiungi una gara" part="race" @open="ask" />
+          </div>
+        </section>
+        <div v-if="first" class="nx-own-say"><p class="nx-command-row"><button type="button" class="nx-button solid" @click="goOn">È tutto giusto</button><button type="button" class="nx-button" @click="goOn">Salta</button></p></div>
+      </template>
+    </div>
+    <div v-if="!first || !me" class="nx-week-side nx-own-form">
+      <template v-if="me">
         <section aria-labelledby="soglie">
           <h2 id="soglie" class="nx-own-sub">Le tue soglie<InfoTip label="Che cosa sono" text="Da qui vengono i watt e i passi delle sedute. Le misura e le aggiorna il coach." /></h2>
           <AthleteThresholds />
@@ -134,8 +137,8 @@ async function goOn() { await router.replace({ name: "home" }); await nextTick()
           </details>
         </div>
       </template>
-    </template>
-    <p v-if="!first || !me" class="nx-command-row"><button type="button" class="nx-button" @click="ownSignOut">Esci</button></p>
+      <p class="nx-command-row"><button type="button" class="nx-button" @click="ownSignOut">Esci</button></p>
+    </div>
     <AthleteAskDialog v-if="dialog && me" :kind="dialog.kind" :race-id="dialog.raceId" @close="dialog = null" />
-  </div>
+  </section>
 </template>

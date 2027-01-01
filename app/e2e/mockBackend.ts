@@ -10,6 +10,7 @@ import { absenceHash, type AbsenceRow, absenceToSend } from "../../supabase/func
 import { type Race, raceHash, raceId, type RaceRow, raceTasks } from "../../supabase/functions/_shared/workouts/raceEvent.ts";
 import { type IcuSportSettings, resolveZoneModels, sportSettingsFor } from "../../supabase/functions/_shared/workouts/zoneModels.ts";
 import type { ZoneDiscipline } from "../../supabase/functions/_shared/workouts/zones.ts";
+import { athleteCheck } from "../../supabase/functions/_shared/workouts/athleteChecks.ts";
 import { isOnlySaid, ownRaces, ownThresholds, type OwnView, ownWeeks, ownWindow, seenAbsences, seenMessages, seenSessions, type SentState, type StoredAbsence, type StoredMessage, type StoredSaid, type StoredSession } from "../../supabase/functions/_shared/access/ownView.ts";
 import { asksBetter, beforeOf, closedByGood, countsAsDone, type MoodDay, ownReports, readReport, readSaid, saidDay, type StoredReport } from "../../supabase/functions/_shared/access/reports.ts";
 import { mayBeMinor } from "../../supabase/functions/_shared/access/invite.ts";
@@ -19,6 +20,14 @@ import { NO_COMPLETION } from "../../supabase/functions/_shared/feedback/complet
 import type { VersionEvent } from "../../supabase/functions/_shared/feedback/assigned.ts";
 import type { PlanWithWeeks } from "../../supabase/functions/_shared/workouts/planWeek.ts";
 import { PCOACH_VERSION } from "../../supabase/functions/_shared/version.ts";
+
+/** Il controllo salvato, rifatto a ogni lettura delle zone come sul server (ADR 0037). */
+function saveCheck(state: MockState, id: string) {
+  const row = athleteCheck(id, profileRow(state, id), true, state.icuSportSettings as unknown as IcuSportSettings[], null, new Date(), modelsOf(state));
+  const list = (state.tables.athlete_checks ??= []);
+  const was = list.find((c) => c.athlete_id === id);
+  if (was) Object.assign(was, row); else list.push({ ...row });
+}
 
 export const SUPABASE_URL = "http://e2e.supabase.test";
 export const ATHLETE_ID = "ATL00001";
@@ -786,7 +795,10 @@ export async function installMockBackend(page: Page, state: MockState) {
     }
     if (path === "/functions/v1/intervals-sync") {
       const body = req.postDataJSON() as Row;
-      if (body.action === "zones_read") return fulfillJson(route, { settings: state.icuSportSettings });
+      if (body.action === "zones_read") {
+        saveCheck(state, String(body.athlete_id));
+        return fulfillJson(route, { settings: state.icuSportSettings });
+      }
       if (body.action === "sport_apply") {
         state.sportApplyCalls.push(body);
         if (state.sportApplyError) return fulfillJson(route, { ok: false, error: state.sportApplyError });
@@ -794,6 +806,7 @@ export async function installMockBackend(page: Page, state: MockState) {
         const update = sportUpdate(profileRow(state, body.athlete_id), body.discipline as ZoneDiscipline, body.values as DiffValue[], sport, modelsOf(state));
         if (!update.ok) return fulfillJson(route, { error: update.error }, 400);
         Object.assign(sport, update.body);
+        saveCheck(state, String(body.athlete_id));
         return fulfillJson(route, { ok: true, settings: sport });
       }
       if (body.action === "activity_rpe") {

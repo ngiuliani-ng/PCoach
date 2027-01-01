@@ -129,14 +129,19 @@ test("meno tempo in un giorno: la seduta che non ci sta si vede prima, e dopo è
 
 test("metodologia: come tutti, o solo sua", async ({ page }) => {
   const s = await start(page, `${P}?parte=metodologia`, (x) => { settings(x).load_rules = { methodology: { intensity_distribution_model: "piramidale", load_deload_pattern: "2:1", load_increase_min_pct: 5, load_increase_max_pct: 10, deload_decrease_pct: 40 } }; });
+  const same = page.getByRole("switch", { name: "Come per tutti" });
+  await expect(same).toBeChecked();
+  await expect(side(page).locator(".nx-pairs > div").first()).toHaveText(/Intensità\s*Piramidale/);
+  await expect(side(page).getByRole("link", { name: "Cambia per tutti" })).toBeVisible();
+  // Spento, parte dai valori di tutti.
+  await same.uncheck({ force: true });
   await expect(page.getByRole("combobox", { name: "Distribuzione dell'intensità" })).toHaveValue("piramidale");
   await page.getByLabel("Calo nello scarico").fill("30");
-  await expect(page.getByRole("radio", { name: "Solo sua" })).toBeChecked();
   await save(page).click();
   await expect(page.locator(".toast").getByText("Scheda salvata.")).toBeVisible();
   expect(data(s).methodology_preferences).toMatchObject({ custom: true, intensity_distribution_model: "piramidale", load_deload_pattern: "2:1", deload_decrease_pct: 30 });
-  await page.getByRole("radio", { name: "Come tutti" }).check({ force: true });
-  await expect(page.getByLabel("Calo nello scarico")).toHaveValue("40");
+  await same.check({ force: true });
+  await expect(side(page).locator(".nx-pairs > div").last()).toHaveText(/Calo nello scarico\s*40%/);
 });
 
 test("i link di prima aprono la parte giusta", async ({ page }) => {
@@ -230,6 +235,16 @@ test("Impostazioni: un valore cambiato lo dice, si salva e si rimette", async ({
   await expect(page.getByLabel("Calo nel tapering")).toHaveValue("50");
 });
 
+test("Impostazioni: le regole dei calcoli stanno insieme, e un indirizzo di prima apre le sue", async ({ page }) => {
+  await start(page, `${S}?parte=conti`);
+  const fold = (name: string) => side(page).locator("details.nx-rules").filter({ has: page.locator("summary", { hasText: name }) });
+  await expect(title(page, "Regole dei calcoli")).toBeVisible();
+  await expect(fold("Svolta o no")).toHaveAttribute("open");
+  await expect(fold("Minuti e carico")).not.toHaveAttribute("open");
+  await fold("Minuti e carico").locator("> summary").click();
+  await expect(page.getByLabel("Calo nel tapering")).toBeVisible();
+});
+
 test("Impostazioni: un errore apre la sua parte, qualunque sia quella aperta", async ({ page }) => {
   const s = await start(page, `${S}?parte=zone`);
   await page.getByText("Cambia i limiti").click();
@@ -268,17 +283,17 @@ test("Impostazioni non lette: lo dice, e si riprova", async ({ page }) => {
   await expect(page.locator(".nx-facts").first()).toBeVisible();
 });
 
-test("Anomalie: se Intervals.icu non si legge non dice «Nessuna anomalia»", async ({ page }) => {
+test("se Intervals.icu non si legge lo dice in cima alla pagina, e «Riprova» rilegge", async ({ page }) => {
   const s = createState();
   await installMockBackend(page, s);
   let broken = true;
   await page.route(`${SUPABASE_URL}/functions/v1/intervals-sync`, (route) => (broken && (route.request().postData() ?? "").includes("zones_read") ? route.fulfill({ status: 502, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify({ error: "fermo" }) }) : route.fallback()));
-  await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
-  await expect(page.getByText("Zone e soglie non controllate.")).toBeVisible();
-  await expect(page.getByText("Nessuna anomalia")).toHaveCount(0);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
+  const row = page.getByRole("region", { name: "Da sistemare" });
+  await expect(row).toContainText("Zone e soglie non controllate");
   broken = false;
   await page.getByRole("button", { name: "Riprova" }).click();
-  await expect(page.getByText("Zone e soglie non controllate.")).toHaveCount(0);
+  await expect(row.filter({ hasText: "non controllate" })).toHaveCount(0);
 });
 
 test("sul computer «indietro», la voce «Scheda» e una gara tolta tornano alla prima parte", async ({ page }, info) => {
@@ -356,7 +371,7 @@ test("«Salva e continua» con una gara fuori posto porta dove si voleva", async
   await page.getByRole("button", { name: "Aggiungi una gara" }).click();
   await page.getByRole("textbox", { name: "Nome" }).fill("Campestre");
   await page.getByLabel("Data").fill("2026-10-20");
-  await page.locator(".nx-home").click();
+  await page.getByRole("link", { name: "Squadra", exact: true }).filter({ visible: true }).first().click();
   await page.getByRole("button", { name: "Salva e continua" }).click();
   await expect(page.getByRole("heading", { name: "Squadra" }).first()).toBeVisible();
   expect(data(s).goals.target_events.map((e: Any) => e.name)).toContain("Campestre");
@@ -387,11 +402,13 @@ test("i riquadri che si aprono non si chiudono mentre si scrive", async ({ page 
 
 test("ogni parte ha la sua spiegazione per intero", async ({ page }) => {
   await start(page, `${P}?parte=metodologia`);
-  await side(page).getByText("Come funziona").click();
-  await expect(side(page).getByText("Il ciclo prosegue da dove era arrivato il piano precedente.")).toBeVisible();
+  const how = side(page).getByRole("button", { name: "Come funziona" });
+  await how.click();
+  const text = page.locator(".nx-pop:popover-open");
+  await expect(text).toContainText("Il ciclo prosegue da dove era arrivato il piano precedente.");
   await page.goto(`${S}?parte=zone`);
-  await side(page).getByText("Come funziona").click();
-  await expect(side(page).getByText("L'ultima non ha limite.", { exact: false })).toBeVisible();
+  await how.click();
+  await expect(text).toContainText("L'ultima non ha limite.");
 });
 
 test("Impostazioni: il limite sbagliato è quello segnato, e rimettere i predefiniti chiede se ci sono modifiche", async ({ page }) => {
@@ -409,11 +426,9 @@ test("Impostazioni: il limite sbagliato è quello segnato, e rimettere i predefi
   expect(settings(s).zone_models).toBeUndefined();
 });
 
-test("Anomalie: senza la chiave lo dice, e porta dove si aggiunge", async ({ page }) => {
-  await start(page, `./#/atleta/${ATHLETE_ID}/anomalie`, (s) => { delete data(s).integrations.intervals_icu_api_key; });
-  await expect(page.getByText("Senza la chiave di Intervals.icu zone e soglie non si controllano.")).toBeVisible();
-  await expect(page.getByText("Nessuna anomalia")).toHaveCount(0);
-  await page.getByRole("button", { name: "Aggiungila nella scheda" }).click();
+test("senza la chiave lo dice in cima alla pagina, e porta dove si aggiunge", async ({ page }) => {
+  await start(page, `./#/atleta/${ATHLETE_ID}/piano`, (s) => { delete data(s).integrations.intervals_icu_api_key; });
+  await page.getByRole("region", { name: "Da sistemare" }).getByRole("link", { name: "Chiave Intervals.icu mancante" }).click();
   await expect(title(page, "Intervals.icu")).toBeVisible();
 });
 

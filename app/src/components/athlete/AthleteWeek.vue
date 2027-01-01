@@ -4,6 +4,7 @@ import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ChevronLeft, ChevronRight, Flag } from "../ui/icons";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
+import { usePhone } from "../../composables/usePhone";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { awayOn, longDay, sessionsOn } from "../../domain/ownSession";
 import { weekScale } from "../../domain/sessionShape";
@@ -15,6 +16,7 @@ import AthleteRow from "./AthleteRow.vue";
 import AthleteSession from "./AthleteSession.vue";
 
 const own = useOwnStore();
+const phone = usePhone();
 const route = useRoute();
 const router = useRouter();
 const view = computed(() => own.view!);
@@ -66,7 +68,7 @@ const shown = computed(() => opened.value ?? list.value.find((s) => !s.done && s
     </div>
     <div v-if="shown" class="nx-week-side">
       <button v-if="opened" type="button" class="nx-back" @click="layer.close()"><ChevronLeft :size="20" aria-hidden="true" />{{ weekSpan(from, true) }}</button>
-      <AthleteSession :key="shown.id" :session="shown" :day="shown.planned_date === today ? 'oggi' : longDay(shown.planned_date)" />
+      <AthleteSession :key="shown.id" :session="shown" :hidden="phone && !opened" :day="shown.planned_date === today ? 'oggi' : longDay(shown.planned_date)" />
     </div>
   </section>
 </template>

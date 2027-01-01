@@ -151,7 +151,7 @@ test("rigenerato dopo l'approvazione: l'atleta ha ancora quello approvato, e se 
 test("RPE aggiunto e seduta segnata dalla riga: i numeri cambiano e il messaggio dice che non lo sa", async ({ page }) => {
   const s = await open(page, "feedback");
   await rowOf(page, "Tecnica in vasca").getByRole("button", { name: /Aggiungi RPE/ }).click();
-  const ask = page.getByRole("dialog");
+  const ask = page.getByRole("form");
   await ask.getByRole("radio", { name: /^3,/ }).check({ force: true });
   await ask.getByRole("button", { name: "Salva su Intervals.icu" }).click();
   await expect(ask).toHaveCount(0);
@@ -159,9 +159,35 @@ test("RPE aggiunto e seduta segnata dalla riga: i numeri cambiano e il messaggio
   await expect(box(page).getByRole("note")).toContainText("Una seduta è cambiata dopo il messaggio");
   await expect(page.getByText("3 come previsto")).toBeVisible();
   await rowOf(page, "Bici facile sui colli").getByRole("button", { name: /Segna come svolta/ }).click();
-  await page.getByRole("dialog").getByRole("radio", { name: /^4,/ }).check({ force: true });
-  await page.getByRole("dialog").getByRole("button", { name: "Segna come svolta" }).click();
+  await ask.getByRole("radio", { name: /^4,/ }).check({ force: true });
+  await ask.getByRole("button", { name: "Segna come svolta" }).click();
   await expect(page.locator(".nx-week-sum")).toContainText("5 di 7 svolte, 2 in parte");
+});
+
+test("l'RPE si dà nella pagina: Esc lo chiude e riporta al comando, e un errore non copre «Rigenera»", async ({ page }) => {
+  await open(page, "feedback");
+  const add = rowOf(page, "Tecnica in vasca").getByRole("button", { name: /Aggiungi RPE/ });
+  await add.click();
+  const ask = page.getByRole("form", { name: /^Aggiungi RPE: Tecnica in vasca$/ });
+  await expect(ask.getByRole("heading")).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(ask.getByRole("button", { name: "Salva su Intervals.icu" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(add).toBeFocused();
+});
+
+test("le gare stanno nel loro giorno sul grafico del Percorso; una settimana senza piano è tratteggiata", async ({ page }) => {
+  test.skip(isPhone(page), "sul telefono le settimane sono righe");
+  await open(page, "panoramica");
+  const marks = page.locator(".nx-marks > span");
+  await expect(marks).toHaveCount(2);
+  await expect(marks.first()).toContainText("Dieci km del Parco");
+  // Domenica 29 novembre è l'ultimo giorno dell'ultima settimana: la linea sta in fondo.
+  const at = (await marks.evaluateAll((l) => l.map((e) => parseFloat((e as HTMLElement).style.left))));
+  expect(at[0]).toBeLessThan(at[1]);
+  expect(at[1]).toBeGreaterThan(97);
+  await expect(page.locator(".nx-col .planned.open")).toHaveCount(2);
 });
 
 test("le frecce passano da un feedback all'altro; dalla riga si apre la seduta e «indietro» riporta qui", async ({ page }) => {
@@ -460,7 +486,7 @@ test("storico lungo: le settimane più vecchie a richiesta", async ({ page }) =>
 test("le pagine dell'atleta stanno nella testata, e in basso sul telefono", async ({ page }) => {
   await open(page, "piano");
   const nav = pages(page);
-  await expect(nav.getByRole("link")).toHaveText([/Settimana/, /Percorso/, /Scheda/, /Anomalie/]);
+  await expect(nav.getByRole("link")).toHaveText([...(isPhone(page) ? [/Squadra/] : []), /Settimana/, /Percorso/, /Scheda/]);
   await expect(nav.getByRole("link", { name: "Settimana" })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("link", { name: "Percorso" }).click();
   await expect(page).toHaveTitle("Percorso – Giulia Ferri – PCoach");

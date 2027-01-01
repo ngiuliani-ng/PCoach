@@ -17,7 +17,7 @@ import LoginView from "./components/domain/LoginView.vue";
 import ToastHost from "./components/ui/ToastHost.vue";
 import ConfirmDialog from "./components/ui/ConfirmDialog.vue";
 import { hasUnsaved } from "./composables/useUnsaved";
-import { fullName } from "./constants";
+import { fullName, PLAN_PAGES } from "./constants";
 
 const athletes = useAthletesStore();
 const settings = useSettingsStore();
@@ -64,9 +64,8 @@ watch(
 
 // Titolo del documento (scheda del browser, cronologia, annuncio del cambio pagina): dice dove si è
 // (audit A-11). Formato «Pagina – Atleta – PCoach».
-const TITLES: Record<string, string> = { panoramica: "Percorso", piano: "Settimana", feedback: "Feedback", profilo: "Scheda", anomalie: "Anomalie" };
+const TITLES: Record<string, string> = { panoramica: "Percorso", piano: "Settimana", feedback: "Feedback", profilo: "Scheda" };
 const OWN_TITLES: Record<string, string> = { home: "Oggi", "own-week": "Settimana", "own-race": "Gara", "own-messages": "Messaggi", "own-data": "I tuoi dati" };
-const PLAN_PAGES = new Set(["genera", "prosegui", "ripianifica"]);
 const pageTitle = (tab: string) => (tab === "piano" && PLAN_PAGES.has(String(route.query.dialogo)) ? "Piano" : tab === "panoramica" && route.query.vista === "storico" ? "Storico" : TITLES[tab]);
 watchEffect(() => {
   const parts: string[] = [];

@@ -151,4 +151,4 @@ Chiave, zone e soglie rispetto a Intervals.icu arrivano dall'ultimo controllo, o
 
 ## Versione del server
 
-La versione delle Edge Function si legge dall'intestazione `x-pcoach-version` di `weekly-feedback` ([decisioni/0036](decisioni/0036-versione-dell-app-e-rilasci.md)): se le altre funzioni fossero pubblicate da un altro commit, Impostazioni › Informazioni non lo mostrerebbe. Il contatore di versione di Supabase resta l'unico riferimento per ognuna.
+La versione delle Edge Function si legge dall'intestazione `x-pcoach-version` di `weekly-feedback` ([decisioni/0036](decisioni/0036-versione-dell-app-e-rilasci.md)): se le altre funzioni fossero pubblicate da un altro commit, Impostazioni › Versione non lo mostrerebbe. Il contatore di versione di Supabase resta l'unico riferimento per ognuna.

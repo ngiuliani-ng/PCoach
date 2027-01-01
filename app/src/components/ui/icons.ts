@@ -23,6 +23,8 @@ export const Barbell = icon("M7 6v12M17 6v12M3.5 9v6M20.5 9v6M7 12h10");
 export const Runner = icon("M12.500 9L11 14l3 3v4M11 14l-3 7M8 12l4.500-3L16 12", [13, 4.5, 2]);
 
 // ---------- Pagine ----------
+/** La Squadra. */
+export const Rows = icon("M4 6h16M4 12h11M4 18h7");
 /** La Settimana. */
 export const Bars = icon("M3 20v-6h4v6M7 20V5h5v15M12 20v-5h4v5M16 20v-9h5v9M2 20h20");
 /** Il Percorso, e una gara. */
@@ -61,5 +63,6 @@ export const X = icon("M5 5l14 14M19 5L5 19");
 export const Copy = icon("M8 8h12v12H8zM16 8V4H4v12h4");
 export const Duplicate = icon("M4 4h11v11H4zM19 9v11H8");
 export const Share = icon("M12 15V4M7 8l5-5 5 5M8 11H5v10h14V11h-3");
+export const Pencil = icon("M5 19l1-4L16.500 4.500l3 3L9 18zM14 7l3 3");
 export const Undo = icon("M9 5L4 10l5 5M5 10h15v9H9");
 export const Repeat = icon("M17 3l4 4-4 4M20 7H4v4M7 21l-4-4 4-4M4 17h16v-4");

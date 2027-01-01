@@ -125,13 +125,16 @@ App.vue
           ├─ domain/SquadPage.vue      (/: da stores/todo.ts e domain/squad.ts)
           ├─ domain/SettingsPage.vue   (/impostazioni: domain/MethodologyFields.vue, PlanGuide.vue, ui/PasswordForm.vue)
           └─ domain/AthleteEditor.vue  (/atleta/:id/:tab e /atleta/nuovo: salvataggio, guardie, letture comuni alle pagine dell'atleta)
+               ├─ domain/AthleteFixes.vue, la riga «Da sistemare» in cima a ogni pagina (da useAthleteFixes: le cose di Squadra, in domain/squad.ts,
+               │    e le letture non riuscite; differenze con Intervals.icu da useIcuAlignment, le stesse della Scheda: domain/WhichValue.vue)
                ├─ domain/AthleteNow.vue, in cima a Settimana, Percorso e Feedback (conti di ogni settimana da composables/useWeekResults.ts
                │    e domain/weekResult.ts, gli stessi di Squadra e Settimana)
                ├─ piano: domain/PlanTab.vue
-               │    ├─ domain/WeekPage.vue       (la settimana; domain/SessionPanel.vue per la seduta scelta, domain/SessionShape.vue per i disegni)
+               │    ├─ domain/WeekPage.vue       (la settimana; domain/SessionPanel.vue per la seduta scelta,
+               │    │    con domain/EffortForm.vue per lo sforzo; domain/SessionShape.vue e SessionDrawing.vue per i disegni)
                │    ├─ domain/SessionEditor.vue  (modifica completa a blocchi, con salvataggio automatico; domain/SessionHistory.vue per la cronologia)
                │    ├─ domain/SendReviewDialog.vue (riepilogo prima di ogni invio, da composables/useSendReview.ts e domain/sendReview.ts)
-               │    ├─ domain/ReduceWeekDialog.vue (prima e dopo con domain/SessionChanges.vue, poi invio con domain/SendReport.vue)
+               │    ├─ domain/ReduceWeek.vue      (prima e dopo con domain/SessionChanges.vue, poi invio con domain/SendReport.vue)
                │    ├─ domain/PlanGuideDialog.vue (?guida=piano)
                │    └─ domain/PlanPage.vue       (genera, prosegui, ripianifica; logica in composables/usePlanMaker.ts)
                │         ├─ scelte: domain/PlanMinutesRows.vue o PlanKeepWeeks.vue, accanto a PlanChoices.vue; PlanMinutesDialog.vue
@@ -145,11 +148,9 @@ App.vue
                │    └─ domain/ProfileRows.vue (ciò che si legge), ProfileThresholdPart.vue (MeasurePick.vue), ProfileRacePart.vue,
                │         ProfileDaysPart.vue, ProfileAbsencesPart.vue, ProfileFoundRaces.vue, ProfileAccessPart.vue, ProfileMorePart.vue
                │         (ciò che si cambia; campi in ui/FormField.vue), PartGuide.vue
-               ├─ anomalie: domain/AnomaliesTab.vue (elenco da useAthleteAnomalies; differenze con Intervals.icu da useIcuAlignment,
-               │    le stesse della Scheda: domain/WhichValue.vue)
                ├─ domain/NewAthletePage.vue (/atleta/nuovo, in quattro passi)
                └─ sopra la pagina, da `?dialogo=`: domain/AbsenceFlow.vue (assenze, limiti, rientro) e domain/RaceFlow.vue (gare sul calendario)
-  domain/MarkDoneDialog.vue e domain/ActivityChoiceDialog.vue si aprono da seduta e feedback (ui/EffortPick.vue per lo sforzo)
+  domain/ActivityChoiceDialog.vue si apre da seduta e feedback
   ui/ConfirmDialog.vue + ui/ToastHost.vue  (montati una volta in App.vue, pilotati da composables condivisi)
 ```
 
@@ -166,7 +167,7 @@ Ogni componente `domain/` incapsula markup e stato locale di una sezione; lo sta
 | `#/invito/:codice` | la pagina di un invito, l'unica che si apre senza essere entrati |
 | `#/atleta/nuovo` | bozza di un nuovo atleta |
 | `#/settimana`, `#/gara`, `#/messaggi`, `#/tu` | le pagine dell'atleta; il coach torna alla Squadra |
-| `#/atleta/:id/:tab` | un atleta: `piano` è la Settimana, `panoramica` il Percorso e `panoramica?vista=storico` lo Storico (`settimana`, `sport`, `esito`, `piano`), `feedback`, `profilo` la Scheda, `anomalie`. `panoramica?feedback=<id>`, dei link salvati prima, apre il Feedback |
+| `#/atleta/:id/:tab` | un atleta: `piano` è la Settimana, `panoramica` il Percorso e `panoramica?vista=storico` lo Storico (`settimana`, `sport`, `esito`, `piano`), `feedback`, `profilo` la Scheda. `panoramica?feedback=<id>` e `anomalie`, dei link salvati prima, aprono il Feedback e la Settimana |
 
 Ciò che si apre sopra o accanto alla pagina è un parametro di query (composable `useQueryLayer`): `?seduta=<id>` con `modifica=1` per l'editor, `?dialogo=` per le finestre e la pagina del piano (`genera`, `prosegui`, `ripianifica`, `sincronizza` per il riepilogo prima dell'invio, `riduci`, `assenza`, `gara`…), `?guida=piano`, `?parte=<nome>` per una parte della Scheda o delle Impostazioni (`soglia-<sport>`, `gara-<numero>`, `giorni`…). «Indietro» chiude l'ultimo aperto e un ricaricamento lo riapre; passare a un'altra seduta sostituisce il parametro senza una nuova voce della cronologia. Altri portano a un punto della pagina: `?feedback=<id>`, `?settimana=<data>`, `?sezione=<id>` (la parte corrispondente) e `?campo=` (il campo da correggere).
 

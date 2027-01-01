@@ -126,7 +126,7 @@ export const SCREENS: Screen[] = [
   {
     // Prima e dopo di «Riduci», con la qualita' tenuta (ADR 0083).
     name: "Riduci la settimana", url: () => `${A}/feedback?dialogo=riduci`,
-    prep: async (p) => { await p.getByRole("switch", { name: "Tieni la qualità" }).check(); await expect(p.getByRole("dialog").locator(".nx-changes").first()).toBeVisible(); }
+    prep: async (p) => { await p.getByRole("switch", { name: "Tieni la qualità" }).check(); await expect(p.getByRole("region", { name: "Riduci la settimana" }).locator(".nx-changes").first()).toBeVisible(); }
   },
   { name: "Feedback, RPE mancante", url: () => `${A}/feedback`, state: withoutRpe, prep: async (p) => { await expect(p.getByRole("button", { name: "Aggiungi RPE a Corsa facile" })).toBeVisible(); } },
   {
@@ -134,13 +134,14 @@ export const SCREENS: Screen[] = [
     name: "Aggiungi RPE", url: (s) => `${A}/piano?settimana=2026-10-05&seduta=${s.tables.workouts.find((w) => w.completed_activity_id === "a1")!.id}`, state: withoutRpe,
     prep: async (p) => {
       await p.getByRole("button", { name: "Aggiungi RPE a Corsa facile" }).click();
-      await p.getByRole("dialog").getByRole("button", { name: "Fatica percepita (RPE)" }).click();
+      await p.getByRole("form", { name: "Aggiungi RPE: Corsa facile" }).getByRole("button", { name: "Fatica percepita (RPE)" }).click();
     }
   },
   { name: "Settimana con sedute", url: () => `${A}/piano?settimana=2026-10-12` },
   { name: "Scheda, tutto aperto", url: () => `${A}/profilo`, prep: openAllSections },
   {
-    name: "Anomalie", url: () => `${A}/anomalie`,
+    // Un problema fermo si legge in cima, e si tocca per sistemarlo (ADR 0109).
+    name: "Settimana con un problema da sistemare", url: () => `${A}/piano`,
     state: (s) => { (s.tables.athletes[0].data as { physiological_thresholds: { running: { zone_system: string } } }).physiological_thresholds.running.zone_system = "5-zone"; }
   },
   { name: "Riepilogo prima dell'invio", url: () => `${A}/piano?settimana=2026-10-12&dialogo=sincronizza` },
@@ -155,7 +156,7 @@ export const SCREENS: Screen[] = [
   { name: "Accesso", url: () => "./", noSession: true },
   { name: "Accesso, password sbagliata", url: () => "./", noSession: true, prep: async (p) => { await p.getByLabel("Email").fill("nessuno@example.com"); await p.getByLabel("Password").fill("sbagliata"); await p.getByRole("button", { name: "Accedi" }).click(); await expect(p.getByRole("alert")).toBeVisible(); } },
   { name: "Scegli l'attività", url: (s) => `${A}/piano?settimana=2026-10-05&seduta=${idOf(s, "Soglia 3 × 10'")}`, state: lived, prep: async (p) => { await p.getByRole("button", { name: "Cambia attività" }).click(); await expect(p.getByRole("dialog").getByRole("button", { name: "Salva" })).toBeVisible(); } },
-  { name: "Segna come svolta", url: (s) => `${A}/piano?settimana=2026-10-05&seduta=${idOf(s, "Bici con salite medie e finale in progressione")}`, state: lived, prep: async (p) => { await p.getByRole("button", { name: "Segna come svolta" }).click(); await p.getByRole("dialog").getByText("Tutti i livelli").click(); } },
+  { name: "Segna come svolta", url: (s) => `${A}/piano?settimana=2026-10-05&seduta=${idOf(s, "Bici con salite medie e finale in progressione")}`, state: lived, prep: async (p) => { await p.getByRole("button", { name: "Segna come svolta" }).click(); await p.getByRole("form", { name: /^Segna come svolta/ }).getByText("Tutti i livelli").click(); } },
   { name: "Squadra", url: () => "./#/", state: squad },
   { name: "Squadra, tutte le cose di un atleta", url: () => "./#/", state: squad, prep: async (p) => { await p.locator(".nx-more").first().click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
   { name: "Squadra, spiegazione delle colonne", url: () => "./#/", state: squad, only: ".nx-pop.info", prep: async (p) => { await p.locator(".nx-info").click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
@@ -164,7 +165,7 @@ export const SCREENS: Screen[] = [
   { name: "Settimana vissuta", url: () => `${A}/piano?settimana=2026-10-05`, state: lived },
   { name: "Seduta svolta in parte", url: (s) => `${A}/piano?settimana=2026-10-05&seduta=${idOf(s, "Soglia 3 × 10'")}`, state: lived, prep: async (p) => { await p.getByText("Minuti in zona").click(); await p.getByText("Cronologia", { exact: true }).click(); } },
   { name: "Seduta da verificare", url: (s) => `${A}/piano?settimana=2026-10-05&seduta=${idOf(s, "Lungo collinare")}`, state: lived },
-  { name: "Modifica della seduta", url: (s) => `${A}/piano?settimana=2026-10-12&seduta=${idOf(s, "VO2max 5 × 4'")}&modifica=1`, prep: async (p) => { await p.getByText("Indicazione e tipo").click(); await p.getByText("Testo per Intervals.icu").click(); } },
+  { name: "Modifica della seduta", url: (s) => `${A}/piano?settimana=2026-10-12&seduta=${idOf(s, "VO2max 5 × 4'")}&modifica=1`, prep: async (p) => { await openAllSections(p); } },
   {
     name: "Modifica con errori", url: (s) => `${A}/piano?settimana=2026-10-12&seduta=${idOf(s, "VO2max 5 × 4'")}&modifica=1`,
     prep: async (p) => { await p.getByLabel("Durata", { exact: true }).fill(""); await p.getByLabel("Nome della seduta").fill(""); await expect(p.locator(".nx-wrong")).toHaveCount(2); }
@@ -215,6 +216,8 @@ export const SCREENS: Screen[] = [
   },
   // Scheda, nuovo atleta e Impostazioni (ADR 0095): una parte alla volta, con gli errori.
   ...["soglia-running", "gara-1", "gara-0", "giorni", "obiettivo", "sapere", "discipline", "metodologia", "intervals", "gestione"].map((part) => ({ name: `Scheda, ${part}`, url: () => `${A}/profilo?parte=${part}`, state: season, monday: true, prep: openAllSections })),
+  { name: "Scheda, come funziona", url: () => `${A}/profilo?parte=giorni`, prep: async (p) => { await p.getByRole("button", { name: "Come funziona" }).click(); await expect(p.locator(".nx-how")).toBeVisible(); } },
+  { name: "Scheda, metodologia solo sua", url: () => `${A}/profilo?parte=metodologia`, prep: async (p) => { await p.getByRole("switch", { name: "Come per tutti" }).uncheck(); await expect(p.getByLabel("Calo nello scarico")).toBeVisible(); } },
   { name: "Scheda, da leggere", url: () => `${A}/profilo`, state: season, monday: true },
   { name: "Scheda, rilevazione sbagliata", url: () => `${A}/profilo?parte=soglia-running`, prep: async (p) => { await p.getByRole("button", { name: "Nuova rilevazione" }).click(); await p.getByLabel("Passo di soglia").fill("405"); await p.getByRole("button", { name: "Salva", exact: true }).click(); await openAllSections(p); await expect(p.locator('[aria-invalid="true"]')).toBeVisible(); } },
   { name: "Nuovo atleta, quanto vale", url: () => "./#/atleta/nuovo", prep: async (p) => { await newAthlete(p, 1); } },
@@ -277,7 +280,7 @@ export const SCREENS: Screen[] = [
     prep: async (p) => { await expect(p.getByText("Non c'è più sul suo calendario.")).toBeVisible(); await expect(p.getByText("Sul suo calendario ha cambiato giorno.")).toBeVisible(); }
   },
   { name: "Scheda, gara da inviare e orologio spento", url: () => `${A}/profilo?parte=gara-0`, state: races, prep: async (p) => { await expect(p.getByText("Non è ancora sul suo calendario.")).toBeVisible(); } },
-  { name: "Scheda, orologio spento", url: () => `${A}/profilo?parte=intervals`, state: races, prep: async (p) => { await expect(p.getByText(/All'orologio: invio spento/)).toBeVisible(); } },
+  { name: "Scheda, orologio spento", url: () => `${A}/profilo?parte=intervals`, state: races, prep: async (p) => { await expect(p.getByText(/L'invio lo accende l'atleta/)).toBeVisible(); } },
   { name: "Scheda, vasca", url: () => `${A}/profilo?parte=soglia-swimming`, state: races, prep: async (p) => { await expect(p.getByText("Tutte e due", { exact: true })).toBeVisible(); } },
   { name: "Gara da mandare, con le sedute vicine", url: () => `${A}/profilo?dialogo=gara&gara=g1`, state: races, prep: async (p) => { await expect(p.getByRole("dialog").getByText("Quel giorno e il giorno prima")).toBeVisible(); } },
   { name: "Gare spostate e da togliere", url: () => `${A}/profilo?dialogo=gara&gara=g2,g3`, state: races, prep: async (p) => { await expect(p.getByRole("dialog").getByText("tolta")).toBeVisible(); } },

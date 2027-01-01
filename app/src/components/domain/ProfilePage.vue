@@ -163,7 +163,8 @@ onMounted(() => {
       <template v-if="part">
         <button type="button" class="nx-back" @click="layer.close()"><ChevronLeft :size="20" aria-hidden="true" />Scheda</button>
         <p v-if="discarded && phone" class="nx-note" role="status">Modifiche annullate. <button type="button" class="nx-link" @click="emit('restore')">Rimetti</button></p>
-        <h2 ref="heading" class="nx-side-title" tabindex="-1"><component :is="disciplineIcon(sport)" v-if="sport" :size="24" aria-hidden="true" />{{ title }}</h2>
+        <div class="nx-side-head"><h2 ref="heading" class="nx-side-title" tabindex="-1"><component :is="disciplineIcon(sport)" v-if="sport" :size="24" aria-hidden="true" />{{ title }}</h2>
+          <PartGuide v-if="guides.length" :key="part" :guides="guides" /></div>
         <ProfileProposal v-for="x in askHere" :key="x.id" :proposal="x" @applied="onApplied(x)" />
         <ProfileThresholdPart v-if="sport" :key="`${athletes.currentId}-${sport}`" :sport="sport" :errors="errors" :alignment="alignment" @open="open" />
         <ProfileRacePart v-else-if="race !== null" :key="`gara-${race}`" :index="race" :errors="errors" :has-key="hasKey && !keyInvalid" @removed="onRemovedRace" />
@@ -172,7 +173,6 @@ onMounted(() => {
         <ProfileAbsencesPart v-else-if="part === 'assenze'" :athlete-id="athletes.currentId!" :has-key="hasKey" />
         <ProfileAccessPart v-else-if="part === 'accesso'" :athlete-id="athletes.currentId!" @open="(x, field) => void open(x).then(() => field && focusField(field))" />
         <ProfileMorePart v-else-if="isNamedPart(part)" :part="part as Exclude<NamedPart, 'giorni' | 'assenze' | 'calendario' | 'accesso'>" :errors="errors" :key-text="keyText" :key-invalid="keyInvalid" :name-missing="nameMissing" @export="emit('export')" @remove="emit('remove')" />
-        <PartGuide v-if="guides.length" :key="part" :guides="guides" />
       </template>
     </div>
     <AbsenceFlow v-if="athletes.currentId" :key="athletes.currentId" :athlete-id="athletes.currentId" />

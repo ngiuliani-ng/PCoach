@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di toccare le pagine Feedback, Percorso o Storico della nuova interfaccia, il conto delle sedute svolte di una settimana, l'approvazione di un messaggio per l'atleta o «Rigenera».
 
-**Stato**: attiva. Prende il posto della pagina del Feedback di [0083](0083-il-feedback-guida-la-settimana.md) e del messaggio approvato in sola lettura.
+**Stato**: attiva, tranne il punto 11, superato da [0109](0109-i-problemi-nella-pagina-dell-atleta.md): le pagine sono tre, e sforzo e settimana ridotta si aprono nella pagina. Prende il posto della pagina del Feedback di [0083](0083-il-feedback-guida-la-settimana.md) e del messaggio approvato in sola lettura.
 
 ## Contesto
 

@@ -559,6 +559,7 @@ test("«Solo la qualità»: la scelta di lasciarne una resta ricaricando, e una 
   await openWeek(page, "2026-10-12");
   await row(page, "Soglia 4 × 5'").click();
   // 10' di riscaldamento scritti da Claude: in bici il minimo e' 30'.
+  await session(page).getByRole("list", { name: "Blocchi" }).getByRole("button").first().click();
   await expect(session(page).locator(".nx-parts li").first()).toContainText("30 min Z2");
   await session(page).getByRole("button", { name: "Tieni quella di ora" }).click();
   await expect.poll(() => request(s).targets.skipped).toEqual([bike.id]);
@@ -627,9 +628,11 @@ test("«Come si fa un piano»: dal menu e dalla pagina senza piano; chiusa, si t
 
 test("la settimana dice di quale piano è e quanta intensità prevede", async ({ page }) => {
   await open(page, createState(), "?settimana=2026-10-12");
-  await page.getByRole("button", { name: "Come si legge la settimana" }).click();
   const info = page.locator(".nx-pop:popover-open");
+  await page.getByRole("button", { name: "La fase" }).click();
   await expect(info).toContainText("Piano: Base autunnale.");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Come si legge la settimana" }).click();
   // Corsa 3 × 45 min e bici 1 h 05, con 20 minuti in Z5.
   await expect(info).toContainText("Intensità prevista: bassa 90%, alta 10%.");
 });
@@ -689,18 +692,19 @@ function yesterday() {
   return s;
 }
 const saved = (s: MockState) => s.tables.workouts.find((w) => w.id === DONE_ID) as Any;
-const effort = (page: Page, n: number) => dialog(page).getByRole("radio", { name: new RegExp(`^${n},`) });
+const form = (page: Page) => page.getByRole("form");
+const effort = (page: Page, n: number) => form(page).getByRole("radio", { name: new RegExp(`^${n},`) });
 
 test("«Segna come svolta» vuole l'RPE e registra l'attività; «Non l'ha svolta» la toglie", async ({ page }) => {
   const s = yesterday();
   await openSession(page, s, "2026-10-05", DONE_ID);
   await session(page).getByRole("button", { name: "Segna come svolta" }).click();
-  const submit = dialog(page).getByRole("button", { name: "Segna come svolta" });
-  await expect(dialog(page).getByRole("radio", { checked: true })).toHaveCount(0);
+  const submit = form(page).getByRole("button", { name: "Segna come svolta" });
+  await expect(form(page).getByRole("radio", { checked: true })).toHaveCount(0);
   await expect(submit).toBeDisabled();
   await effort(page, 7).check({ force: true });
-  await expect(dialog(page).locator(".nx-effort-word")).toContainText("Molto difficile");
-  await expect(dialog(page).locator(".nx-effort-word")).toContainText("una parola alla volta, volevi che finisse");
+  await expect(form(page).locator(".nx-effort-word")).toContainText("Molto difficile");
+  await expect(form(page).locator(".nx-effort-word")).toContainText("una parola alla volta, volevi che finisse");
   await submit.click();
   await expect(page.getByText("Seduta segnata come svolta e registrata su Intervals.icu.")).toBeVisible();
   await expect(session(page)).toContainText("RPE 7");
@@ -720,7 +724,7 @@ test("se Intervals.icu non registra l'attività la seduta resta svolta, e si rip
   await openSession(page, s, "2026-10-05", DONE_ID);
   await session(page).getByRole("button", { name: "Segna come svolta" }).click();
   await effort(page, 5).check({ force: true });
-  await dialog(page).getByRole("button", { name: "Segna come svolta" }).click();
+  await form(page).getByRole("button", { name: "Segna come svolta" }).click();
   await expect(page.getByText("Seduta segnata come svolta, ma non registrata su Intervals.icu: Intervals.icu ha risposto 503.")).toBeVisible();
   await expect(session(page)).toContainText("Segnata a mano: il grafico del carico non la conta.");
   expect(saved(s)).toMatchObject({ completion_source: "manual", activity_rpe: 5 });
@@ -728,7 +732,7 @@ test("se Intervals.icu non registra l'attività la seduta resta svolta, e si rip
   s.manualActivityError = null;
   await session(page).getByRole("button", { name: "Registrala su Intervals.icu" }).click();
   await expect(effort(page, 5)).toBeChecked();
-  await dialog(page).getByRole("button", { name: "Registra", exact: true }).click();
+  await form(page).getByRole("button", { name: "Registra", exact: true }).click();
   await expect(page.getByText("Seduta registrata su Intervals.icu.")).toBeVisible();
   await expect(session(page)).toContainText(/Segnata a mano, registrata su Intervals\.icu, carico \d+\./);
 });
@@ -740,18 +744,18 @@ test("«Aggiungi RPE» a una seduta riconosciuta: se non si salva si riprova, e 
   s.rpeError = "RPE non salvato: Intervals.icu ha risposto 503.";
   await openSession(page, s, "2026-10-05", id);
   const add = session(page).getByRole("button", { name: "Aggiungi RPE a Corsa facile" });
-  const save = dialog(page).getByRole("button", { name: "Salva su Intervals.icu" });
+  const save = form(page).getByRole("button", { name: "Salva su Intervals.icu" });
   await add.click();
   // Copiare la spiegazione non sceglie un valore.
-  await dialog(page).getByRole("button", { name: "Copia la spiegazione per l'atleta" }).click();
-  await expect(dialog(page).getByRole("status").filter({ hasText: "Copiata" })).toBeVisible();
+  await form(page).getByRole("button", { name: "Copia la spiegazione per l'atleta" }).click();
+  await expect(form(page).getByRole("status").filter({ hasText: "Copiata" })).toBeVisible();
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toContain("5-6 Difficile: poche parole alla volta, dovevi concentrarti");
   expect(text).toContain("Vota sull'orologio appena finisci, prima di salvare");
   await expect(save).toBeDisabled();
   // Esc chiude solo la domanda, non la seduta.
   await page.keyboard.press("Escape");
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(form(page)).toHaveCount(0);
   await expect(add).toBeFocused();
   expect(s.rpeCalls).toEqual([]);
 

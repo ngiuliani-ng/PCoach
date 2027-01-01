@@ -14,7 +14,11 @@ function scrollable(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const found: string[] = [];
     const root = document.documentElement;
-    if (root.scrollWidth > root.clientWidth) found.push(`pagina: ${root.scrollWidth} su ${root.clientWidth}`);
+    if (root.scrollWidth > root.clientWidth) {
+      // Chi sporge: l'ultimo della catena è quello da stringere.
+      const out = [...document.querySelectorAll<HTMLElement>("body *")].filter((el) => el.getBoundingClientRect().right > root.clientWidth + 0.5).slice(-3);
+      found.push(`pagina: ${root.scrollWidth} su ${root.clientWidth}, sporge ${out.map((el) => `${el.tagName.toLowerCase()}.${el.className} «${el.textContent?.trim().slice(0, 30)}»`).join(", ")}`);
+    }
     document.querySelectorAll<HTMLElement>("body *").forEach((el) => {
       if (el instanceof HTMLInputElement) return;
       const x = getComputedStyle(el).overflowX;
@@ -29,7 +33,7 @@ function scrollable(page: Page): Promise<string[]> {
 for (const screen of SCREENS) {
   test(`nessuno scorrimento orizzontale: ${screen.name}`, async ({ page }) => {
     const state = createState();
-    // I numeri su «Feedback» e «Anomalie» allargano le tab: il caso peggiore.
+    // Con la riga «Da sistemare» in cima: il caso peggiore.
     (state.tables.workouts[0] as Record<string, unknown>).needs_review = "Durata oltre il massimo del giorno.";
     screen.state?.(state);
     await installMockBackend(page, state);

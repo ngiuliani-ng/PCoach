@@ -3,7 +3,7 @@
 // apre la sua parte accanto.
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Plus } from "../ui/icons";
+import { Check, Plus } from "../ui/icons";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { DISCIPLINE_ICONS, disciplineLabel, formatDate, INTENSITY_OPTIONS, LEVEL_OPTIONS, LIFESTYLE_FACTOR_OPTIONS, OBJECTIVE_OPTIONS } from "../../constants";
 import { daysSpan, limitText, limitWhen } from "../../domain/absenceChanges";
@@ -79,6 +79,18 @@ const asked = (kind: string) => asks.value.some((x) => x.kind === kind);
 /** Una gara che nella scheda non c'e' ancora. */
 const newRaces = computed(() => asks.value.filter((x) => x.kind === "race" && !races.value.some((r) => r.e.id === x.race_id)).map((x) => ({ part: proposalPart(x), name: raceNameOf(x), date: (x.value as RaceAsk).date })));
 const shownRaces = computed(() => races.value.filter((r) => !r.past || showPast.value || r.part === props.open));
+/** Le gare come si leggono; una che l'atleta chiede sta al suo posto per data, e quelle della scheda non si spostano mentre si scrive. */
+const raceRows = computed(() => {
+  const list = shownRaces.value.map(({ e, part }) => ({
+    part, priority: (e.priority ?? "C") as typeof e.priority, name: e.name?.trim() || "Gara senza nome", date: e.date ?? "",
+    facts: [e.distance_or_duration, e.target_result && `obiettivo ${e.target_result}`].filter(Boolean).join(", "), asked: asks.value.some((x) => x.race_id === e.id), late: lateOf(e.id)
+  }));
+  for (const r of newRaces.value) {
+    const at = list.findIndex((x) => x.date > r.date);
+    list.splice(at < 0 ? list.length : at, 0, { ...r, priority: undefined, facts: "", asked: true, late: "" });
+  }
+  return list;
+});
 
 // ---------- Settimana ----------
 const monday = computed(() => weekStartISO(today.value));
@@ -125,12 +137,10 @@ const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
     <FactRow name="Gare" tall :changed="changed.has('gare')" :wrong="wrong.has('gare')">
       <template #info><InfoTip label="Le gare" text="A: la gara principale, il piano cala nei giorni prima e poi riparte. B: una tappa. C: un allenamento, il piano non cambia." /></template>
       <div class="nx-races">
-        <button v-for="r in shownRaces" :key="r.part" type="button" :aria-current="open === r.part ? 'true' : undefined" :data-part="r.part" @click="emit('open', r.part)">
-          <RaceBadge :priority="r.e.priority ?? 'C'" /><span>{{ r.e.name?.trim() || "Gara senza nome" }}<small v-if="r.e.distance_or_duration || r.e.target_result">{{ [r.e.distance_or_duration, r.e.target_result && `obiettivo ${r.e.target_result}`].filter(Boolean).join(", ") }}</small><small v-if="asks.some((x) => x.race_id === r.e.id)" class="late">da confermare</small><small v-if="lateOf(r.e.id)" class="late">{{ lateOf(r.e.id) }}</small></span>
-          <span>{{ r.e.date ? formatDate(r.e.date, r.e.date.slice(0, 4) !== today.slice(0, 4)) : "senza data" }}</span>
-        </button>
-        <button v-for="r in newRaces" :key="r.part" type="button" :aria-current="open === r.part ? 'true' : undefined" :data-part="r.part" @click="emit('open', r.part)">
-          <span></span><span>{{ r.name }}<small class="late">da confermare</small></span><span>{{ formatDate(r.date, r.date.slice(0, 4) !== today.slice(0, 4)) }}</span>
+        <button v-for="r in raceRows" :key="r.part" type="button" :aria-current="open === r.part ? 'true' : undefined" :data-part="r.part" @click="emit('open', r.part)">
+          <RaceBadge v-if="r.priority" :priority="r.priority" /><span v-else></span>
+          <span>{{ r.name }}<small v-if="r.facts">{{ r.facts }}</small><small v-if="r.asked" class="late">da confermare</small><small v-if="r.late" class="late">{{ r.late }}</small></span>
+          <span>{{ r.date ? formatDate(r.date, r.date.slice(0, 4) !== today.slice(0, 4)) : "senza data" }}</span>
         </button>
         <p class="nx-command-row">
           <button type="button" class="nx-link" @click="emit('race')"><Plus :size="18" aria-hidden="true" />Aggiungi una gara</button>
@@ -147,7 +157,7 @@ const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
       <template #info><InfoTip label="La disponibilità" text="Sotto ogni giorno il tempo massimo, sopra le sedute di questa settimana. Una seduta che non ci sta più torna da verificare." /></template>
       <ol class="nx-seven">
         <li v-for="(d, i) in days" :key="d.day" :class="{ off: !d.limit?.active, now: d.date === today }">
-          <span>{{ d.date === today ? "oggi" : DAY[i] }}</span>
+          <span>{{ d.date === today ? "oggi" : DAY[i] }} <b>{{ Number(d.date.slice(8)) }}</b></span>
           <span class="nx-seven-bars"><template v-for="w in d.sessions" :key="w.id"><span class="visually-hidden">{{ w.title }}, {{ hoursText(minutes(w)) }}. </span><SessionShape :workout="w" :scale="scale" :pace="pace" :height="26" fit /></template></span>
           <small>{{ !d.limit?.active ? "no" : typeof d.limit.max_duration_minutes === "number" && d.limit.max_duration_minutes ? hoursText(d.limit.max_duration_minutes) : "libero" }}</small>
         </li>
@@ -173,7 +183,7 @@ const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
       <template v-else><b>{{ labelOf(INTENSITY_OPTIONS, method.intensity_distribution_model) }}</b><span class="nx-gray">ciclo {{ method.load_deload_pattern || "da scegliere" }}, {{ own ? "solo sua" : "come tutti" }}</span></template>
     </FactRow>
     <FactRow name="Dati personali" part="dati" :open="open === 'dati'" :changed="changed.has('dati')" :wrong="wrong.has('dati')" @open="emit('open', $event)"><b v-if="person">{{ person }}</b><span v-else class="nx-gray">da completare</span></FactRow>
-    <FactRow name="Intervals.icu" part="intervals" :open="open === 'intervals'" :changed="changed.has('intervals')" :wrong="wrong.has('intervals')" @open="emit('open', $event)"><b v-if="keyStrong">{{ keyText }}</b><span v-else>{{ keyText }}</span><span v-if="watch && !keyStrong" class="nx-gray">{{ watch }}</span></FactRow>
+    <FactRow name="Intervals.icu" part="intervals" :open="open === 'intervals'" :changed="changed.has('intervals')" :wrong="wrong.has('intervals')" @open="emit('open', $event)"><b v-if="keyStrong">{{ keyText }}</b><span v-else class="nx-ok"><Check v-if="keyText === 'Chiave valida'" :size="17" aria-hidden="true" />{{ keyText }}</span><span v-if="watch && !keyStrong" class="nx-gray">{{ watch }}</span></FactRow>
     <FactRow v-if="athletes.currentId" name="Accesso" part="accesso" :open="open === 'accesso'" @open="emit('open', $event)">
       <template #info><InfoTip label="L'accesso dell'atleta" text="Per far entrare l'atleta in PCoach copi un collegamento e lo mandi tu: PCoach non manda email." /></template>
       <b v-if="entry.strong">{{ entry.text }}</b><span v-else class="nx-gray">{{ entry.text }}</span>

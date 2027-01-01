@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSquad, lastWeekStart, nextAction, raceText, squadAction, weekSpan, type SquadInput, type SquadItem } from "./squad";
+import { buildSquad, isFix, lastWeekStart, nextAction, raceText, squadAction, weekSpan, type SquadInput, type SquadItem } from "./squad";
 
 const TODAY = "2026-10-10"; // sabato
 const profile = (nome: string, over: Record<string, unknown> = {}) => ({
@@ -121,10 +121,19 @@ describe("Squadra: voci", () => {
     expect(itemsOf({ sync, checks: [check("A", { key_status: "invalid" })] }).map((i) => i.detail)).toEqual(["PCoach non legge carico, zone e attività. Ferma 2 sedute da inviare."]);
   });
 
+  it("in cima alle pagine dell'atleta: ciò che va sistemato, non ciò che ha già il suo pulsante (ADR 0109)", () => {
+    const item = (key: string, over: Partial<SquadItem> = {}) => ({ key, text: key, short: key, verb: "", ...over }) as SquadItem;
+    expect(["icu-zones", "needs-review", "sync-error", "plan", "races", "missing-running"].map((k) => isFix(item(k), "piano"))).toEqual([true, true, true, true, true, true]);
+    expect(["drafts", "unsent"].map((k) => isFix(item(k), "profilo"))).toEqual([false, false]);
+    expect(isFix(item("review-1", { kind: "feedback" }), "profilo")).toBe(false);
+    // Il rientro lo chiede gia' la Settimana.
+    expect([isFix(item("return-1"), "piano"), isFix(item("return-1"), "profilo")]).toEqual([false, true]);
+  });
+
   it("la CSS mancante apre le soglie del nuoto", () => {
     const [item] = itemsOf({ athletes: [athlete("A", "Giulia Ferri", { disciplines: [{ sport: "swimming" }], physiological_thresholds: {} })] });
     expect(item.short).toBe("Soglia mancante");
-    expect(item.to).toMatchObject({ params: { tab: "profilo" }, query: { sezione: "sec-soglie", disciplina: "swimming" } });
+    expect(item.to).toMatchObject({ params: { tab: "profilo" }, query: { parte: "soglia-swimming" } });
   });
 
   it("sedute passate: né bozze, né invii, né verifiche; le bozze oltre due settimane aspettano", () => {

@@ -28,7 +28,7 @@ const ask = (page: Page) => page.getByRole("alertdialog");
 const answer = (page: Page, name: string) => ask(page).getByRole("button", { name }).click();
 const toast = (page: Page, text: string | RegExp) => page.locator(".toast").getByText(text);
 const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
-const squad = (page: Page) => page.locator(".nx-home");
+const squad = (page: Page) => page.getByRole("link", { name: "Squadra", exact: true }).filter({ visible: true }).first();
 async function switchTo(page: Page, from: string, to: string) {
   await page.getByRole("button", { name: `${from}, cambia atleta` }).click();
   await page.getByRole("link", { name: to, exact: true }).click();
@@ -91,6 +91,7 @@ test("seduta non salvata per un errore: lo dice, il testo resta e «Riprova» lo
   const objective = () => s.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!.objective;
   await page.locator(".nx-row").filter({ hasText: "VO2max 5 × 4'" }).click();
   await page.getByRole("button", { name: "Modifica la seduta" }).click();
+  await page.getByText("Data, sport e obiettivo").click();
   const field = page.getByLabel("Obiettivo", { exact: true });
   const before = objective();
   await failNext(page, "workouts", "PATCH");
@@ -265,4 +266,21 @@ test("ingresso: rete assente e credenziali sbagliate hanno messaggi diversi, e i
   await page.getByRole("button", { name: "Accedi" }).click();
   await expect(page.getByRole("alert")).toHaveText("Credenziali non valide.");
   await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
+});
+
+// ---------- Che cosa non va (ADR 0109) ----------
+test("un indirizzo delle Anomalie di prima apre la Settimana, con il problema in cima e dove si sistema", async ({ page }) => {
+  await start(page, `./#/atleta/${ATHLETE_ID}/anomalie`, (s) => { (s.tables.athletes[0].data as { physiological_thresholds: { running: { zone_system: string } } }).physiological_thresholds.running.zone_system = "5-zone"; });
+  await expect(page).toHaveURL(new RegExp(`/atleta/${ATHLETE_ID}/piano$`));
+  const row = page.getByRole("region", { name: "Da sistemare" });
+  await expect(row).toContainText("Zone diverse da Intervals.icu");
+  await row.getByRole("link").first().click();
+  await expect(page.getByRole("group", { name: /Quale vale/ }).or(page.locator(".nx-which")).first()).toBeVisible();
+});
+
+test("scrivendo il piano resta accesa la voce «Percorso»", async ({ page }) => {
+  await start(page, `./#/atleta/${ATHLETE_ID}/piano?dialogo=ripianifica`);
+  const nav = page.getByRole("navigation", { name: "Pagine dell'atleta" }).filter({ visible: true });
+  await expect(nav.getByRole("link", { name: "Percorso" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Settimana" })).not.toHaveAttribute("aria-current", "page");
 });

@@ -12,6 +12,39 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+Ciò che non va arriva in cima alle pagine dell'atleta, le pagine sono in due metà e con meno linee, e la struttura è quella del prototipo.
+
+### Aggiunto
+- «Da sistemare», una riga in cima alle pagine di un atleta con la cosa più urgente e le altre a un tocco: si tocca e si arriva dove si sistema — le Anomalie erano una pagina da andare a guardare — docs: design-ui, architettura, integrazioni, decisioni/0109.
+- «Squadra» è la prima voce in basso sul telefono — ci si tornava solo dalla testata, lontano dal pollice — docs: design-ui, decisioni/0109.
+- Una seduta facile dice «Z2» accanto al nome, e in palestra ogni barra del disegno è una serie, se la nota le scrive — erano le uniche righe mute — docs: design-ui, decisioni/0109.
+- Modificando una seduta si vedono i sette giorni con le altre sedute, e si sposta con un tocco — la data era un campo da scrivere — docs: design-ui.
+- Nel Percorso le gare sono linee nel loro giorno, e le settimane senza piano sono tratteggiate — la lettera stava sopra la settimana, senza dire quando — docs: design-ui.
+
+### Modificato
+- Sul computer la pagina è in due metà, la destra grigia da cima a fondo con il pulsante largo in alto; sul telefono in alto c'è solo il nome dell'atleta, più grande — le due parti non si distinguevano e il pulsante era lontano da ciò che fa — docs: design-ui, decisioni/0109.
+- Molte meno linee orizzontali, a partire dalle Impostazioni: le righe si separano con lo spazio — il coach le ha trovate troppe — docs: design-ui, decisioni/0109.
+- Sforzo, «Segna come svolta» e «Riduci la settimana» si aprono nella pagina, non in una finestra sopra — coprivano ciò che serve per decidere — docs: design-ui, decisioni/0109.
+- «Riduci la settimana» si vede accanto ai numeri della settimana — stava nel menu «Piano» — docs: design-ui.
+- «Come funziona» è la (i) accanto al titolo — era in fondo alla pagina — docs: design-ui.
+- Nelle Impostazioni «Svolta o no» e «Minuti e carico» stanno insieme in «Regole dei calcoli», e le zone sono disegnate con le fasce bassa, media e alta — erano elenchi di numeri — docs: design-ui.
+- Nelle pagine dell'atleta «Non riesco» è sempre in vista — stava in fondo alla seduta — docs: design-ui, decisioni/0109.
+- Un errore in basso, sul computer, sta a sinistra — copriva i comandi — docs: design-ui.
+
+### Corretto
+- Un «Riprova» solo rilegge tutto ciò che non si è letto — ne serviva uno per cosa, e dopo una rete caduta ne restavano in giro — docs: design-ui.
+- Arrivando alla Soglia per un valore diverso da Intervals.icu con la scheda da salvare, una riga dice perché non si può ancora scegliere — non si vedeva niente — docs: design-ui.
+- Sul telefono un pulsante o una riga appena toccati non restano grigi, come se fossero ancora premuti — il colore del passaggio del mouse valeva anche per il dito — docs: design-ui.
+- Nella Scheda una gara chiesta dall'atleta sta al suo posto per data — stava sempre in fondo — docs: nessuno.
+- L'aderenza senza nessun numero non mostra colonne vuote, e una settimana senza sedute non dice «oggi: nessuna» — non dicevano niente — docs: nessuno.
+- Un collegamento di prima a una parte della Scheda vale come quello nuovo: il pulsante principale non ripropone la cosa già aperta — docs: nessuno.
+
+### Rimosso
+- La pagina Anomalie: un indirizzo di prima apre la Settimana — le stesse cose sono nella riga «Da sistemare» — docs: design-ui, architettura, decisioni/0109.
+
+### Interno
+- Prove nuove per la riga «Da sistemare», le serie della palestra, lo sforzo nella pagina, le gare nel Percorso, le regole dei calcoli e gli indirizzi di prima — docs: sviluppo-deploy.
+
 ## [2.1.0] — 2027-01-01
 
 Icone, comandi, grafico del carico e «Altri dati» sono quelli del prototipo: tolti gli ultimi pezzi dell'interfaccia di prima.

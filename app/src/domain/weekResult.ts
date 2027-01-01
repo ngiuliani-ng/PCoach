@@ -222,10 +222,8 @@ export function weekWords(r: WeekResult): string {
 }
 
 /** I numeri accanto alla parola: «4 ripetute su 5 in zona, media 251 W, RPE 7». Senza ripetere la parola. */
-export function sessionNote(s: Pick<SessionNow, "detail" | "rpe">): string {
-  const rest = s.detail.replace(/^(più dura del previsto|facile come previsto|RPE mancante|riuscita)(, |$)/i, "");
-  return [rest, s.rpe !== null && !/\bRPE \d/.test(rest) ? `RPE ${s.rpe}` : ""].filter(Boolean).join(", ");
-}
+export const sessionNote = (s: Pick<SessionNow, "detail">): string =>
+  s.detail.replace(/^(più dura del previsto|facile come previsto|RPE mancante|riuscita)(, |$)/i, "").replace(/^RPE \d+(, |: |$)/, "");
 
 /** «assente tutta la settimana», «2 giorni assente». */
 export const awayText = (days: number): string => (days >= 7 ? "assente tutta la settimana" : days === 1 ? "1 giorno assente" : `${days} giorni assente`);

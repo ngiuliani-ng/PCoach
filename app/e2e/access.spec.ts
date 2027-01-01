@@ -39,21 +39,21 @@ test.describe("il coach", () => {
   test("copia l'invito, lo rivede nella riga, e il nuovo fa scadere quello di prima", async ({ page }) => {
     const s = await start(page);
     await page.goto(CARD);
-    await expect(side(page).getByText("Nessun invito.")).toBeVisible();
+    await expect(side(page).getByText("nessun invito", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Copia l'invito" }).click();
     await expect(page.getByText(/^Copiato: mandalo tu/)).toBeVisible();
     await expect(page.getByText(/Vale una volta sola, fino a domani alle 10:00/)).toBeVisible();
     const text = await page.evaluate(() => navigator.clipboard.readText());
     expect(text).toMatch(/^Ciao Giulia, da qui entri in PCoach: http:\/\/localhost:\d+\/PCoach\/#\/invito\/[\w-]{43}\r?\n/);
     await expect(page.getByLabel("Messaggio da mandare")).toHaveValue(text.replace(/\r/g, ""));
-    await expect(side(page).getByText("Invito di oggi, non ancora usato.")).toBeVisible();
+    await expect(side(page).getByText("invito di oggi, non ancora usato")).toBeVisible();
     await expect(page.locator('.nx-fact:has([data-part="accesso"])')).toContainText("invito di oggi");
     await page.getByRole("button", { name: "Copia un nuovo collegamento" }).click();
     await expect.poll(() => Object.keys(s.invites).length).toBe(1);
     expect(text).not.toContain(Object.keys(s.invites)[0]);
     await page.getByRole("button", { name: "Annulla l'invito" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Annulla l'invito" }).click();
-    await expect(side(page).getByText("Nessun invito.")).toBeVisible();
+    await expect(side(page).getByText("nessun invito", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Messaggio da mandare")).toHaveCount(0);
   });
 
@@ -91,7 +91,7 @@ test.describe("il coach", () => {
   test("toglie l'accesso, e cambiata l'email sceglie se vale anche per entrare", async ({ page }) => {
     const s = await start(page, { row: { ...INSIDE, email: "vecchia@example.com" } });
     await page.goto(CARD);
-    await expect(side(page).getByText("Entra dal 5 ott. Ha accettato come usi i suoi dati il 5 ott.")).toBeVisible();
+    await expect(side(page).locator(".nx-pairs > div")).toHaveText([/Stato\s*entra dal 5 ott/, /Ha accettato la privacy\s*il 5 ott/, /Notifiche\s*spente/]);
     await expect(page.getByText("Entra ancora con vecchia@example.com.")).toBeVisible();
     await page.getByRole("button", { name: `Usa ${EMAIL} anche per entrare` }).click();
     await expect(page.getByText(`Da adesso entra con ${EMAIL}.`)).toBeVisible();
@@ -101,7 +101,7 @@ test.describe("il coach", () => {
     expect(s.tables.athlete_access[0].closed_at).toBeNull();
     await page.getByRole("button", { name: "Togli l'accesso" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Togli l'accesso" }).click();
-    await expect(side(page).getByText("Accesso tolto il 10 ott.")).toBeVisible();
+    await expect(side(page).getByText("accesso tolto il 10 ott", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Copia l'invito" })).toBeVisible();
   });
 
@@ -160,7 +160,7 @@ test.describe("il coach", () => {
     expect(reads).toEqual([]);
     await page.getByRole("button", { name: "Togli l'accesso" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Togli l'accesso" }).click();
-    await expect(side(page).getByText("Accesso tolto il 10 ott.")).toBeVisible();
+    await expect(side(page).getByText("accesso tolto il 10 ott", { exact: true })).toBeVisible();
     await expect(page.getByText("Ha ritirato il consenso il 10 ott")).toBeVisible();
   });
 });

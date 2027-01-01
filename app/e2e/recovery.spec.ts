@@ -15,6 +15,7 @@ const byTitle = (s: MockState, title: string) => s.tables.workouts.find((w) => w
 const row = (page: Page, title: string) => page.locator(".nx-row").filter({ hasText: title });
 const send = (page: Page) => page.locator("#shell-actions button.solid");
 const dialog = (page: Page) => page.getByRole("dialog");
+const reducing = (page: Page) => page.getByRole("region", { name: "Riduci la settimana" });
 const question = (page: Page) => page.getByRole("alertdialog");
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const toast = (page: Page, text: string | RegExp) => expect(page.locator(".toast").getByText(text)).toBeVisible();
@@ -96,7 +97,7 @@ test("togliere una seduta segnata a mano toglie anche l'attività registrata", a
   const s = await start(page, `${A}/piano?settimana=2026-10-05`, livedWeek());
   await row(page, "Tecnica in vasca").click();
   await page.getByRole("button", { name: "Registrala su Intervals.icu" }).click();
-  await dialog(page).getByRole("button", { name: "Registra", exact: true }).click();
+  await page.getByRole("form").getByRole("button", { name: "Registra", exact: true }).click();
   await expect.poll(() => s.manualActivityCalls.map((c) => c.op)).toEqual(["create"]);
   s.manualActivityError = "Intervals.icu non risponde.";
   await page.getByRole("button", { name: "Togli la seduta" }).click();
@@ -150,27 +151,27 @@ test("senza una soglia il pulsante conta solo ciò che parte; se è tutto fermo 
 });
 
 // ---------- Finestre ----------
-test("Esc chiude la spiegazione aperta, non la finestra sotto", async ({ page }) => {
+test("Esc chiude la spiegazione aperta, non la pagina sotto", async ({ page }) => {
   await start(page, `${A}/feedback`);
   await page.getByRole("button", { name: "Riduci la settimana che inizia" }).click();
-  await dialog(page).getByRole("button", { name: "Che cosa cambia" }).click();
+  await reducing(page).getByRole("button", { name: "Che cosa cambia" }).click();
   await expect(page.locator(".nx-pop:popover-open")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".nx-pop:popover-open")).toHaveCount(0);
-  await expect(dialog(page)).toBeVisible();
+  await expect(reducing(page)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(reducing(page)).toHaveCount(0);
 });
 
 test("«Riduci» resta aperta anche se intanto la settimana che inizia è un'altra", async ({ page }) => {
   await start(page, `${A}/feedback`);
   await page.getByRole("button", { name: "Riduci la settimana che inizia" }).click();
-  await expect(dialog(page)).toBeVisible();
+  await expect(reducing(page)).toBeVisible();
   await later(page, "2026-10-26T10:00:00+02:00");
   await expect(page.getByRole("button", { name: "Riduci la settimana che inizia", includeHidden: true })).toHaveCount(0);
-  await expect(dialog(page)).toBeVisible();
+  await expect(reducing(page)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(reducing(page)).toHaveCount(0);
 });
 
 test("con «Riduci» aperta arriva un feedback nuovo: la settimana resta quella", async ({ page }) => {
@@ -182,16 +183,16 @@ test("con «Riduci» aperta arriva un feedback nuovo: la settimana resta quella"
   // Da un link senza la settimana vale l'ultima, che adesso cambia.
   await page.goto(`${A}/feedback`);
   await page.getByRole("button", { name: "Riduci la settimana che inizia" }).click();
-  const before = await dialog(page).innerText();
+  const before = await reducing(page).innerText();
   const last = s.tables.weekly_reviews[0] as Any;
   s.tables.weekly_reviews.unshift({ ...last, id: "00000000-0000-4000-9000-0000000000aa", period_start: addDays(last.period_start, 7), period_end: addDays(last.period_end, 7) });
   const answer = page.waitForResponse((r) => r.url().includes("weekly_reviews"));
   free();
   await answer;
   await page.waitForTimeout(300);
-  expect(await dialog(page).innerText()).toBe(before);
+  expect(await reducing(page).innerText()).toBe(before);
   await page.keyboard.press("Escape");
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(reducing(page)).toHaveCount(0);
 });
 
 test("dal rientro al piano: con la scheda da salvare prima si chiede, e «Annulla» non conferma niente", async ({ page }) => {

@@ -1,5 +1,5 @@
 // Zone e Sweet Spot fra PCoach e Intervals.icu (ADR 0029, 0063, 0096): il passaggio da 7 a 5 zone e viceversa fino all'invio,
-// le Anomalie che portano dove si sistema, i limiti nelle Impostazioni. Soglie e rulli stanno in thresholds.spec.ts.
+// la riga «Da sistemare» che porta dove si sistema, i limiti nelle Impostazioni. Soglie e rulli stanno in thresholds.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
 
@@ -22,6 +22,8 @@ async function start(page: Page, url: string, change?: (s: MockState) => void) {
   return s;
 }
 const which = (page: Page) => page.locator(".nx-which");
+const trouble = (page: Page) => page.getByRole("region", { name: "Da sistemare" });
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 760;
 const confirm = (page: Page) => page.getByRole("alertdialog");
 /** Il riepilogo appena aperto ignora un doppio tocco. */
 const settle = (page: Page) => page.waitForTimeout(450);
@@ -71,10 +73,9 @@ test("da 7 a 5 zone: le corse vanno verificate, e Intervals.icu cambia con il pr
 });
 
 test("zone diverse: si prendono le 7 di Intervals.icu, e là non si scrive niente", async ({ page }) => {
-  const s = await start(page, `${A}/anomalie`, fiveZones);
-  await expect(page.locator(".nx-anomaly")).toHaveCount(1);
-  await expect(page.locator(".nx-anomaly")).toContainText("Corsa: zone diverse");
-  await expect(page.locator(".nx-anomaly")).toContainText("Ferma: invio di 3 sedute a Intervals.icu");
+  const s = await start(page, `${A}/piano`, fiveZones);
+  await trouble(page).getByRole("link", { name: "Zone diverse da Intervals.icu" }).click();
+  await expect(page).toHaveURL(/parte=soglia-running/);
   await which(page).getByRole("radio", { name: /^7 zone/ }).check({ force: true });
   await which(page).getByRole("button", { name: "Usa 7 zone" }).click();
   await expect(confirm(page)).toContainText("le 3 sedute di corsa (da 5 a 7 zone) da oggi in poi tornano «Da verificare»");
@@ -83,14 +84,15 @@ test("zone diverse: si prendono le 7 di Intervals.icu, e là non si scrive nient
   await toast(page, /3 sedute sono da verificare/);
   // Le zone sono a posto: adesso ferma l'invio ciò che resta da verificare.
   await expect(which(page)).toHaveCount(0);
-  await expect(page.locator(".nx-anomaly")).toContainText("3 sedute da verificare");
+  await page.goto(`${A}/piano`);
+  await expect(trouble(page)).toContainText("3 sedute da verificare");
   expect(thresholds(s).running.zone_system).toBe("7-zone");
   expect(reasons(s)).toEqual(Object.fromEntries(RUNS.map((t) => [t, changed(5, 7)])));
   expect(s.sportApplyCalls).toEqual([]);
 });
 
 test("zone diverse: «Aggiorna Intervals.icu» dice i limiti nuovi e li scrive", async ({ page }) => {
-  const s = await start(page, `${A}/anomalie`, fiveZones);
+  const s = await start(page, `${A}/profilo?parte=soglia-running`, fiveZones);
   await expect(which(page)).toContainText("Su Intervals.icu i limiti diventano, in % della velocità di soglia: Z1 fino a 77,5, Z2 fino a 87,7, Z3 fino a 94,3, Z4 fino a 100.");
   await which(page).getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
   await toast(page, "Intervals.icu aggiornato.");
@@ -101,46 +103,51 @@ test("zone diverse: «Aggiorna Intervals.icu» dice i limiti nuovi e li scrive",
   expect(reasons(s)).toEqual({});
 });
 
-test("con la scheda modificata «Quale vale?» non fa niente e dice perché", async ({ page }) => {
+test("con la scheda modificata «Quale vale?» aspetta, e dice perché", async ({ page }) => {
   const s = await start(page, `${A}/profilo?parte=dati`, fiveZones);
   await page.getByLabel("Peso").fill("61");
-  await page.getByRole("navigation", { name: "Pagine dell'atleta" }).filter({ visible: true }).getByRole("link", { name: /^Anomalie/ }).click();
-  await which(page).getByRole("radio", { name: /^7 zone/ }).check({ force: true });
-  await which(page).getByRole("button", { name: "Usa 7 zone" }).click();
-  // Un errore resta finché non lo si chiude.
-  await expect(page.getByRole("alert")).toHaveText("Salva o annulla prima le modifiche della scheda.");
-  await expect(confirm(page)).toHaveCount(0);
+  if (isPhone(page)) await page.locator(".nx-back").filter({ visible: true }).first().click();
+  await trouble(page).getByRole("link", { name: "Zone diverse da Intervals.icu" }).click();
+  await expect(page.getByText("Salva o annulla le modifiche, poi scegli quale vale.")).toBeVisible();
+  await expect(which(page)).toHaveCount(0);
   expect(thresholds(s).running.zone_system).toBe("5-zone");
   expect(reasons(s)).toEqual({});
   expect(s.sportApplyCalls).toEqual([]);
+  await save(page).click();
+  await toast(page, "Scheda salvata.");
+  await expect(which(page)).toBeVisible();
 });
 
-test("Anomalie: uno sport senza soglia porta alla sua parte della scheda", async ({ page }) => {
-  await start(page, `${A}/anomalie`, (x) => { (x.tables.athletes[0].data as Any).disciplines.push({ sport: "swimming", priority: "secondary" }); });
-  const missing = page.locator(".nx-anomaly").filter({ hasText: "Manca la CSS del nuoto" });
-  await missing.getByRole("button", { name: "Aggiungila nella scheda" }).click();
+test("uno sport senza soglia: dalla riga in cima si arriva alla sua parte della scheda", async ({ page }) => {
+  await start(page, `${A}/piano`, (x) => { (x.tables.athletes[0].data as Any).disciplines.push({ sport: "swimming", priority: "secondary" }); });
+  await trouble(page).getByRole("link", { name: "Manca la CSS del nuoto" }).click();
   await expect(page).toHaveURL(/\/profilo\?/);
   await expect(page.locator(".nx-week-side").getByRole("heading", { level: 2, name: "Nuoto" })).toBeVisible();
   await expect(page.getByText("Senza, le sedute di questo sport non partono e non si giudicano.")).toBeVisible();
 });
 
-test("Anomalie: si apre la seduta da verificare, «Va bene così», e «indietro» torna alle Anomalie senza più niente", async ({ page }) => {
+test("dalla riga in cima si apre la seduta da verificare; «Va bene così», e la riga se ne va", async ({ page }) => {
   const WHY = "Il giovedì l'atleta ha al massimo 60 minuti: le sedute del giorno ne fanno 67.";
-  const s = await start(page, `${A}/anomalie`, (x) => { byTitle(x, "Tempo").needs_review = WHY; });
-  const anomaly = page.locator(".nx-anomaly");
-  await expect(anomaly).toContainText("Una seduta da verificare");
-  await expect(anomaly).toContainText("Ferma: invio a Intervals.icu");
-  await expect(anomaly).toContainText(WHY);
-  await anomaly.getByRole("button", { name: /Tempo/ }).click();
+  const s = await start(page, `${A}/profilo`, (x) => { byTitle(x, "Tempo").needs_review = WHY; });
+  await trouble(page).getByRole("link", { name: "Una seduta da verificare" }).click();
   await expect(page.locator(".nx-session h2")).toContainText("Tempo");
   await page.getByRole("button", { name: "Va bene così" }).click();
   await expect(page.getByRole("button", { name: "Va bene così" })).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByRole("heading", { name: "Nessuna anomalia" })).toBeVisible();
+  await expect(page.locator(".nx-facts")).toBeVisible();
+  await expect(trouble(page)).toHaveCount(0);
   expect(byTitle(s, "Tempo").needs_review).toBeNull();
 });
 
 // ---------- Impostazioni ----------
+test("Impostazioni: le zone sono disegnate con le fasce bassa, media e alta", async ({ page }) => {
+  await start(page, ZONES);
+  const side = page.locator(".nx-week-side");
+  await expect(side.locator(".nx-zone-scale > ol:not(.nx-bands) > li")).toHaveCount(7);
+  await expect(side.locator(".nx-bands")).toHaveText(/bassa\s*media\s*alta/);
+  await expect(side).toContainText("Sweet Spot 84–97");
+});
+
 test("Impostazioni: a 5 zone si sceglie un modello, o i limiti tuoi", async ({ page }) => {
   const s = await start(page, ZONES);
   const model = page.getByLabel("Modello", { exact: true });
@@ -203,6 +210,7 @@ test("lo Sweet Spot si sceglie solo per la bici in potenza, con i watt accanto, 
   await expect(editor.getByText("Salvata", { exact: true })).toBeVisible();
   await expect.poll(target).toEqual({ zone: 3, zone_to: 4, sweet_spot: true });
   // A battiti non vale: lo dice, e quel che è scritto non si tocca.
+  await editor.getByText("Data, sport e obiettivo").click();
   await editor.getByRole("combobox", { name: "Zone in" }).selectOption("hr");
   await expect(editor.getByText("La SS vale solo per la bici con i target in potenza: scegli una zona.")).toBeVisible();
   await expect(editor.getByText("Da correggere: non è salvata")).toBeVisible();

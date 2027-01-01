@@ -147,6 +147,7 @@ async function setMetric(page: Page, s: MockState, title: string, metric: string
   await page.goto(WEEK);
   await page.locator(".nx-row").filter({ hasText: title }).click();
   await page.getByRole("button", { name: /Modifica la seduta/ }).first().click();
+  await page.getByText("Data, sport e obiettivo").click();
   await page.getByRole("combobox", { name: "Zone in" }).selectOption(metric);
   await expect.poll(() => metricOf(s, title)).toBe(metric);
 }
@@ -253,8 +254,9 @@ test("una FC diversa non interessa a chi va a passo", async ({ page }) => {
   await start(page, RUN, heart("running", 176));
   await expect(pick(page)).toBeVisible();
   await expect(which(page)).toHaveCount(0);
-  await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
-  await expect(page.getByText("Nessuna anomalia")).toBeVisible();
+  await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
+  await expect(page.locator(".nx-week-head")).toBeVisible();
+  await expect(page.locator(".nx-trouble").filter({ hasText: /divers/ })).toHaveCount(0);
 });
 
 test("valori fuori misura: l'errore sta accanto al campo", async ({ page }) => {
@@ -291,6 +293,7 @@ test("una gita in salita: «Frequenza cardiaca» nella seduta, con i battiti", a
   const s = await start(page, WEEK, heart("running", 170));
   await page.locator(".nx-row").filter({ hasText: "Lungo" }).click();
   await page.getByRole("button", { name: /Modifica la seduta/ }).first().click();
+  await page.getByText("Data, sport e obiettivo").click();
   await page.getByRole("combobox", { name: "Zone in" }).selectOption("hr");
   await expect(page.locator(".nx-zone-label b").first()).toContainText("146–151");
   await expect.poll(() => metricOf(s, "Lungo")).toBe("hr");

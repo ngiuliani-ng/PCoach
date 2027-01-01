@@ -28,12 +28,28 @@ test("Oggi: la seduta con i suoi numeri, l'altra a un tocco, e domani", async ({
   await expect(session(page)).toContainText("5 volte");
   await expect(session(page)).toContainText("Lavoro, molto forte. Cadenza agile");
   await expect(session(page)).toContainText("Se alla quarta i watt scendono, fermati lì.");
-  await page.getByRole("button", { name: /Forza: gambe e core/ }).click();
+  await page.getByRole("button", { name: "Palestra", exact: true }).click();
   await expect(session(page)).toContainText("Carichi della settimana scorsa.");
   await expect(page.getByRole("heading", { name: "Domani" })).toBeVisible();
   // Prima cio' che si sa, poi le attivita' rilette.
   await expect.poll(() => s.ownCalls).toEqual(["read", "refresh"]);
   expect(other).toEqual([]);
+});
+
+test("«Non riesco» sta sempre in vista: oggi, e nella Settimana solo con la seduta aperta", async ({ page, isMobile }) => {
+  await open(page);
+  const cannot = page.locator("#shell-actions").getByRole("button", { name: "Non riesco" });
+  await expect(cannot).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Non riesco" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "L'ho fatta" })).toBeVisible();
+  await page.mouse.wheel(0, 3000);
+  await expect(cannot).toBeInViewport({ ratio: 1 });
+  await page.goto("./#/settimana");
+  await expect(page.locator(".nx-days-list")).toBeVisible();
+  // Sul computer accanto all'elenco c'è già la prossima seduta; sul telefono no, e il pulsante non saprebbe di quale parla.
+  await expect(cannot).toHaveCount(isMobile ? 0 : 1);
+  await row(page, /Lungo collinare/).click();
+  await expect(cannot).toBeVisible();
 });
 
 test("fatta: aprendo PCoach arrivano le attività nuove", async ({ page }) => {
@@ -42,7 +58,7 @@ test("fatta: aprendo PCoach arrivano le attività nuove", async ({ page }) => {
   });
   await expect(page.getByText("4 di 7 fatte questa settimana")).toBeVisible();
   // Resta aperta quella ancora da fare; l'altra dice com'e' andata.
-  await page.getByRole("button", { name: /VO2max/ }).click();
+  await page.getByRole("button", { name: /^Bici/ }).click();
   await expect(session(page)).toContainText("Fatta, 1 h 06. Sforzo 8 su 10");
 });
 

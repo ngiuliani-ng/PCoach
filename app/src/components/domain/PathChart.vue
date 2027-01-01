@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // Le settimane del Percorso (ADR 0093): chiaro il previsto, scuro lo svolto. Dove c'e' spazio una colonna per settimana,
-// con le fasi sotto; sul telefono una riga per settimana, da tre settimane fa. Mai uno scorrimento di lato.
+// con le fasi sotto e le gare nel loro giorno; sul telefono una riga per settimana, da tre settimane fa. Mai uno scorrimento di lato.
 import { computed, ref } from "vue";
-import { addDaysISO } from "@shared/workouts/calendar.ts";
+import { addDaysISO, daysBetween } from "@shared/workouts/calendar.ts";
 import { hourTicks, phaseSpans, showsDone, type PathWeek } from "../../domain/pathWeeks";
 import { hoursText } from "../../domain/sessionText";
 import { weekSpan } from "../../domain/squad";
 import type { WeekResult } from "../../domain/weekResult";
 import { formatDate, fromTo } from "../../constants";
+import InfoTip from "../ui/InfoTip.vue";
 import PathWeekDetail from "./PathWeekDetail.vue";
 import RaceBadge from "./RaceBadge.vue";
 
@@ -38,6 +39,16 @@ function label(w: PathWeek): string {
   return [`Settimana ${weekSpan(w.start)}${w.now ? ", in corso" : ""}`, w.phase, w.meta?.reduced ? "ridotta" : "", hours, ...w.races.map((r) => `gara ${r.priority}: ${r.name}`)].filter(Boolean).join(", ");
 }
 
+/** Le gare stanno nel loro giorno, con una linea fino in fondo. Il nome si scrive dove c'e' posto; quello della gara A e' il titolo della pagina. */
+const marks = computed(() => {
+  const list = props.weeks;
+  const all = list.flatMap((w, i) => w.races.map((r) => ({ r, i, at: ((i + (daysBetween(w.start, r.date) + 0.5) / 7) / list.length) * 100 })));
+  return all.map((m, k) => {
+    const room = (all[k + 1]?.at ?? 100) - m.at;
+    return { ...m, badge: all[k - 1]?.i !== m.i, name: m.r.priority !== "A" && room >= 18, room };
+  });
+});
+
 /** Sotto una colonna sola il nome intero non ci sta. */
 const SHORT: Record<string, string> = { Scarico: "Scar.", Tapering: "Taper.", Raccordo: "Racc." };
 
@@ -50,18 +61,19 @@ const opened = ref<string | null>(null);
 <template>
   <div class="nx-path">
     <div class="nx-path-chart">
-      <p class="nx-note">ore a settimana</p>
-      <div class="nx-cols-wrap">
+      <p class="nx-note">ore a settimana<InfoTip label="Le settimane" text="Chiaro il previsto, scuro lo svolto. Tratteggiata, una settimana ancora senza piano. Tocca una settimana per i suoi numeri." /></p>
+      <div class="nx-cols-wrap" :class="{ named: marks.some((m) => m.name) }" :style="{ maxWidth: `${30 + weeks.length * 110}px` }">
         <div class="nx-cols-grid" aria-hidden="true"><span v-for="t in ticks" :key="t" :style="{ bottom: pct(t) }"><i>{{ t / 60 }}</i></span></div>
         <ol class="nx-cols">
           <li v-for="(w, i) in weeks" :key="w.start">
             <button type="button" class="nx-col" :class="{ now: w.now, crowded: weeks.length > 24 }" :aria-pressed="chosen?.start === w.start" :aria-label="label(w)" @click="picked = w.start">
-              <span class="nx-col-races" aria-hidden="true"><RaceBadge v-for="r in w.races.slice(0, 1)" :key="r.name" :priority="r.priority" /></span>
-              <span class="nx-col-area" aria-hidden="true"><i class="planned" :class="{ none: w.planned === null }" :style="{ height: pct(w.planned) }"></i><i v-if="w.done" class="done" :style="{ height: pct(w.done) }"></i></span>
+              <span class="nx-col-races" aria-hidden="true"></span>
+              <span class="nx-col-area" aria-hidden="true"><i class="planned" :class="{ none: w.planned === null, open: w.planned === null && !w.past }" :style="{ height: pct(w.planned) }"></i><i v-if="w.done" class="done" :style="{ height: pct(w.done) }"></i></span>
               <span class="nx-col-date" aria-hidden="true"><template v-if="dated(i)"><b>{{ day(w) }}</b><small>{{ w.now ? "oggi" : newMonth(i) ? month(w) : "" }}</small></template></span>
             </button>
           </li>
         </ol>
+        <div class="nx-marks" aria-hidden="true"><span v-for="m in marks" :key="m.r.date + m.r.name" :class="{ last: m.at > 50 }" :style="{ left: `${m.at}%` }"><RaceBadge v-if="m.badge" :priority="m.r.priority" /><small v-if="m.name" :style="{ width: `calc(${m.room} * var(--one) - 10px)` }"><b>{{ m.r.name }}</b>{{ formatDate(m.r.date, false) }}</small></span></div>
         <ol class="nx-phases" aria-hidden="true"><li v-for="(p, i) in phases" :key="i" :class="{ blank: !p.name }" :style="{ flexGrow: p.span }"><span class="full">{{ p.name }}</span><span class="short">{{ SHORT[p.name] ?? p.name }}</span></li></ol>
       </div>
       <PathWeekDetail v-if="chosen" :week="chosen" :result="resultOf(chosen.start)" :athlete-id="athleteId" />

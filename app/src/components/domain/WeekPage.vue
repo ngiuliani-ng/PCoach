@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Info } from "../ui/icons";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { pendingReview, sendLabel, toDecide } from "../../domain/sendReview";
 import { missingHrSports, missingThresholdSports } from "@shared/workouts/icuDiff.ts";
-import { dayText, hoursText, mainWork, minutesOf, offPlan } from "../../domain/sessionText";
+import { dayText, hoursText, minutesOf, offPlan, rowWork } from "../../domain/sessionText";
 import { weekScale } from "../../domain/sessionShape";
 import { weekSpan } from "../../domain/squad";
 import { rowWord } from "../../domain/weekRow";
@@ -31,6 +31,7 @@ import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { useShellAction } from "../../composables/useShellAction";
 import { useToday } from "../../composables/useToday";
 import { useWeekResults } from "../../composables/useWeekResults";
+import InfoTip from "../ui/InfoTip.vue";
 import PopMenu from "../ui/PopMenu.vue";
 import SessionPanel from "./SessionPanel.vue";
 import SessionShape from "./SessionShape.vue";
@@ -105,6 +106,13 @@ const total = computed(() => active.value.reduce((t, w) => t + minutesOf(w, pace
 const shares = computed(() => weekIntensity(active.value, (w) => workoutBands(w, settings.settings.zone_models, zoneLimits(profile.value)), () => pace.value));
 const isNow = computed(() => from.value === weekStartISO(today.value));
 const phase = computed(() => [props.meta?.label, props.meta?.is_deload && !/scarico/i.test(props.meta.label ?? "") ? "scarico" : "", props.meta?.reduced ? "ridotta" : ""].filter(Boolean).join(", "));
+const phaseInfo = computed(() => [props.plan && `Piano: ${props.plan}.`, "Carico: il tempo sale di settimana in settimana.", "Scarico: settimana più leggera, per recuperare.", props.meta?.reduced && "Ridotta: accorciata da te, le settimane dopo non cambiano."].filter(Boolean).join("\n"));
+/** Oggi, solo nella settimana in corso: quante ne restano, o che è fatto. */
+const ofToday = computed(() => {
+  const list = isNow.value ? active.value.filter((w) => w.planned_date === today.value) : [];
+  const left = list.filter((w) => !w.completed_at && nowOf.value.get(w.id)?.group !== "done").length;
+  return !isNow.value || !active.value.length || (!list.length && absenceOn(off.value, today.value)) ? "" : left ? `${left} in programma` : list.length ? "fatto" : "nessuna";
+});
 
 /** Il feedback di questa settimana, se c'e' (ADR 0093). */
 const reviews = useReviewsStore();
@@ -155,11 +163,13 @@ useShellAction(computed(() => !!label.value));
   <section class="nx-week" :class="{ chosen }">
     <Teleport v-if="label" defer to="#shell-actions"><button type="button" class="nx-button solid" @click="hasKey ? emit('send') : emit('approve', toApprove)">{{ label }}</button></Teleport>
     <div class="nx-week-list">
+      <div class="nx-week-top">
       <header class="nx-week-head">
         <button type="button" class="nx-arrow" aria-label="Settimana prima" @click="emit('show-week', addDaysISO(from, -7))"><ChevronLeft :size="20" aria-hidden="true" /></button>
         <h2 aria-live="polite">{{ weekSpan(from, true) }}</h2>
         <button type="button" class="nx-arrow" aria-label="Settimana dopo" @click="emit('show-week', addDaysISO(from, 7))"><ChevronRight :size="20" aria-hidden="true" /></button>
-        <span v-if="phase" class="nx-phase">{{ phase }}</span>
+        <div class="nx-week-menu"><slot name="menu" /></div>
+        <span v-if="phase" class="nx-phase">{{ phase }}<InfoTip label="La fase" :text="phaseInfo" /></span>
         <button v-if="!isNow" type="button" class="nx-link" @click="emit('show-week', weekStartISO(today))">Oggi</button>
         <RouterLink v-if="review" class="nx-link" :to="{ name: 'athlete', params: { id: review.athlete_id, tab: 'feedback' }, query: { feedback: review.id } }">Feedback</RouterLink>
       </header>
@@ -168,13 +178,15 @@ useShellAction(computed(() => !!label.value));
         <span v-if="active.length">{{ active.length === 1 ? "1 seduta" : `${active.length} sedute` }}, {{ hoursText(total) }}
           <PopMenu kind="info" trigger-class="nx-info" label="Come si legge la settimana">
             <template #trigger><Info :size="16" aria-hidden="true" /></template>
-            <p v-if="plan">Piano: {{ plan }}.</p>
+            <p v-if="plan && !phase">Piano: {{ plan }}.</p>
             <p v-if="shares">Intensità prevista: {{ intensityText(shares, true) }}.</p>
-            <p>Il disegno è largo quanto dura la seduta e alto quanto la zona. La barra scura sotto dice i minuti svolti.</p>
+            <p>Il disegno è largo quanto dura la seduta e alto quanto la zona. La barra scura sotto dice i minuti svolti. In palestra ogni barra grigia è una serie.</p>
           </PopMenu>
         </span>
+        <span v-if="ofToday">oggi: {{ ofToday }}</span>
         <span v-if="awayCount">{{ awayCount === 1 ? "1 giorno assente" : `${awayCount} giorni assente` }}</span>
-        <div class="nx-week-menu"><slot name="menu" /></div>
+        <slot name="reduce" />
+      </div>
       </div>
       <p v-for="r in returns" :key="r.id" class="nx-note nx-return">{{ returnQuestion(r.back, today) }} <button type="button" class="nx-link" @click="emit('return', r.id)">Conferma o allunga</button></p>
       <div v-for="r in free" :key="r.id" class="nx-alert nx-answer">
@@ -184,16 +196,17 @@ useShellAction(computed(() => !!label.value));
       </div>
       <slot name="note" />
       <p v-if="!listed.length && !days.some((d) => d.away)" v-show="store.workouts.length || store.plans.length" class="nx-empty">Nessuna seduta in questa settimana.</p>
-      <ol v-else class="nx-days-list">
+      <div v-else-if="listed.length" class="nx-rows-head" aria-hidden="true"><p class="nx-hour"><i :style="{ width: `${Math.min(100, (60 / scale) * 100)}%` }"></i>1 h</p></div>
+      <ol v-if="listed.length || days.some((d) => d.away)" class="nx-days-list">
         <li v-for="d in days" :key="d.date" :class="{ today: d.date === today, empty: !d.items.length && !d.away }">
           <p class="nx-day"><template v-if="d.date === today">oggi</template><template v-else>{{ dayText(d.date).split(" ")[0] }}</template><b>{{ dayText(d.date).split(" ")[1] }}</b></p>
           <div class="nx-day-items">
             <button v-if="d.away" type="button" class="nx-away" @click="emit('absence', d.away.id)">{{ d.away.max_minutes === null ? "Assente" : `Al massimo ${d.away.max_minutes} min` }}</button>
             <button v-for="w in d.items" :key="w.id" type="button" class="nx-row" :class="{ removed: !isActiveStatus(w.status) }" :aria-current="shown?.id === w.id ? 'true' : undefined" @click="emit('open', w.id)">
-              <SessionShape :workout="w" :scale="scale" :pace="pace" :height="30" :done="doneOf(w)" :hollow="!isActiveStatus(w.status) || HOLLOW.has(word(w)?.text ?? '')" />
+              <SessionShape :workout="w" :scale="scale" :pace="pace" :height="44" :done="doneOf(w)" :hollow="!isActiveStatus(w.status) || HOLLOW.has(word(w)?.text ?? '')" />
               <span class="nx-row-text">
                 <span class="nx-row-title"><component :is="disciplineIcon(w.discipline)" :size="19" aria-hidden="true" /><span class="visually-hidden">{{ disciplineLabel(w.discipline) }}: </span>{{ w.title }}</span>
-                <span class="nx-row-sub"><b v-if="askedOn.has(w.id)">{{ reportWord(askedOn.get(w.id)!) }}</b><b v-if="word(w)" :class="[word(w)!.tone, { 'visually-hidden': quiet(w) }]">{{ word(w)!.text }}</b><span v-if="mainWork(w, pace)">{{ mainWork(w, pace) }}</span><span v-if="w.completed_at && w.activity_rpe != null">RPE {{ w.activity_rpe }}</span></span>
+                <span class="nx-row-sub"><component :is="disciplineIcon(w.discipline)" class="nx-narrow" :size="17" aria-hidden="true" /><b v-if="askedOn.has(w.id)">{{ reportWord(askedOn.get(w.id)!) }}</b><b v-if="word(w)" :class="[word(w)!.tone, { 'visually-hidden': quiet(w) }]">{{ word(w)!.text }}</b><span v-if="rowWork(w, pace)">{{ rowWork(w, pace) }}</span><span v-if="w.completed_at && w.activity_rpe != null">RPE {{ w.activity_rpe }}</span></span>
               </span>
               <span class="nx-row-time">{{ hoursText(doneOf(w) ?? minutesOf(w, pace)) }}<small v-if="doneOf(w) !== null && offPlan(doneOf(w)!, minutesOf(w, pace))">di {{ hoursText(minutesOf(w, pace)) }}</small></span>
             </button>

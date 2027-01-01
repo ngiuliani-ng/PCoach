@@ -10,8 +10,7 @@ import { finalOf, wasText, type PlanItem } from "../../domain/planView";
 import { stepMinutes, withEdit, type SessionEdit } from "../../domain/proposalEdit";
 import { dayText, hoursText, mainWork, minutesOf } from "../../domain/sessionText";
 import { useSettingsStore } from "../../stores/settings";
-import SessionParts from "./SessionParts.vue";
-import SessionShape from "./SessionShape.vue";
+import SessionDrawing from "./SessionDrawing.vue";
 
 const props = defineProps<{ m: PlanMaker; item: PlanItem; /** «Qualità 1 di 12». */ place: string; previous: string | null; next: string | null }>();
 const emit = defineEmits<{ (e: "open", key: string): void; (e: "back"): void }>();
@@ -105,8 +104,7 @@ const act = () => { saveNote(); button.value?.run(); };
     <p class="nx-session-facts"><span>{{ formatLongDate(w.planned_date) }}</span><b>{{ hoursText(minutes) }}</b><span v-if="mainWork(w, m.pace)">{{ mainWork(w, m.pace) }}</span><span v-if="claude !== undefined" class="nx-gray">Claude: {{ hoursText(claude) }}</span></p>
     <p v-if="i.issue" class="nx-reason"><CircleAlert :size="20" aria-hidden="true" />{{ i.issue }}</p>
 
-    <SessionShape :workout="w" :was="was ? i.old : null" :scale="scale" :pace="m.pace" :height="170" :hollow="gone" fit />
-    <SessionParts :athlete-id="m.athleteId" :workout="w" :pace="m.pace" />
+    <SessionDrawing :athlete-id="m.athleteId" :workout="w" :was="was ? i.old : null" :scale="scale" :pace="m.pace" :hollow="gone" />
     <p v-if="w.objective" class="nx-text">{{ w.objective }}</p>
     <p v-if="!editable && w.notes_for_athlete" class="nx-text">«{{ w.notes_for_athlete }}»</p>
 

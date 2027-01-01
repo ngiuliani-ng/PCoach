@@ -12,7 +12,7 @@ import { type CoachProposal, isAlready, proposalDetail, proposalPart, proposalTi
 import { absenceToSend, type AbsenceRow, type FoundAbsence } from "@shared/workouts/absenceEvent.ts";
 import { daysSpan, returnToConfirm } from "./absenceChanges";
 import { neverHad, type SyncableWorkout } from "@shared/workouts/sync.ts";
-import { disciplineOfProblem, missingValues } from "@shared/workouts/icuDiff.ts";
+import { DISCIPLINE_NAME, disciplineOfProblem, missingValues } from "@shared/workouts/icuDiff.ts";
 import { type FoundRace, type Race, type RaceRow, raceTasks, undecided } from "@shared/workouts/raceEvent.ts";
 import { formatDate, fromTo } from "../constants";
 import { claudeErrorText } from "./claudeErrors";
@@ -180,7 +180,15 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
     const using = [...new Map(list.flatMap((p) => p.using).map((w) => [w.id, w])).values()];
     return { stopped: stops(using.filter((w) => toGo.has(w.id)).length), date: earliest(using.map((w) => w.planned_date)) };
   };
-  const differ = (list: { text: string; using: TodoWorkout[] }[]) => { const c = cause(list); return { detail: withStopped(`${list.map((p) => p.text).join("; ")}.`, c.stopped), date: c.date }; };
+  /** Si sceglie nella Scheda, dalla soglia di quello sport: più sport, uno per uno. */
+  const differ = (list: { text: string; using: TodoWorkout[] }[]) => {
+    const c = cause(list);
+    const sports = [...new Set(list.map((p) => disciplineOfProblem(p.text)))].filter((s) => s !== null);
+    return {
+      detail: withStopped(`${list.map((p) => p.text).join("; ")}.`, c.stopped), date: c.date, to: page(a.id, "profilo", { parte: `soglia-${sports[0]}` }),
+      links: sports.length < 2 ? undefined : sports.map((s) => ({ text: DISCIPLINE_NAME[s], detail: list.filter((p) => disciplineOfProblem(p.text) === s).map((p) => p.text.replace(/^[^,:(]+[,:]? ?/, "")).join("; "), to: page(a.id, "profilo", { parte: `soglia-${s}` }) }))
+    };
+  };
   for (const r of mine(input.reports ?? []).filter((x) => isOpen(x, today))) {
     const session = firstOpen(r);
     const to = page(a.id, "piano", { settimana: weekStartISO(session?.planned_date ?? (r.from_day < today ? today : r.from_day)), ...(session ? { seduta: session.id } : {}) });
@@ -205,27 +213,27 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
     add({
       key: "icu-key", kind: "key", broken: true, short: noKey ? "Manca la chiave" : "Chiave non valida", text: noKey ? "Chiave Intervals.icu mancante" : "Chiave Intervals.icu non valida",
       detail: withStopped("PCoach non legge carico, zone e attività.", stops(waiting.length)), verb: noKey ? "Aggiungi la chiave" : "Cambia la chiave", date: earliest(waiting),
-      to: page(a.id, "profilo", { sezione: "sec-intervals" })
+      to: page(a.id, "profilo", { parte: "intervals" })
     }, true);
   }
   if (zones.length) {
-    add({ key: "icu-zones", broken: true, short: "Zone diverse", text: "Zone diverse da Intervals.icu", ...differ(zones), verb: "Confronta le zone", to: page(a.id, "anomalie") }, true);
+    add({ key: "icu-zones", broken: true, short: "Zone diverse", text: "Zone diverse da Intervals.icu", verb: "Confronta le zone", ...differ(zones) }, true);
   }
   if (thresholds.length) {
     add({
       key: "icu-thresholds", broken: true, short: thresholds.length === 1 ? "Soglia diversa" : "Soglie diverse", text: `${thresholds.length === 1 ? "Soglia diversa" : "Soglie diverse"} da Intervals.icu`,
-      ...differ(thresholds), verb: thresholds.length === 1 ? "Confronta la soglia" : "Confronta le soglie", to: page(a.id, "anomalie")
+      verb: thresholds.length === 1 ? "Confronta la soglia" : "Confronta le soglie", ...differ(thresholds)
     }, true);
   }
   for (const m of missing) {
     const { stopped, date } = cause([m]);
     add({
       key: m.metric === "hr" ? `missing-${m.sport}-hr` : `missing-${m.sport}`, broken: true, short: m.metric === "hr" ? "FC di soglia mancante" : "Soglia mancante", text: `Manca ${m.name}`, detail: stopped, verb: "Aggiungi la soglia", date,
-      to: page(a.id, "profilo", { sezione: "sec-soglie", disciplina: m.sport })
+      to: page(a.id, "profilo", { parte: `soglia-${m.sport}` })
     }, true);
   }
   if (sweetSpot.length) {
-    add({ key: "icu-sweet-spot", broken: true, short: "Sweet Spot diverso", text: "Sweet Spot diverso da Intervals.icu", ...differ(sweetSpot), verb: "Confronta lo Sweet Spot", to: page(a.id, "anomalie") }, true);
+    add({ key: "icu-sweet-spot", broken: true, short: "Sweet Spot diverso", text: "Sweet Spot diverso da Intervals.icu", verb: "Confronta lo Sweet Spot", ...differ(sweetSpot) }, true);
   }
 
   const sessionLinks = (list: TodoWorkout[], why = false): SquadLink[] | undefined => list.length < 2 ? undefined : list.map((w) => ({
@@ -383,6 +391,10 @@ function latestReviews(athleteId: string, input: SquadInput) {
   return [...latest.values()].sort((x, y) => y.period_start.localeCompare(x.period_start)).slice(0, TODO_FEEDBACK_WEEKS)
     .filter((r) => (r.status === "draft" && r.period_start === written) || r.status === "analysis_failed" || r.status === "generation_failed");
 }
+
+/** Ciò che si dice in cima alle pagine dell'atleta (ADR 0109): non il feedback da leggere, le bozze e ciò che è da inviare, che hanno
+ *  il pulsante e la loro pagina, né il rientro nella Settimana, che lo chiede già. */
+export const isFix = (i: SquadItem, tab: string): boolean => !isUnread(i) && i.key !== "drafts" && i.key !== "unsent" && !(tab === "piano" && i.key.startsWith("return-"));
 
 const LATER = "9999";
 function compareItems(x: SquadItem | undefined, y: SquadItem | undefined): number {

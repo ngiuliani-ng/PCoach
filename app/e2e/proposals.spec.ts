@@ -80,6 +80,8 @@ test("gara nuova: si apre da sola, entra al suo posto e si ritocca prima di salv
   const s = await open(page, `proposta-${ASKED.added}`, ["added"]);
   await expect(page.getByRole("heading", { name: "Mezza del lago" })).toBeVisible();
   await expect(box(page)).toContainText("Giulia vuole aggiungere Mezza del lago");
+  // Nell'elenco sta al suo posto per data: il 13 dicembre, prima di aprile.
+  await expect(page.locator(".nx-races > button")).toHaveText([/25 ott$/, /29 nov$/, /^Mezza del lago.*13 dic$/, /18 apr 2027$/]);
   await box(page).getByRole("button", { name: "Metti nella scheda" }).click();
   await expect(page.getByLabel("Distanza o durata")).toHaveValue("21,1 km");
   await page.getByLabel("Obiettivo", { exact: true }).fill("sotto 1:50");

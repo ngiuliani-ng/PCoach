@@ -59,7 +59,7 @@ const hasKey = computed(() => !!profile.value?.integrations?.intervals_icu_api_k
       <template v-else>
         <header class="nx-goal">
           <h2><RaceBadge v-if="goal" priority="A" />{{ title }}</h2>
-          <p v-if="goal" class="nx-session-facts">
+          <div class="nx-goal-line"><p v-if="goal" class="nx-session-facts">
             <span>{{ formatLongDate(goal.date) }}</span><span v-if="event?.distance_or_duration">{{ event.distance_or_duration }}</span><span v-if="event?.target_result">obiettivo <b>{{ event.target_result }}</b></span>
           </p>
           <div class="nx-command-row">
@@ -69,7 +69,7 @@ const hasKey = computed(() => !!profile.value?.integrations?.intervals_icu_api_k
             </template>
             <button v-else type="button" class="nx-button" @click="plan('genera')">Genera il piano</button>
             <RouterLink v-if="store.workouts.length" class="nx-link" :to="{ query: { vista: 'storico' } }">Storico</RouterLink>
-          </div>
+          </div></div>
         </header>
         <PathChart v-if="weeks.length" :weeks="weeks" :result-of="resultOf" :athlete-id="athleteId" />
       </template>

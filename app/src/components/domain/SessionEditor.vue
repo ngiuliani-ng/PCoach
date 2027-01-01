@@ -4,7 +4,7 @@
 // corretta, e uscendo la pagina lo chiede.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, toRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from "vue-router";
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, CircleAlert, Duplicate, Info, Minus, Plus, Repeat, TriangleAlert, Undo } from "../ui/icons";
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, CircleAlert, Duplicate, Info, Minus, Pencil, Plus, Repeat, TriangleAlert, Undo } from "../ui/icons";
 import { DISCIPLINES, STEP_ROLES, allowsSweetSpot, blockSeconds, contentOf, stepSeconds, validateWorkout, workoutDistance, zoneLabel, type Discipline, type StepRole, type WorkoutContent, type WorkoutStructure } from "@shared/workouts/structure.ts";
 import { intervalsDescription } from "@shared/workouts/intervals.ts";
 import { isISODate } from "@shared/workouts/calendar.ts";
@@ -30,7 +30,10 @@ import { confirmDialog } from "../../composables/useConfirmDialog";
 import { showToast } from "../../composables/useToast";
 import PopMenu from "../ui/PopMenu.vue";
 import SessionHistory from "./SessionHistory.vue";
+import SessionDays from "./SessionDays.vue";
+import SessionDrawing from "./SessionDrawing.vue";
 import SessionShape from "./SessionShape.vue";
+import SessionZones from "./SessionZones.vue";
 
 const props = defineProps<{ workoutId: string }>();
 const emit = defineEmits<{ (e: "back"): void; (e: "send", id: string): void }>();
@@ -385,10 +388,13 @@ function onTitle(e: Event) {
         <button v-if="canUndoAll" type="button" class="nx-link" @click="undoAll">Annulla tutto</button>
       </div>
       <h2 id="editor-title" ref="heading" class="visually-hidden" tabindex="-1">Modifica «{{ draft.title }}»</h2>
-      <div class="nx-title-edit">
+      <SessionDays :workout-id="workoutId" :draft="isISODate(draft.planned_date) ? draft : { ...draft, planned_date: w.planned_date }" :pace="pace" :today="today" @move="draft.planned_date = $event" />
+      <p v-if="twice && !errors.planned_date" class="nx-note">Quel giorno c'è già un'altra seduta: questa diventa la seconda.</p>
+      <label class="nx-title-edit">
         <component :is="disciplineIcon(draft.discipline)" :size="25" aria-hidden="true" />
         <textarea rows="1" :value="draft.title" aria-label="Nome della seduta" :aria-invalid="!!errors.title || undefined" :aria-describedby="errors.title ? 'title-error' : undefined" @input="onTitle" @keydown.enter.prevent="($event.target as HTMLElement).blur()"></textarea>
-      </div>
+        <Pencil :size="17" class="nx-pencil" aria-hidden="true" />
+      </label>
       <p v-if="errors.title" id="title-error" class="nx-wrong"><TriangleAlert :size="18" aria-hidden="true" />Scrivi il nome della seduta.</p>
       <p class="nx-session-facts">
         <span v-if="isISODate(draft.planned_date)">{{ dayText(draft.planned_date) }}</span>
@@ -424,9 +430,10 @@ function onTitle(e: Event) {
           </PopMenu>
         </div>
       </template>
+      <SessionDrawing v-else :athlete-id="w.athlete_id" :workout="draft" :scale="Math.max(minutes, 1)" :pace="pace" />
     </div>
 
-    <div class="nx-editor-side">
+    <div class="nx-week-side">
       <div v-if="strength" class="nx-block">
         <label class="nx-field"><span>Durata in minuti</span><input type="number" inputmode="numeric" min="1" :value="draft.duration_min ?? ''" :aria-invalid="!!errors.duration_min || undefined" @input="draft.duration_min = Math.round(Number(($event.target as HTMLInputElement).value)) || null" /></label>
         <p v-if="errors.duration_min" class="nx-wrong"><TriangleAlert :size="18" aria-hidden="true" />Scrivi la durata in minuti.</p>
@@ -485,27 +492,34 @@ function onTitle(e: Event) {
           <label v-if="repeat" class="nx-field"><span>Nome della ripetuta</span><input :value="repeat.label ?? ''" @input="repeat.label = ($event.target as HTMLInputElement).value" /></label>
         </details>
       </section>
-    </div>
-
-    <div class="nx-editor-rest">
-      <div class="nx-fields">
-        <label class="nx-field"><span>Giorno</span><input v-model="draft.planned_date" type="date" :aria-invalid="!!errors.planned_date || undefined" /></label>
-        <label class="nx-field"><span>Sport</span><select :value="draft.discipline" @change="onSport(($event.target as HTMLSelectElement).value as Discipline)"><option v-for="d in DISCIPLINES" :key="d" :value="d">{{ disciplineLabel(d) }}</option></select></label>
-        <div v-if="!strength" class="nx-field"><span class="nx-zone-label"><label for="zones-in">Zone in</label><PopMenu kind="info" trigger-class="nx-info" label="Zone in"><template #trigger><Info :size="16" aria-hidden="true" /></template><p>{{ METRIC_HELP.text }}</p><p v-for="p in METRIC_HELP.points" :key="p">{{ p }}</p></PopMenu></span><select id="zones-in" v-model="draft.primary_target"><option v-for="m in (['power', 'hr', 'pace'] as const)" :key="m" :value="m">{{ TARGET_LABELS[m] }}</option></select></div>
-      </div>
-      <p v-if="shortHr" class="nx-note" role="status">{{ SHORT_HR_NOTE }}</p>
-      <p v-if="errors.planned_date" class="nx-wrong"><TriangleAlert :size="18" aria-hidden="true" />{{ errors.planned_date }}</p>
-      <p v-else-if="twice" class="nx-note">Quel giorno c'è già un'altra seduta: questa diventa la seconda.</p>
-      <label class="nx-field"><span>{{ strength ? "Esercizi e istruzioni per l'atleta" : "Nota per l'atleta" }}</span><textarea v-model="draft.notes_for_athlete" :rows="strength ? 6 : 3"></textarea></label>
-      <label class="nx-field"><span>Obiettivo</span><textarea v-model="draft.objective" rows="2"></textarea></label>
-      <label class="nx-check"><input v-model="draft.locked" type="checkbox" role="switch" />Tieni com'è se ripianifico</label>
-      <div v-if="canReset"><button type="button" class="nx-button" @click="toSent">Torna a quella che ha l'atleta</button></div>
-      <div>
-        <details class="nx-fold">
-          <summary>Testo per Intervals.icu</summary>
-          <pre>{{ icuText || "Nessun testo." }}</pre>
-        </details>
-        <SessionHistory :workout-id="workoutId" />
+      <div class="nx-block">
+        <label class="nx-field"><span>{{ strength ? "Esercizi e istruzioni per l'atleta" : "Nota per l'atleta" }}</span><textarea v-model="draft.notes_for_athlete" :rows="strength ? 6 : 2"></textarea></label>
+        <div>
+          <details class="nx-fold">
+            <summary>Data, sport e obiettivo<small>{{ disciplineLabel(draft.discipline) }}<template v-if="!strength">, {{ TARGET_LABELS[draft.primary_target]?.toLowerCase() }}</template></small></summary>
+            <div class="nx-block">
+              <div class="nx-fields">
+                <label class="nx-field"><span>Giorno</span><input v-model="draft.planned_date" type="date" :aria-invalid="!!errors.planned_date || undefined" /></label>
+                <label class="nx-field"><span>Sport</span><select :value="draft.discipline" @change="onSport(($event.target as HTMLSelectElement).value as Discipline)"><option v-for="d in DISCIPLINES" :key="d" :value="d">{{ disciplineLabel(d) }}</option></select></label>
+                <div v-if="!strength" class="nx-field"><span class="nx-zone-label"><label for="zones-in">Zone in</label><PopMenu kind="info" trigger-class="nx-info" label="Zone in"><template #trigger><Info :size="16" aria-hidden="true" /></template><p>{{ METRIC_HELP.text }}</p><p v-for="p in METRIC_HELP.points" :key="p">{{ p }}</p></PopMenu></span><select id="zones-in" v-model="draft.primary_target"><option v-for="m in (['power', 'hr', 'pace'] as const)" :key="m" :value="m">{{ TARGET_LABELS[m] }}</option></select></div>
+              </div>
+              <p v-if="errors.planned_date" class="nx-wrong"><TriangleAlert :size="18" aria-hidden="true" />{{ errors.planned_date }}</p>
+              <label class="nx-field"><span>Obiettivo</span><textarea v-model="draft.objective" rows="2"></textarea></label>
+            </div>
+          </details>
+          <details v-if="structure.steps.length && !strength" class="nx-fold">
+            <summary>Minuti in zona</summary>
+            <SessionZones :athlete-id="w.athlete_id" :workout="draft" :pace="pace" :limits="limits" />
+          </details>
+          <details class="nx-fold">
+            <summary>Testo per Intervals.icu</summary>
+            <pre>{{ icuText || "Nessun testo." }}</pre>
+          </details>
+          <SessionHistory :workout-id="workoutId" />
+        </div>
+        <p v-if="shortHr" class="nx-note" role="status">{{ SHORT_HR_NOTE }}</p>
+        <label class="nx-check"><input v-model="draft.locked" type="checkbox" role="switch" />Tieni com'è se ripianifico</label>
+        <div v-if="canReset"><button type="button" class="nx-button" @click="toSent">Torna a quella che ha l'atleta</button></div>
       </div>
     </div>
   </section>

@@ -28,7 +28,7 @@ export const sportOfPart = (p: string | null): ThresholdSport | null => THRESHOL
 /** Posizione della gara nell'elenco della scheda. */
 export const raceOfPart = (p: string | null): number | null => { const m = /^gara-(\d+)$/.exec(p ?? ""); return m ? Number(m[1]) : null; };
 
-/** Le sezioni del Profilo di prima: «Da fare», le anomalie e i link salvati portano ancora li'. */
+/** Le sezioni del Profilo di prima: i link salvati e le notifiche portano ancora li'. */
 const SECTIONS: Record<string, NamedPart> = {
   "sec-identita": "dati", "sec-intervals": "intervals", "sec-discipline": "discipline", "sec-stato": "sapere", "sec-obiettivi": "obiettivo",
   "sec-vincoli": "giorni", "sec-metodologia": "metodologia", "sec-note": "sapere", "sec-gestione": "gestione"
@@ -37,6 +37,9 @@ export function partOfSection(section: unknown, sport: unknown, sports: Threshol
   if (section === "sec-soglie") return `soglia-${THRESHOLD_SPORTS.find((s) => s === sport) ?? sports[0] ?? "running"}`;
   return typeof section === "string" ? SECTIONS[section] ?? null : null;
 }
+/** L'indirizzo aperto, con la sezione di prima letta come parte: serve a sapere se si e' gia' dove porta un comando. */
+export const withPart = (query: Record<string, unknown>): Record<string, unknown> =>
+  (query.parte || !query.sezione ? query : { ...query, parte: partOfSection(query.sezione, query.disciplina, []) });
 /** La parte con il campo da correggere. */
 export function partOfError(path: string): string {
   const [group, a] = path.split(".");

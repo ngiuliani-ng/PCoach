@@ -42,6 +42,7 @@ const settings = useSettingsStore();
 const ready = computed(() => m.initialized && m.dataReady);
 /** «Claude a mano» si apre sopra le scelte. */
 const choosing = computed(() => m.step === "params" || m.step === "paste");
+const generating = computed(() => m.step === "generating");
 
 // Mentre applica o invia non si esce; per il resto le scelte e la proposta si ritrovano.
 onBeforeRouteUpdate((to) => !m.busy || (to.query.dialogo === route.query.dialogo && to.params.id === route.params.id));
@@ -163,7 +164,7 @@ useShellAction(hasAction);
 </script>
 
 <template>
-  <section class="nx-week nx-plan" :class="{ both: choosing && ready, chosen: m.step === 'preview' && (askedWeek || (phone && item)), alone: !(ready && (choosing || m.step === 'preview')) }">
+  <section class="nx-week nx-plan" :class="{ both: (choosing || generating) && ready, 'nx-waiting': generating && ready, chosen: m.step === 'preview' && (askedWeek || (phone && item)), alone: !(ready && (choosing || generating || m.step === 'preview')) }">
     <Teleport v-if="hasAction" defer to="#shell-actions">
       <button v-if="choosing" type="button" class="nx-button solid" :disabled="m.starting || !m.canGenerate" @click="m.generate()">{{ m.starting ? "Preparo la richiesta" : m.scoped === "minutes" ? "Mostra le modifiche" : "Genera la proposta" }}</button>
       <template v-else-if="m.step === 'preview'">
@@ -176,17 +177,24 @@ useShellAction(hasAction);
       </template>
     </Teleport>
 
-    <!-- Caricamento, attesa e invio: una colonna sola. -->
+    <!-- Caricamento e invio: una colonna sola. -->
     <LoadError v-if="store.loadError && m.step !== 'sending'" :text="store.loadError" :busy="store.loading" @retry="store.reload()" />
     <LoadError v-else-if="!settings.ready && settings.loadError && m.step !== 'sending'" :text="settings.loadError" :busy="settings.loading" @retry="settings.load()" />
     <p v-else-if="!ready && m.step !== 'sending'" class="nx-wait" role="status"><LoaderCircle class="spin" :size="20" aria-hidden="true" />Leggo il piano</p>
-    <div v-else-if="m.step === 'generating'" class="nx-plan-wait">
-      <h2 ref="top" tabindex="-1">In preparazione</h2>
-      <p class="nx-wait" role="status"><LoaderCircle class="spin" :size="22" aria-hidden="true" /><b>{{ m.scoped === "quality" ? "Claude riscrive la qualità" : `Claude prepara ${m.weeks === 1 ? "una settimana" : `${m.weeks} settimane`}` }}</b></p>
-      <p>Fino a due minuti. Puoi andare altrove: la trovi in Squadra.</p>
-      <p v-if="m.reason.trim()" class="nx-gray">«{{ m.reason.trim() }}»</p>
-      <p class="nx-command-row"><RouterLink class="nx-button" :to="{ name: 'home' }">Torna alla squadra</RouterLink><button type="button" class="nx-link" @click="m.cancelRequest()">Annulla</button></p>
-    </div>
+    <template v-else-if="generating">
+      <div class="nx-week-side nx-plan-wait">
+        <h2 ref="top" tabindex="-1">In preparazione</h2>
+        <p class="nx-wait" role="status"><LoaderCircle class="spin" :size="22" aria-hidden="true" /><b>{{ m.scoped === "quality" ? "Claude riscrive la qualità" : `Claude prepara ${m.weeks === 1 ? "una settimana" : `${m.weeks} settimane`}` }}</b></p>
+        <p>Fino a due minuti. Puoi andare altrove: la trovi in Squadra.</p>
+        <p v-if="m.reason.trim()" class="nx-gray">«{{ m.reason.trim() }}»</p>
+        <p class="nx-command-row"><RouterLink class="nx-button" :to="{ name: 'home' }">Torna alla squadra</RouterLink><button type="button" class="nx-link" @click="m.cancelRequest()">Annulla</button></p>
+      </div>
+      <!-- Le settimane chieste restano sotto gli occhi: si leggono e basta. -->
+      <div class="nx-week-list" inert>
+        <div class="nx-plan-head"><h2>{{ TITLES[m.kind] }}</h2><span>{{ period }}</span></div>
+        <PlanMinutesRows :m="m" />
+      </div>
+    </template>
     <div v-else-if="m.step === 'sending'" class="nx-plan-wait nx-sent">
       <h2 ref="top" tabindex="-1">{{ m.sending ? "Invio il piano" : "Piano applicato" }}</h2>
       <SendReport :send="m.sendState" />

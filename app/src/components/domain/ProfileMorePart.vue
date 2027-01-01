@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Scheda, le parti corte (ADR 0095): obiettivo, che cosa sapere, discipline, metodologia, dati personali, chiave, gestione.
 import { computed } from "vue";
-import { Plus, X } from "../ui/icons";
-import { disciplineIcon, disciplineLabel, LEVEL_OPTIONS, LIFESTYLE_FACTOR_OPTIONS, OBJECTIVE_OPTIONS, PERIODIZATION_LABELS, SHARED_OBJECTIVE_OPTIONS, TRAINING_SPORT_OPTIONS } from "../../constants";
+import { Check, Plus, X } from "../ui/icons";
+import { disciplineIcon, disciplineLabel, INTENSITY_OPTIONS, LEVEL_OPTIONS, LIFESTYLE_FACTOR_OPTIONS, OBJECTIVE_OPTIONS, PERIODIZATION_LABELS, SHARED_OBJECTIVE_OPTIONS, TRAINING_SPORT_OPTIONS } from "../../constants";
 import { keepFocus } from "../../composables/keepFocus";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useMethodology } from "../../composables/useMethodology";
@@ -93,12 +93,17 @@ async function removeSport(e: Event, i: number) {
     <LoadError v-else-if="part === 'metodologia' && !known && settings.loadError" :text="`Questo atleta segue la metodologia delle Impostazioni. ${settings.loadError}`" :busy="settings.loading" @retry="settings.load()" />
     <p v-else-if="part === 'metodologia' && !known" class="nx-wait" role="status">Leggo le Impostazioni</p>
     <template v-else-if="part === 'metodologia'">
-      <div class="nx-choices short" role="group" aria-label="Quale metodologia">
-        <label><input type="radio" name="metodologia-di" :checked="!own" @change="setOwn(false)" /><span>Come tutti</span></label>
-        <label><input type="radio" name="metodologia-di" :checked="own" @change="setOwn(true)" /><span>Solo sua</span></label>
-      </div>
-      <p v-if="!own" class="nx-note">Viene dalle Impostazioni. Cambiando un valore qui, questo atleta ne ha una sua.</p>
-      <MethodologyFields :values="values" :errors="methodErrors" @change="change" />
+      <label class="nx-check"><input type="checkbox" role="switch" :checked="!own" @change="setOwn(!($event.target as HTMLInputElement).checked)" /><span>Come per tutti</span></label>
+      <template v-if="!own">
+        <dl class="nx-pairs">
+          <div><dt>Intensità</dt><dd>{{ INTENSITY_OPTIONS.find(([v]) => v === values.intensity_distribution_model)?.[1] ?? "da scegliere" }}</dd></div>
+          <div><dt>Ciclo</dt><dd>{{ values.load_deload_pattern || "da scegliere" }}</dd></div>
+          <div><dt>Aumento</dt><dd>{{ values.load_increase_min_pct }}–{{ values.load_increase_max_pct }}%</dd></div>
+          <div><dt>Calo nello scarico</dt><dd>{{ values.deload_decrease_pct }}%</dd></div>
+        </dl>
+        <p><RouterLink class="nx-link" :to="{ name: 'settings', query: { parte: 'metodologia' } }">Cambia per tutti</RouterLink></p>
+      </template>
+      <MethodologyFields v-else :values="values" :errors="methodErrors" @change="change" />
     </template>
 
     <template v-else-if="part === 'dati'">
@@ -117,12 +122,11 @@ async function removeSport(e: Event, i: number) {
 
     <template v-else-if="part === 'intervals'">
       <p v-if="keyInvalid" class="nx-alert"><b>Intervals.icu non riconosce la chiave</b><span>Carico, invio e feedback sono fermi: copiala di nuovo.</span></p>
-      <p v-else role="status">{{ keyText }}</p>
-      <template v-if="watch && !keyInvalid">
-        <p v-if="watch.state === 'on'">All'orologio: acceso, {{ watch.service }}.</p>
-        <p v-else-if="watch.state === 'unknown'">All'orologio: non si sa. <InfoTip label="L'invio all'orologio" text="Le sedute le passa Intervals.icu. Per alcuni orologi, come i Polar, non dice se lo fa: chiedi all'atleta se le vede." /></p>
-        <p v-else>All'orologio: invio spento. Lo accende l'atleta su Intervals.icu, nelle impostazioni{{ watch.service ? ` di ${watch.service}` : "" }}. <button v-if="races.watchOff(athletes.currentId!)" type="button" class="nx-link" @click="acceptWatch">Va bene così</button></p>
-      </template>
+      <dl v-else class="nx-pairs">
+        <div><dt>Chiave</dt><dd><span role="status"><Check v-if="keyText === 'Chiave valida'" :size="18" aria-hidden="true" />{{ keyText.replace(/^Chiave /, "") }}</span></dd></div>
+        <div v-if="watch"><dt>Invio all'orologio<InfoTip v-if="watch.state === 'unknown'" label="L'invio all'orologio" text="Le sedute le passa Intervals.icu. Per alcuni orologi, come i Polar, non dice se lo fa: chiedi all'atleta se le vede." /></dt><dd>{{ watch.state === "on" ? `${watch.service}, acceso` : watch.state === "unknown" ? "non si sa" : "spento" }}</dd></div>
+      </dl>
+      <p v-if="watch && !keyInvalid && watch.state === 'off'" class="nx-note">L'invio lo accende l'atleta su Intervals.icu, nelle impostazioni{{ watch.service ? ` di ${watch.service}` : "" }}. <button v-if="races.watchOff(athletes.currentId!)" type="button" class="nx-link" @click="acceptWatch">Va bene così</button></p>
       <div class="nx-field">
         <span class="nx-field-name"><label for="chiave-intervals">Chiave dell'atleta</label><InfoTip label="La chiave" text="Collega l'account dell'atleta: PCoach legge carico e attività e invia le sedute. Si copia da Intervals.icu, Impostazioni, Sviluppatore. Claude non la riceve." /></span>
         <PasswordField input-id="chiave-intervals" data-path="integrations.key" :model-value="(p.integrations?.intervals_icu_api_key as string)" @update:model-value="(p.integrations ??= {}).intervals_icu_api_key = $event" />

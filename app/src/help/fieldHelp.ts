@@ -1,4 +1,4 @@
-// Testi d'aiuto (ADR 0027, 0035, 0064, 0095): non stanno sotto i campi ma in «Come funziona», in fondo a ogni parte
+// Testi d'aiuto (ADR 0027, 0035, 0064, 0095): non stanno sotto i campi ma in «Come funziona», la «i» accanto al titolo di ogni parte
 // (help/guide.ts). Le chiavi sono i percorsi dello schema della scheda (`[]` per gli elementi di un elenco),
 // `settings.*` per le Impostazioni, `review.*` per il feedback e `workout.*` per la seduta.
 // Come si scrivono: `text` dice cos'e' in una frase; `points` cosa cambia per il coach, un fatto per
@@ -59,7 +59,7 @@ export const FIELD_HELP = {
       "Un nuovo test si aggiunge con «Nuova rilevazione»; «Correggi» serve per un errore di scrittura.",
       "Watt e passi di una seduta vengono dalla rilevazione valida quel giorno: un campo vuoto vale «come prima».",
       "Senza passo di soglia o CSS le sedute di quello sport non partono e non si giudicano.",
-      "Lo stesso se la soglia è diversa da Intervals.icu: la sistema «Quale vale?», qui o nelle Anomalie.",
+      "Lo stesso se la soglia è diversa da Intervals.icu: la sistema «Quale vale?», qui.",
       "Senza un FTP la bici si pianifica in frequenza cardiaca, e serve la FC di soglia."
     ],
     claude: "latest_thresholds"
@@ -222,7 +222,7 @@ export const FIELD_HELP = {
     points: [
       "Valgono per tutti gli atleti.",
       "Danno i watt e i passi mostrati nelle sedute e la durata stimata degli step a distanza.",
-      "Se su Intervals.icu sono diversi, «Aggiorna Intervals.icu», nella Scheda o nelle Anomalie, li scrive lì.",
+      "Se su Intervals.icu sono diversi, «Aggiorna Intervals.icu», nella Scheda, li scrive lì.",
       "Cambiali dopo aver ricevuto i feedback: la qualità già fatta e non ancora giudicata resta senza giudizio."
     ]
   },

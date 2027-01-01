@@ -31,7 +31,7 @@ Rigenera `app/src/schema/types.generated.ts` da `app/src/schema/athlete_profile.
 npm run test
 ```
 
-Esegue Vitest (`vitest run`) sui file `src/**/*.test.ts`: 1062 test in 92 file al 1° gennaio 2027. Il dettaglio per file lo dà `npx vitest run --reporter=verbose`. Coprono:
+Esegue Vitest (`vitest run`) sui file `src/**/*.test.ts`: 1067 test in 92 file al 2 gennaio 2027. Il dettaglio per file lo dà `npx vitest run --reporter=verbose`. Coprono:
 - domini puri delle sedute e del feedback, compresi i moduli condivisi con le Edge Function: calendario, struttura, conversione per Intervals.icu, zone e soglie, pipeline del feedback;
 - minuti di ogni settimana, livello proposto e riallineamento delle sedute;
 - scelta della qualità (metodologia, gara, ultime sedute) e «Ripianifica» solo i minuti o solo la qualità;
@@ -66,21 +66,21 @@ Playwright (`playwright.config.ts`, cartella `app/e2e/`) avvia Vite sulla porta 
 
 Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata al 10 ottobre 2026 con `page.clock`.
 
-798 test, ognuno su un progetto desktop e uno mobile (1596 in tutto al 1° gennaio 2027), in ventisette file:
+813 test, ognuno su un progetto desktop e uno mobile (1626 in tutto al 2 gennaio 2027), in ventisette file:
 - `plan.spec.ts`: che cosa fa il piano: una sostituta che non parte, minuti, qualità e fasi che arrivano a Claude e si salvano, sedute bloccate o cambiate dopo la richiesta, dati non letti; e nella seduta watt, passo, svolta a mano, RPE e attività scelte;
-- `navigation.spec.ts`: salvataggi non riusciti, uscite con modifiche da salvare, bozza di un nuovo atleta, messaggi e cursore dell'ingresso;
+- `navigation.spec.ts`: salvataggi non riusciti, uscite con modifiche da salvare, bozza di un nuovo atleta, messaggi e cursore dell'ingresso, indirizzi di prima;
 - `trust.spec.ts`: stati veri e lavoro che non si perde ([decisioni/0088](decisioni/0088-stati-veri-e-niente-lavoro-perso.md)): seduta cambiata dall'atleta durante l'invio, messaggio fermo mentre Claude riscrive, scelte di «Ripianifica» che si ritrovano, letture fallite;
 - `recovery.spec.ts`: ciò che succede quando qualcosa va storto a metà ([decisioni/0107](decisioni/0107-esci-da-un-dispositivo-e-correzioni.md)): risposte perse, pagine rimaste aperte, dati non riletti, finestre che restano;
 - `calendar-truth.spec.ts`: ciò che l'atleta aveva sul calendario ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)): sedute rimaste più avanti da decidere, attività corretta, «ricontrolla» alla conferma, un invio alla volta, chiave fuori dal file esportato;
 - `coherence.spec.ts`: doppio clic su «Genera la proposta», schema di carico non riconosciuto, generazione con modifiche non salvate, fuso non valido, sistema di zone nella Scheda, nell'editor e nelle Impostazioni;
 - `profile.spec.ts`: campi che non si vedono e che un salvataggio conserva, rilevazioni e gare in ordine di data;
-- `zones.spec.ts`: da 7 a 5 zone fino al primo invio, zone diverse da Intervals.icu, Anomalie che portano dove si sistema, modelli di zone e Sweet Spot nelle Impostazioni;
+- `zones.spec.ts`: da 7 a 5 zone fino al primo invio, zone diverse da Intervals.icu, riga «Da sistemare» che porta dove si sistema, modelli di zone e Sweet Spot nelle Impostazioni;
 - `feedback-ui.spec.ts`: testo che si salva da solo, non si salva o torna quello di Claude, «Rigenera» che non riesce, RPE mancanti, «Altri dati», aderenza settimana per settimana, «Riduci e invia» e «Riduci senza inviare»;
 - `squad.spec.ts`: la Squadra ([decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md)): ordine e filtro, «+2», feedback approvati uno dopo l'altro, pulsante che non esegue nulla, menu degli atleti, «Salva» nella testata, senza rete, nessun atleta, «Esci»;
 - `week.spec.ts`: Settimana, seduta, modifica e riepilogo ([decisioni/0092](decisioni/0092-settimana-seduta-e-riepilogo.md)): numero sul pulsante uguale alle righe, ordine d'invio, prima e dopo, «ricontrolla», tre errori di fila e «Riprova», scelte sulle sedute cambiate dall'atleta, − e +, modifica dei blocchi con salvataggio automatico e «Annulla», errori e uscita, settimana già vissuta, sedute segnate a mano, bozza eliminata, atleta senza chiave, rete lenta o ferma, seduta cambiata da un altro dispositivo, link a una seduta di un'altra settimana;
 - `path.spec.ts`: Feedback, Percorso e Storico ([decisioni/0093](decisioni/0093-feedback-percorso-storico.md)): «Approva e copia», correzione dopo l'approvazione, copia non riuscita, «Rigenera» con che cosa correggere e testo di prima, RPE e «Segna come svolta» dalla riga, frase della settimana ridotta, stati senza messaggio, gara e settimane del Percorso, grafico da tastiera, filtri nell'indirizzo, annullate e sostituite, stessi numeri in ogni pagina, messaggio approvato intanto da un altro dispositivo;
 - `planpage.spec.ts`: la pagina del piano ([decisioni/0094](decisioni/0094-il-piano-a-pagina-intera.md)): livello e celle fissate, sedute tenute, ordine di lettura, ritocchi salvati e ritrovati, scarto con il motivo, attesa altrove e dopo un ricaricamento, seduta bloccata intanto, uscita subito dopo la richiesta, attesa annullata, Claude che non risponde con la proposta di prima ancora lì, risposta incollata a mano, riepilogo e invio, invio bloccato, «Toglila», «indietro» dopo aver applicato, minuti scritti nella proposta, solo i minuti, solo la qualità, dati non letti;
-- `profilepage.spec.ts`: Scheda, nuovo atleta, Impostazioni e Anomalie ([decisioni/0095](decisioni/0095-scheda-e-impostazioni-da-leggere.md)): rilevazione nuova, errore che apre la sua parte, «Annulla» e «Rimetti», gare e obiettivo, sedute che non ci stanno più, metodologia per tutti e solo sua, link di prima, due «Salva» di fila, eliminazione, quattro passi, valori predefiniti, Impostazioni e zone non lette, «indietro» e uscite con un valore sbagliato;
+- `profilepage.spec.ts`: Scheda, nuovo atleta e Impostazioni ([decisioni/0095](decisioni/0095-scheda-e-impostazioni-da-leggere.md)): rilevazione nuova, errore che apre la sua parte, «Annulla» e «Rimetti», gare e obiettivo, sedute che non ci stanno più, metodologia per tutti e solo sua, link di prima, due «Salva» di fila, eliminazione, quattro passi, valori predefiniti, Impostazioni e zone non lette, «indietro» e uscite con un valore sbagliato;
 - `thresholds.spec.ts`: soglie, zone e rulli ([decisioni/0096](decisioni/0096-quale-valore-vale.md)): «Quale vale?» con una o più differenze, effetto prima di salvare e «Aggiorna anche Intervals.icu», invio delle sole sedute che partono o di tutte, rulli per tutti e per uno, avviso sui limiti cambiati, da 5 a 7 zone;
 - `absences.spec.ts`: assenze, limiti e rientro ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md));
 - `push.spec.ts`: notifiche da accendere, spegnere e provare, ciò che si legge quando non si può ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)), e un dispositivo che cambia persona. Il servizio del browser è finto: una notifica vera si prova solo con l'app pubblicata;
@@ -161,7 +161,7 @@ Una sola fonte: `app/package.json` › `version`. `vite.config.ts` la passa all'
 - il commit della build (`__APP_COMMIT__`: `GITHUB_SHA` in CI, `git rev-parse --short HEAD` in locale, con `-modificato` se ci sono modifiche non committate, `locale` senza git);
 - la data di build.
 
-`src/version.ts` le espone all'interfaccia (Impostazioni › Informazioni). La build scrive `dist/version.json` (`{ version, commit, builtAt }`). `supabase/functions/_shared/version.ts` ripete la versione per le Edge Function, e un test verifica che coincida.
+`src/version.ts` le espone all'interfaccia (Impostazioni › Versione). La build scrive `dist/version.json` (`{ version, commit, builtAt }`). `supabase/functions/_shared/version.ts` ripete la versione per le Edge Function, e un test verifica che coincida.
 
 ## Rilascio di una versione
 
@@ -170,7 +170,7 @@ Una sola fonte: `app/package.json` › `version`. `vite.config.ts` la passa all'
 | Sviluppo | Ogni commit con codice e documenti di stato; la voce va in `## [Unreleased]` del CHANGELOG, nella categoria giusta | invariata |
 | Preparazione (dopo la conferma del coach) | `Unreleased` diventa `## [X.Y.Z] — AAAA-MM-GG`; la versione si aggiorna in `app/package.json`, `package-lock.json` e `supabase/functions/_shared/version.ts`; si lascia `## [Unreleased]` vuoto in cima | incrementata, con SemVer come in [CHANGELOG.md](../CHANGELOG.md) |
 | Pubblicazione | Nell'ordine: migrazioni, Edge Function (con `_shared/version.ts`), merge su `main`, tag annotato `vX.Y.Z` e push del tag. Messaggio del tag: «PCoach X.Y.Z», una riga vuota e il riepilogo della versione dal CHANGELOG, senza link | — |
-| Verifica | Il workflow controlla `version.json`; in Impostazioni › Informazioni la versione del server coincide con quella dell'app | — |
+| Verifica | Il workflow controlla `version.json`; in Impostazioni › Versione la versione del server coincide con quella dell'app | — |
 
 La versione non si incrementa a ogni commit: solo alla preparazione di un rilascio.
 

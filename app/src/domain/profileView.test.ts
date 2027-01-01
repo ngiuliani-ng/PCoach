@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blankProfile } from "../constants";
-import { changedRows, partOfError, partOfSection, raceOfPart, setObjective, sportOfPart, sportsWithThreshold, thresholdCell } from "./profileView";
+import { changedRows, partOfError, partOfSection, raceOfPart, setObjective, sportOfPart, sportsWithThreshold, thresholdCell, withPart } from "./profileView";
 
 const TODAY = "2026-10-10";
 const profile = () => {
@@ -38,6 +38,8 @@ describe("la Scheda da leggere (ADR 0095)", () => {
     expect(partOfSection("sec-soglie", undefined, ["cycling"])).toBe("soglia-cycling");
     expect(partOfSection("sec-intervals", undefined, [])).toBe("intervals");
     expect(partOfSection("altro", undefined, [])).toBeNull();
+    expect(withPart({ sezione: "sec-soglie", disciplina: "cycling" })).toMatchObject({ parte: "soglia-cycling" });
+    expect(withPart({ parte: "giorni", sezione: "sec-note" })).toMatchObject({ parte: "giorni" });
     expect(["thresholds.cycling.2.date", "races.3.taper_weeks", "days.1.max_duration_minutes", "sessions", "disciplines.0.practicing_since", "method.deload_decrease_pct", "identity.email"].map(partOfError))
       .toEqual(["soglia-cycling", "gara-3", "giorni", "giorni", "discipline", "metodologia", "dati"]);
     expect([sportOfPart("soglia-running"), sportOfPart("soglia-strength"), raceOfPart("gara-12"), raceOfPart("gara-x")]).toEqual(["running", null, 12, null]);

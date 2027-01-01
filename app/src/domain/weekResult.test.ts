@@ -106,11 +106,12 @@ describe("esiti di una settimana (ADR 0093)", () => {
     expect(r.changed.map((x) => [x.id, x.word])).toEqual([["a", "senza attività"], ["via", "spostata a lun 12"], ["tolta", "tolta"], ["persa", "eliminata"]]);
   });
 
-  it("accanto alla parola i numeri, senza ripeterla", () => {
-    const note = (detail: string, rpe: number | null) => sessionNote({ detail, rpe });
-    expect(note("Più dura del previsto, RPE 6, 12 minuti oltre la Z2", 6)).toBe("RPE 6, 12 minuti oltre la Z2");
-    expect(note("4 ripetute su 5 in zona, media 251 W", 7)).toBe("4 ripetute su 5 in zona, media 251 W, RPE 7");
-    expect([note("RPE mancante", null), note("", 5), note("Segnata a mano", 5)]).toEqual(["", "RPE 5", "Segnata a mano, RPE 5"]);
+  it("accanto alla parola i numeri, senza ripeterla e senza l'RPE, che ha la sua colonna", () => {
+    const note = (detail: string) => sessionNote({ detail });
+    expect(note("Più dura del previsto, RPE 6, 12 minuti oltre la Z2")).toBe("12 minuti oltre la Z2");
+    expect(note("4 ripetute su 5 in zona, media 251 W")).toBe("4 ripetute su 5 in zona, media 251 W");
+    expect(note("RPE 7, 10 minuti in zona su 150: a battiti si guarda l'RPE")).toBe("10 minuti in zona su 150: a battiti si guarda l'RPE");
+    expect([note("RPE mancante"), note("RPE 6"), note("Segnata a mano")]).toEqual(["", "", "Segnata a mano"]);
   });
 
   it("senza sedute lette vale il feedback; una settimana in corso non conta le future", () => {

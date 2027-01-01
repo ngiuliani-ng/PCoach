@@ -18,7 +18,7 @@ import { useZoneChange } from "./composables/useZoneChange";
 import { saveSettings } from "./composables/useSettingsSave";
 import { fullName } from "./constants";
 
-export type AthleteTab = "panoramica" | "piano" | "feedback" | "profilo" | "anomalie";
+export type AthleteTab = "panoramica" | "piano" | "feedback" | "profilo";
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -37,7 +37,9 @@ export const router = createRouter({
     { path: "/tu", name: "own-data", component: SquadPage, meta: { own: true } },
     { path: "/impostazioni", name: "settings", component: SettingsPage },
     { path: "/atleta/nuovo", name: "new-athlete", component: AthleteEditor },
-    { path: "/atleta/:id/:tab(panoramica|piano|feedback|profilo|anomalie)?", name: "athlete", component: AthleteEditor },
+    // Le anomalie stanno in cima a ogni pagina (ADR 0109): un indirizzo salvato prima apre la Settimana.
+    { path: "/atleta/:id/anomalie", redirect: (to) => ({ name: "athlete", params: { id: to.params.id, tab: "piano" } }) },
+    { path: "/atleta/:id/:tab(panoramica|piano|feedback|profilo)?", name: "athlete", component: AthleteEditor },
     // Si apre anche senza essere entrati (App.vue): il codice vale una volta sola, e si consuma scegliendo la password (ADR 0101).
     { path: "/invito/:token", name: "invite", component: InvitePage },
     { path: "/:pathMatch(.*)*", redirect: "/" }

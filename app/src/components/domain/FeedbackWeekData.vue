@@ -15,7 +15,7 @@ const props = withDefaults(defineProps<{ input: FeedbackInput; part: "sports" | 
 interface Volume { planned_min: number; matched_min: number; extra_min: number; volume_ratio: number | null }
 interface Intensity { domains: string; bands?: ZoneBands; planned: number[] | null; observed: number[] | null; basis_min: number; reportable: boolean }
 interface Compare { week_mean: number; baseline_mean_28d: number | null; change_pct: number | null; week_days: number }
-interface Row { name: string; note?: string; value?: string; more?: string; lines?: string[]; wide?: boolean }
+interface Row { name: string; note?: string; value?: string; more?: string; lines?: string[] }
 
 const num = (v: number, digits = 0) => v.toLocaleString("it-IT", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
@@ -32,7 +32,7 @@ const shares = (s: number[] | null) => (s ? intensityText(s) : "—");
 const rows = computed<Row[]>(() => {
   const out: Row[] = [];
   const t = props.input.metrics?.trend, e = t?.endurance_minutes, said = trendText(t);
-  if (t && e && said) out.push({ name: "Rispetto alla settimana prima", note: said.reason, value: said.change ?? "non si confronta", more: [`${hoursText(e.current)} contro ${hoursText(e.previous)}`, said.expected].filter(Boolean).join(", "), wide: true });
+  if (t && e && said) out.push({ name: "Rispetto alla settimana prima", note: said.reason, value: said.change ?? "non si confronta", more: [`${hoursText(e.current)} contro ${hoursText(e.previous)}`, said.expected].filter(Boolean).join(", ") });
   const load = props.input.metrics?.load_status;
   if (load) out.push({ name: "Fitness", value: `${load.ctl_start !== null ? `da ${num(load.ctl_start, 1)} a ` : ""}${num(load.ctl_end, 1)}` });
   if (load && load.atl_end !== null) out.push({ name: "Fatica", value: num(load.atl_end, 1) });
@@ -70,7 +70,7 @@ const rows = computed<Row[]>(() => {
     </tbody>
   </table>
   <dl v-if="part === 'rest'" class="nx-data-rows">
-    <div v-for="r in rows" :key="r.name" :class="{ wide: r.wide || r.lines }">
+    <div v-for="r in rows" :key="r.name" :class="{ wide: r.lines }">
       <dt>{{ r.name }}<small v-if="r.note">{{ r.note }}</small></dt>
       <dd :class="{ plain: r.lines }"><template v-if="r.lines"><span v-for="l in r.lines" :key="l">{{ l }}</span></template><template v-else>{{ r.value }}<small v-if="r.more">{{ r.more }}</small></template></dd>
     </div>

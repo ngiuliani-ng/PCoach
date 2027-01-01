@@ -232,10 +232,10 @@ test("«Torna com'era» rimette la settimana ridotta com'era prima", async ({ pa
   await expect(page.getByRole("link", { name: /^Carico 1, ridotta/ })).toBeVisible();
   expect(mine()).not.toEqual(before);
   await page.getByRole("link", { name: /^Carico 1, ridotta/ }).click();
-  await page.getByRole("button", { name: "Piano", exact: true }).click();
   await page.getByRole("button", { name: "Torna com'era" }).click();
-  await dialog(page).getByRole("button", { name: "Rimetti senza inviare" }).click();
-  await expect(dialog(page)).toHaveCount(0);
+  const back = page.getByRole("region", { name: "Torna com'era" });
+  await back.getByRole("button", { name: "Rimetti senza inviare" }).click();
+  await expect(back).toHaveCount(0);
   expect(mine()).toEqual(before);
 });
 

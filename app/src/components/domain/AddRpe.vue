@@ -1,11 +1,10 @@
 <script setup lang="ts">
 // «Aggiungi RPE» (ADR 0086): per una seduta abbinata a un'attivita' senza fatica percepita. Il valore, chiesto
 // all'atleta, si salva sull'attivita' in Intervals.icu; se nel frattempo l'atleta ha messo il suo, resta quello.
-// Il dialogo sta nel body: dentro un contenitore con le container query sarebbe fermo al contenitore, non allo schermo.
 import { nextTick, ref } from "vue";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { showToast } from "../../composables/useToast";
-import MarkDoneDialog from "./MarkDoneDialog.vue";
+import EffortForm from "./EffortForm.vue";
 
 // `after` e' una funzione e non un evento: con l'RPE salvato chi contiene il pulsante lo toglie, e un componente
 // smontato non puo' piu' emettere.
@@ -32,8 +31,6 @@ async function save(rpe: number) {
 </script>
 
 <template>
-  <button ref="button" type="button" class="nx-link" :disabled="saving" :aria-label="`Aggiungi RPE a ${title}`" @click="asking = true">{{ saving ? "Salvo…" : "Aggiungi RPE" }}</button>
-  <Teleport to="body">
-    <MarkDoneDialog v-if="asking" :title="title" action="Aggiungi RPE" confirm-label="Salva su Intervals.icu" info="workout.rpe_add" @confirm="save" @cancel="asking = false" />
-  </Teleport>
+  <button v-show="!asking" ref="button" type="button" class="nx-link" :disabled="saving" :aria-label="`Aggiungi RPE a ${title}`" @click="asking = true">{{ saving ? "Salvo…" : "Aggiungi RPE" }}</button>
+  <EffortForm v-if="asking" :title="title" action="Aggiungi RPE" confirm-label="Salva su Intervals.icu" info="workout.rpe_add" @confirm="save" @cancel="asking = false" />
 </template>

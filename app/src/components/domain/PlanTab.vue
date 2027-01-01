@@ -19,7 +19,7 @@ import AbsenceFlow from "./AbsenceFlow.vue";
 import SendReviewDialog from "./SendReviewDialog.vue";
 import WeekPage from "./WeekPage.vue";
 import SessionEditor from "./SessionEditor.vue";
-import ReduceWeekDialog from "./ReduceWeekDialog.vue";
+import ReduceWeek from "./ReduceWeek.vue";
 import LoadError from "../ui/LoadError.vue";
 import PopMenu from "../ui/PopMenu.vue";
 
@@ -123,6 +123,13 @@ const weekMeta = computed(() => weekPlan.value?.weeks_meta.find((m) => m.week_st
 /** «Riduci la settimana» anche da qui, quando si puo' (ADR 0083). */
 const ahead = computed(() => weekAhead({ plans: store.plans, workouts: store.workouts, start: weekStart.value, today: today.value }));
 const canRestore = computed(() => ahead.value.state === "reduced" && ahead.value.editable.length > 0 && today.value <= ahead.value.end);
+/** «Riduci» e «Torna com'era» stanno nella pagina, al posto delle sedute (ADR 0109). Chiuse, il fuoco torna al comando. */
+const reducing = computed(() => (["riduci", "intera"].includes(dialogLayer.value.value ?? "") && store.isLoadedFor(athleteId.value) ? dialogLayer.value.value! : null));
+watch(reducing, async (now, was) => {
+  if (now || !was) return;
+  await nextTick();
+  document.querySelector<HTMLElement>(".nx-week-menu [data-reduce], .nx-week-menu .nx-button")?.focus({ preventScroll: true });
+});
 /** Si approva solo cio' che l'atleta puo' ancora fare. */
 const upcomingDrafts = computed(() => activeInWeek.value
   .filter((w) => w.status === "draft" && !w.needs_review && w.planned_date >= today.value && !Object.keys(validateWorkout(w)).length).map((w) => w.id));
@@ -135,10 +142,16 @@ async function approveWeek(ids: string[]) {
 <template>
   <PlanPage v-if="planKind" :key="planKind" :kind="planKind" :from="replanFrom" @close="dialogLayer.close()" @applied="onApplied" @go-profile="(section, sport) => emit('go-profile', section, sport)" />
   <template v-else>
-    <LoadError v-if="store.loadError" :text="store.loadError" :busy="store.loading" @retry="store.reload()" />
+    <!-- Prima degli errori: una rilettura non riuscita mentre si invia non la toglie. -->
+    <ReduceWeek v-if="reducing" :key="reducing" :athlete-id="athleteId" :start="weekStart" :undo="reducing === 'intera'" @close="dialogLayer.close()" />
+    <LoadError v-else-if="store.loadError" :text="store.loadError" :busy="store.loading" @retry="store.reload()" />
     <p v-else-if="!store.isLoadedFor(athleteId)" class="nx-empty" role="status">Carico le sedute…</p>
     <SessionEditor v-else-if="openId && editLayer.value.value" :key="openId" :workout-id="openId" @back="editLayer.close()" @send="openReview($event)" />
     <WeekPage v-else :week-start="weekStart" :meta="weekMeta" :plan="weekPlan?.name ?? null" :selected="openId" @show-week="showWeek" @open="workoutLayer.open($event)" @back="workoutLayer.close()" @edit="openEditor" @send="openReview($event)" @approve="approveWeek" @absence="openAbsence" @return="openReturn">
+      <template #reduce>
+        <button v-if="ahead.state === 'ok'" type="button" class="nx-link" data-reduce @click="dialogLayer.open('riduci')">Riduci la settimana</button>
+        <button v-if="canRestore" type="button" class="nx-link" data-reduce @click="dialogLayer.open('intera')">Torna com'era</button>
+      </template>
       <template #menu>
         <PopMenu trigger-class="nx-button">
           <template #trigger>Piano<ChevronDown :size="18" aria-hidden="true" /></template>
@@ -147,8 +160,6 @@ async function approveWeek(ids: string[]) {
             <button type="button" @click="openPlan('ripianifica')">Ripianifica da…</button>
           </template>
           <button v-else type="button" @click="openPlan('genera')">Genera il piano</button>
-          <button v-if="ahead.state === 'ok'" type="button" @click="dialogLayer.open('riduci')">Riduci la settimana</button>
-          <button v-if="canRestore" type="button" @click="dialogLayer.open('intera')">Torna com'era</button>
           <button v-if="hasKey && upcomingDrafts.length" type="button" @click="approveWeek(upcomingDrafts)">{{ upcomingDrafts.length === 1 ? "Approva la bozza senza inviare" : `Approva le ${upcomingDrafts.length} bozze senza inviare` }}</button>
           <button v-if="hasKey && inWeek.length" type="button" @click="openReview()">Controlla il calendario</button>
           <button v-if="hasAnything" type="button" @click="openHistory">Storico</button>
@@ -167,7 +178,6 @@ async function approveWeek(ids: string[]) {
     </WeekPage>
 
     <SendReviewDialog v-if="dialogLayer.value.value === 'sincronizza'" :athlete-id="athleteId" :from="weekStart" :to="weekEnd" :only="sendOnly" @close="dialogLayer.close()" />
-    <ReduceWeekDialog v-else-if="dialogLayer.value.value === 'riduci' || dialogLayer.value.value === 'intera'" :athlete-id="athleteId" :start="weekStart" :undo="dialogLayer.value.value === 'intera'" @close="dialogLayer.close()" />
     <AbsenceFlow :key="athleteId" :athlete-id="athleteId" />
   </template>
 </template>

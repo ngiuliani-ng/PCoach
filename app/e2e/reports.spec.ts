@@ -109,7 +109,7 @@ test.describe("l'atleta", () => {
     await send(page);
     await expect(page.getByText("4 di 7 fatte questa settimana")).toBeVisible();
     expect(byTitle(s, "VO2max 5 × 4'")).toMatchObject({ completed_by_athlete: true, completion_source: "manual", activity_minutes: 60, activity_rpe: 7 });
-    await page.getByRole("button", { name: /VO2max/ }).click();
+    await page.getByRole("button", { name: /^Bici/ }).click();
     await page.getByRole("button", { name: "Non l'ho fatta" }).click();
     await send(page);
     await expect(page.getByText("3 di 7 fatte questa settimana")).toBeVisible();

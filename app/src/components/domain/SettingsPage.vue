@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // Impostazioni (ADR 0095): a sinistra si legge com'e' impostato PCoach, a destra si cambia una parte
 // sola, aperta dall'indirizzo (?parte=). Un valore diverso da quello di partenza lo dice sotto, e si rimette.
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { ChevronLeft } from "../ui/icons";
+import { Check, ChevronLeft } from "../ui/icons";
 import { SUPPORTED_MODELS } from "@shared/claude/models.ts";
 import { DEFAULT_FEEDBACK_PARAMS, validateFeedbackParams, type FeedbackParams } from "@shared/feedback/params.ts";
 import { isValidTimeZone } from "@shared/feedback/period.ts";
-import { domainsText, intensityBands } from "@shared/workouts/intensity.ts";
+import { intensityBands } from "@shared/workouts/intensity.ts";
 import { DEFAULT_METHODOLOGY, METHODOLOGY_KEYS, validateMethodology, type Methodology } from "@shared/workouts/methodology.ts";
 import { boundsError, defaultZoneModels, presetsFor, sweetSpotError, ZONE_MODEL_INFO, ZONE_MODEL_KEYS, zoneModelsErrors, type ZoneModelKey } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
@@ -36,6 +36,7 @@ import InfoTip from "../ui/InfoTip.vue";
 import LoadError from "../ui/LoadError.vue";
 import PasswordField from "../ui/PasswordField.vue";
 import PasswordForm from "../ui/PasswordForm.vue";
+import PushExample from "../ui/PushExample.vue";
 import PushSwitch from "../ui/PushSwitch.vue";
 import MethodologyFields from "./MethodologyFields.vue";
 import PartGuide from "./PartGuide.vue";
@@ -50,11 +51,16 @@ const s = computed(() => settings.settings);
 const before = computed(() => JSON.parse(settings.baseline || "{}") as Partial<typeof settings.settings>);
 
 // ---------- Parti ----------
-const TITLES = { claude: "Claude", feedback: "Feedback", metodologia: "Metodologia", notifiche: "Notifiche", privacy: "Privacy", minuti: "Minuti e carico", conti: "Svolta o no", zone: "Zone e rulli", guida: "Come si fa un piano", versione: "Versione", password: "La tua password" } as const;
+const TITLES = { claude: "Claude", feedback: "Feedback", metodologia: "Metodologia", notifiche: "Notifiche", privacy: "Privacy", regole: "Regole dei calcoli", zone: "Zone e rulli", guida: "Come si fa un piano", versione: "Versione", password: "La tua password" } as const;
 type Part = keyof typeof TITLES;
-const SECTIONS: Record<string, Part> = { "imp-claude": "claude", "imp-feedback": "feedback", "imp-minuti": "minuti", "imp-classificazione": "conti", "imp-modelli": "zone", "imp-info": "versione", "imp-password": "password" };
+/** Le due pieghe di «Regole dei calcoli»: un indirizzo, o un errore, apre la sua. */
+type Rules = "minuti" | "conti";
+const isRules = (x: string | null | undefined): x is Rules => x === "minuti" || x === "conti";
+const SECTIONS: Record<string, Part | Rules> = { "imp-claude": "claude", "imp-feedback": "feedback", "imp-minuti": "minuti", "imp-classificazione": "conti", "imp-modelli": "zone", "imp-info": "versione", "imp-password": "password" };
 const layer = useQueryLayer("parte", ["sezione"]);
-const asked = computed<Part | null>(() => { const x = layer.value.value ?? SECTIONS[String(route.query.sezione)]; return x && x in TITLES ? (x as Part) : null; });
+const asked = computed<Part | null>(() => { const x = layer.value.value ?? SECTIONS[String(route.query.sezione)]; return isRules(x) ? "regole" : x && x in TITLES ? (x as Part) : null; });
+const rulesOpen = reactive({ minuti: false, conti: false });
+watch(() => [layer.value.value, String(route.query.sezione)], ([x, old]) => { const r = x ?? SECTIONS[old!]; if (isRules(r)) rulesOpen[r] = true; }, { immediate: true });
 /** Si leggono anche senza le Impostazioni. */
 const FREE = new Set<Part>(["guida", "versione", "notifiche", "password"]);
 /** Sul computer una parte e' sempre aperta: quella da correggere, altrimenti Claude. Scelta all'arrivo, poi sta ferma. */
@@ -63,8 +69,8 @@ const part = computed<Part | null>(() => { const x = asked.value ?? (phone.value
 const heading = ref<HTMLElement | null>(null);
 watch(part, async (now) => { if (!now || !asked.value) return; await nextTick(); if (phone.value) window.scrollTo({ top: 0 }); heading.value?.focus({ preventScroll: true }); });
 watch(part, async (now, was) => { if (now || !was || !phone.value) return; await nextTick(); document.querySelector<HTMLElement>(`.nx-week-list [data-part="${was}"]`)?.focus({ preventScroll: true }); });
-const open = (p: string) => { if (asked.value !== p) layer.open(p); };
-const GUIDE: Partial<Record<Part, GuideKey[]>> = { claude: ["impostazioni-claude"], feedback: ["impostazioni-feedback"], metodologia: ["profilo-metodologia"], minuti: ["impostazioni-minuti"], conti: ["impostazioni-classificazione"], zone: ["impostazioni-modelli"] };
+const open = (p: string) => { if (isRules(p)) rulesOpen[p] = true; if (asked.value !== p && layer.value.value !== p) layer.open(p); };
+const GUIDE: Partial<Record<Part, GuideKey[]>> = { claude: ["impostazioni-claude"], feedback: ["impostazioni-feedback"], metodologia: ["profilo-metodologia"], regole: ["impostazioni-classificazione", "impostazioni-minuti"], zone: ["impostazioni-modelli"] };
 
 // ---------- Che cosa e' diverso dai valori di partenza ----------
 const LOAD: { title: string; info: string; fields: [keyof LoadRules, string, string][] }[] = [
@@ -91,7 +97,7 @@ const custom = computed(() => ({
     + (s.value.zone_models.sweet_spot.min !== standardModels.sweet_spot.min || s.value.zone_models.sweet_spot.max !== standardModels.sweet_spot.max ? 1 : 0)
     + (s.value.zone_models.indoor_pct !== standardModels.indoor_pct ? 1 : 0)
 }));
-const values = (n: number, one = "valore cambiato", many = "valori cambiati") => (n ? `${n} ${n === 1 ? one : many}` : "predefiniti");
+const values = (n: number) => (n ? `${n} ${n === 1 ? "valore cambiato" : "valori cambiati"}` : "predefiniti");
 const FIELD = { claude: "plan_generation_prompt_template", metodologia: "methodology", minuti: "load_rules", conti: "feedback_params", zone: "zone_models" } as const;
 /** «Annulla» riporta a cio' che e' salvato: quello che si stava scrivendo andrebbe perso, e prima si chiede. */
 async function reset(p: keyof typeof custom.value) {
@@ -109,11 +115,15 @@ const errors = computed(() => ({ metodologia: validateMethodology(s.value.method
 const zoneValid = computed(() => isValidTimeZone(s.value.weekly_feedback_timezone));
 const ssError = computed(() => sweetSpotError(s.value.zone_models.sweet_spot));
 /** Nell'ordine dei controlli del salvataggio: la parte che si apre e' quella di cui parla il messaggio. */
-const wrongParts = computed<Part[]>(() => {
+const wrongParts = computed<(Part | Rules)[]>(() => {
   const any = (x: object) => Object.keys(x).length > 0;
-  return ([["conti", any(errors.value.conti)], ["minuti", any(errors.value.minuti)], ["metodologia", any(errors.value.metodologia)], ["zone", any(zoneModelsErrors(s.value.zone_models))], ["feedback", !zoneValid.value]] as [Part, boolean][]).filter(([, bad]) => bad).map(([p]) => p);
+  return ([["conti", any(errors.value.conti)], ["minuti", any(errors.value.minuti)], ["metodologia", any(errors.value.metodologia)], ["zone", any(zoneModelsErrors(s.value.zone_models))], ["feedback", !zoneValid.value]] as [Part | Rules, boolean][]).filter(([, bad]) => bad).map(([p]) => p);
 });
-watch(() => settings.loaded, (ok) => { if (ok) first.value = wrongParts.value[0] ?? "claude"; }, { immediate: true });
+watch(() => settings.loaded, (ok) => {
+  const wrong = ok ? wrongParts.value[0] : undefined;
+  if (isRules(wrong)) rulesOpen[wrong] = true;
+  if (ok) first.value = isRules(wrong) ? "regole" : wrong ?? "claude";
+}, { immediate: true });
 // Da qualunque «Salva», anche quello che chiede l'uscita dalla pagina: si apre la parte da correggere.
 watch(() => settings.rejectedAttempts, () => afterLeaving(async () => {
   const wrong = wrongParts.value[0];
@@ -201,8 +211,9 @@ const serverNote = computed(() => (!server.value || server.value === APP_VERSION
 const PUSH_WORD = { unknown: "", on: "accese", off: "spente", denied: "bloccate", install: "spente", none: "non disponibili" } as const;
 
 // ---------- Salva, annulla ----------
-// «Salva» c'e' sempre, spento quando non c'e' niente da salvare: dice anche che e' tutto salvato.
-useShellAction(computed(() => settings.loaded));
+// «Salva» c'e' dove c'e' qualcosa da scrivere, spento finche' non cambia niente: dice anche che e' tutto salvato.
+const savable = computed(() => settings.loaded && (settings.isDirty || (part.value === null ? !phone.value : !FREE.has(part.value))));
+useShellAction(savable);
 const discarded = ref<string | null>(null);
 watch(() => settings.isDirty, (d) => { if (d) discarded.value = null; });
 function discard() { const was = JSON.stringify(s.value); settings.settings = JSON.parse(settings.baseline); discarded.value = was; }
@@ -212,7 +223,7 @@ async function save() { const result = await saveSettings(); if (!result.cancell
 
 <template>
   <div class="form-wrap">
-    <template v-if="settings.loaded">
+    <template v-if="savable">
       <Teleport defer to="#shell-actions"><button type="button" class="nx-button solid" :disabled="!settings.isDirty" @click="save">Salva</button><button v-if="settings.isDirty" type="button" class="nx-button second" @click="discard">Annulla</button></Teleport>
     </template>
     <section class="nx-week nx-profile" :class="{ chosen: phone && part }">
@@ -223,7 +234,7 @@ async function save() { const result = await saveSettings(); if (!result.cancell
         <template v-else>
         <p v-if="discarded" class="nx-note" role="status">Modifiche annullate. <button type="button" class="nx-link" @click="restore">Rimetti</button></p>
         <h2 class="visually-hidden">Principali</h2>
-        <div class="nx-facts">
+        <div class="nx-facts wide">
           <FactRow name="Claude" part="claude" :open="part === 'claude'" :changed="changed('claude_api_key', 'claude_model', 'plan_generation_prompt_template')" @open="open"><b>{{ settings.hasClaudeKey ? "chiave salvata" : s.claude_api_key.trim() ? "chiave da salvare" : "manca la chiave" }}</b><span>{{ MODELS.find(([id]) => id === s.claude_model)?.[1] ?? s.claude_model }}</span><span class="nx-gray">preferenze {{ custom.claude ? "tue" : "predefinite" }}</span></FactRow>
           <FactRow name="Feedback" part="feedback" :open="part === 'feedback'" :changed="changed('weekly_feedback_time', 'weekly_feedback_timezone', 'weekly_feedback_prompt_template')" :wrong="wrongParts.includes('feedback')" @open="open"><b>lunedì alle {{ Number(s.weekly_feedback_time.slice(0, 2)) }}</b><span class="nx-gray">ora di {{ place }}</span></FactRow>
           <FactRow name="Metodologia" part="metodologia" :open="part === 'metodologia'" :changed="changed('methodology')" :wrong="wrongParts.includes('metodologia')" @open="open"><b>{{ INTENSITY_OPTIONS.find(([v]) => v === s.methodology.intensity_distribution_model)?.[1] }}</b><span class="nx-gray">ciclo {{ s.methodology.load_deload_pattern }}</span></FactRow>
@@ -231,14 +242,13 @@ async function save() { const result = await saveSettings(); if (!result.cancell
           <FactRow name="Privacy" part="privacy" :open="part === 'privacy'" :changed="changed('privacy_name', 'privacy_contact')" @open="open"><b v-if="s.privacy_name.trim() && s.privacy_contact.trim()">{{ s.privacy_name }}</b><span v-else class="nx-gray">da scrivere prima di invitare</span></FactRow>
         </div>
         <h2 class="nx-facts-title">Avanzate<InfoTip label="Le impostazioni avanzate" text="Cambiano i calcoli per tutti gli atleti. Di solito i valori predefiniti vanno bene." /></h2>
-        <div class="nx-facts">
-          <FactRow name="Minuti e carico" part="minuti" :open="part === 'minuti'" :changed="changed('load_rules')" :wrong="wrongParts.includes('minuti')" @open="open"><span :class="{ 'nx-gray': !custom.minuti }">{{ values(custom.minuti) }}</span></FactRow>
-          <FactRow name="Svolta o no" part="conti" :open="part === 'conti'" :changed="changed('feedback_params')" :wrong="wrongParts.includes('conti')" @open="open"><span :class="{ 'nx-gray': !custom.conti }">{{ values(custom.conti) }}</span></FactRow>
-          <FactRow name="Zone e rulli" part="zone" :open="part === 'zone'" :changed="changed('zone_models')" :wrong="wrongParts.includes('zone')" @open="open"><span :class="{ 'nx-gray': !custom.zone }">{{ values(custom.zone, "valore cambiato", "valori cambiati") }}</span></FactRow>
+        <div class="nx-facts wide">
+          <FactRow name="Regole dei calcoli" part="regole" :open="part === 'regole'" :changed="changed('load_rules', 'feedback_params')" :wrong="wrongParts.some(isRules)" @open="open"><span :class="{ 'nx-same': !(custom.minuti + custom.conti) }"><Check v-if="!(custom.minuti + custom.conti)" :size="17" aria-hidden="true" />{{ values(custom.minuti + custom.conti) }}</span></FactRow>
+          <FactRow name="Zone e rulli" part="zone" :open="part === 'zone'" :changed="changed('zone_models')" :wrong="wrongParts.includes('zone')" @open="open"><span :class="{ 'nx-same': !custom.zone }"><Check v-if="!custom.zone" :size="17" aria-hidden="true" />{{ values(custom.zone) }}</span></FactRow>
         </div>
         </template>
         <h2 class="nx-facts-title">PCoach</h2>
-        <div class="nx-facts">
+        <div class="nx-facts wide">
           <FactRow name="Come si fa un piano" part="guida" :open="part === 'guida'" @open="open"><span class="nx-gray">7 passi</span></FactRow>
           <FactRow name="Versione" part="versione" :open="part === 'versione'" @open="open"><span>{{ APP_VERSION }}</span></FactRow>
           <FactRow name="Password" part="password" :open="part === 'password'" @open="open"><span class="nx-gray">entri con {{ email }}</span></FactRow>
@@ -250,7 +260,8 @@ async function save() { const result = await saveSettings(); if (!result.cancell
         <template v-if="part">
           <button type="button" class="nx-back" @click="layer.close()"><ChevronLeft :size="20" aria-hidden="true" />Impostazioni</button>
           <p v-if="discarded && phone" class="nx-note" role="status">Modifiche annullate. <button type="button" class="nx-link" @click="restore">Rimetti</button></p>
-          <h2 ref="heading" class="nx-side-title" tabindex="-1">{{ TITLES[part] }}</h2>
+          <div class="nx-side-head"><h2 ref="heading" class="nx-side-title" tabindex="-1">{{ TITLES[part] }}</h2>
+            <PartGuide v-if="GUIDE[part]" :key="part" :guides="GUIDE[part]!" /></div>
           <div class="nx-part">
             <p v-if="part in custom && custom[part as keyof typeof custom] && part !== 'claude'" class="nx-command-row"><button type="button" class="nx-button" @click="reset(part as keyof typeof custom)">{{ part === "zone" ? "Rimetti i predefiniti di tutte le misure" : "Rimetti i predefiniti" }}</button></p>
 
@@ -281,8 +292,8 @@ async function save() { const result = await saveSettings(); if (!result.cancell
 
             <template v-else-if="part === 'notifiche'">
               <PushSwitch />
-              <section class="nx-set"><h3>Subito<InfoTip label="Che cosa arriva subito" text="Solo una seduta di oggi o domani che sul calendario dell'atleta non c'è, o è diversa." /></h3><p class="nx-push">Giulia: seduta di domani non partita</p></section>
-              <section class="nx-set"><h3>Alle 7, una sola<InfoTip label="Che cosa arriva alle 7" text="Feedback pronti, richieste degli atleti, piani che finiscono, chiavi non valide. Se non c'è niente non arriva. Il lunedì aspetta che i feedback siano pronti." /></h3><p class="nx-push">5 feedback da leggere</p></section>
+              <section class="nx-set"><h3>Subito<InfoTip label="Che cosa arriva subito" text="Solo una seduta di oggi o domani che sul calendario dell'atleta non c'è, o è diversa." /></h3><PushExample text="Giulia: seduta di domani non partita" when="adesso" /></section>
+              <section class="nx-set"><h3>Alle 7, una sola<InfoTip label="Che cosa arriva alle 7" text="Feedback pronti, richieste degli atleti, piani che finiscono, chiavi non valide. Se non c'è niente non arriva. Il lunedì aspetta che i feedback siano pronti." /></h3><PushExample text="5 feedback da leggere" when="7:00" /></section>
               <p class="nx-gray">Dalle 21 alle 7 non suona niente.</p>
             </template>
 
@@ -293,44 +304,53 @@ async function save() { const result = await saveSettings(); if (!result.cancell
               <details class="nx-fold"><summary>Che cosa legge l'atleta</summary><PrivacyText :name="s.privacy_name.trim() || '(il tuo nome)'" :contact="s.privacy_contact.trim() || '(il tuo contatto)'" /></details>
             </template>
 
-            <template v-else-if="part === 'minuti'">
-              <section v-for="g in LOAD" :key="g.title" class="nx-set">
-                <h3>{{ g.title }}<InfoTip :label="g.title" :text="g.info" /></h3>
-                <div class="nx-inline"><div v-for="[k, label, unit] in g.fields" :key="k" class="nx-number">
-                  <FormField :label="label" type="number" :unit="unit" :error="errors.minuti[k]" :model-value="s.load_rules[k]" @update:model-value="s.load_rules[k] = $event" />
-                  <p v-if="s.load_rules[k] !== DEFAULT_LOAD_RULES[k]" class="nx-standard">predefinito {{ DEFAULT_LOAD_RULES[k] }}</p>
-                </div></div>
-              </section>
-            </template>
-
-            <template v-else-if="part === 'conti'">
-              <div v-if="ruler"><p class="nx-gray">Una seduta prevista da un'ora</p>
-                <div class="nx-ruler" aria-hidden="true"><span v-for="(x, i) in ruler.parts" :key="i" :class="x.kind" :style="{ width: x.width }"><b v-if="x.text">{{ x.text }}</b></span><small v-for="x in ruler.marks" :key="x.left" :style="{ left: x.left }">{{ x.text }}</small></div>
-              </div>
-              <section v-for="g in COUNTS" :key="g.title" class="nx-set">
-                <h3>{{ g.title }}<InfoTip :label="g.title" :text="g.info" /></h3>
-                <div class="nx-inline"><div v-for="[k, label, unit] in g.fields" :key="k" class="nx-number">
-                  <FormField :label="label" type="number" :unit="unit" :error="errors.conti[k]" :model-value="s.feedback_params[k]" @update:model-value="s.feedback_params[k] = $event" />
-                  <p v-if="s.feedback_params[k] !== DEFAULT_FEEDBACK_PARAMS[k]" class="nx-standard">predefinito {{ DEFAULT_FEEDBACK_PARAMS[k] }}</p>
-                </div></div>
-              </section>
-              <details class="nx-fold" :open="dataOpen" @toggle="dataOpen = ($event.target as HTMLDetailsElement).open">
-                <summary>Quanti dati servono al feedback</summary>
-                <div><p class="nx-note">Con meno dati il feedback non parla di quell'argomento; di RPE e benessere ne basta uno. Con più sedute non valutabili del massimo non dà l'aderenza.</p>
-                  <div class="nx-inline"><div v-for="[k, label, unit] in DATA" :key="k" class="nx-number">
+            <template v-else-if="part === 'regole'">
+              <details class="nx-fold nx-rules" :open="rulesOpen.conti" @toggle="rulesOpen.conti = ($event.target as HTMLDetailsElement).open">
+                <summary>Svolta o no<small>{{ values(custom.conti) }}</small></summary>
+                <div class="nx-part">
+                <p v-if="custom.conti" class="nx-command-row"><button type="button" class="nx-button" @click="reset('conti')">Rimetti i predefiniti</button></p>
+                <div v-if="ruler"><p class="nx-gray">Una seduta prevista da un'ora</p>
+                  <div class="nx-ruler" aria-hidden="true"><span v-for="(x, i) in ruler.parts" :key="i" :class="x.kind" :style="{ width: x.width }"><b v-if="x.text">{{ x.text }}</b></span><small v-for="x in ruler.marks" :key="x.left" :style="{ left: x.left }">{{ x.text }}</small></div>
+                </div>
+                <section v-for="g in COUNTS" :key="g.title" class="nx-set">
+                  <h3>{{ g.title }}<InfoTip :label="g.title" :text="g.info" /></h3>
+                  <div class="nx-inline"><div v-for="[k, label, unit] in g.fields" :key="k" class="nx-number">
                     <FormField :label="label" type="number" :unit="unit" :error="errors.conti[k]" :model-value="s.feedback_params[k]" @update:model-value="s.feedback_params[k] = $event" />
                     <p v-if="s.feedback_params[k] !== DEFAULT_FEEDBACK_PARAMS[k]" class="nx-standard">predefinito {{ DEFAULT_FEEDBACK_PARAMS[k] }}</p>
                   </div></div>
+                </section>
+                <details class="nx-fold" :open="dataOpen" @toggle="dataOpen = ($event.target as HTMLDetailsElement).open">
+                  <summary>Quanti dati servono al feedback</summary>
+                  <div><p class="nx-note">Con meno dati il feedback non parla di quell'argomento; di RPE e benessere ne basta uno. Con più sedute non valutabili del massimo non dà l'aderenza.</p>
+                    <div class="nx-inline"><div v-for="[k, label, unit] in DATA" :key="k" class="nx-number">
+                      <FormField :label="label" type="number" :unit="unit" :error="errors.conti[k]" :model-value="s.feedback_params[k]" @update:model-value="s.feedback_params[k] = $event" />
+                      <p v-if="s.feedback_params[k] !== DEFAULT_FEEDBACK_PARAMS[k]" class="nx-standard">predefinito {{ DEFAULT_FEEDBACK_PARAMS[k] }}</p>
+                    </div></div>
+                  </div>
+                </details>
+                </div>
+              </details>
+              <details class="nx-fold nx-rules" :open="rulesOpen.minuti" @toggle="rulesOpen.minuti = ($event.target as HTMLDetailsElement).open">
+                <summary>Minuti e carico<small>{{ values(custom.minuti) }}</small></summary>
+                <div class="nx-part">
+                <p v-if="custom.minuti" class="nx-command-row"><button type="button" class="nx-button" @click="reset('minuti')">Rimetti i predefiniti</button></p>
+                <section v-for="g in LOAD" :key="g.title" class="nx-set">
+                  <h3>{{ g.title }}<InfoTip :label="g.title" :text="g.info" /></h3>
+                  <div class="nx-inline"><div v-for="[k, label, unit] in g.fields" :key="k" class="nx-number">
+                    <FormField :label="label" type="number" :unit="unit" :error="errors.minuti[k]" :model-value="s.load_rules[k]" @update:model-value="s.load_rules[k] = $event" />
+                    <p v-if="s.load_rules[k] !== DEFAULT_LOAD_RULES[k]" class="nx-standard">predefinito {{ DEFAULT_LOAD_RULES[k] }}</p>
+                  </div></div>
+                </section>
                 </div>
               </details>
             </template>
 
             <template v-else-if="part === 'zone'">
               <div class="nx-choices short" role="group" aria-label="Misura"><label v-for="[k, l] in MEASURES" :key="k"><input v-model="measure" type="radio" name="zone-misura" :value="k" /><span>{{ l }}</span></label></div>
-              <div v-if="ZONE_MODEL_INFO[measure].counts.length > 1" class="nx-choices short" role="group" aria-label="Quante zone"><label v-for="c in ZONE_MODEL_INFO[measure].counts" :key="c"><input v-model="count" type="radio" name="zone-quante" :value="c" /><span>{{ c }} zone</span></label></div>
-              <FormField :key="`${measure}-${n}`" label="Modello" type="select" :options="presets" :model-value="zoneModel.preset" @update:model-value="choosePreset($event)"><InfoTip label="I modelli" text="Dove finisce ogni zona, in percentuale della soglia: vale per tutti gli atleti e dà watt e passi delle sedute.
+              <div class="nx-set-head nx-model"><FormField :key="`${measure}-${n}`" label="Modello" type="select" :options="presets" :model-value="zoneModel.preset" @update:model-value="choosePreset($event)"><InfoTip label="I modelli" text="Dove finisce ogni zona, in percentuale della soglia: vale per tutti gli atleti e dà watt e passi delle sedute.
 Potenza: Coggan. FC: Friel o Coggan. Corsa: Friel. Nuoto: Intervals.icu. Quelli a 7 zone sono i predefiniti di Intervals.icu." /></FormField>
-              <div v-if="!zoneError"><p class="nx-gray">In {{ ZONE_MODEL_INFO[measure].unit }}</p><ZoneScale :bounds="zoneModel.bounds" :write="pct" :note="`Intensità: ${domainsText(intensityBands(s.zone_models, measure, n))}`" /></div>
+                <div v-if="ZONE_MODEL_INFO[measure].counts.length > 1" class="nx-choices short" role="group" aria-label="Quante zone"><label v-for="c in ZONE_MODEL_INFO[measure].counts" :key="c"><input v-model="count" type="radio" name="zone-quante" :value="c" /><span>{{ c }}<span class="visually-hidden"> zone</span></span></label></div></div>
+              <div v-if="!zoneError"><p class="nx-gray">In {{ ZONE_MODEL_INFO[measure].unit }}</p><ZoneScale :bounds="zoneModel.bounds" :write="pct" :bands="intensityBands(s.zone_models, measure, n)" :note="measure === 'cycling_power' ? `Sweet Spot ${s.zone_models.sweet_spot.min}–${s.zone_models.sweet_spot.max}` : null" /></div>
               <details class="nx-fold" :open="editBounds || !!zoneError" @toggle="editBounds = ($event.target as HTMLDetailsElement).open">
                 <summary>Cambia i limiti</summary>
                 <div><div class="nx-inline"><FormField v-for="(b, i) in zoneModel.bounds" :key="`${measure}-${n}-${i}`" :label="`Z${i + 1} fino a`" type="number" unit="%" :error="i === wrongBound ? zoneError! : undefined" :model-value="b" @update:model-value="setBound(i, $event)" /></div></div>
@@ -356,7 +376,6 @@ Potenza: Coggan. FC: Friel o Coggan. Corsa: Friel. Nuoto: Intervals.icu. Quelli 
               <li><span>Server<small v-if="serverNote">{{ serverNote }}</small></span><b>{{ server ?? (readingServer ? "leggo" : "non disponibile") }}</b></li>
             </ul>
           </div>
-          <PartGuide v-if="GUIDE[part]" :key="part" :guides="GUIDE[part]!" />
         </template>
       </div>
     </section>
