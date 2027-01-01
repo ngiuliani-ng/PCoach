@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.46.0] — 2027-01-01
+
+L'atleta vede in PCoach sedute, gara e messaggi; il coach cambia la sua password dalle Impostazioni.
+
 ### Aggiunto
 - Le pagine dell'atleta: Oggi, Settimana, Gara e Messaggi, sul telefono e sul computer. Vede le sedute inviate con watt e passi, quanto manca alla gara e che cosa si fa da qui ad allora, e i messaggi approvati; mai bozze, modifiche non inviate o note del coach — finora trovava le sedute solo su Intervals.icu, e il messaggio in chat — docs: backend, sicurezza, design-ui, modello-dati, architettura, limiti-roadmap, sviluppo-deploy, decisioni/0102.
 - Quando un atleta apre PCoach le sue attività nuove si rileggono, e la seduta risulta fatta anche per il coach — prima bisognava aspettare che il coach sincronizzasse la settimana — docs: backend, decisioni/0102.
