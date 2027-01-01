@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [2.2.1] — 2027-01-02
+
 Correzioni trovate ricontrollando ogni pagina nel tema scuro, sul tablet, su uno schermo grande e su un telefono stretto.
 
 ### Corretto
