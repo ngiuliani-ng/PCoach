@@ -6,6 +6,8 @@ import type { RouteLocationRaw } from "vue-router";
 import { addDaysISO, daysBetween, weekdayName, weekStartISO } from "@shared/workouts/calendar.ts";
 import { absenceOn, isAway, outOfCount, type Limit, type TimeOff } from "@shared/workouts/absences.ts";
 import type { Discipline } from "@shared/workouts/structure.ts";
+import { isOpen } from "@shared/access/reports.ts";
+import { type CoachReport, firstOpen, reportDetail, reportShort, reportTitle } from "./athleteReports";
 import { absenceToSend, type AbsenceRow, type FoundAbsence } from "@shared/workouts/absenceEvent.ts";
 import { daysSpan, returnToConfirm } from "./absenceChanges";
 import { neverHad, type SyncableWorkout } from "@shared/workouts/sync.ts";
@@ -36,7 +38,7 @@ export interface SquadLink {
 
 export interface SquadItem {
   key: string;
-  kind: "feedback" | "key" | "other";
+  kind: "feedback" | "key" | "report" | "other";
   /** Due o tre parole: la riga ne mostra una sola. */
   short: string;
   /** La frase intera, nell'elenco che si apre da «+2». */
@@ -94,6 +96,8 @@ export interface SquadInput extends TodoInput {
   off?: { absences: AbsenceRow[]; found: Record<string, FoundAbsence[]>; limits?: (Limit & { athlete_id: string })[] };
   /** Che cosa c'e' sui calendari per le gare delle schede, e le gare scritte dagli atleti (ADR 0099). */
   races?: { rows: RaceRow[]; found: Record<string, FoundRace[]> };
+  /** Segnalazioni degli atleti (ADR 0103). */
+  reports?: CoachReport[];
   /** Chi ha ritirato il consenso (ADR 0101). */
   withdrawn?: Set<string>;
   /** Adesso, in millisecondi: dice se una richiesta aspetta ancora. */
@@ -174,6 +178,12 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
     return { stopped: stops(using.filter((w) => toGo.has(w.id)).length), date: earliest(using.map((w) => w.planned_date)) };
   };
   const differ = (list: { text: string; using: TodoWorkout[] }[]) => { const c = cause(list); return { detail: withStopped(`${list.map((p) => p.text).join("; ")}.`, c.stopped), date: c.date }; };
+  for (const r of mine(input.reports ?? []).filter((x) => isOpen(x, today))) {
+    const session = firstOpen(r);
+    const to = page(a.id, "piano", { settimana: weekStartISO(session?.planned_date ?? (r.from_day < today ? today : r.from_day)), ...(session ? { seduta: session.id } : {}) });
+    add({ key: `report-${r.id}`, kind: "report", short: reportShort(r, today), text: reportTitle(r, today), detail: reportDetail(r) || undefined, verb: `Rispondi a ${firstNameOf(a)}`, date: r.from_day < today ? today : r.from_day, to }, true);
+  }
+
   const withStopped = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" ") || undefined;
 
   if (input.withdrawn?.has(a.id)) {
@@ -432,16 +442,18 @@ export interface SquadAction { text: string; to: RouteLocationRaw }
 const isUnread = (i: SquadItem) => i.kind === "feedback" && !i.broken;
 
 /**
- * Pulsante principale di Squadra: prima i feedback, che si leggono uno dopo l'altro; poi la prima cosa da sistemare, con
- * il nome. La chiave dipende dall'atleta: si propone solo se non c'è altro. null: niente da fare.
+ * Pulsante principale di Squadra: prima chi non riesce oggi o domani (ADR 0103), poi i feedback, che si leggono uno dopo
+ * l'altro; poi la prima cosa da sistemare, con il nome. La chiave dipende dall'atleta: si propone solo se non c'è altro. null: niente da fare.
  */
 export function squadAction(rows: SquadRow[]): SquadAction | null {
+  const asked = rows.flatMap((r) => r.items).find((i) => i.kind === "report" && i.rank === RANK.soon);
+  if (asked) return { text: asked.verb, to: asked.act };
   const unread = rows.flatMap((r) => r.items.filter(isUnread));
   if (unread.length) return { text: unread.length === 1 ? "Leggi il feedback" : `Leggi ${unread.length === 8 || unread.length === 11 ? "gli" : "i"} ${unread.length} feedback`, to: unread[0].act };
   const pick = (skipKey: boolean) => {
     for (const r of rows) {
       const i = r.items.find((x) => !x.waiting && (!skipKey || x.kind !== "key"));
-      if (i) return { text: `${callName(r, rows)}: ${lower(i.verb)}`, to: i.act };
+      if (i) return { text: i.kind === "report" ? i.verb : `${callName(r, rows)}: ${lower(i.verb)}`, to: i.act };
     }
     return null;
   };

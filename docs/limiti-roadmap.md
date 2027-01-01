@@ -105,14 +105,17 @@ Limiti noti ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)):
 ## Accesso degli atleti
 
 Limiti noti ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)):
-- **Che cosa fa l'atleta in PCoach**: legge sedute, gara, messaggi e i suoi dati ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md)). Dire come sta, che non riesce o com'è andata non c'è ancora.
-- **Senza rete**: l'atleta vede solo ciò che aveva già aperto senza chiudere l'app.
+- **Che cosa fa l'atleta in PCoach**: legge sedute, gara, messaggi e i suoi dati ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md)), e dice come sta, che non riesce e com'è andata ([decisioni/0103](decisioni/0103-l-atleta-risponde.md)). Non propone giorni o gare.
+- **Risposta del coach**: è ciò che cambia nelle sedute. Per scrivere due parole all'atleta serve la chat.
+- **Segnalazioni**: il coach le vede solo nella nuova interfaccia. Una segnalazione per più giorni copre le sedute che c'erano quando è stata scritta.
+- **«L'ho fatta» senza orologio**: il feedback la conta subito, il carico solo dopo che il coach la registra su Intervals.icu.
+- **Senza rete**: l'atleta vede solo ciò che aveva già aperto senza chiudere l'app. Ciò che scrive parte quando riapre PCoach con la rete, entro una settimana.
 - **Un'assenza di un giorno solo** non va sul calendario: l'atleta la legge se quel giorno non gli resta una seduta.
 - **Messaggio nuovo**: il numero accanto a «Messaggi» vale per dispositivo; il coach non sa se l'atleta l'ha letto.
 - **Informativa non controllata da un legale**: va fatta controllare prima di uscire dalla beta.
 - **Atleti mai invitati**: PCoach non sa se hanno dato il consenso. Il coach lo chiede fuori da PCoach.
 - **Consenso ritirato**: ciò che c'è già resta finché il coach non elimina la scheda, e le sedute già inviate restano sul calendario dell'atleta.
-- **Copia dei dati**: «Scarica i tuoi dati» contiene ciò che si legge in «I tuoi dati». Il resto si chiede al coach.
+- **Copia dei dati**: «Scarica i tuoi dati» contiene ciò che si legge in «I tuoi dati». Il resto, comprese le risposte e le segnalazioni, si chiede al coach.
 - **Tentativi di accesso**: li limita solo Supabase.
 - **Ciò che scrive il coach**: una nota, o il motivo di un piano, va a Claude com'è. Se ci scrive una malattia, Claude la legge.
 - **Interfaccia di prima**: inviti e privacy si gestiscono solo dalla nuova; il consenso ritirato vale in tutte e due.

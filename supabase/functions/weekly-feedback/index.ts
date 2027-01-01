@@ -11,7 +11,7 @@ import {
   approveReview, type Deps, finishRegeneration, type FeedbackSettings, type FeedbackStore, type LlmPort, MAX_ATTEMPTS, type IntervalsPort,
   type Profile, type Result, type ReviewRow, type ReviewStatus, runScheduled
 } from "../_shared/feedback/pipeline.ts";
-import { type Completion, completionColumns, type Correction, NO_COMPLETION } from "../_shared/feedback/completion.ts";
+import { type Completion, completionColumns, type Correction, NO_COMPLETION, STILL_OPEN } from "../_shared/feedback/completion.ts";
 import { AROUND_DAYS, readAssigned, SENT_COLUMNS, type SentRow, sentRows, VERSION_COLUMNS, VERSION_EVENTS, type VersionEvent } from "../_shared/feedback/assigned.ts";
 import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawStream, RawWellness } from "../_shared/feedback/types.ts";
 import { type Absent, type AbsentSession, NOT_ABSENT } from "../_shared/feedback/absent.ts";
@@ -35,7 +35,7 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 const REVIEW_COLUMNS = "id, athlete_id, period_start, period_end, revision, status, skip_reason, attempts, error, input, output, output_text, coach_text, approved_at, locked_until, created_at";
-const WORKOUT_COLUMNS = "id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, completed_activity_id, completion_source, activity_choice, absence_id, workout_sync(" + SENT_COLUMNS + ")";
+const WORKOUT_COLUMNS = "id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, completed_activity_id, completion_source, completed_by_athlete, activity_minutes, activity_rpe, athlete_rpe, activity_choice, absence_id, workout_sync(" + SENT_COLUMNS + ")";
 
 // ---------- Database ----------
 class SupabaseStore implements FeedbackStore {
@@ -143,7 +143,17 @@ class SupabaseStore implements FeedbackStore {
       return res.error ? null : (res.data ?? []) as unknown as VersionEvent[];
     }, period, today);
     if (!assigned) throw new Error("Lettura delle versioni delle sedute non riuscita.");
-    return assigned;
+    const told = await this.toldOf(athleteId, period);
+    return assigned.map((w) => (told.has(w.id) ? { ...w, told: true } : w));
+  }
+
+  /** Le sedute di cui l'atleta aveva avvisato (ADR 0103). Motivo e parole non si leggono nemmeno; se non si sa, non si dice. */
+  private async toldOf(athleteId: string, period: Period): Promise<Set<string>> {
+    const [reports, said] = await Promise.all([
+      this.db.from("athlete_reports").select("workout_ids").eq("athlete_id", athleteId).neq("state", "withdrawn").lte("from_day", period.end).gte("to_day", period.start),
+      this.db.from("session_reports").select("workout_id").eq("athlete_id", athleteId).eq("said", "not_done")
+    ]);
+    return new Set([...((reports.data ?? []) as { workout_ids: string[] }[]).flatMap((r) => r.workout_ids), ...((said.data ?? []) as { workout_id: string }[]).map((s) => s.workout_id)]);
   }
 
   async absent(athleteId: string, from: string, to: string): Promise<Absent> {
@@ -190,7 +200,7 @@ class SupabaseStore implements FeedbackStore {
   }
 
   async markCompleted(c: Completion): Promise<void> {
-    const { error } = await this.db.from("workouts").update(completionColumns(c)).eq("id", c.workout_id).is("completed_at", null);
+    const { error } = await this.db.from("workouts").update(completionColumns(c)).eq("id", c.workout_id).or(STILL_OPEN);
     if (error) console.error("seduta svolta non scritta", error.code ?? "");
   }
 

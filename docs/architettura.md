@@ -6,7 +6,7 @@
 
 PCoach è uno strumento di lavoro per un singolo coach (allenatore) che segue più atleti. Permette di tenere una scheda per ciascun atleta (identità, discipline praticate, soglie, stato di allenamento, obiettivi, vincoli, note), di generare le sedute con l'assistenza di Claude, di rivederle, approvarle e ripianificarle senza perdere lo storico, di inviarle al calendario Intervals.icu dell'atleta, di sincronizzare i carichi di allenamento da Intervals.icu e di ricevere un confronto automatico tra piano e reale ogni settimana.
 
-Applicazione con un solo coach, in beta, con un link non condiviso pubblicamente. Un atleta può entrare solo se il coach lo invita, e vede solo ciò che il coach gli ha mandato e i suoi dati ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md), [decisioni/0102](decisioni/0102-pagine-dell-atleta.md)). Non è un prodotto multi-tenant.
+Applicazione con un solo coach, in beta, con un link non condiviso pubblicamente. Un atleta può entrare solo se il coach lo invita, e vede solo ciò che il coach gli ha mandato e i suoi dati, e può dire come sta, che non riesce o com'è andata ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md), [0102](decisioni/0102-pagine-dell-atleta.md), [0103](decisioni/0103-l-atleta-risponde.md)). Non è un prodotto multi-tenant.
 
 **Cosa NON è**:
 - Non è una piattaforma multi-coach o multi-organizzazione: c'è un solo utente coach, e gli atleti non vedono nulla degli altri.
@@ -65,7 +65,7 @@ supabase/
   functions/weekly-feedback/  Edge Function del feedback settimanale: schedulata e azioni del coach
   functions/athlete-checks/   Edge Function: controllo degli atleti su Intervals.icu, ogni 30 minuti
   functions/athlete-access/   Edge Function: inviti, password e consenso degli atleti
-  functions/athlete-app/      Edge Function: ciò che un atleta vede di sedute, gare e messaggi
+  functions/athlete-app/      Edge Function: ciò che un atleta vede di sedute, gare e messaggi, e ciò che dice al coach
   functions/notify/           Edge Function: notifiche sui dispositivi del coach, ogni 30 minuti
   functions/_shared/version.ts  Versione delle Edge Function, la stessa dell'app (ADR 0036)
   functions/_shared/workouts/ Moduli puri condivisi con l'app (alias @shared): calendario, settimana di un piano, struttura della seduta, conversione per Intervals.icu, soglie e zone con le loro differenze da Intervals.icu, classificazione della sincronizzazione
@@ -104,6 +104,7 @@ supabase/
   migrations/0029_notifiche_e_gare.sql  chiavi, dispositivi e cose già dette delle notifiche, race_events, orologio e gare trovate in athlete_checks
   migrations/0030_accesso_atleti.sql  athlete_access e athlete_consents, my_role e my_profile, nome e contatto dell'informativa
   migrations/0031_pagine_atleta.sql   athlete_access.activities_read_at
+  migrations/0032_segnalazioni.sql    athlete_moods, athlete_reports, session_reports; workouts.completed_by_athlete e athlete_rpe; athlete_absences.days_at
   config.toml                 Impostazioni delle Edge Function lette dal CLI
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```

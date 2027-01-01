@@ -70,7 +70,7 @@ Le sedute vivono in tabelle Postgres proprie, separate dalla scheda (definizione
   - Una seduta approvata e poi modificata resta approvata.
   - Approvare non invia nulla a Intervals.icu.
 - **Esecuzione** (derivata, non salvata come stato):
-  - svolta se `completed_at` è valorizzato: da un'attività Intervals.icu abbinata con certezza (`completion_source: intervals`), oppure a mano (`manual`). Per le prime si salvano anche `completion_outcome` (`completed`, `over`, `partial`, `short`: gli ultimi due si mostrano come «Svolta in parte»), `completion_ratio` (svolto/prescritto) e i dati dell'attività `activity_minutes`, `activity_meters`, `activity_load`, `activity_rpe`. Per le sedute segnate a mano si salvano `activity_rpe`, obbligatorio alla conferma, e `completed_activity_id`, l'id dell'attività che PCoach crea su Intervals.icu perché il carico la conti; è nullo finché la registrazione non riesce ([decisioni/0054](decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md)). Se il coach sceglie le attività della seduta, `activity_choice` contiene `{included, excluded}`, elenchi di id di Intervals.icu: con `included` non vuoto la seduta è fatta di quelle, `completed_activity_id` è la più lunga, minuti, metri e carico sono la somma e l'RPE è quello della più lunga; con `included` vuoto l'abbinamento resta automatico ma non usa quelle in `excluded`; null è l'abbinamento automatico ([decisioni/0066](decisioni/0066-attivita-della-seduta-scelte-dal-coach.md)). Queste colonne non fanno parte del contenuto: non cambiano la revisione. L'abbinamento viene registrato all'apertura della scheda (ultimi 14 giorni), dall'anteprima di «Sincronizza settimana» e dall'analisi del feedback, con la regola in `_shared/feedback/completion.ts`;
+  - svolta se `completed_at` è valorizzato: da un'attività Intervals.icu abbinata con certezza (`completion_source: intervals`), oppure a mano (`manual`). Per le prime si salvano anche `completion_outcome` (`completed`, `over`, `partial`, `short`: gli ultimi due si mostrano come «Svolta in parte»), `completion_ratio` (svolto/prescritto) e i dati dell'attività `activity_minutes`, `activity_meters`, `activity_load`, `activity_rpe`. Per le sedute segnate a mano si salvano `activity_rpe`, obbligatorio alla conferma, e `completed_activity_id`, l'id dell'attività che PCoach crea su Intervals.icu perché il carico la conti; è nullo finché la registrazione non riesce ([decisioni/0054](decisioni/0054-sedute-manuali-su-intervals-e-rpe-obbligatorio.md)). `completed_by_athlete` dice che l'ha segnata l'atleta, con i suoi `activity_minutes` e `activity_rpe` e, in `completed_at`, le 12 del giorno che aveva sul calendario: finché il coach non la registra, un'attività abbinata con certezza prende il suo posto. `athlete_rpe` è lo sforzo scritto dall'atleta, e vale quando Intervals.icu non ne ha uno ([decisioni/0103](decisioni/0103-l-atleta-risponde.md)). Se il coach sceglie le attività della seduta, `activity_choice` contiene `{included, excluded}`, elenchi di id di Intervals.icu: con `included` non vuoto la seduta è fatta di quelle, `completed_activity_id` è la più lunga, minuti, metri e carico sono la somma e l'RPE è quello della più lunga; con `included` vuoto l'abbinamento resta automatico ma non usa quelle in `excluded`; null è l'abbinamento automatico ([decisioni/0066](decisioni/0066-attivita-della-seduta-scelte-dal-coach.md)). Queste colonne non fanno parte del contenuto: non cambiano la revisione. L'abbinamento viene registrato all'apertura della scheda (ultimi 14 giorni), dall'anteprima di «Sincronizza settimana» e dall'analisi del feedback, con la regola in `_shared/feedback/completion.ts`;
   - non registrata se la data è passata senza esecuzione: PCoach sa solo che non c'è un'attività abbinata, non che l'allenamento non sia stato fatto;
   - mai inviata se la data è passata senza esecuzione e quel giorno l'atleta non l'aveva sul calendario (`neverHad` in `_shared/workouts/sync.ts`): non conta fra le sedute da fare. Vale solo con la chiave Intervals.icu ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md));
   - altrimenti in programma.
@@ -120,6 +120,7 @@ Migrazione `0028`, decisione in [decisioni/0097](decisioni/0097-assenze-limiti-r
 |---|---|
 | `start_date`, `end_date` | Primo e ultimo giorno, compresi. Non ce ne sono due uguali per lo stesso atleta. |
 | `max_minutes` | Minuti al giorno, da 10 a 600; null: non si allena. |
+| `days_at` | Quando il coach ha deciso giorni e minuti: un invio, o il rientro confermato, non lo cambiano. Dice se un'assenza risponde a una segnalazione. |
 | `kind` | `away` (ferie o impegno), `illness`, `injury`. Serve solo al rientro e si cancella 90 giorni dopo la fine: da lì è null. |
 | `return_checked_at` | Il coach ha confermato il rientro. Cambiando la fine si azzera. |
 | `remote_event_id`, `remote_hash`, `sync_state`, `last_error` | L'evento su Intervals.icu, i giorni e i minuti dell'ultimo invio e l'esito. Con `error` e senza evento non si sa se è nato: `remote_hash` ha i giorni in cui cercarlo. |
@@ -164,6 +165,28 @@ A che punto è l'ingresso lo dice `accessState` in `_shared/access/invite.ts`, u
 **`athlete_consents`**: ogni sì e ogni ritiro, con `kind` (`given`, `withdrawn`), `version` e `at`.
 
 In `app_settings`, `privacy_name` e `privacy_contact`: chi tratta i dati e come scrivergli.
+
+<a id="che-cosa-dice-l-atleta"></a>
+## Che cosa dice l'atleta
+
+Migrazione `0032`, decisione in [decisioni/0103](decisioni/0103-l-atleta-risponde.md). Le scrive solo `athlete-app`; si cancellano con l'atleta.
+
+**`athlete_moods`**: `athlete_id`, `day`, `mood` (`good`, `so_so`, `bad`). Nessuna riga: non ha risposto. Si cancella dopo 90 giorni.
+
+**`athlete_reports`**: una segnalazione.
+
+| Campo | Significato |
+|---|---|
+| `reason` | `cannot` (non riesce), `low_energy`, `ill`, `pain`. Null 90 giorni dopo la fine. |
+| `from_day`, `to_day`, `discipline` | I giorni, al massimo 60 avanti, e uno sport solo; null: tutti. |
+| `workout_ids`, `before` | Le sedute di quei giorni quando l'ha scritta, e com'erano per l'atleta. |
+| `can_train`, `words`, `from_mood` | Se riesce ad allenarsi; fino a 200 caratteri, null dopo 90 giorni; nata da «Male». |
+| `state` | `open`, `answered`, `withdrawn`. |
+| `answer`, `answered_at`, `seen_at` | La risposta: `absent`, oppure una voce per seduta (`moved`, `shorter`, `changed`, `removed`, `kept`). Con la segnalazione ancora `open` sono le voci già decise. `seen_at`: l'atleta l'ha letta. |
+
+Quando conta ancora lo dicono `isOpen` e `isSoon` in `_shared/access/reports.ts`, una sola regola per app e server.
+
+**`session_reports`**: com'è andata una seduta: `said` (`done`, `not_done`), `minutes` (solo senza orologio), `rpe`, `words` (null dopo 90 giorni).
 
 ## Controlli su Intervals.icu
 

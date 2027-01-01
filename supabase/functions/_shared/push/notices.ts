@@ -1,5 +1,6 @@
 // Che cosa dire al coach, e quando (ADR 0098). Subito solo cio' che riguarda oggi o domani; il resto in un riepilogo al
 // giorno, alle 7, e solo se c'e' qualcosa di nuovo: cio' che succede dopo aspetta il giorno dopo. Dalle 21 alle 7 niente. Modulo puro: legge e invia la funzione notify.
+import { isSoon, type Report } from "../access/reports.ts";
 import { addDaysISO, daysBetween, weekStartISO } from "../workouts/calendar.ts";
 
 export const QUIET_FROM = 21;
@@ -48,6 +49,8 @@ export interface NoticeFacts {
   feedbackHour: number | null;
   names: Record<string, string>;
   unsent: { athlete_id: string; date: string; missing: boolean }[];
+  /** Segnalazioni aperte degli atleti (ADR 0103). Il motivo qui non serve: sul telefono bloccato non si legge mai. */
+  reports?: (Report & { athlete_id: string })[];
   /** Feedback dell'ultima settimana conclusa. `working`: PCoach ci sta ancora lavorando. */
   reviews: { id: string; athlete_id: string; state: "ready" | "failed" | "working" | "other" }[];
   /** Ultimo giorno del piano in corso di ogni atleta. */
@@ -83,6 +86,16 @@ export function buildNotices(f: NoticeFacts): { notices: Notice[]; forget: strin
       keys: [key], tag: key, url: `#/atleta/${encodeURIComponent(u.athlete_id)}/piano?settimana=${weekStartISO(u.date)}`,
       title: u.missing ? `${name(u.athlete_id)}: seduta di ${when} non partita` : `${name(u.athlete_id)}: calendario di ${when} da aggiornare`, body: ""
     });
+  }
+
+  // Una per atleta e giorno, anche con piu' segnalazioni; una nuova suona di nuovo.
+  const asked = new Map<string, { athlete_id: string; date: string; keys: string[] }>();
+  for (const r of (f.reports ?? []).filter((x) => isSoon(x, f.today) && isNew(`report:${x.id}`))) {
+    const date = r.from_day < f.today ? f.today : r.from_day, at = `report:${r.athlete_id}:${date}`;
+    asked.set(at, { athlete_id: r.athlete_id, date, keys: [...(asked.get(at)?.keys ?? []), `report:${r.id}`] });
+  }
+  for (const [tag, r] of [...asked].sort((a, b) => a[1].date.localeCompare(b[1].date))) {
+    notices.push({ keys: r.keys, tag, url: `#/atleta/${encodeURIComponent(r.athlete_id)}/piano?settimana=${weekStartISO(r.date)}`, title: `${name(r.athlete_id)}: segnalazione per ${r.date === f.today ? "oggi" : "domani"}`, body: "" });
   }
 
   // Il riepilogo, uno al giorno.

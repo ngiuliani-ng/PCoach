@@ -34,6 +34,9 @@ const props = defineProps<{
   /** L'assenza o il limite da cambiare. */
   rowId?: string | null;
   start?: string | null;
+  /** Da una segnalazione dell'atleta: l'ultimo giorno e il tipo (ADR 0103). */
+  end?: string | null;
+  kind?: AbsenceKind | null;
   /** Scritta dall'atleta sul suo calendario. */
   found?: FoundAbsence | null;
 }>();
@@ -50,9 +53,9 @@ const exists = !!(old ?? oldLimit);
 const first = props.found ?? old ?? oldLimit;
 const sports = (athletes.athletes[props.athleteId]?.disciplines ?? []).map((d) => d.sport as Discipline);
 const form = reactive({
-  kind: (old ?? props.found)?.kind ?? ("away" as AbsenceKind),
+  kind: (old ?? props.found)?.kind ?? props.kind ?? ("away" as AbsenceKind),
   // Un limite chiede sempre fino a quando: la data la sceglie il coach.
-  start: first?.start_date ?? props.start ?? today.value, end: first?.end_date ?? (props.limit ? "" : props.start ?? today.value),
+  start: first?.start_date ?? props.start ?? today.value, end: first?.end_date ?? (props.limit ? "" : props.end ?? props.start ?? today.value),
   train: old?.max_minutes ? "some" : "no", minutes: (old?.max_minutes ?? 45) as unknown,
   sports: oldLimit?.disciplines ?? (sports.length === 1 ? [...sports] : ([] as Discipline[])), part: !oldLimit || oldLimit.avoid ? "part" : "all", avoid: oldLimit?.avoid ?? ""
 });

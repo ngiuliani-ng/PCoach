@@ -22,6 +22,7 @@ export interface LiveWorkout extends Pick<WorkoutContent, "discipline" | "struct
   planned_date: string;
   completed_at: string | null;
   completion_source?: string | null;
+  completed_by_athlete?: boolean;
   completion_outcome?: string | null;
   completed_activity_id?: string | null;
   activity_minutes?: number | null;
@@ -194,12 +195,12 @@ function fromLive(w: LiveWorkout, s: SessionResult | null, o: WeekResultInput): 
   const changed = !!s && (now === "done" || now === "partial" ? serverWouldSee(w, o.period) : true);
   if (now !== "done") return { ...base, group: now, word: OUTCOME_WORDS[now]!, detail: "", minutes, rpe, noRpe: false, changed };
   const over = w.completion_outcome === "over";
-  // Segnata a mano: l'RPE l'ha messo il coach e i minuti sono quelli previsti. Non c'e' altro da giudicare.
+  // Segnata a mano: RPE e minuti li ha scritti il coach o l'atleta. Non c'e' altro da giudicare.
   const easy = w.completion_source !== "manual" && w.discipline !== "strength" && isEasy(w);
   const v = easy ? judgeSession({ outcome: "completed", discipline: w.discipline, easy: true, activity_ids: [] } as unknown as SessionResult, rpe, o.params) : null;
   // Una seduta di qualita' svolta dopo il feedback: le ripetute le legge solo il server.
   const unread = !!s && changed && !easy && w.discipline !== "strength" && w.completion_source !== "manual";
-  return { ...base, group: now, word: doneWord(v, over) || (unread ? "senza giudizio" : ""), detail: v?.text ?? (w.completion_source === "manual" ? "Segnata a mano" : ""), minutes, rpe, noRpe: v?.kind === "no_rpe", changed };
+  return { ...base, group: now, word: doneWord(v, over) || (unread ? "senza giudizio" : ""), detail: v?.text ?? (w.completion_source === "manual" ? (w.completed_by_athlete ? "L'ha segnata l'atleta" : "Segnata a mano") : ""), minutes, rpe, noRpe: v?.kind === "no_rpe", changed };
 }
 
 const EXTRA = new Set(["extra", "out_of_plan", "other"]);

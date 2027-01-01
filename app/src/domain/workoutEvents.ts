@@ -20,9 +20,10 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 export function eventLabel(e: EventText): string {
-  // La nota di «completed» e' l'origine: intervals o manual.
+  // La nota di «completed» e' l'origine: intervals, manual o athlete.
   if (e.type === "completed" && e.note === "intervals") return "Svolta su Intervals.icu";
   if (e.type === "completed" && e.note === "manual") return "Segnata come svolta a mano";
+  if (e.type === "completed" && e.note === "athlete") return "L'ha segnata svolta l'atleta";
   if (e.type === "activities_chosen" && e.after?.activity_ids?.length === 1) return "Attività scelta dal coach";
   return EVENT_LABELS[e.type] || e.type;
 }

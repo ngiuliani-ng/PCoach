@@ -8,7 +8,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from "vue-router";
 import type { Discipline, WorkoutContent, ZoneTarget } from "@shared/workouts/structure.ts";
 import { DISCIPLINES, allowsSweetSpot, contentOf, defaultTargetMetric, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
-import { manualLoad } from "@shared/workouts/manualActivity.ts";
+import { manualLoad, manualMinutes } from "@shared/workouts/manualActivity.ts";
 import { intervalsDescription } from "@shared/workouts/intervals.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
@@ -150,7 +150,7 @@ const doneBar = computed(() => {
 // Seduta segnata a mano e registrata su Intervals.icu (ADR 0054): il carico stimato e' quello inviato.
 const hasIcuKey = computed(() => !!athletes.athletes[original.value.athlete_id]?.integrations?.intervals_icu_api_key?.trim());
 const manualDone = computed(() => original.value.completion_source === "manual" && !!original.value.completed_at);
-const manualLoadValue = computed(() => (original.value.activity_rpe != null ? manualLoad(totals.value.seconds / 60, original.value.activity_rpe) : null));
+const manualLoadValue = computed(() => (original.value.activity_rpe != null ? manualLoad(manualMinutes(original.value, pace.value), original.value.activity_rpe) : null));
 const doneDialog = ref<"mark" | "register" | null>(null);
 const registering = ref(false);
 // Attivita' della seduta scelte dal coach (ADR 0066): non per le sedute segnate a mano, che hanno
@@ -431,7 +431,7 @@ const exec = computed(() => execState(original.value, todayISO(), store.neverSen
               </template>
               <template v-else-if="exec === 'done'">
                 <p class="drawer-done">
-                  Segnata come svolta a mano<template v-if="original.activity_rpe != null">, RPE {{ original.activity_rpe }}</template>.
+                  {{ original.completed_by_athlete ? "L'ha segnata svolta l'atleta" : "Segnata come svolta a mano" }}<template v-if="original.activity_rpe != null">, RPE {{ original.activity_rpe }}</template>.
                   <button type="button" class="link-btn" :disabled="registering" @click="onUndone">Segna come non svolta</button>
                 </p>
                 <p v-if="manualDone && original.completed_activity_id" class="drawer-done">

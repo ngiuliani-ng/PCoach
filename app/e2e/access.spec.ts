@@ -1,5 +1,6 @@
 // Accesso degli atleti (ADR 0101): il coach copia un collegamento, l'atleta sceglie la password e accetta, poi vede solo i
 // suoi dati. Con chi ha ritirato il consenso si ferma tutto.
+import { CONSENT_VERSION } from "../../supabase/functions/_shared/access/invite.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, createState, installMockBackend, type MockState, TODAY } from "./mockBackend";
 import { withNextUi } from "./squadState";
@@ -10,7 +11,7 @@ const TOKEN = "t".repeat(43);
 const EMAIL = "giulia@example.com";
 type Access = Record<string, unknown>;
 const access = (over: Access = {}): Access => ({ athlete_id: ATHLETE_ID, email: EMAIL, invited_at: null, invite_expires_at: null, entered_at: null, closed_at: null, consent_at: null, consent_version: null, consent_withdrawn_at: null, guardian_ok_at: null, ...over });
-const INSIDE = { entered_at: "2026-10-05T09:00:00Z", consent_at: "2026-10-05T09:05:00Z", consent_version: "2027-01" };
+const INSIDE = { entered_at: "2026-10-05T09:00:00Z", consent_at: "2026-10-05T09:05:00Z", consent_version: CONSENT_VERSION };
 const identity = (s: MockState) => (s.tables.athletes[0].data as { identity: Access }).identity;
 
 /** Una scheda con l'email, e nome e contatto gia' scritti nelle Impostazioni. */
@@ -198,7 +199,7 @@ test.describe("chi ha il collegamento", () => {
     await expect(page.getByRole("heading", { name: "I tuoi dati" })).toBeVisible();
     await expect(page.getByText("Giulia Ferri")).toBeVisible();
     await expect(page.getByText("corsa, bici")).toBeVisible();
-    expect(s.tables.athlete_access[0]).toMatchObject({ consent_version: "2027-01", entered_at: `${TODAY}T08:00:00.000Z` });
+    expect(s.tables.athlete_access[0]).toMatchObject({ consent_version: CONSENT_VERSION, entered_at: `${TODAY}T08:00:00.000Z` });
     await page.reload();
     await expect(page.getByRole("heading", { name: "I tuoi dati" })).toBeVisible();
     expect(calls).toEqual([]);

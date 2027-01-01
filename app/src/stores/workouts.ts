@@ -9,7 +9,7 @@ import { contentChanged, neverHad, type SyncRow, type SyncableWorkout } from "@s
 import { contentOf, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { CHANGE_TYPES, type ApplyPayload, type WeekMeta, type WorkoutChange } from "../domain/regeneration";
 import { readAssigned, VERSION_COLUMNS, VERSION_EVENTS, type VersionEvent } from "@shared/feedback/assigned.ts";
-import { chosenCompletion, completionColumns, completionsIn, matchedIn, NO_COMPLETION, recentWindow, snapshotRefreshes, type ActivitySnapshot, type CompletionOutcome } from "@shared/feedback/completion.ts";
+import { chosenCompletion, completionColumns, completionsIn, matchedIn, NO_COMPLETION, recentWindow, snapshotRefreshes, STILL_OPEN, type ActivitySnapshot, type CompletionOutcome } from "@shared/feedback/completion.ts";
 import type { FeedbackParams } from "@shared/feedback/params.ts";
 import type { ActivityChoice, PlannedWorkout, RawActivity } from "@shared/feedback/types.ts";
 import { addDaysISO, todayISO } from "@shared/workouts/calendar.ts";
@@ -28,6 +28,10 @@ export interface WorkoutRecord extends SyncableWorkout, Partial<ActivitySnapshot
   locked: boolean;
   completed_activity_id: string | null;
   completion_source: "intervals" | "manual" | null;
+  /** Svolta a mano, ma l'ha detto l'atleta (ADR 0103): con la durata e lo sforzo che ha scritto. */
+  completed_by_athlete: boolean;
+  /** Sforzo scritto dall'atleta in PCoach. */
+  athlete_rpe: number | null;
   /** Esito rispetto al prescritto, per le sedute svolte riconosciute da Intervals.icu (ADR 0021). */
   completion_outcome: CompletionOutcome | null;
   completion_ratio: number | null;
@@ -99,12 +103,12 @@ export type GenerationSummary = Omit<GenerationRecord, "proposal" | "raw_respons
 export type Result<T = undefined> = { ok: true; value: T; message?: string } | { ok: false; message: string; conflict?: boolean };
 
 const WORKOUT_COLUMNS =
-  "id, athlete_id, plan_id, generation_id, planned_date, slot, discipline, title, objective, notes_for_athlete, duration_min, structure, primary_target, status, superseded_by, locked, needs_review, completed_at, completed_activity_id, completion_source, completion_outcome, completion_ratio, activity_minutes, activity_meters, activity_load, activity_rpe, activity_choice, absence_id, revision, created_at, updated_at";
+  "id, athlete_id, plan_id, generation_id, planned_date, slot, discipline, title, objective, notes_for_athlete, duration_min, structure, primary_target, status, superseded_by, locked, needs_review, completed_at, completed_activity_id, completion_source, completed_by_athlete, athlete_rpe, completion_outcome, completion_ratio, activity_minutes, activity_meters, activity_load, activity_rpe, activity_choice, absence_id, revision, created_at, updated_at";
 
 /** Oltre questo tempo una generazione senza proposta non ricevera' piu' risposta (proxy: 150 s). */
 const ORPHAN_MINUTES = 30;
 /** Colonne dell'esecuzione azzerate quando una seduta e' segnata a mano o torna non svolta. */
-const NO_ACTIVITY = { completed_activity_id: null, completion_outcome: null, completion_ratio: null, activity_minutes: null, activity_meters: null, activity_load: null, activity_rpe: null };
+const NO_ACTIVITY = { completed_activity_id: null, completed_by_athlete: false, completion_outcome: null, completion_ratio: null, activity_minutes: null, activity_meters: null, activity_load: null, activity_rpe: null };
 /** Giorni letti prima e dopo la seduta per scegliere le attivita': un evento abbinato su Intervals.icu puo' essere svolto in un altro giorno. */
 const CHOICE_DAYS = 7;
 /** Esito della registrazione su Intervals.icu di una seduta segnata a mano (ADR 0054). */
@@ -135,7 +139,9 @@ export const useWorkoutsStore = defineStore("workouts", {
     loading: false,
     loadError: "",
     /** Atleta le cui sedute sono state lette con successo almeno una volta (null: mai, o altro atleta). */
-    loadedFor: null as string | null
+    loadedFor: null as string | null,
+    /** Quando e' partita l'ultima lettura riuscita, in `performance.now()`: l'ora del dispositivo puo' tornare indietro. */
+    readAt: 0
   }),
   getters: {
     /**
@@ -172,17 +178,23 @@ export const useWorkoutsStore = defineStore("workouts", {
       if (!athleteId || !supabase) return;
       this.loading = true;
       this.loadError = "";
+      const ok = await this.readAll(athleteId);
+      this.loading = false;
+      if (!ok && this.athleteId === athleteId) this.loadError = "Non riesco a leggere le sedute: controlla la connessione e riprova.";
+    },
+
+    /** Le legge e le mette al posto di quelle in memoria. `quiet`: non se nel frattempo il coach ne ha cambiata una, perche' la lettura e' di prima. */
+    async readAll(athleteId: string, quiet = false): Promise<boolean> {
+      if (!supabase) return false;
+      const before = [this.workouts, this.syncRows];
+      const asked = performance.now();
       const [w, p, s] = await Promise.all([
         supabase.from("workouts").select(WORKOUT_COLUMNS).eq("athlete_id", athleteId).order("planned_date").order("slot"),
         supabase.from("training_plans").select("*").eq("athlete_id", athleteId).order("start_date", { ascending: false }),
         supabase.from("workout_sync").select("*, workouts!inner(athlete_id)").eq("workouts.athlete_id", athleteId)
       ]);
-      this.loading = false;
-      if (this.athleteId !== athleteId) return; // nel frattempo e' stato aperto un altro atleta
-      if (w.error || p.error || s.error) {
-        this.loadError = "Non riesco a leggere le sedute: controlla la connessione e riprova.";
-        return;
-      }
+      if (this.athleteId !== athleteId) return false; // nel frattempo e' stato aperto un altro atleta
+      if (w.error || p.error || s.error || (quiet && (before[0] !== this.workouts || before[1] !== this.syncRows))) return false;
       this.workouts = (w.data ?? []).map((r) => normalize(r as Record<string, unknown>));
       this.plans = (p.data ?? []) as PlanRecord[];
       const rows: Record<string, SyncRow> = {};
@@ -192,10 +204,16 @@ export const useWorkoutsStore = defineStore("workouts", {
       });
       this.syncRows = rows;
       this.loadedFor = athleteId;
+      this.readAt = asked;
+      return true;
     },
 
     async reload() {
       await this.load(this.athleteId);
+    },
+    /** Rilettura in secondo piano: se non riesce la pagina resta com'e'. */
+    async refreshQuietly() {
+      if (this.athleteId && !this.loading) await this.readAll(this.athleteId, true);
     },
 
     /**
@@ -247,13 +265,13 @@ export const useWorkoutsStore = defineStore("workouts", {
       const replaceRow = (row: unknown) => {
         const updated = normalize(row as Record<string, unknown>);
         const i = this.workouts.findIndex((w) => w.id === updated.id);
-        if (i >= 0) this.workouts[i] = updated;
+        if (i >= 0) this.workouts = this.workouts.map((x, j) => (j === i ? updated : x));
       };
       const pace = useAthletesStore().paceContexts[athleteId] ?? null;
       const { completions, corrections } = matchedIn(approved, res.activities, window, today, params, pace);
       for (const c of completions) {
         const { data } = await supabase.from("workouts").update(completionColumns(c))
-          .eq("id", c.workout_id).is("completed_at", null).select(WORKOUT_COLUMNS);
+          .eq("id", c.workout_id).or(STILL_OPEN).select(WORKOUT_COLUMNS);
         const row = data?.[0];
         if (!row || this.athleteId !== athleteId) continue;
         replaceRow(row);

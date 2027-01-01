@@ -16,6 +16,16 @@ describe("notifiche al coach: che cosa e quando", () => {
     expect(titles({ unsent, told: new Set(first.notices.flatMap((n) => n.keys)) })).toEqual([]);
   });
 
+  it("una segnalazione per oggi o domani suona subito, senza il motivo (ADR 0103)", () => {
+    const report = (id: string, athlete_id: string, from_day: string, o: object = {}) => ({ id, athlete_id, reason: "ill" as const, from_day, to_day: from_day, state: "open" as const, words: "febbre", ...o }) as never;
+    const reports = [report("1", "b", "2026-10-11", { reason: "cannot" }), report("2", "a", today), report("3", "a", today, { reason: "low_energy" }), report("4", "c", "2026-10-13"), report("5", "c", today, { state: "answered" })];
+    const first = buildNotices(facts({ hour: 15, reports })).notices;
+    expect(first.map((n) => [n.title, n.body, n.keys.length])).toEqual([["Giulia: segnalazione per oggi", "", 2], ["Marco: segnalazione per domani", "", 1]]);
+    expect(JSON.stringify(first)).not.toMatch(/febbre|ill|malat/);
+    expect(titles({ hour: 15, reports, told: new Set(first.flatMap((n) => n.keys)) })).toEqual([]);
+    expect(titles({ hour: 22, reports })).toEqual([]);
+  });
+
   it("dalle 21 alle 7 non suona niente; alle 7 arriva ciò che vale ancora", () => {
     const unsent = [{ athlete_id: "a", date: today, missing: true }];
     for (const hour of [21, 23, 0, 6]) expect(titles({ hour, unsent, invalidKeys: ["b"] })).toEqual([]);

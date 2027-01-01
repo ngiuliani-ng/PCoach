@@ -87,6 +87,7 @@ Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata 
 - `races.spec.ts`: gare da e verso il calendario, orologio e vasca ([decisioni/0099](decisioni/0099-gare-orologio-vasca.md));
 - `access.spec.ts`: accesso degli atleti ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)): invito copiato, annullato e rifiutato, che cosa manca per invitare, password, informativa, «I tuoi dati», ritiro e ripensamento, collegamento scaduto, risposta persa, coach che apre il collegamento, consenso ritirato senza più letture, e nessuna chiamata del coach con un atleta entrato;
 - `own.spec.ts`: le pagine dell'atleta ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md)): seduta di oggi con watt e parole, attività arrivate aprendo PCoach, settimana, gara, messaggi, riposo, assenza, senza rete, accesso tolto con l'app aperta, uscita, e niente di ciò che non è stato inviato (`ownState.ts`);
+- `reports.spec.ts`: che cosa dice l'atleta e come risponde il coach ([decisioni/0103](decisioni/0103-l-atleta-risponde.md)): «Come stai?», «Non riesco», «L'ho fatta», senza rete, e da Squadra alla seduta spostata, lasciata o tolta con un'assenza, anche con la segnalazione che arriva a seduta aperta (`reportState.ts`);
 - `a11y.spec.ts`: controllo automatico di accessibilità (vedi sotto) su tutte le schermate di `e2e/screens.ts`, con l'interfaccia di prima e con la nuova, nei due temi, più un controllo che axe sia attivo;
 - `widths.spec.ts`: nessuno scorrimento orizzontale, della pagina o di una sua parte, a dieci larghezze da 280 a 1440px, sulle stesse schermate dell'accessibilità ([decisioni/0071](decisioni/0071-nessuno-scorrimento-orizzontale.md));
 - `ux.spec.ts`: audit UI/UX completo, cioè tab a 320 px, seduta di oggi aperta dalla Panoramica, stati delle righe e selettore dello storico, sezioni e guida, ripristini, pagina «Da fare» e contatore, controllo su Intervals.icu nella home, versione in Informazioni, toast informativo fermo con puntatore o focus e chiudibile da tastiera, focus da tastiera mai sotto l'intestazione fissa, segnaposto e controlli nativi nel tema chiaro e scuro, titoli senza salti di livello e titolo della pagina in dieci schermate, nessuna tabella dei valori sotto il grafico, titolo, tab, nuvola e inizio del contenuto fermi al cambio di tab e tab riportate sotto l'intestazione.
@@ -141,6 +142,16 @@ Actions usate: `actions/checkout@v7`, `actions/setup-node@v7`, `actions/upload-p
 5. Solo sui tag: upload di `app/dist` come artifact Pages, deploy e controllo che `version.json` in linea sia la versione del tag.
 
 L'ambiente `github-pages` deve ammettere il deploy dai tag `v*` (Settings › Environments › github-pages › Deployment branches and tags).
+
+## Password del coach dimenticata
+
+PCoach non manda email. Da un terminale del computer, in `app/`, con l'accesso già fatto (`npx supabase login`):
+
+```
+npm run password
+```
+
+Chiede due volte la password nuova senza mostrarla e la salva su Supabase (`app/scripts/password-coach.mjs`). Trova da sé l'utente del coach, da `private.is_coach()`, e prende la chiave del server dal programma di Supabase: password e chiave non restano in un file, nei comandi o a schermo. Non funziona dentro Claude Code, dove non c'è un terminale interattivo. Chi ricorda la password la cambia dalle Impostazioni.
 
 ## Versione
 

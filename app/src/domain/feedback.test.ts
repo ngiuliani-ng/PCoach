@@ -54,6 +54,12 @@ function input(workouts: PlannedWorkout[], activities: RawActivity[], extra: Par
 
 const outcome = (r: ReturnType<typeof buildFeedbackInput>, id: string) => r.sessions.find((s) => s.workout_id === id)!;
 
+it("a Claude arriva che l'atleta aveva avvisato, e nient'altro (ADR 0103)", () => {
+  const r = buildFeedbackInput(input([wk("a", "2026-10-13", "running", 40, { told: true }), wk("b", "2026-10-15", "running", 50, { told: true })], [act("x", "2026-10-13T08:00:00", "running", 40)]));
+  expect(r.limitations[0]).toBe("Per una seduta senza attività l'atleta aveva avvisato il coach. Il motivo non è noto: non chiederlo e non supporlo.");
+  expect(r.sessions.every((s) => !("told" in s))).toBe(true);
+});
+
 describe("giorni assenti (ADR 0097)", () => {
   const away = (from: string, to: string) => ({ absences: [{ id: "a", kind: null, start_date: from, end_date: to, max_minutes: null }], limits: [] });
   const gone = (date: string, minutes: number, over: object = {}) => ({ id: `g${date}`, planned_date: date, discipline: "running" as const, structure: { version: 2 as const, steps: [steady(minutes)] }, duration_min: null, status: "cancelled", completed_at: null, absence_id: "a", ...over });
@@ -469,6 +475,26 @@ describe("sedute svolte all'apertura della scheda", () => {
     // Con uno 0 la seduta resta senza RPE.
     expect(snapshotRefreshes([recorded], [act("a1", "2026-10-13T18:00:00", "running", 58, { icu_rpe: 0, icu_training_load: 70 })])).toEqual([]);
     expect(snapshotRefreshes([{ ...recorded, completion_source: "manual" }], as)).toEqual([]);
+  });
+
+  it("lo sforzo scritto dall'atleta vale finche' Intervals.icu non ne ha uno (ADR 0103)", () => {
+    const bare = act("a1", "2026-10-13T18:00:00", "running", 58, { icu_training_load: 70 }), rated = { ...bare, icu_rpe: 7 };
+    const recorded = { id: "w", completion_source: "intervals", completed_activity_id: "a1", activity_minutes: 58, activity_meters: null, activity_load: 70, activity_rpe: 5, athlete_rpe: 5 };
+    expect(snapshotRefreshes([recorded], [bare])).toEqual([]);
+    expect(snapshotRefreshes([recorded], [rated])[0].snapshot.activity_rpe).toBe(7);
+    // Tolto da Intervals.icu: torna il suo.
+    expect(snapshotRefreshes([{ ...recorded, activity_rpe: 7 }], [bare])[0].snapshot.activity_rpe).toBe(5);
+    expect(recentCompletions([wk("w", "2026-10-13", "running", 60, { athlete_rpe: 5 })], [bare], today)[0].snapshot.activity_rpe).toBe(5);
+  });
+
+  it("segnata dall'atleta senza orologio: se arriva l'attivita' vale quella, se il coach l'ha registrata no", () => {
+    const said = wk("w", "2026-10-13", "running", 60, { completed_at: "2026-10-13T20:00:00Z", completion_source: "manual", completed_by_athlete: true, completed_activity_id: null, athlete_rpe: 6 });
+    const as = [act("a1", "2026-10-13T18:00:00", "running", 58)];
+    const [c] = recentCompletions([said], as, today);
+    expect(c).toMatchObject({ workout_id: "w", activity_id: "a1", snapshot: { activity_minutes: 58, activity_rpe: 6 } });
+    expect(completionColumns(c)).toMatchObject({ completion_source: "intervals", completed_by_athlete: false });
+    expect(recentCompletions([{ ...said, completed_activity_id: "m1" }], as, today)).toEqual([]);
+    expect(recentCompletions([{ ...said, completed_by_athlete: false }], as, today)).toEqual([]);
   });
 
   it("ignora le sedute fuori dagli ultimi 14 giorni e quelle non abbinate", () => {

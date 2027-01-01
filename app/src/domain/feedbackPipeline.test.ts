@@ -117,6 +117,39 @@ function deps(store: MemoryStore, opts: { intervalsFails?: boolean; llm?: LlmRes
   return { d };
 }
 
+describe("«L'ho fatta» senza orologio (ADR 0103)", () => {
+  const said = (x: Partial<PlannedWorkout> = {}): PlannedWorkout => ({ ...workout(), completed_at: "2026-10-14T12:00:00.000Z", completion_source: "manual", completed_by_athlete: true, activity_minutes: 40, activity_rpe: 6, athlete_rpe: 6, ...x });
+  const run = async (w: PlannedWorkout, activity: Partial<RawActivity>) => {
+    const store = new MemoryStore(); store.workouts = [w];
+    await runScheduled(deps(store, { activity }).d);
+    return { store, input: store.rows[0].input! };
+  };
+  const other = { start_date_local: "2026-10-16T18:00:00", start_date: "2026-10-16T16:00:00Z", type: "Ride", paired_event_id: undefined };
+  it("conta come fatta, con la durata e lo sforzo scritti, e non si salva nessun abbinamento", async () => {
+    const { store, input } = await run(said(), other);
+    expect(input.sessions[0]).toMatchObject({ outcome: "completed", done_minutes: 40 });
+    expect(input.metrics.completion_rate).toMatchObject({ numerator: 1, denominator: 1 });
+    expect([store.completed, store.corrected, store.read]).toEqual([[], [], []]);
+  });
+  it("anche con un altro sport quel giorno, o in un giorno assente", async () => {
+    const same = { ...other, start_date_local: "2026-10-14T18:00:00", start_date: "2026-10-14T16:00:00Z" };
+    expect((await run(said(), same)).input.sessions[0]).toMatchObject({ outcome: "completed", done_minutes: 40 });
+    const store = new MemoryStore(); store.workouts = [said()];
+    store.away = { ...NOT_ABSENT, off: { absences: [{ id: "x", kind: null, start_date: "2026-10-14", end_date: "2026-10-14", max_minutes: null }], limits: [] } };
+    await runScheduled(deps(store, { activity: other }).d);
+    expect(store.rows[0].input?.sessions[0]).toMatchObject({ outcome: "completed" });
+  });
+  it("se l'attività c'è vale quella, e non si conta due volte", async () => {
+    const { store, input } = await run(said(), {});
+    expect([input.sessions[0].activity_ids, input.sessions[0].done_minutes, store.completed]).toEqual([["i1"], 45, ["w1"]]);
+    expect(JSON.stringify(input)).not.toContain("said:");
+  });
+  it("già registrata dal coach: niente di più", async () => {
+    const { input } = await run(said({ completed_activity_id: "i9" }), other);
+    expect(JSON.stringify(input)).not.toContain("said:");
+  });
+});
+
 describe("pipeline del feedback", () => {
   it("lunedi' alle 08:05: crea la valutazione e la porta in bozza", async () => {
     const store = new MemoryStore();

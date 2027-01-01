@@ -166,7 +166,7 @@ describe("correzione di una seduta riconosciuta da sola", () => {
     const r = matched(ws, [act("a", D, 44, { paired_event_id: 9 })]);
     expect(r.corrections).toEqual([{ workout_id: "vecchia", from: "a", completion: null }]);
     expect(r.completions).toMatchObject([{ workout_id: "nuova", activity_id: "a" }]);
-    expect(Object.values(NO_COMPLETION).every((v) => v === null)).toBe(true);
+    expect(Object.values(NO_COMPLETION).every((v) => !v)).toBe(true);
   });
 
   it("l'attività registrata è fuori dai giorni letti: non si sa nulla e non si tocca", () => {

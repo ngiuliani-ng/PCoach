@@ -20,6 +20,9 @@ import { returnQuestion, returnToConfirm } from "../../domain/absenceChanges";
 import { dueIn } from "@shared/workouts/raceEvent.ts";
 import { useAbsencesStore } from "../../stores/absences";
 import { useRacesStore } from "../../stores/races";
+import { useReportsStore } from "../../stores/reports";
+import { ARRIVING_DAYS, type CoachReport, isFree, openReports, reportDetail, reportFor, reportTitle, reportWord } from "../../domain/athleteReports";
+import { showToast } from "../../composables/useToast";
 import { useAthletesStore } from "../../stores/athletes";
 import { useReviewsStore } from "../../stores/reviews";
 import { useSettingsStore } from "../../stores/settings";
@@ -35,7 +38,7 @@ const props = defineProps<{ weekStart: string; meta: WeekMeta | null; plan: stri
 const emit = defineEmits<{
   (e: "show-week", week: string): void; (e: "open", id: string): void; (e: "back"): void; (e: "edit", id: string): void; (e: "send", only?: string): void; (e: "approve", ids: string[]): void;
   /** Un'assenza da cambiare, o nuova da quel giorno. */
-  (e: "absence", id: string | null, date?: string): void;
+  (e: "absence", id: string | null, date?: string, report?: string): void;
   (e: "return", id: string): void;
 }>();
 const store = useWorkoutsStore();
@@ -72,11 +75,26 @@ const scale = computed(() => weekScale(listed.value.flatMap((w) => [minutesOf(w,
 const { resultOf } = useWeekResults();
 const result = computed(() => resultOf(from.value));
 const nowOf = computed(() => new Map(result.value?.sessions.map((s) => [s.id, s])));
-const word = (w: WorkoutRecord) => rowWord(w, store.syncRows[w.id], today.value, store.neverSent(w), nowOf.value.get(w.id)?.group);
+/** Segnalazioni aperte (ADR 0103): sulla seduta che riguardano, o sopra la settimana se non ne riguardano nessuna. */
+const reports = useReportsStore();
+const asking = computed(() => openReports(reports.rows, athletes.currentId, today.value));
+const askedOn = computed(() => new Map(listed.value.flatMap((w) => { const r = w.completed_at ? null : reportFor(w.id, asking.value, reports.now); return r ? [[w.id, r.report] as const] : []; })));
+const free = computed(() => asking.value.filter((r) => isFree(r, reports.now) && (isNow.value || (r.from_day >= from.value && r.from_day <= to.value))));
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+const name = computed(() => profile.value?.identity?.nome?.trim() || "L'atleta");
+const fromDay = (r: CoachReport) => (r.from_day < today.value ? today.value : r.from_day);
+const asRead = async (r: CoachReport) => { const ok = await reports.read(r); showToast(ok ? `Segnata come letta. ${name.value} lo vede in PCoach.` : "Non sono riuscito a salvare: riprova.", ok ? "info" : "error"); };
+function word(w: WorkoutRecord) {
+  const now = rowWord(w, store.syncRows[w.id], today.value, store.neverSent(w), nowOf.value.get(w.id)?.group);
+  const said = reports.said[w.id]?.said;
+  if (now?.text !== "senza attività" || !said) return now;
+  // L'ha detto l'atleta: non l'ha fatta, o i dati dell'orologio devono ancora arrivare.
+  return said === "not_done" ? { ...now, text: "non fatta" } : w.planned_date >= addDaysISO(today.value, -ARRIVING_DAYS) ? { ...now, text: "dati in arrivo" } : now;
+}
 /** Minuti svolti: quelli scritti sulla seduta, o quelli che sa il feedback. */
 const doneOf = (w: WorkoutRecord) => w.activity_minutes ?? nowOf.value.get(w.id)?.minutes ?? null;
 /** Disegno vuoto: niente di svolto, o non si sa. */
-const HOLLOW = new Set(["senza attività", "mai inviata", "senza dati", "assente"]);
+const HOLLOW = new Set(["senza attività", "mai inviata", "senza dati", "assente", "non fatta", "dati in arrivo"]);
 /** «Svolta» la dicono gia' la barra e i minuti: si legge solo dal lettore di schermo. */
 const quiet = (w: WorkoutRecord) => word(w)?.text === "svolta";
 
@@ -93,7 +111,7 @@ const review = computed(() => (reviews.athleteId === athletes.currentId ? review
 
 // ---------- Seduta aperta: quella dell'indirizzo, o la prossima da fare ----------
 const chosen = computed(() => listed.value.find((w) => w.id === props.selected) ?? null);
-const shown = computed(() => chosen.value ?? listed.value.find((w) => w.id === held.value) ?? listed.value.find((w) => w.planned_date >= today.value && !w.completed_at && isActiveStatus(w.status)) ?? listed.value.at(-1) ?? null);
+const shown = computed(() => chosen.value ?? listed.value.find((w) => w.id === held.value) ?? listed.value.find((w) => askedOn.value.has(w.id)) ?? listed.value.find((w) => w.planned_date >= today.value && !w.completed_at && isActiveStatus(w.status)) ?? listed.value.at(-1) ?? null);
 watch(from, () => { held.value = null; }, { flush: "sync" });
 watch(() => shown.value?.id ?? null, (id) => { held.value = id; }, { immediate: true });
 const near = (step: number) => (shown.value ? listed.value[listed.value.indexOf(shown.value) + step]?.id ?? null : null);
@@ -151,6 +169,11 @@ useShellAction(computed(() => !!label.value));
         <div class="nx-week-menu"><slot name="menu" /></div>
       </div>
       <p v-for="r in returns" :key="r.id" class="nx-note nx-return">{{ returnQuestion(r.back, today) }} <button type="button" class="nx-link" @click="emit('return', r.id)">Conferma o allunga</button></p>
+      <div v-for="r in free" :key="r.id" class="nx-alert nx-answer">
+        <p><b>{{ name }}: {{ lower(reportTitle(r, today)) }}</b></p>
+        <p v-if="reportDetail(r)">{{ reportDetail(r) }}</p>
+        <p class="nx-command-row"><button type="button" class="nx-button" @click="emit('absence', null, fromDay(r), r.id)">Segna assente</button><button type="button" class="nx-button" @click="asRead(r)">Segna come letta</button></p>
+      </div>
       <slot name="note" />
       <p v-if="!listed.length && !days.some((d) => d.away)" class="nx-empty">Nessuna seduta in questa settimana.</p>
       <ol v-else class="nx-days-list">
@@ -162,7 +185,7 @@ useShellAction(computed(() => !!label.value));
               <SessionShape :workout="w" :scale="scale" :pace="pace" :height="30" :done="doneOf(w)" :hollow="!isActiveStatus(w.status) || HOLLOW.has(word(w)?.text ?? '')" />
               <span class="nx-row-text">
                 <span class="nx-row-title"><component :is="disciplineIcon(w.discipline)" :size="19" aria-hidden="true" /><span class="visually-hidden">{{ disciplineLabel(w.discipline) }}: </span>{{ w.title }}</span>
-                <span class="nx-row-sub"><b v-if="word(w)" :class="[word(w)!.tone, { 'visually-hidden': quiet(w) }]">{{ word(w)!.text }}</b><span v-if="mainWork(w, pace)">{{ mainWork(w, pace) }}</span></span>
+                <span class="nx-row-sub"><b v-if="askedOn.has(w.id)">{{ reportWord(askedOn.get(w.id)!) }}</b><b v-if="word(w)" :class="[word(w)!.tone, { 'visually-hidden': quiet(w) }]">{{ word(w)!.text }}</b><span v-if="mainWork(w, pace)">{{ mainWork(w, pace) }}</span></span>
               </span>
               <span class="nx-row-time">{{ hoursText(doneOf(w) ?? minutesOf(w, pace)) }}<small v-if="doneOf(w) !== null && offPlan(doneOf(w)!, minutesOf(w, pace))">di {{ hoursText(minutesOf(w, pace)) }}</small></span>
             </button>
@@ -172,7 +195,7 @@ useShellAction(computed(() => !!label.value));
       <p class="nx-week-foot"><button type="button" class="nx-link" @click="emit('absence', null, isNow ? today : from)">Aggiungi assenza</button></p>
     </div>
     <div v-if="shown" class="nx-week-side">
-      <SessionPanel :key="shown.id" :workout-id="shown.id" :previous="near(-1)" :next="near(1)" :back="weekSpan(from, true)" @open="emit('open', $event)" @back="emit('back')" @edit="emit('edit', shown.id)" @send="emit('send', $event)" />
+      <SessionPanel :key="shown.id" :workout-id="shown.id" :previous="near(-1)" :next="near(1)" :back="weekSpan(from, true)" @open="emit('open', $event)" @back="emit('back')" @edit="emit('edit', shown.id)" @send="emit('send', $event)" @absence="(r, date) => emit('absence', null, date, r.id)" />
     </div>
   </section>
 </template>

@@ -329,16 +329,18 @@ interface ManualWorkoutRow extends WorkoutRow {
   completion_source: string | null;
   completed_activity_id: string | null;
   activity_rpe: number | null;
+  activity_minutes: number | null;
+  completed_by_athlete: boolean;
 }
 
 /**
- * Registra su Intervals.icu una seduta segnata come svolta a mano, con durata prevista, RPE e
+ * Registra su Intervals.icu una seduta segnata come svolta a mano, con durata, RPE e
  * carico stimato, cosi' CTL e ATL la contano; oppure rimuove l'attivita' creata da PCoach quando
  * la seduta torna non svolta. Le attivita' riconosciute da Intervals.icu non si toccano mai.
  */
 async function manualActivity(db: SupabaseClient, athleteId: string, workoutId: string, op: "create" | "delete", zoneModels: unknown) {
   const { data } = await db.from("workouts")
-    .select(`${WORKOUT_COLUMNS}, completion_source, activity_rpe, workout_sync(provider, remote_event_id)`)
+    .select(`${WORKOUT_COLUMNS}, completion_source, completed_by_athlete, activity_rpe, activity_minutes, workout_sync(provider, remote_event_id)`)
     .eq("id", workoutId).eq("athlete_id", athleteId).maybeSingle();
   if (!data) return jsonResponse({ error: "Seduta non trovata." }, 404);
   const { workout_sync: syncRows, ...rest } = data as ManualWorkoutRow & { workout_sync?: { provider: string; remote_event_id: number | null }[] };

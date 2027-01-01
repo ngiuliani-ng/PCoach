@@ -8,11 +8,13 @@ import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { weekMetaOf } from "@shared/workouts/planWeek.ts";
 import { phaseName } from "../../domain/pathWeeks";
 import { weekAhead } from "../../domain/reduceWeek";
-import { hoursText, minutesOf } from "../../domain/sessionText";
+import { MOOD_CHOICES } from "../../domain/ownSay";
+import { dayMonthText, hoursText, minutesOf } from "../../domain/sessionText";
 import { weekScale } from "../../domain/sessionShape";
 import { weekSpan } from "../../domain/squad";
 import { doneText, restText } from "../../domain/weekResult";
 import { disciplineLabel } from "../../constants";
+import { useReportsStore } from "../../stores/reports";
 import { useReviewsStore, type ReviewRecord } from "../../stores/reviews";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useWeekResults } from "../../composables/useWeekResults";
@@ -25,6 +27,7 @@ import PopMenu from "../ui/PopMenu.vue";
 
 const props = defineProps<{ athleteId: string }>();
 const reviews = useReviewsStore();
+const reports = useReportsStore();
 const store = useWorkoutsStore();
 const route = useRoute();
 const router = useRouter();
@@ -91,6 +94,8 @@ const mostlyMissed = computed(() => !!result.value?.due && result.value.counts.d
 // ---------- Altri dati ----------
 const input = computed(() => (review.value?.input?.metrics ? review.value.input : null));
 const limits = computed(() => review.value?.output?.limitations?.length ? review.value.output.limitations : review.value?.input?.limitations ?? []);
+/** Le risposte a «Come stai?» di quella settimana (ADR 0103). */
+const moods = computed(() => (reports.moods[props.athleteId] ?? []).filter((m) => m.day >= start.value && m.day < nextStart.value).sort((a, b) => a.day.localeCompare(b.day)));
 const adherence = (r: ReviewRecord) => resultOf(r.period_start)?.adherence ?? null;
 const toWeek = (week: string) => ({ name: "athlete", params: { id: props.athleteId, tab: "piano" }, query: { settimana: week } });
 </script>
@@ -144,6 +149,7 @@ const toWeek = (week: string) => ({ name: "athlete", params: { id: props.athlete
               <FeedbackWeekData :input="input" part="volume" />
               <AdherenceTrend :reviews="list" :selected="review.id" :pct-of="adherence" @open="(id) => show(list.find((r) => r.id === id))" />
               <FeedbackWeekData :input="input" part="wellness" />
+              <template v-if="moods.length"><h3>Come stava</h3><ul class="nx-limits"><li v-for="m in moods" :key="m.day">{{ dayMonthText(m.day) }}: {{ MOOD_CHOICES.find(([x]) => x === m.mood)?.[1].toLowerCase() }}</li></ul></template>
               <template v-if="limits.length"><h3>Limiti dei dati</h3><ul class="nx-limits"><li v-for="l in limits" :key="l">{{ l }}</li></ul></template>
             </div>
           </details>

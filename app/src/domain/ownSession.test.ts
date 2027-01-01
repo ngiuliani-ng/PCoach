@@ -7,7 +7,7 @@ import { zoneScalesOf } from "./zoneTargets";
 const scales = zoneScalesOf({ cycling: { zone_system: "7-zone", thresholds_log: [{ date: "2026-01-01", ftp_watts: 275 }] }, running: { zone_system: "7-zone", thresholds_log: [{ date: "2026-01-01", threshold_pace_per_km: "4:05" }] } }, defaultZoneModels());
 const step = (seconds: number, zone: number, role = "steady", cue?: string) => ({ kind: "step" as const, role: role as never, duration: { type: "time" as const, seconds }, target: { zone }, cue });
 const session = (x: Partial<OwnSession> = {}): OwnSession => ({
-  id: "a", slot: 0, planned_date: "2026-10-12", discipline: "cycling", title: "VO2max", notes_for_athlete: "", duration_min: null, primary_target: "power", done: null,
+  id: "a", slot: 0, planned_date: "2026-10-12", discipline: "cycling", title: "VO2max", notes_for_athlete: "", duration_min: null, primary_target: "power", done: null, said: null,
   structure: { version: 2, steps: [step(1200, 2, "warmup"), { kind: "repeat", count: 5, steps: [step(240, 5, "work", "Agile"), step(150, 1, "recovery")] }, step(3900, 2, "cooldown")] } as never, ...x
 });
 
@@ -38,7 +38,7 @@ describe("una seduta come la legge l'atleta", () => {
 it("giorni, e che cosa viene dopo", () => {
   const list = [session({ id: "x", planned_date: "2026-10-11" }), session(), session({ id: "b", planned_date: "2026-10-14" }), session({ id: "c", planned_date: "2026-10-14", slot: 1 })];
   expect(nextSessions(list, "2026-10-12").map((s) => s.id)).toEqual(["b", "c"]);
-  expect([ownWord(list[0], "2026-10-12"), ownWord(list[1], "2026-10-12"), ownWord(session({ done: { minutes: 60, rpe: null, partial: true } }), "2026-10-12")]).toEqual(["non arrivata", "", "in parte"]);
+  expect([ownWord(list[0], "2026-10-12"), ownWord(list[1], "2026-10-12"), ownWord(session({ done: { minutes: 60, rpe: null, partial: true, mine: false } }), "2026-10-12")]).toEqual(["non arrivata", "", "in parte"]);
   expect([inDays("2026-10-12", "2026-10-12"), inDays("2026-10-13", "2026-10-12"), inDays("2026-11-28", "2026-10-12")]).toEqual(["oggi", "domani", "fra 47 giorni"]);
   expect(longDay("2026-10-13")).toBe("martedì 13 ottobre");
 });

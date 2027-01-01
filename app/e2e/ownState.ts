@@ -1,9 +1,10 @@
 // Una settimana piena vista dall'atleta (ADR 0102): due sedute oggi, una fatta in parte, una non arrivata, e accanto
 // cio' che non deve vedere (una bozza, una modifica non inviata, una nota del coach).
+import { CONSENT_VERSION } from "../../supabase/functions/_shared/access/invite.ts";
 import { ATHLETE_ID, type MockState, onCalendar, step, workout } from "./mockBackend";
 
 type Row = Record<string, unknown>;
-const INSIDE = { entered_at: "2026-10-05T09:00:00Z", consent_at: "2026-10-05T09:05:00Z", consent_version: "2027-01" };
+const INSIDE = { entered_at: "2026-10-05T09:00:00Z", consent_at: "2026-10-05T09:05:00Z", consent_version: CONSENT_VERSION };
 const plan = (steps: unknown[]) => ({ version: 2, steps });
 const reps = (count: number, steps: unknown[], label?: string) => ({ kind: "repeat", count, label, steps });
 const easy = (minutes: number) => plan([step(minutes * 60, 2)]);

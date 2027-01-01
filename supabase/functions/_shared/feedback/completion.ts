@@ -7,6 +7,7 @@
 // si corregge; una scelta del coach non si tocca mai (ADR 0090).
 import { addDaysISO } from "../workouts/calendar.ts";
 import { readRpe } from "../workouts/activityRpe.ts";
+import { manualActivityPayload } from "../workouts/manualActivity.ts";
 import { matchWeek } from "./match.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
 import { normalizeActivities } from "./normalize.ts";
@@ -62,12 +63,16 @@ export function activitySnapshot(raws: RawActivity[]): ActivitySnapshot {
   };
 }
 
+/** Lo sforzo e' quello di Intervals.icu; senza, quello che l'atleta ha scritto in PCoach (ADR 0103). */
+const withSaidRpe = (s: ActivitySnapshot, w: { athlete_rpe?: number | null }): ActivitySnapshot => ({ ...s, activity_rpe: s.activity_rpe ?? w.athlete_rpe ?? null });
+
 /** Colonne di workouts da scrivere per una seduta svolta. */
 export function completionColumns(c: Completion): Record<string, unknown> {
   return {
     completed_at: c.completed_at,
     completed_activity_id: c.activity_id,
     completion_source: "intervals",
+    completed_by_athlete: false,
     completion_outcome: c.outcome,
     completion_ratio: c.ratio,
     ...c.snapshot
@@ -76,7 +81,7 @@ export function completionColumns(c: Completion): Record<string, unknown> {
 
 /** Colonne di workouts di una seduta che torna senza attivita'. */
 export const NO_COMPLETION = {
-  completed_at: null, completed_activity_id: null, completion_source: null, completion_outcome: null, completion_ratio: null,
+  completed_at: null, completed_activity_id: null, completion_source: null, completed_by_athlete: false, completion_outcome: null, completion_ratio: null,
   activity_minutes: null, activity_meters: null, activity_load: null, activity_rpe: null
 };
 
@@ -97,7 +102,7 @@ function certainFrom(sessions: SessionResult[], workouts: PlannedWorkout[], acti
       completed_at: starts[0] ?? `${s.date}T12:00:00Z`,
       outcome: s.outcome as CompletionOutcome,
       ratio: s.ratio,
-      snapshot: activitySnapshot(raws),
+      snapshot: withSaidRpe(activitySnapshot(raws), w),
       activity_ids: s.activity_ids
     });
   }
@@ -106,9 +111,24 @@ function certainFrom(sessions: SessionResult[], workouts: PlannedWorkout[], acti
 
 const plain = ({ activity_ids: _ids, ...c }: Completion & { activity_ids: string[] }): Completion => c;
 
+/** Segnata dall'atleta e non ancora registrata dal coach su Intervals.icu: un'attivita' certa prende il suo posto. */
+const onlySaid = (w: PlannedWorkout) => !!w.completed_by_athlete && !w.completed_activity_id;
+/**
+ * Fatte senza orologio, e non ancora registrate dal coach (ADR 0103): nel feedback contano come quando lo saranno, con
+ * l'attivita' che PCoach creerebbe. Solo quelle rimaste senza un'attivita' loro, anche se quel giorno ce n'e' un'altra o
+ * l'atleta risultava assente; non diventano mai un abbinamento da salvare.
+ */
+export function saidActivities(sessions: SessionResult[], workouts: PlannedWorkout[], pace?: PaceContext | null): RawActivity[] {
+  const matched = new Set(sessions.filter((s) => DONE_OUTCOMES.has(s.outcome)).map((s) => s.workout_id));
+  return workouts.filter((w) => !matched.has(w.id) && onlySaid(w) && w.activity_minutes && w.activity_rpe)
+    .map((w) => ({ ...manualActivityPayload(w, w.activity_rpe!, w.remote_event_id, pace), id: `said:${w.id}` }));
+}
+/** La stessa condizione per chi scrive: non svolta, o svolta solo a parole. */
+export const STILL_OPEN = "completed_at.is.null,and(completed_by_athlete.is.true,completed_activity_id.is.null)";
+
 /** Completamenti certi fra le sedute abbinate; esclude quelle gia' registrate come svolte. */
 export function completionsFrom(sessions: SessionResult[], workouts: PlannedWorkout[], activities: RawActivity[]): Completion[] {
-  const done = new Set(workouts.filter((w) => w.completed_at).map((w) => w.id));
+  const done = new Set(workouts.filter((w) => w.completed_at && !onlySaid(w)).map((w) => w.id));
   return certainFrom(sessions, workouts, activities).filter((c) => !done.has(c.workout_id)).map(plain);
 }
 
@@ -195,6 +215,7 @@ export interface RecordedWorkout extends Partial<ActivitySnapshot> {
   completion_source: string | null;
   completed_activity_id: string | null;
   activity_choice?: ActivityChoice | null;
+  athlete_rpe?: number | null;
 }
 
 /** Id delle attivita' di una seduta svolta: quelle scelte dal coach, altrimenti l'unica abbinata. */
@@ -215,7 +236,7 @@ export function snapshotRefreshes(workouts: RecordedWorkout[], activities: RawAc
     const raws = activities.filter((a) => ids.includes(String(a.id)));
     // Se ne manca una (eliminata, o fuori dai giorni letti) la somma sarebbe parziale: non si tocca.
     if (!ids.length || raws.length !== ids.length) continue;
-    const snap = activitySnapshot(raws);
+    const snap = withSaidRpe(activitySnapshot(raws), w);
     const changed = (Object.keys(snap) as (keyof ActivitySnapshot)[]).some((k) => (w[k] ?? null) !== snap[k]);
     if (changed) out.push({ workout_id: w.id, snapshot: snap });
   }

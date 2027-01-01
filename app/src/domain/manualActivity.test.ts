@@ -48,6 +48,15 @@ describe("attività manuale su Intervals.icu", () => {
     expect(manualExternalIdFor("w1")).toBe("pcoach-manual:w1");
   });
 
+  it("segnata dall'atleta: vale la durata che ha scritto (ADR 0103)", () => {
+    expect(manualActivityPayload({ ...base, completed_by_athlete: true, activity_minutes: 45 }, 6, null)).toMatchObject({ moving_time: 2700, icu_training_load: 45 });
+    expect(manualActivityPayload({ ...base, completed_by_athlete: false, activity_minutes: 45 }, 6, null).moving_time).toBe(3600);
+    // Il giorno in cui l'ha fatta l'atleta, anche se il coach l'aveva spostata senza inviarla; il coach segna il giorno della seduta.
+    const done = { ...base, completed_at: "2020-01-02T12:00:00.000Z" };
+    expect(manualActivityPayload({ ...done, completed_by_athlete: true }, 6, null).start_date_local).toBe("2020-01-02T12:00:00");
+    expect(manualActivityPayload(done, 6, null).start_date_local).toBe(`${base.planned_date}T12:00:00`);
+  });
+
   it("senza evento sul calendario non c'è paired_event_id", () => {
     expect(manualActivityPayload(base, 6, null)).not.toHaveProperty("paired_event_id");
   });

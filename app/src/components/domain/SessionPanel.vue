@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, CircleAlert, Minus, Plus } from "lucide-vue-
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { contentOf, hasZoneRange, timeByZone, validateWorkout, workoutDistance, workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { firstHighZone } from "@shared/workouts/intensity.ts";
-import { manualLoad } from "@shared/workouts/manualActivity.ts";
+import { manualLoad, manualMinutes } from "@shared/workouts/manualActivity.ts";
 import { nextMinutesStep, MINUTES_STEP, sessionMinutes, withMinutes } from "../../domain/sessionMinutes";
 import { dayText, hoursText, mainWork, minutesOf } from "../../domain/sessionText";
 import { rowWord } from "../../domain/weekRow";
@@ -19,6 +19,8 @@ import { disciplineIcon, formatDate, formatLongDate } from "../../constants";
 import { useAthletesStore } from "../../stores/athletes";
 import { useRacesStore } from "../../stores/races";
 import { useSettingsStore } from "../../stores/settings";
+import { useReportsStore } from "../../stores/reports";
+import { type CoachReport, openReports, reportDetail, reportFor, reportTitle, reportWord, saidText, toldBefore } from "../../domain/athleteReports";
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { showToast } from "../../composables/useToast";
 import { confirmDialog } from "../../composables/useConfirmDialog";
@@ -37,7 +39,7 @@ import MarkDoneDialog from "./MarkDoneDialog.vue";
 import AddRpe from "./AddRpe.vue";
 
 const props = defineProps<{ workoutId: string; previous: string | null; next: string | null; back: string }>();
-const emit = defineEmits<{ (e: "open", id: string): void; (e: "back"): void; (e: "edit"): void; (e: "send", id: string): void }>();
+const emit = defineEmits<{ (e: "open", id: string): void; (e: "back"): void; (e: "edit"): void; (e: "send", id: string): void; /** «Segna assente», da una segnalazione. */ (e: "absence", report: CoachReport, date: string): void }>();
 const store = useWorkoutsStore();
 const athletes = useAthletesStore();
 const settings = useSettingsStore();
@@ -223,11 +225,31 @@ const markDone = (rpe: number) => run(async () => {
   await tellDone(props.workoutId, rpe);
 });
 
+// ---------- Che cosa dice l'atleta (ADR 0103) ----------
+const reports = useReportsStore();
+const asked = computed(() => (closed.value && !row.value?.pending_delete ? null : reportFor(props.workoutId, openReports(reports.rows, w.value.athlete_id, today.value), reports.now)));
+const first = computed(() => profile.value?.identity?.nome?.trim() || "l'atleta");
+/** I comandi del giorno e della durata salgono nel riquadro: si risponde da li'. */
+const answering = computed(() => !!asked.value && !done.value);
+const told = computed(() => toldBefore(w.value, reports.rows, today.value));
+const said = computed(() => saidText(reports.said[props.workoutId], done.value));
+const replying = ref(false);
+const leave = () => run(async () => {
+  const r = asked.value!.report;
+  replying.value = true;
+  const ok = await reports.leave(r, r.before.find((b) => b.id === props.workoutId)!);
+  replying.value = false;
+  showToast(ok ? `La seduta resta. ${first.value} lo legge in PCoach.` : "Non sono riuscito a salvare: riprova.", ok ? "info" : "error");
+});
+const absent = async (r: CoachReport) => { if (await settled()) emit("absence", r, w.value.planned_date < today.value ? w.value.planned_date : r.from_day < today.value ? today.value : r.from_day); };
+
 // ---------- Com'e' andata ----------
 const manual = computed(() => done.value && w.value.completion_source === "manual");
 const chosenCount = computed(() => (done.value && !manual.value ? w.value.activity_choice?.included.length ?? 0 : 0));
+/** Chi l'ha segnata: il coach, o l'atleta che si e' allenato senza orologio (ADR 0103). */
+const by = computed(() => (w.value.completed_by_athlete ? "L'ha segnata l'atleta" : "Segnata a mano"));
 /** Il carico registrato su Intervals.icu per una seduta segnata a mano. */
-const load = computed(() => (w.value.activity_rpe != null ? manualLoad(minutes.value, w.value.activity_rpe) : null));
+const load = computed(() => (w.value.activity_rpe != null ? manualLoad(manualMinutes(w.value, pace.value), w.value.activity_rpe) : null));
 const choosing = ref(false);
 const canChoose = computed(() => hasKey.value && !manual.value && w.value.status === "approved" && (done.value || w.value.planned_date <= today.value));
 const markUndone = () => run(async () => {
@@ -310,6 +332,20 @@ const reasons = computed(() => {
       <b v-if="word" :class="word.tone">{{ word.text }}</b>
     </p>
     <p v-if="done && activitySummary(w, minutes * 60)" class="nx-session-facts"><span>{{ activitySummary(w, minutes * 60) }}</span><span v-if="chosenCount">{{ chosenCount === 1 ? "attività scelta da te" : `${chosenCount} attività scelte da te` }}</span></p>
+    <section v-if="answering" class="nx-alert nx-answer" aria-labelledby="answer-title">
+      <h3 id="answer-title">Rispondi a {{ first }}</h3>
+      <p><b>{{ reportTitle(asked!.report, today) }}</b><template v-if="asked!.report.discipline">, solo questo sport</template></p>
+      <p v-if="reportDetail(asked!.report)">{{ reportDetail(asked!.report) }}</p>
+      <div id="answer-commands" class="nx-answer-commands"></div>
+      <p v-if="asked!.waiting" class="nx-note" role="status">La risposta vale quando la invii.</p>
+      <p class="nx-command-row">
+        <button type="button" class="nx-button" @click="absent(asked!.report)">Segna assente</button>
+        <button v-if="!closed" type="button" class="nx-button" @click="remove">Togli la seduta</button>
+        <button v-if="!asked!.waiting" type="button" class="nx-button" :disabled="replying" @click="leave">Lascia la seduta</button>
+      </p>
+    </section>
+    <p v-if="told" class="nx-note">Aveva scritto: {{ reportWord(told) }}.<template v-if="told.words"> «{{ told.words }}»</template> <button v-if="!closed && !w.absence_id" type="button" class="nx-link" @click="absent(told)">Segna assente</button></p>
+    <p v-if="said" class="nx-text">{{ said }}</p>
     <p v-for="r in reasons" :key="r" class="nx-reason"><CircleAlert :size="20" aria-hidden="true" />{{ r }}</p>
     <p v-if="broken" class="nx-reason"><CircleAlert :size="20" aria-hidden="true" />Ha dati da correggere: apri «Modifica la seduta».</p>
     <div v-if="canAccept"><button type="button" class="nx-button" @click="accept">Va bene così</button></div>
@@ -319,8 +355,8 @@ const reasons = computed(() => {
     <p v-if="w.status === 'superseded'" class="nx-note">Sostituita<template v-if="replacement"> da <button type="button" class="nx-link" @click="emit('open', replacement.id)">{{ replacement.title }}, {{ dayText(replacement.planned_date) }}</button></template>.</p>
     <p v-if="word?.text === 'mai inviata'" class="nx-note">Quel giorno l'atleta non l'aveva sul calendario: non conta.</p>
     <p v-if="uncertain" class="nx-note">L'attività è abbinata per giorno e sport, non con certezza.<template v-if="canChoose"> Con «Scegli l'attività» la confermi.</template></p>
-    <p v-if="manual && w.completed_activity_id" class="nx-note">Segnata a mano e registrata su Intervals.icu<template v-if="load !== null">, carico {{ load }}</template>.</p>
-    <p v-if="manual && !w.completed_activity_id && hasKey" class="nx-note">Segnata a mano: il grafico del carico non la conta. <button type="button" class="nx-link" @click="registering = true">Registrala su Intervals.icu</button></p>
+    <p v-if="manual && w.completed_activity_id" class="nx-note">{{ by }}, registrata su Intervals.icu<template v-if="load !== null">, carico {{ load }}</template>.</p>
+    <p v-if="manual && !w.completed_activity_id && hasKey" class="nx-note">{{ by }}: il grafico del carico non la conta. <button type="button" class="nx-link" @click="registering = true">Registrala su Intervals.icu</button></p>
 
     <SessionShape :workout="shown" :scale="Math.max(minutes, w.activity_minutes ?? 0, 1)" :pace="pace" :height="170" :done="w.activity_minutes ?? counted?.minutes ?? null" :hollow="closed" fit />
     <SessionParts :athlete-id="w.athlete_id" :workout="shown" :pace="pace" />
@@ -329,7 +365,8 @@ const reasons = computed(() => {
 
     <div class="nx-commands">
       <button v-if="w.status === 'cancelled'" type="button" class="nx-button" @click="putBack">Rimetti la seduta</button>
-      <template v-if="editable">
+      <!-- La chiave: il posto si cerca solo alla nascita, e una segnalazione puo' arrivare con la seduta gia' aperta. -->
+      <Teleport v-if="editable" :key="String(answering)" defer to="#answer-commands" :disabled="!answering">
         <fieldset class="nx-days">
           <legend>Giorno</legend>
           <label v-for="d in week" :key="d"><input type="radio" name="giorno-seduta" :value="d" :checked="d === day" :disabled="d < today" @change="moveTo(d)" /><span>{{ dayText(d).split(" ")[0] }}<b>{{ dayText(d).split(" ")[1] }}</b></span></label>
@@ -341,7 +378,7 @@ const reasons = computed(() => {
           <button type="button" aria-label="Allunga" :disabled="more === null || resetting" @click="step(more)"><Plus :size="20" aria-hidden="true" /></button>
         </div>
         <p v-if="issue" class="nx-note" role="status">{{ issue }}</p>
-      </template>
+      </Teleport>
       <div class="nx-command-row">
         <button v-if="canMarkDone" type="button" class="nx-button" @click="marking = true">Segna come svolta</button>
         <button v-if="canSendAlone" type="button" class="nx-button" @click="send">{{ w.status === "draft" ? "Approva e invia solo questa" : "Invia solo questa" }}</button>
@@ -351,7 +388,7 @@ const reasons = computed(() => {
         <button v-if="canReset" type="button" class="nx-link" @click="toSent">Torna a quella che ha l'atleta</button>
         <button v-if="manual" type="button" class="nx-link" @click="markUndone">Non l'ha svolta</button>
         <button v-if="neverHad" type="button" class="nx-link" @click="deleteDraft">Elimina la bozza</button>
-        <button v-else-if="!closed && !done" type="button" class="nx-link" @click="remove">Togli la seduta</button>
+        <button v-else-if="!closed && !done && !answering" type="button" class="nx-link" @click="remove">Togli la seduta</button>
         <AddRpe v-if="done && lacksRpe(w) && hasKey" :workout-id="w.id" :title="w.title" />
       </div>
       <div>

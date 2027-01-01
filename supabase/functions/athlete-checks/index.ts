@@ -4,7 +4,7 @@
 //   dalla pagina «Da fare» e dal contatore della barra laterale;
 // - aggiorna il carico (CTL, ATL, TSB) nella scheda senza cambiare updated_at, cosi' chi sta modificando
 //   la scheda non vede «modificata altrove». La scrittura vale solo se nessuno ha salvato nel frattempo;
-// - legge le assenze e le gare che l'atleta ha scritto sul calendario, e toglie il tipo dalle assenze finite da 90 giorni;
+// - legge le assenze e le gare che l'atleta ha scritto sul calendario, e toglie il tipo dalle assenze finite da 90 giorni, e dopo lo stesso tempo che cosa l'atleta ha scritto di se';
 // - legge se Intervals.icu passa le sedute all'orologio, e quali non ci sono arrivate (ADR 0099).
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { type AbsenceRow, type FoundAbsence, foundAbsences, readAbsences } from "../_shared/workouts/absenceEvent.ts";
@@ -180,7 +180,12 @@ Deno.serve(async (req: Request) => {
     }
     // Il tipo serve al rientro: 90 giorni dopo la fine dell'assenza si cancella, le date restano (ADR 0097).
     // Prima degli atleti: cosi' non salta se il giro si interrompe.
-    await db.from("athlete_absences").update({ kind: null }).lt("end_date", addDaysISO(today, -KEEP_KIND_DAYS)).not("kind", "is", null);
+    const old = addDaysISO(today, -KEEP_KIND_DAYS);
+    await db.from("athlete_absences").update({ kind: null }).lt("end_date", old).not("kind", "is", null);
+    // Lo stesso per cio' che l'atleta ha scritto di se' (ADR 0103): come stava, che cosa aveva, le sue parole.
+    await db.from("athlete_moods").delete().lt("day", old);
+    await db.from("athlete_reports").update({ reason: null, words: null }).lt("to_day", old).or("reason.not.is.null,words.not.is.null");
+    await db.from("session_reports").update({ words: null }).lt("at", old).not("words", "is", null);
     const [{ data: all, error }, { data: withdrawn, error: accessError }] = await Promise.all([
       db.from("athletes").select("id, data, updated_at"),
       db.from("athlete_access").select("athlete_id").not("consent_withdrawn_at", "is", null),

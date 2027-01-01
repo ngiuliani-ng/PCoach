@@ -1,6 +1,7 @@
 // Che cosa vede l'atleta in PCoach (ADR 0102): solo cio' che ha sul calendario, nella versione e nel giorno in cui gli e'
 // arrivato. Bozze, modifiche non inviate e cio' che il coach scrive per se' non escono dal server. Funzioni pure: le usa
 // athlete-app, e l'app per i tipi.
+import type { Mood, OwnReport, SessionSaid } from "./reports.ts";
 import { SENT_COLUMNS, type SentRow, type VersionEvent } from "../feedback/assigned.ts";
 import { addDaysISO, daysBetween, weekStartISO } from "../workouts/calendar.ts";
 import { type PlanWithWeeks, type StoredWeekMeta, weekPlanOf } from "../workouts/planWeek.ts";
@@ -20,16 +21,24 @@ export interface StoredSession extends SentContent {
   completed_at: string | null;
   completion_source: string | null;
   completion_outcome: string | null;
+  completed_activity_id: string | null;
+  completed_by_athlete: boolean;
   activity_minutes: number | null;
   activity_rpe: number | null;
+  athlete_rpe: number | null;
 }
+/** «Fatta» solo perche' l'ha detto l'atleta: puo' ancora cambiare idea. Non piu' se il coach l'ha registrata, o ha scritto un altro sforzo. */
+export const isOnlySaid = (w: Pick<StoredSession, "completed_by_athlete" | "completed_activity_id" | "activity_rpe" | "athlete_rpe">): boolean =>
+  !!w.completed_by_athlete && !w.completed_activity_id && w.activity_rpe === w.athlete_rpe;
 export type SentState = SentRow & { pending_delete: boolean };
 export const OWN_SENT_COLUMNS = `${SENT_COLUMNS}, pending_delete`;
-export const OWN_SESSION_COLUMNS = "id, status, revision, slot, planned_date, discipline, title, notes_for_athlete, duration_min, structure, primary_target, completed_at, completion_source, completion_outcome, activity_minutes, activity_rpe";
+export const OWN_SESSION_COLUMNS = "id, status, revision, slot, planned_date, discipline, title, notes_for_athlete, duration_min, structure, primary_target, completed_at, completion_source, completion_outcome, completed_activity_id, completed_by_athlete, activity_minutes, activity_rpe, athlete_rpe";
 
-/** Cio' che l'atleta ha fatto di una seduta. */
-export interface OwnDone { minutes: number | null; rpe: number | null; partial: boolean }
-export interface OwnSession extends SentContent { id: string; slot: number; done: OwnDone | null }
+/** Cio' che l'atleta ha fatto di una seduta. `mine`: l'ha detto lui, senza orologio, e puo' ancora cambiare idea. */
+export interface OwnDone { minutes: number | null; rpe: number | null; partial: boolean; mine: boolean }
+export interface OwnSession extends SentContent { id: string; slot: number; done: OwnDone | null; /** Che cosa ne ha scritto lui (ADR 0103). */ said: SessionSaid | null }
+export type StoredSaid = SessionSaid & { workout_id: string };
+export const OWN_SAID_COLUMNS = "workout_id, said, minutes, rpe, words";
 
 const PARTIAL = new Set(["partial", "short"]);
 
@@ -43,7 +52,7 @@ function seenDay(w: StoredSession, sent: SentState | null, today: string): strin
   const active = w.status === "approved" || w.status === "draft";
   // Svolta: e' successo. Spostata dal coach senza inviare e fatta nel giorno che aveva sul calendario, vale quello.
   if (w.completed_at && w.status === "approved") {
-    return w.completion_source === "intervals" && wasSent(sent) && sent!.synced_date === w.completed_at.slice(0, 10) ? sent!.synced_date : w.planned_date;
+    return (w.completion_source === "intervals" || w.completed_by_athlete) && wasSent(sent) && sent!.synced_date === w.completed_at.slice(0, 10) ? sent!.synced_date : w.planned_date;
   }
   if (!wasSent(sent)) return null;
   const day = sent!.synced_date ?? w.planned_date;
@@ -52,8 +61,9 @@ function seenDay(w: StoredSession, sent: SentState | null, today: string): strin
   return day;
 }
 
+const saidOf = (x: StoredSaid | undefined): SessionSaid | null => (x ? { said: x.said, minutes: x.minutes, rpe: x.rpe, words: x.words } : null);
 /** Le sedute dell'atleta fra due giorni, in ordine. Se la versione inviata non si trova vale quella di adesso, come altrove (ADR 0090). */
-export function seenSessions(rows: { workout: StoredSession; sent: SentState | null }[], versions: VersionEvent[], from: string, to: string, today: string): OwnSession[] {
+export function seenSessions(rows: { workout: StoredSession; sent: SentState | null }[], versions: VersionEvent[], from: string, to: string, today: string, said: StoredSaid[] = []): OwnSession[] {
   return rows.flatMap(({ workout: w, sent }): OwnSession[] => {
     const day = seenDay(w, sent, today);
     if (!day || day < from || day > to) return [];
@@ -62,7 +72,8 @@ export function seenSessions(rows: { workout: StoredSession; sent: SentState | n
     return [{
       id: w.id, slot: w.slot, planned_date: day, discipline: c.discipline, title: c.title, notes_for_athlete: c.notes_for_athlete,
       duration_min: c.duration_min, structure: c.structure, primary_target: c.primary_target,
-      done: w.completed_at ? { minutes: w.activity_minutes, rpe: w.activity_rpe, partial: PARTIAL.has(w.completion_outcome ?? "") } : null
+      done: w.completed_at ? { minutes: w.activity_minutes, rpe: w.activity_rpe, partial: PARTIAL.has(w.completion_outcome ?? ""), mine: isOnlySaid(w) } : null,
+      said: saidOf(said.find((x) => x.workout_id === w.id))
     }];
   }).sort((a, b) => a.planned_date.localeCompare(b.planned_date) || a.slot - b.slot);
 }
@@ -168,6 +179,10 @@ export interface OwnView {
   to: string;
   sessions: OwnSession[];
   absences: OwnAbsence[];
+  /** Come sta oggi, se l'ha detto; `better`: la domanda e' «Va meglio?». */
+  mood: Mood | null;
+  better: boolean;
+  reports: OwnReport[];
   messages: OwnMessage[];
   races: OwnRace[];
   weeks: OwnWeek[];

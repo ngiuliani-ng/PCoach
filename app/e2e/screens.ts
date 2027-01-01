@@ -1,4 +1,5 @@
 // Schermate dell'app da controllare una per una: accessibilità (a11y.spec.ts) e larghezze (widths.spec.ts).
+import { CONSENT_VERSION } from "../../supabase/functions/_shared/access/invite.ts";
 import { expect, type Page } from "@playwright/test";
 import { openPeriod } from "./helpers";
 import { ATHLETE_ID, type MockState } from "./mockBackend";
@@ -7,6 +8,7 @@ import { seasonState } from "./seasonState";
 import { squadState } from "./squadState";
 import { livedWeek } from "./weekState";
 import { ownEmpty, ownState } from "./ownState";
+import { illState, reportRow, reportState, RUN, SWIM } from "./reportState";
 
 export type Screen = { name: string; url: (s: MockState) => string; prep?: (page: Page) => Promise<void>; state?: (s: MockState) => void; noSession?: boolean; next?: boolean;
   /** Solo nell'interfaccia di prima: nella nuova c'è un'altra schermata al suo posto. */
@@ -27,6 +29,16 @@ const lived = (s: MockState) => { Object.assign(s, livedWeek()); };
 const season = (s: MockState) => { Object.assign(s, seasonState()); };
 const plan = (s: MockState) => { Object.assign(s, planState()); };
 /** Una gara da mandare, una spostata dopo l'invio, una tolta dalla scheda, e due scritte dall'atleta. */
+const told = (s: MockState) => { Object.assign(s, reportState((x) => { x.tables.athlete_reports = [reportRow(x, [RUN, SWIM], { to_day: "2026-10-13" })]; })); };
+const ill = (s: MockState) => { Object.assign(s, illState()); };
+/** L'atleta ha scritto ieri, e il coach ha risposto a un'altra. */
+const said = (s: MockState) => {
+  ownState(s);
+  s.tables.athlete_moods = [{ athlete_id: ATHLETE_ID, day: "2026-10-09", mood: "bad" }];
+  const row = reportRow(s, [], { reason: "pain", from_day: "2026-10-09", to_day: "2026-10-10", from_mood: true, can_train: true, words: "ginocchio, scendendo le scale" });
+  const answer = { absent: false, items: [{ id: "x", title: "VO2max 5 × 4'", day: "2026-10-10", what: "moved", to: "2026-10-13", shorter: true }, { id: "y", title: "Forza: gambe e core", day: "2026-10-10", what: "kept" }] };
+  s.tables.athlete_reports = [row, { ...row, id: "0000000c-0000-4000-8000-000000000002", state: "answered", answered_at: "2026-10-10T07:30:00Z", answer }];
+};
 const races = (s: MockState) => {
   (s.tables.athletes[0].data as { goals: { target_events: unknown[] } }).goals.target_events = [
     { id: "g1", name: "Dieci chilometri della città vecchia", date: "2026-10-16", discipline: "running", distance_or_duration: "10 km", priority: "B", target_result: "40:00" },
@@ -48,7 +60,7 @@ const entry = (over: Record<string, unknown> = {}, who: MockState["who"] = "coac
   s.invites["t".repeat(43)] = ATHLETE_ID;
   s.who = who;
 };
-const INSIDE = { entered_at: "2026-10-05T09:00:00Z", consent_at: "2026-10-05T09:05:00Z", consent_version: "2027-01" };
+const INSIDE = { entered_at: "2026-10-05T09:00:00Z", consent_at: "2026-10-05T09:05:00Z", consent_version: CONSENT_VERSION };
 const ME = { athlete: ATHLETE_ID };
 /** Nuovo atleta, tre sport, arrivato al passo dopo `steps` «Avanti». */
 const newAthlete = async (p: Page, steps: number) => {
@@ -278,6 +290,15 @@ export const ALL_SCREENS: Screen[] = [
   ]),
   { name: "Atleta, una seduta della settimana", url: () => "./#/settimana", state: ownState, next: true, prep: async (p) => { await p.getByRole("link", { name: /Soglia 3 × 10'/ }).click(); await expect(p.getByText("3 volte")).toBeVisible(); } },
   { name: "Atleta, settimana prossima", url: () => "./#/settimana?settimana=2026-10-12", state: ownState, next: true, prep: async (p) => { await expect(p.getByText("Corsa media").first()).toBeVisible(); } },
+  { name: "Atleta, va meglio, segnalazione e risposta", url: () => "./#/", state: said, next: true, prep: async (p) => { await expect(p.getByText("Va meglio?")).toBeVisible(); await expect(p.getByRole("button", { name: "Ho visto" })).toBeVisible(); } },
+  { name: "Atleta, sta male con gli errori", url: () => "./#/", state: ownState, next: true, prep: async (p) => { await p.getByRole("button", { name: "Male" }).click(); await p.getByRole("button", { name: "Invia al coach" }).click(); await expect(p.getByText("Scegli sì o no.")).toBeVisible(); } },
+  { name: "Atleta, non riesco per più giorni", url: () => "./#/", state: ownState, next: true, prep: async (p) => { await p.getByRole("button", { name: "Non riesco" }).click(); await p.getByLabel("Più giorni").check({ force: true }); await expect(p.getByLabel("Fino al")).toBeVisible(); } },
+  { name: "Atleta, l'ho fatta senza orologio", url: () => "./#/", state: ownState, next: true, prep: async (p) => { await p.getByRole("button", { name: "L'ho fatta" }).click(); await p.getByLabel("L'ho fatta senza orologio").check({ force: true }); await p.getByRole("button", { name: "Invia al coach" }).click(); await expect(p.getByText("Scegli un numero da 1 a 10.")).toBeVisible(); } },
+  // Le segnalazioni, dal coach (ADR 0103).
+  { name: "Squadra, chi non riesce", url: () => "./#/", state: told, next: true, prep: async (p) => { await expect(p.locator(".nx-first", { hasText: "Non riesce" })).toBeVisible(); } },
+  { name: "Seduta, rispondi all'atleta", url: () => `${A}/piano?settimana=2026-10-05&seduta=${RUN}`, state: told, next: true, prep: async (p) => { await expect(p.getByRole("region", { name: "Rispondi a Giulia" })).toBeVisible(); } },
+  { name: "Settimana, non riesce", url: () => `${A}/piano?settimana=2026-10-05`, state: told, next: true, prep: async (p) => { await expect(p.getByText("non riesce", { exact: true }).first()).toBeVisible(); } },
+  { name: "Settimana, malattia senza sedute", url: () => `${A}/piano?settimana=2026-10-05`, state: ill, next: true, prep: async (p) => { await expect(p.getByRole("button", { name: "Segna come letta" })).toBeVisible(); } },
   { name: "Atleta, i tuoi dati", url: () => "./#/tu", state: entry(INSIDE, ME), next: true, prep: async (p) => { await expect(p.getByText("Giulia Ferri")).toBeVisible(); } },
   { name: "Atleta, tutto aperto", url: () => "./#/tu", state: entry(INSIDE, ME), next: true, prep: async (p) => { await expect(p.getByText("Giulia Ferri")).toBeVisible(); await openAllSections(p); } },
   // Gare sul calendario, orologio e vasca (ADR 0099).

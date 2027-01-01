@@ -1,12 +1,15 @@
 <script setup lang="ts">
-// «Oggi» (ADR 0102): che cosa fare adesso. Prima la seduta, poi quella che viene dopo e l'ultimo messaggio del coach.
+// «Oggi» (ADR 0102, 0103): come sta, se vuole dirlo, e che cosa fare adesso. Poi la seduta quella che viene dopo e l'ultimo messaggio del coach.
 import { computed, ref } from "vue";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { disciplineIcon } from "../../constants";
 import { awayOn, inDays, longDay, nextRace, nextSessions, sessionsOn } from "../../domain/ownSession";
 import { weekScale } from "../../domain/sessionShape";
+import { MOOD_WORDS, reportOn } from "../../domain/ownSay";
 import { hoursText, minutesOf } from "../../domain/sessionText";
 import { useOwnStore } from "../../stores/own";
+import AthleteMood from "./AthleteMood.vue";
+import AthleteReport from "./AthleteReport.vue";
 import AthleteRow from "./AthleteRow.vue";
 import AthleteSession from "./AthleteSession.vue";
 
@@ -27,6 +30,13 @@ const after = computed(() => nextSessions(view.value.sessions, today.value));
 const afterDay = computed(() => { const d = after.value[0].planned_date; return d === addDaysISO(today.value, 1) ? "Domani" : longDay(d).replace(/^./, (c) => c.toUpperCase()); });
 const scale = computed(() => weekScale(after.value.map((s) => minutesOf(s, own.pace))));
 const message = computed(() => own.latest);
+
+const changing = ref(false);
+const moodEl = ref<InstanceType<typeof AthleteMood> | null>(null);
+async function change() { changing.value = !changing.value; if (changing.value) await moodEl.value?.focus(); }
+/** Le risposte da leggere, e le segnalazioni di oggi che non si leggono gia' sotto una seduta. */
+const reports = computed(() => view.value.reports.filter((r) => (r.state === "answered" ? !r.seen
+  : r.from_day <= today.value && (r.from_mood || !sessions.value.some((s) => !s.done && reportOn(s, [r]))))));
 </script>
 
 <template>
@@ -36,7 +46,10 @@ const message = computed(() => own.latest);
         <span class="nx-own-wide"><b>{{ longDay(today) }}</b></span>
         <span v-if="week.length"><b>{{ doneCount }} di {{ week.length }}</b> {{ week.length === 1 ? "fatta" : "fatte" }} questa settimana</span>
         <span v-if="race">gara <b>{{ inDays(race.date, today) }}</b></span>
+        <span v-if="view.mood"><button type="button" class="nx-link" :aria-expanded="changing" @click="change">{{ MOOD_WORDS[view.mood] }}<span class="visually-hidden">. Cambia</span></button></span>
       </p>
+      <AthleteMood ref="moodEl" v-model:changing="changing" />
+      <AthleteReport v-for="r in reports" :key="r.id" :report="r" />
       <div v-for="r in racesToday" :key="r.name" class="nx-own-calm"><h2>Oggi si gara</h2><p>{{ r.name }}</p></div>
       <template v-if="shown">
         <div v-if="sessions.length > 1" class="nx-own-pick" role="group" aria-label="Le sedute di oggi">

@@ -4,7 +4,7 @@ import { ownRaces, ownThresholds, ownWeeks, ownWindow, seenAbsences, seenMessage
 const TODAY = "2026-10-07"; // mercoledi'
 const session = (x: Partial<StoredSession> = {}): StoredSession => ({
   id: "a", status: "approved", revision: 2, slot: 0, planned_date: "2026-10-08", discipline: "running", title: "Corsa facile", notes_for_athlete: "Piano.",
-  duration_min: null, structure: null, primary_target: "pace", completed_at: null, completion_source: null, completion_outcome: null, activity_minutes: null, activity_rpe: null, ...x
+  duration_min: null, structure: null, primary_target: "pace", completed_at: null, completion_source: null, completion_outcome: null, completed_activity_id: null, completed_by_athlete: false, activity_minutes: null, activity_rpe: null, athlete_rpe: null, ...x
 });
 const sent = (x: Partial<SentState> = {}): SentState => ({ remote_event_id: 1, synced_revision: 2, synced_date: "2026-10-08", state: "synced", pending_delete: false, ...x });
 const see = (w: StoredSession, s: SentState | null, versions: Parameters<typeof seenSessions>[1] = []) => seenSessions([{ workout: w, sent: s }], versions, "2026-09-28", "2026-10-18", TODAY);
@@ -22,6 +22,14 @@ describe("seenSessions", () => {
     const before = { workout_id: "a", revision: 2, at: "", after: { planned_date: "2026-10-08", title: "Corsa facile", notes_for_athlete: "Piano." } };
     expect(versionsNeeded([{ workout: now, sent: sent() }])).toEqual(["a"]);
     expect(see(now, sent(), [before, { ...before, revision: 3, after: { title: "Ripetute" } }])[0]).toMatchObject({ planned_date: "2026-10-08", title: "Corsa facile", notes_for_athlete: "Piano." });
+  });
+  it("segnata dall'atleta: resta nel giorno che aveva lui, e la cambia finche' il coach non la registra (ADR 0103)", () => {
+    const mine = { completed_at: "2026-10-06T12:00:00.000Z", completion_source: "manual", completed_by_athlete: true, activity_minutes: 40, activity_rpe: 5, athlete_rpe: 5 };
+    const moved = session({ revision: 3, planned_date: "2026-10-10", ...mine });
+    expect(see(moved, sent({ synced_date: "2026-10-06" }))[0]).toMatchObject({ planned_date: "2026-10-06", done: { mine: true } });
+    expect(see(session({ planned_date: "2026-10-06", ...mine, completed_activity_id: "i9" }), sent({ synced_date: "2026-10-06" }))[0].done?.mine).toBe(false);
+    // Il coach ha scritto un altro sforzo, ma Intervals.icu non ha risposto: l'ha gia' guardata lui.
+    expect(see(session({ planned_date: "2026-10-06", ...mine, activity_rpe: 7 }), sent({ synced_date: "2026-10-06" }))[0].done?.mine).toBe(false);
   });
   it("rimessa in bozza dopo l'invio, l'atleta ha ancora quella sul calendario", () => {
     expect(see(session({ status: "draft" }), sent())).toHaveLength(1);
@@ -48,7 +56,7 @@ describe("seenSessions", () => {
     const more = { ...session(), objective: "Per il coach", needs_review: "zone cambiate", locked: true, absence_id: "x" };
     const out = seenSessions([{ workout: more, sent: sent() }, { workout: session({ id: "b", planned_date: "2026-10-06" }), sent: sent({ synced_date: "2026-10-06" }) }], [], "2026-09-28", "2026-10-18", TODAY);
     expect(out.map((s) => s.id)).toEqual(["b", "a"]);
-    expect(Object.keys(out[1]).sort()).toEqual(["discipline", "done", "duration_min", "id", "notes_for_athlete", "planned_date", "primary_target", "slot", "structure", "title"]);
+    expect(Object.keys(out[1]).sort()).toEqual(["discipline", "done", "duration_min", "id", "notes_for_athlete", "planned_date", "primary_target", "said", "slot", "structure", "title"]);
     expect(seenSessions([{ workout: session(), sent: sent() }], [], "2026-10-09", "2026-10-18", TODAY)).toEqual([]);
   });
 });

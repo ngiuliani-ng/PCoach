@@ -12,7 +12,7 @@
 // quello definitivo del messaggio per l'atleta: lo consegna il coach.
 import { addDaysISO } from "../workouts/calendar.ts";
 import { resolveModel } from "../claude/models.ts";
-import { type Completion, completionsFrom, type Correction, correctionsFrom } from "./completion.ts";
+import { type Completion, completionsFrom, type Correction, correctionsFrom, saidActivities } from "./completion.ts";
 import type { Absent } from "./absent.ts";
 import { type AnalysisInput, buildFeedbackInput, type FeedbackInput, filesToRead } from "./contract.ts";
 import { buildFeedbackPrompt, buildFeedbackSchema, DEFAULT_FEEDBACK_STYLE, type FeedbackOutput, type FeedbackSchema, validateFeedbackOutput } from "./output.ts";
@@ -218,20 +218,25 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
     params: resolveFeedbackParams(settings.feedback_params)
   };
   let input = buildFeedbackInput(analysis);
+  // Gli abbinamenti si salvano da qui: cio' che l'atleta ha fatto senza orologio (ADR 0103) entra solo nei conti.
+  const matched = input.sessions;
+  const said = saidActivities(matched, workouts, analysis.pace);
+  const counted = { ...analysis, activities: [...acts.data, ...said] };
+  if (said.length) input = buildFeedbackInput(counted);
   // Ripetute: si legge il file delle sole attivita' che servono. Se manca, la seduta resta senza giudizio.
-  const wanted = filesToRead(input);
+  const wanted = filesToRead(input).filter((id) => !said.some((a) => a.id === id));
   if (wanted.length) {
     const files = await Promise.all(wanted.map(async (id) => { const r = await deps.intervals.streams(apiKey, id); return [id, r.ok && Array.isArray(r.data) ? r.data : null] as const; }));
-    input = buildFeedbackInput({ ...analysis, files: Object.fromEntries(files) });
+    input = buildFeedbackInput({ ...counted, files: Object.fromEntries(files) });
   }
 
   // Le sedute abbinate con certezza risultano svolte anche nel piano.
-  for (const c of completionsFrom(input.sessions, workouts, acts.data)) {
+  for (const c of completionsFrom(matched, workouts, acts.data)) {
     await store.markCompleted(c);
   }
   // `acts` comprende la settimana prima, che qui non si abbina: un'attivita' di allora non e' «sparita».
   const read = acts.data.filter((a) => inPeriod(a.start_date_local?.slice(0, 10)));
-  for (const c of correctionsFrom(input.sessions, workouts, read, period, today)) await store.correctCompletion(c);
+  for (const c of correctionsFrom(matched, workouts, read, period, today)) await store.correctCompletion(c);
 
   // Assente, e nessuna seduta che conti: niente feedback, anche se ha fatto qualche attivita' sua.
   if (!input.sessions.length && input.excluded.away) {

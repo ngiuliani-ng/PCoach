@@ -15,6 +15,7 @@ import { buildTodo, type TodoInput, TODO_FEEDBACK_WEEKS, TODO_SEND_DAYS, type At
 import { useAbsencesStore } from "./absences";
 import { useAccessStore } from "./access";
 import { useRacesStore } from "./races";
+import { useReportsStore } from "./reports";
 import { useAthletesStore } from "./athletes";
 
 const rowsOf = (data: unknown[] | null): Rows => Object.fromEntries((data ?? []).map((x) => [(x as SyncRow).workout_id, x as SyncRow]));
@@ -64,7 +65,7 @@ export const useTodoStore = defineStore("todo", {
       const races = useRacesStore();
       const access = useAccessStore();
       const withdrawn = new Set(Object.keys(access.rows).filter((id) => access.hasWithdrawn(id)));
-      return buildSquad({ ...this.input, withdrawn, off: { absences, found, limits }, races: races.loaded ? { rows: races.rows, found: Object.fromEntries(Object.entries(races.checks).map(([id, c]) => [id, c.races_found ?? []])) } : undefined, lastWeek: this.lastWeek, requests: this.requests, now: Date.now() });
+      return buildSquad({ ...this.input, withdrawn, reports: useReportsStore().rows, off: { absences, found, limits }, races: races.loaded ? { rows: races.rows, found: Object.fromEntries(Object.entries(races.checks).map(([id, c]) => [id, c.races_found ?? []])) } : undefined, lastWeek: this.lastWeek, requests: this.requests, now: Date.now() });
     }
   },
   actions: {
@@ -82,6 +83,7 @@ export const useTodoStore = defineStore("todo", {
       void useAbsencesStore().refresh();
       void useRacesStore().refresh();
       void useAccessStore().refresh();
+      if (nextUi.value) void useReportsStore().refresh();
       const start = lastWeekStart(today);
       const end = addDaysISO(start, 6);
       const none = Promise.resolve({ data: null, error: null });

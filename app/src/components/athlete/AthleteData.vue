@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from "vue";
 import { Download, LogOut } from "lucide-vue-next";
 import { DAY_LABELS, disciplineLabel, formatDate, todayISO } from "../../constants";
 import { confirmDialog } from "../../composables/useConfirmDialog";
+import { ownSignOut } from "../../composables/useOwnSignOut";
 import { showToast } from "../../composables/useToast";
 import { hoursText } from "../../domain/sessionText";
 import { localDate } from "../../domain/access";
@@ -96,6 +97,6 @@ async function withdraw() {
         </details>
       </div>
     </template>
-    <p class="nx-command-row"><button type="button" class="nx-button" @click="auth.signOut()"><LogOut :size="18" aria-hidden="true" />Esci</button></p>
+    <p class="nx-command-row"><button type="button" class="nx-button" @click="ownSignOut"><LogOut :size="18" aria-hidden="true" />Esci</button></p>
   </div>
 </template>

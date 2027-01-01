@@ -10,7 +10,9 @@ import { absenceHash, type AbsenceRow, absenceToSend } from "../../supabase/func
 import { type Race, raceHash, raceId, type RaceRow, raceTasks } from "../../supabase/functions/_shared/workouts/raceEvent.ts";
 import { type IcuSportSettings, resolveZoneModels, sportSettingsFor } from "../../supabase/functions/_shared/workouts/zoneModels.ts";
 import type { ZoneDiscipline } from "../../supabase/functions/_shared/workouts/zones.ts";
-import { ownRaces, ownThresholds, type OwnView, ownWeeks, ownWindow, seenAbsences, seenMessages, seenSessions, type SentState, type StoredAbsence, type StoredMessage, type StoredSession } from "../../supabase/functions/_shared/access/ownView.ts";
+import { isOnlySaid, ownRaces, ownThresholds, type OwnView, ownWeeks, ownWindow, seenAbsences, seenMessages, seenSessions, type SentState, type StoredAbsence, type StoredMessage, type StoredSaid, type StoredSession } from "../../supabase/functions/_shared/access/ownView.ts";
+import { asksBetter, beforeOf, closedByGood, countsAsDone, type MoodDay, ownReports, readReport, readSaid, saidDay, type StoredReport } from "../../supabase/functions/_shared/access/reports.ts";
+import { NO_COMPLETION } from "../../supabase/functions/_shared/feedback/completion.ts";
 import type { VersionEvent } from "../../supabase/functions/_shared/feedback/assigned.ts";
 import type { PlanWithWeeks } from "../../supabase/functions/_shared/workouts/planWeek.ts";
 import { PCOACH_VERSION } from "../../supabase/functions/_shared/version.ts";
@@ -296,6 +298,13 @@ function matches(row: Row, key: string, raw: string): boolean {
   return neg ? !ok : ok;
 }
 
+/** «a.is.null,and(b.is.true,c.is.null)»: basta una delle condizioni. */
+function anyOf(row: Row, expr: string): boolean {
+  const parts = expr.match(/and\([^)]*\)|[^,]+/g) ?? [];
+  const one = (x: string) => { const dot = x.indexOf("."); return matches(row, x.slice(0, dot), x.slice(dot + 1)); };
+  return parts.some((x) => (x.startsWith("and(") ? x.slice(4, -1).split(",").every(one) : one(x)));
+}
+
 /** Chiave pubblica finta: un punto P-256 qualunque. */
 export const PUSH_KEY = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
@@ -332,6 +341,7 @@ function filterRows(state: MockState, table: string, params: URLSearchParams): R
   }
   for (const [key, value] of params) {
     if (RESERVED.has(key)) continue;
+    if (key === "or") { rows = rows.filter((r) => anyOf(r, value.slice(1, -1))); continue; }
     if (key.includes(".")) {
       const [rel, col] = key.split(".");
       rows = rows.filter((r) => matches((r[rel] ?? {}) as Row, col, value));
@@ -432,8 +442,8 @@ function saveAbsence(state: MockState, p: Row): string | null {
     if (old && !old.adopted && (old.remote_event_id != null || old.sync_state === "error")) old.pending_delete = true;
     else state.tables[table] = all.filter((x) => x !== old);
   } else if (p.absence && all.some((x) => x !== old && x.athlete_id === p.athlete_id && !x.pending_delete && x.start_date === item.start_date && x.end_date === item.end_date)) return "athlete_absences_once";
-  else if (old) Object.assign(old, item, { return_checked_at: old.end_date === item.end_date ? old.return_checked_at : null });
-  else all.push({ athlete_id: p.athlete_id, ...(p.absence ? { remote_event_id: null, remote_hash: null, sync_state: null, last_error: null, return_checked_at: null, adopted: item.remote_event_id != null, pending_delete: false } : {}), ...item });
+  else if (old) Object.assign(old, item, { ...(["start_date", "end_date", "max_minutes"].some((k) => k in item && item[k] !== old[k]) ? { days_at: "2026-10-10T09:00:00Z" } : {}), return_checked_at: old.end_date === item.end_date ? old.return_checked_at : null });
+  else all.push({ athlete_id: p.athlete_id, ...(p.absence ? { remote_event_id: null, remote_hash: null, sync_state: null, last_error: null, return_checked_at: null, adopted: item.remote_event_id != null, pending_delete: false, days_at: "2026-10-10T09:00:00Z" } : {}), ...item });
   items.forEach((i, n) => {
     const { id: _id, revision, was: _was, ...content } = i;
     const before = { ...rows[n]! };
@@ -554,6 +564,54 @@ function athleteAccess(state: MockState, body: Row): { body: Row; status?: numbe
   return { body: { ok: true } };
 }
 
+function ownSessions(state: MockState, athleteId: string, from: string, to: string) {
+  const mine = state.tables.workouts.filter((w) => w.athlete_id === athleteId);
+  const rows = mine.map((w) => ({ workout: w as unknown as StoredSession, sent: (state.tables.workout_sync.find((s) => s.workout_id === w.id) ?? null) as SentState | null }));
+  return seenSessions(rows, state.tables.workout_events as unknown as VersionEvent[], from, to, state.ownToday, (state.tables.session_reports ?? []) as unknown as StoredSaid[]);
+}
+
+/** Che cosa dice l'atleta (ADR 0103), con le stesse regole del server. null: salvato, o non era una di queste azioni. */
+function saysOwn(state: MockState, athleteId: string, body: Row): { body: Row; status: number } | null {
+  const refuse = (error: string, code = "invalid") => ({ status: 400, body: { error, code } });
+  const today = state.ownToday, moods = (state.tables.athlete_moods ??= []), reports = (state.tables.athlete_reports ??= []), said = (state.tables.session_reports ??= []);
+  const mine = reports.filter((r) => r.athlete_id === athleteId);
+  const day = saidDay(body.day, today);
+  const setMood = (mood: unknown) => { const old = moods.find((m) => m.athlete_id === athleteId && m.day === day); if (old) old.mood = mood; else moods.push({ athlete_id: athleteId, day, mood }); };
+  if (body.action === "mood") {
+    if (!day) return refuse("È di troppi giorni fa: scrivilo di nuovo.", "old");
+    setMood(body.mood);
+    if (body.mood !== "bad") mine.filter((r) => r.state === "open" && r.from_mood && r.from_day === day).forEach((r) => { r.state = "withdrawn"; });
+    if (body.mood === "good") closedByGood(mine as unknown as StoredReport[], day).forEach((r) => { r.state = "withdrawn"; });
+  } else if (body.action === "report") {
+    if (!day) return refuse("È di troppi giorni fa: scrivilo di nuovo.", "old");
+    if (mine.some((r) => r.id === body.id)) return null;
+    const read = readReport(body, ownSessions(state, athleteId, day, "9999-12-31"), day);
+    if (!read.ok) return refuse(read.error);
+    if (read.value.from_mood) setMood("bad");
+    mine.filter((r) => r.state === "open" && r.from_mood === read.value.from_mood && r.from_day === read.value.from_day && (read.value.from_mood || !read.value.discipline || r.discipline === read.value.discipline)).forEach((r) => { r.state = "withdrawn"; });
+    reports.push({ id: body.id, athlete_id: athleteId, ...read.value, before: ownSessions(state, athleteId, day, "9999-12-31").filter((x) => read.value.workout_ids.includes(x.id)).map(beforeOf), state: "open", answer: null, answered_at: null, seen_at: null, created_at: new Date().toISOString() });
+  } else if (body.action === "withdraw" || body.action === "seen") {
+    const r = mine.find((x) => x.id === body.id && x.state === (body.action === "seen" ? "answered" : "open"));
+    if (!r) return body.action === "withdraw" && mine.some((x) => x.id === body.id && x.state === "answered") ? refuse("Il tuo coach ha già risposto.", "answered") : null;
+    Object.assign(r, body.action === "seen" ? { seen_at: new Date().toISOString() } : { state: "withdrawn" });
+  } else if (body.action === "session") {
+    const { from, to } = ownWindow(today);
+    const session = ownSessions(state, athleteId, from, to).find((s) => s.id === body.workout_id);
+    if (!session) return refuse("Questa seduta non c'è più.", "gone");
+    const w = state.tables.workouts.find((x) => x.id === session.id)!;
+    const onlySaid = isOnlySaid(w as unknown as StoredSession), recorded = !!w.completed_at && !onlySaid;
+    const read = readSaid(body, session, recorded, today);
+    if (!read.ok) return refuse(read.error);
+    const v = read.value, old = said.find((x) => x.workout_id === session.id);
+    if (old) Object.assign(old, v); else said.push({ workout_id: session.id, athlete_id: athleteId, ...v });
+    if (w.completion_source === "intervals" && w.activity_rpe == null) w.activity_rpe = v.rpe;
+    if (!recorded && onlySaid) Object.assign(w, NO_COMPLETION);
+    w.athlete_rpe = v.rpe;
+    if (!recorded && countsAsDone(v)) Object.assign(w, { completed_at: `${session.planned_date}T12:00:00.000Z`, completion_source: "manual", completed_by_athlete: true, activity_rpe: v.rpe, activity_minutes: v.minutes });
+  }
+  return null;
+}
+
 /** Come la funzione `athlete-app` (ADR 0102): la stessa regola su che cosa vede l'atleta. */
 function athleteApp(state: MockState, body: Row): { body: Row; status?: number } {
   state.ownCalls.push(String(body.action));
@@ -561,13 +619,17 @@ function athleteApp(state: MockState, body: Row): { body: Row; status?: number }
   if (!row || row.closed_at) return { status: 403, body: { error: "Non autorizzato.", code: "closed" } };
   if (!row.consent_at || row.consent_withdrawn_at) return { status: 403, body: { error: "Prima serve il tuo consenso.", code: "consent" } };
   if (body.action === "refresh") state.ownArrives?.(state);
+  const refused = saysOwn(state, String(row.athlete_id), body);
+  if (refused) return refused;
   const of = (t: string) => (state.tables[t] ?? []).filter((r) => r.athlete_id === row.athlete_id);
   const { from, to } = ownWindow(state.ownToday);
-  const sessions = seenSessions(of("workouts").map((w) => ({ workout: w as unknown as StoredSession, sent: (state.tables.workout_sync.find((s) => s.workout_id === w.id) ?? null) as SentState | null })), state.tables.workout_events as unknown as VersionEvent[], from, to, state.ownToday);
+  const sessions = ownSessions(state, String(row.athlete_id), from, to);
+  const moods = of("athlete_moods") as unknown as MoodDay[], reports = of("athlete_reports") as unknown as StoredReport[];
   const card = profileRow(state, row.athlete_id) as ProfileLike & { goals?: { target_events?: unknown }; physiological_thresholds?: Parameters<typeof ownThresholds>[0] };
   const races = ownRaces(card.goals?.target_events);
   const view: OwnView = {
     today: state.ownToday, from, to, sessions, races, absences: seenAbsences(of("athlete_absences") as unknown as StoredAbsence[], sessions, from, to), messages: seenMessages(of("weekly_reviews") as unknown as StoredMessage[]),
+    mood: moods.find((m) => m.day === state.ownToday)?.mood ?? null, better: asksBetter(moods, reports, state.ownToday), reports: ownReports(reports, state.ownToday),
     weeks: ownWeeks(of("training_plans") as unknown as PlanWithWeeks[], races, state.ownToday), thresholds: ownThresholds(card.physiological_thresholds), zone_models: modelsOf(state)
   };
   return { body: { ok: true, view } };

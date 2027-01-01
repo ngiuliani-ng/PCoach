@@ -4,11 +4,11 @@ import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { addDaysISO } from "../workouts/calendar.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
 import { AROUND_DAYS, readAssigned, SENT_COLUMNS, type SentRow, sentRows, VERSION_COLUMNS, VERSION_EVENTS, type VersionEvent } from "./assigned.ts";
-import { completionColumns, matchedIn, NO_COMPLETION, type RecordedWorkout, snapshotRefreshes } from "./completion.ts";
+import { completionColumns, matchedIn, NO_COMPLETION, type RecordedWorkout, snapshotRefreshes, STILL_OPEN } from "./completion.ts";
 import type { FeedbackParams } from "./params.ts";
 import type { PlannedWorkout, RawActivity } from "./types.ts";
 
-const COLUMNS = `id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, completed_activity_id, completion_source, activity_choice, workout_sync(${SENT_COLUMNS})`;
+const COLUMNS = `id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, completed_activity_id, completion_source, completed_by_athlete, athlete_rpe, activity_choice, workout_sync(${SENT_COLUMNS})`;
 type Days = { start: string; end: string };
 /** Una seduta non segnata non ferma le altre, ma deve restare scritto da qualche parte: solo il codice, mai i dati. */
 const failed = (error: { code?: string } | null) => { if (error) console.error("seduta svolta non scritta", error.code ?? ""); };
@@ -32,7 +32,7 @@ export async function recordCompletions(db: SupabaseClient, planned: PlannedWork
   const { completions, corrections } = matchedIn(planned, activities, days, today, params, pace);
   let marked = 0;
   for (const c of completions) {
-    const { data, error } = await db.from("workouts").update(completionColumns(c)).eq("id", c.workout_id).is("completed_at", null).select("id");
+    const { data, error } = await db.from("workouts").update(completionColumns(c)).eq("id", c.workout_id).or(STILL_OPEN).select("id");
     failed(error);
     marked += data?.length ?? 0;
   }
@@ -47,7 +47,7 @@ export async function recordCompletions(db: SupabaseClient, planned: PlannedWork
 
 /** I dati dell'attivita' cambiati dopo il riconoscimento, per esempio l'RPE inserito piu' tardi. */
 export async function refreshSnapshots(db: SupabaseClient, athleteId: string, activities: RawActivity[], days: Days): Promise<void> {
-  const { data } = await db.from("workouts").select("id, completion_source, completed_activity_id, activity_choice, activity_minutes, activity_meters, activity_load, activity_rpe")
+  const { data } = await db.from("workouts").select("id, completion_source, completed_activity_id, activity_choice, activity_minutes, activity_meters, activity_load, activity_rpe, athlete_rpe")
     .eq("athlete_id", athleteId).eq("completion_source", "intervals").gte("planned_date", days.start).lte("planned_date", days.end);
   for (const r of snapshotRefreshes((data ?? []) as RecordedWorkout[], activities)) {
     failed((await db.from("workouts").update(r.snapshot).eq("id", r.workout_id).eq("completion_source", "intervals")).error);

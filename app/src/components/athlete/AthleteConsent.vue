@@ -41,7 +41,7 @@ async function refuse() {
     <h1>Che cosa vede il tuo coach</h1>
     <p v-if="auth.me?.consent_at">Il testo è cambiato: rileggilo prima di continuare.</p>
     <PrivacyText :name="auth.me?.privacy_name ?? 'Il tuo coach'" :contact="auth.me?.privacy_contact ?? ''" />
-    <label class="nx-check nx-agree"><input v-model="agreed" type="checkbox" @change="error = ''" /><span>Ho letto, e accetto che si usino anche i dati sulla mia salute: battiti, sonno, malattie e infortuni.</span></label>
+    <label class="nx-check nx-agree"><input v-model="agreed" type="checkbox" @change="error = ''" /><span>Ho letto, e accetto che si usino anche i dati sulla mia salute: battiti, sonno, malattie, infortuni e come dico di stare.</span></label>
     <p v-if="error" class="nx-wrong" role="alert">{{ error }}</p>
     <p class="nx-command-row"><button type="button" class="nx-button solid" :disabled="busy" @click="accept">{{ busy ? "Un momento…" : "Accetto" }}</button><button v-if="!auth.me?.consent_withdrawn_at" type="button" class="nx-button" :disabled="busy" @click="refuse">Non accetto</button></p>
   </div>

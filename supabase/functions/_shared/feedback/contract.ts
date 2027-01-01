@@ -373,6 +373,8 @@ export function buildFeedbackInput(a: AnalysisInput) {
   const level = past > 0 && unknown === past ? "insufficient" : unavailable || unknown || !complete ? "partial" : "complete";
   const limitations: string[] = [];
   if (daysAway) limitations.push(`L'atleta era assente ${daysAway === 1 ? "un giorno" : `${daysAway} giorni`}: le sedute di quei giorni non contano. Il motivo non è noto: non chiederlo e non supporlo.`);
+  const told = sessions.filter((s) => s.outcome === "not_recorded" && a.workouts.some((w) => w.id === s.workout_id && w.told && !w.completed_at)).length;
+  if (told) limitations.push(`Per ${told === 1 ? "una seduta senza attività" : `${told} sedute senza attività`} l'atleta aveva avvisato il coach. Il motivo non è noto: non chiederlo e non supporlo.`);
   if (!response.available) limitations.push("Mancano dati su come l'atleta ha risposto (RPE, benessere): nessuna conclusione sul recupero; si può chiedere.");
   if (unavailable) limitations.push("Alcune attività non sono leggibili via API: le sedute di quei giorni non si possono valutare.");
   if (sessionCounts.ambiguous) limitations.push("Alcune sedute non sono attribuibili con certezza alle attività svolte.");

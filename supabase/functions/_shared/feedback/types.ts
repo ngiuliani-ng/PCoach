@@ -6,7 +6,7 @@ import type { Verdict } from "./verdict.ts";
 import type { RepsResult } from "./reps.ts";
 import type { Meter } from "./yardstick.ts";
 
-export const ANALYSIS_VERSION = "1.11.0";
+export const ANALYSIS_VERSION = "1.12.0";
 
 /** Perche' due settimane non si confrontano quando la prima e' vuota (ADR 0093). */
 export const NOTHING_BEFORE = "nella settimana prima non risultano attività";
@@ -48,10 +48,19 @@ export interface PlannedWorkout {
   /** Origine e attivita' di una seduta gia' svolta: servono a correggere un abbinamento automatico (ADR 0090). */
   completion_source?: string | null;
   completed_activity_id?: string | null;
+  /** L'ha segnata l'atleta («senza orologio», ADR 0103): se poi arriva l'attivita', vale quella. */
+  completed_by_athlete?: boolean;
+  /** La durata e lo sforzo scritti dall'atleta, finche' il coach non la registra. */
+  activity_minutes?: number | null;
+  activity_rpe?: number | null;
+  /** Sforzo scritto dall'atleta in PCoach: vale quando l'attivita' non ne ha uno. */
+  athlete_rpe?: number | null;
   /** Tenuta o accorciata dal coach in un'assenza: conta anche se quel giorno l'atleta non c'era (ADR 0097). */
   absence_id?: string | null;
   /** L'atleta non l'aveva sul calendario per quel giorno (assigned.ts): conta solo se ha un'attivita' certa. */
   not_on_calendar?: boolean;
+  /** L'atleta aveva scritto che non riusciva, o che non l'ha fatta (ADR 0103). Solo questo: motivo e parole restano al coach. */
+  told?: boolean;
   /** Spostata in PCoach senza inviarla: l'altro giorno in cui puo' essere stata fatta (assigned.ts). */
   other_day?: string;
 }

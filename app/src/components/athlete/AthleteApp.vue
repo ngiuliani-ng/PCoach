@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from
 import { useRoute } from "vue-router";
 import { CalendarDays, CircleAlert, Clock, Flag, LogOut, MessageSquare, UserRound } from "lucide-vue-next";
 import { CONSENT_VERSION } from "@shared/access/invite.ts";
+import { ownSignOut } from "../../composables/useOwnSignOut";
 import { disablePush } from "../../composables/usePush";
 import { longDay } from "../../domain/ownSession";
 import { useAuthStore } from "../../stores/auth";
@@ -32,9 +33,11 @@ const again = () => {
   void auth.readRole();
   if (agreed.value) void own.again();
 };
+/** Tornata la rete, parte subito cio' che aspettava. */
+const back = () => { if (agreed.value && own.queue.length) void own.load(); };
 // Sul computer la finestra puo' restare in vista tutta la notte: tornandoci arriva solo il fuoco.
-onMounted(() => { document.addEventListener("visibilitychange", again); window.addEventListener("focus", again); });
-onBeforeUnmount(() => { document.removeEventListener("visibilitychange", again); window.removeEventListener("focus", again); own.forget(!auth.isAuthenticated); });
+onMounted(() => { document.addEventListener("visibilitychange", again); window.addEventListener("focus", again); window.addEventListener("online", back); });
+onBeforeUnmount(() => { document.removeEventListener("visibilitychange", again); window.removeEventListener("focus", again); window.removeEventListener("online", back); own.forget(); });
 const retrying = ref(false);
 async function retry() { retrying.value = true; await auth.readRole(); retrying.value = false; }
 
@@ -71,7 +74,7 @@ const title = computed(() => (mine.value ? "I tuoi dati" : page.value?.name === 
     </nav>
   </div>
   <template v-else>
-    <header class="nx-own-top"><p class="nx-home"><AppMark />PCoach</p><button type="button" class="nx-button" @click="auth.signOut()"><LogOut :size="18" aria-hidden="true" />Esci</button></header>
+    <header class="nx-own-top"><p class="nx-home"><AppMark />PCoach</p><button type="button" class="nx-button" @click="ownSignOut"><LogOut :size="18" aria-hidden="true" />Esci</button></header>
     <main class="nx-own">
       <LoadError v-if="auth.roleError" text="Il server non risponde: controlla la connessione e riprova." :busy="retrying" @retry="retry" />
       <div v-else-if="auth.role !== 'athlete'" class="nx-own-form">

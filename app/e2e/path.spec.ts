@@ -1,4 +1,5 @@
 // Nuova interfaccia: Feedback, Percorso, Storico e le pagine di un atleta nella testata (ADR 0093).
+import { CONSENT_VERSION } from "../../supabase/functions/_shared/access/invite.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { ATHLETE_ID, installMockBackend, type MockState } from "./mockBackend";
 import { onMonday, seasonState } from "./seasonState";
@@ -78,7 +79,7 @@ test("«Approva e copia» fa le due cose; corretto dopo, torna «da ricopiare» 
 
 test("chi entra in PCoach lo legge lì: approvare basta, e la copia resta a parte (ADR 0102)", async ({ page }) => {
   const s = await open(page, "feedback", (s) => {
-    s.tables.athlete_access = [{ athlete_id: ATHLETE_ID, email: "giulia@example.com", entered_at: "2026-10-05T09:00:00Z", consent_at: "2026-10-05T09:05:00Z", consent_version: "2027-01", closed_at: null, consent_withdrawn_at: null }];
+    s.tables.athlete_access = [{ athlete_id: ATHLETE_ID, email: "giulia@example.com", entered_at: "2026-10-05T09:00:00Z", consent_at: "2026-10-05T09:05:00Z", consent_version: CONSENT_VERSION, closed_at: null, consent_withdrawn_at: null }];
   });
   await expect(main(page)).toHaveText("Approva");
   await expect(box(page).getByText("Quando lo approvi, Giulia lo legge in PCoach.")).toBeVisible();

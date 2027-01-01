@@ -68,7 +68,7 @@ function showWeek(week: string) {
 // Pannello della seduta e dialoghi nell'URL (?seduta=…, ?dialogo=…): «indietro» li chiude.
 const workoutLayer = useQueryLayer("seduta");
 // `da`: primo giorno di «Ripianifica» quando un link lo indica (ADR 0088).
-const dialogLayer = useQueryLayer("dialogo", ["da", "solo", "voce", "assenza"]);
+const dialogLayer = useQueryLayer("dialogo", ["da", "solo", "voce", "assenza", "segnalazione"]);
 const replanFrom = computed(() => (typeof route.query.da === "string" && isISODate(route.query.da) ? route.query.da : null));
 const guideLayer = useQueryLayer("guida");
 /** La seduta o la settimana aperta nella pagina del piano. */
@@ -108,7 +108,7 @@ watch(openId, (id) => {
 const DIALOG_KINDS: Record<string, GenerationKind> = { genera: "initial", prosegui: "continue", ripianifica: "regenerate" };
 const genKind = computed<GenerationKind>(() => DIALOG_KINDS[dialogLayer.value.value ?? ""] ?? "initial");
 /** Un'assenza da cambiare, o nuova da quel giorno (ADR 0097): le finestre sono in AbsenceFlow. */
-const openAbsence = (id: string | null, date?: string) => void router.push({ query: { ...route.query, dialogo: "assenza", assenza: id ?? date } });
+const openAbsence = (id: string | null, date?: string, report?: string) => void router.push({ query: { ...route.query, dialogo: "assenza", assenza: id ?? date, ...(report ? { segnalazione: report } : {}) } });
 const openReturn = (id: string) => void router.push({ query: { ...route.query, dialogo: "rientro", assenza: id } });
 const dialog = computed<"regen" | "sync" | "reduce" | null>(() =>
   dialogLayer.value.value === "sincronizza" ? "sync" : (dialogLayer.value.value === "riduci" || dialogLayer.value.value === "intera") && nextUi.value ? "reduce" : dialogLayer.value.value && dialogLayer.value.value in DIALOG_KINDS ? "regen" : null

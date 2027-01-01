@@ -36,6 +36,7 @@ import PathPage from "./PathPage.vue";
 import ProfilePage from "./ProfilePage.vue";
 import NewAthletePage from "./NewAthletePage.vue";
 import AthleteNow from "./AthleteNow.vue";
+import { useSettleReports } from "../../composables/useSettleReports";
 import type { AthleteTab } from "../../router";
 import AnomaliesTab from "./AnomaliesTab.vue";
 import { useAthleteAnomalies } from "../../composables/useAthleteAnomalies";
@@ -382,6 +383,7 @@ watch(anomalyCount, (n) => { shownAnomalies.value = n; }, { immediate: true });
 onBeforeUnmount(() => { shownAnomalies.value = 0; });
 /** Pagine della nuova interfaccia (ADR 0093), con «come sta» in cima. Mentre si modifica una seduta serve lo spazio. */
 const history = computed(() => route.query.vista === "storico");
+useSettleReports();
 const showsNow = computed(() => nextUi.value && !!athletes.currentId && (tab.value === "piano" || tab.value === "panoramica" || tab.value === "feedback") && !route.query.modifica);
 
 // ---------- Feedback (ADR 0046) ----------

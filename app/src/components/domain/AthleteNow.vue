@@ -11,6 +11,8 @@ import { useWeekResults } from "../../composables/useWeekResults";
 import { useToday } from "../../composables/useToday";
 import { limitText, limitWhen } from "../../domain/absenceChanges";
 import { useAbsencesStore } from "../../stores/absences";
+import { lowText } from "../../domain/athleteReports";
+import { useReportsStore } from "../../stores/reports";
 import { useReviewsStore } from "../../stores/reviews";
 import { useTodoStore } from "../../stores/todo";
 import { useWorkoutsStore } from "../../stores/workouts";
@@ -45,11 +47,14 @@ const offNow = computed(() => {
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const off = computed(() => offNow.value[0] ?? "");
 const offMore = computed(() => Math.max(0, offNow.value.length - 1));
-const shown = computed(() => !!(week.value || row.value?.form || race.value || off.value || body.value.length || harder.value));
+/** «così così da 3 giorni»: solo le eccezioni (ADR 0103). */
+const low = computed(() => lowText(useReportsStore().moods[props.athleteId] ?? [], today.value));
+const shown = computed(() => !!(low.value || week.value || row.value?.form || race.value || off.value || body.value.length || harder.value));
 </script>
 
 <template>
   <p v-if="shown" class="nx-now" aria-label="Come sta">
+    <span v-if="low"><b>{{ low }}</b></span>
     <span v-if="week"><span class="nx-gray">{{ weekSpan(start, true) }}</span> <b>{{ week }}</b></span>
     <span v-if="harder"><b>{{ harder === 1 ? "1 facile più dura" : `${harder} facili più dure` }}</b></span>
     <span v-if="row?.form">forma <b>{{ formatSigned(row.form.value) }}</b><span v-if="row.form.since" class="nx-gray"> al {{ formatDate(row.form.since, false) }}</span></span>

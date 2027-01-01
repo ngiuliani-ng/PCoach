@@ -13,6 +13,7 @@ import { zoneColor } from "../../domain/zoneTargets";
 import { useOwnStore } from "../../stores/own";
 import SessionShape from "../domain/SessionShape.vue";
 import InfoTip from "../ui/InfoTip.vue";
+import AthleteSay from "./AthleteSay.vue";
 
 const props = defineProps<{ session: OwnSession; /** Il giorno, se non e' gia' scritto sopra. */ day?: string }>();
 const own = useOwnStore();
@@ -27,6 +28,8 @@ const help = computed(() => {
   const count = s.value.discipline === "running" ? zoneCountOf(t?.running?.zone_system) : s.value.discipline === "cycling" ? zoneCountOf(t?.cycling?.zone_system) : 7;
   return `Il disegno è largo quanto dura ogni parte e alto quanto è forte.\n${ZONE_WORDS.slice(0, count).map((w, i) => `Z${i + 1} ${w}`).join(", ")}.`;
 });
+/** Gia' passata: prima com'e' andata, poi che cosa prevedeva. Da fare: prima che cosa si fa. */
+const past = computed(() => !!s.value.done || s.value.planned_date < (own.view?.today ?? ""));
 /** La tacca accanto a ogni parte riprende altezza e colore del disegno. */
 const TICK = 40;
 const tick = (zone: number | null) => ({ height: `${zone === null ? TICK * 0.44 : zoneHeight(zone, TICK)}px`, background: zone === null ? "var(--neutral)" : zoneColor(zone) });
@@ -40,6 +43,7 @@ const tick = (zone: number | null) => ({ height: `${zone === null ? TICK * 0.44 
       <p v-if="day">{{ day }}</p>
     </header>
     <p v-if="done" class="nx-own-done"><Check v-if="!s.done!.partial" :size="20" aria-hidden="true" />{{ done }}</p>
+    <AthleteSay v-if="past" :session="s" />
     <SessionShape v-if="minutes > 0" :workout="s" :scale="Math.max(minutes, s.done?.minutes ?? 0)" :pace="own.pace" :height="64" :done="s.done?.minutes" fit />
     <ol v-if="parts.length" class="nx-own-parts">
       <li v-for="(p, i) in parts" :key="i">
@@ -53,5 +57,6 @@ const tick = (zone: number | null) => ({ height: `${zone === null ? TICK * 0.44 
       </li>
     </ol>
     <p v-if="s.notes_for_athlete?.trim()" class="nx-own-note"><MessageSquare :size="20" aria-hidden="true" /><span class="visually-hidden">Dal tuo coach: </span><span>{{ s.notes_for_athlete.trim() }}</span></p>
+    <AthleteSay v-if="!past" :session="s" />
   </article>
 </template>

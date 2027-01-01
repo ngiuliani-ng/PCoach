@@ -12,6 +12,25 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+L'atleta risponde da PCoach: come sta, che non riesce, com'è andata. Il coach lo legge in Squadra e risponde dalla seduta.
+
+### Aggiunto
+- «Come stai?» per l'atleta: «Bene» e «Così così» con un tocco, «Male» con due domande — il coach lo sapeva solo da un messaggio in chat, se arrivava — docs: design-ui, modello-dati, backend, sicurezza, decisioni/0103.
+- «Non riesco», per una seduta o per più giorni, e la risposta del coach che l'atleta legge in PCoach — la seduta restava sul calendario, e il lunedì risultava senza attività — docs: design-ui, modello-dati, backend, decisioni/0103.
+- «L'ho fatta» anche senza orologio, con durata e sforzo, e due parole su com'è andata — una seduta fatta senza registrarla sembrava saltata — docs: design-ui, modello-dati, backend, decisioni/0103.
+- In Squadra chi non riesce oggi o domani sta davanti a tutto; nella seduta «Rispondi a Giulia» ha giorno, durata, «Segna assente», «Togli» e «Lascia la seduta» — si risponde cambiando la seduta, senza passare dalla chat — docs: design-ui, decisioni/0103.
+- Una notifica appena un atleta scrive per oggi o domani, senza il motivo — aspettare il giro dopo può essere tardi — docs: backend, sicurezza.
+- «Così così da 3 giorni» accanto a come sta l'atleta, e le risposte della settimana negli «Altri dati» del feedback — un giorno storto non dice niente, tre di fila sì — docs: design-ui.
+- Un comando per rimettere la password del coach dimenticata — PCoach non manda email — docs: sviluppo-deploy, sicurezza.
+
+### Modificato
+- Chi aveva accettato l'informativa la rilegge: dice anche che cosa succede a ciò che l'atleta scrive — è un dato nuovo — docs: sicurezza, decisioni/0103.
+- Il feedback conta come fatta una seduta che l'atleta ha segnato senza orologio, anche se il coach non l'ha ancora registrata — sembrava saltata — docs: backend, limiti-roadmap, decisioni/0103.
+- Per una seduta senza attività il feedback sa se l'atleta aveva avvisato, mai perché — il messaggio non deve chiedergli che cosa è successo — docs: backend, sicurezza, decisioni/0103.
+
+### Sicurezza
+- Ciò che l'atleta scrive di sé lo leggono solo lui e il coach: mai Claude, Intervals.icu o una notifica. Dopo 90 giorni si cancella — può essere una malattia — docs: sicurezza, decisioni/0103.
+
 ## [1.46.0] — 2027-01-01
 
 L'atleta vede in PCoach sedute, gara e messaggi; il coach cambia la sua password dalle Impostazioni.

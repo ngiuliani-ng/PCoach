@@ -148,7 +148,7 @@ L'upsert `POST activities/manual/bulk` per `external_id` vale solo per le attivi
 
 | PCoach | Attività Intervals.icu |
 |---|---|
-| `planned_date` | `start_date_local` = data + `T12:00:00` |
+| `planned_date`, o il giorno di `completed_at` se l'ha segnata l'atleta | `start_date_local` = data + `T12:00:00` |
 | `discipline` | `type`, come per gli eventi |
 | `title` | `name` |
 | durata prevista (`workoutTotals`, step a distanza stimati dal passo di soglia) | `moving_time`, `elapsed_time` |

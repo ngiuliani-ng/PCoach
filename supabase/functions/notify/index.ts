@@ -1,11 +1,13 @@
 // Notifiche sul telefono del coach (ADR 0098). Due chiamanti:
 // - pg_cron, ogni mezz'ora, con la service-role key: guarda che cosa c'e' da dire (_shared/push/notices.ts) e lo manda ai
-//   dispositivi che le hanno accese; cio' che e' stato detto resta in push_sent e non si ripete;
+//   dispositivi che le hanno accese; cio' che e' stato detto resta in push_sent e non si ripete. Lo stesso giro lo chiede
+//   athlete-app appena un atleta scrive che non riesce (ADR 0103);
 // - il coach, con il JWT di sessione: la chiave pubblica per accenderle, e una notifica di prova.
 // Le chiavi del server nascono alla prima richiesta e stanno in push_keys, che l'app non puo' leggere.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { MAX_ATTEMPTS } from "../_shared/feedback/pipeline.ts";
 import { localDayHour, safeTimeZone } from "../_shared/feedback/period.ts";
+import type { Report } from "../_shared/access/reports.ts";
 import { buildNotices, type Notice, type NoticeFacts, type PendingWorkout, timeToLive, unsentDay } from "../_shared/push/notices.ts";
 import { createPushKeys, type PushKeys, type PushTarget, sendPush } from "../_shared/push/webpush.ts";
 import { addDaysISO, weekStartISO } from "../_shared/workouts/calendar.ts";
@@ -60,7 +62,7 @@ async function readFacts(db: SupabaseClient, now: Date): Promise<NoticeFacts | n
   const { day, hour, date: today } = localDayHour(now, safeTimeZone(settings?.weekly_feedback_timezone));
   const tomorrow = addDaysISO(today, 1);
   const period = addDaysISO(weekStartISO(today), -7);
-  const [near, left, reviews, plans, checks, people, told] = await Promise.all([
+  const [near, left, reviews, plans, checks, people, told, reports] = await Promise.all([
     db.from("workouts").select(WORKOUT_COLUMNS).eq("status", "approved").is("completed_at", null).gte("planned_date", today).lte("planned_date", tomorrow),
     // Spostate o tolte in PCoach, ma ancora sul calendario oggi o domani.
     db.from("workout_sync").select("workout_id").not("remote_event_id", "is", null).gte("synced_date", today).lte("synced_date", tomorrow),
@@ -68,9 +70,11 @@ async function readFacts(db: SupabaseClient, now: Date): Promise<NoticeFacts | n
     db.from("training_plans").select("athlete_id, end_date").eq("status", "active").gte("end_date", today),
     db.from("athlete_checks").select("athlete_id, key_status"),
     db.from("athletes").select("id, nome:data->identity->>nome"),
-    db.from("push_sent").select("key")
+    db.from("push_sent").select("key"),
+    // Parole e risposta non servono: non si leggono.
+    db.from("athlete_reports").select("id, athlete_id, reason, from_day, to_day, state").eq("state", "open").lte("from_day", tomorrow)
   ]);
-  if ([near, left, reviews, plans, checks, people, told].some((r) => r.error)) return null;
+  if ([near, left, reviews, plans, checks, people, told, reports].some((r) => r.error)) return null;
   const rows = new Map(((near.data ?? []) as unknown as WorkoutRow[]).map((w) => [w.id, w]));
   const others = ((left.data ?? []) as { workout_id: string }[]).map((r) => r.workout_id).filter((id) => !rows.has(id));
   if (others.length) {
@@ -93,6 +97,7 @@ async function readFacts(db: SupabaseClient, now: Date): Promise<NoticeFacts | n
       state: r.status === "draft" ? "ready" as const : FAILED.has(r.status) ? "failed" as const : ["pending", "analyzed"].includes(r.status) && r.attempts < MAX_ATTEMPTS ? "working" as const : "other" as const
     })),
     plans: (plans.data ?? []) as { athlete_id: string; end_date: string }[],
+    reports: (reports.data ?? []) as unknown as (Report & { athlete_id: string })[],
     invalidKeys: [...keyOf].filter(([, s]) => s === "invalid").map(([id]) => id),
     unsureKeys: [...keyOf].filter(([, s]) => s === "unreachable").map(([id]) => id),
     told: new Set(((told.data ?? []) as { key: string }[]).map((t) => t.key))

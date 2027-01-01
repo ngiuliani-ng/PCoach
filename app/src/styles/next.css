@@ -599,6 +599,12 @@
 .next-ui .nx-message textarea[readonly] { color: var(--gray); }
 .nx-alert { padding: 10px 14px 12px; border: 1px solid var(--edge); border-radius: var(--round); background: var(--paper); }
 .nx-alert .nx-link { min-height: 36px; }
+/* Una segnalazione dell'atleta a cui rispondere (ADR 0103): i comandi della seduta salgono qui dentro. */
+.nx-answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; border-color: var(--ink); }
+.nx-answer > p { margin: 0; }
+.nx-answer h3 { margin: 0; font: 700 var(--t-medium)/1.2 var(--font-title); }
+.nx-answer-commands:not(:empty) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-block: 8px; }
+.nx-week-list > .nx-answer { margin-block: 10px 14px; }
 .nx-link:disabled { color: var(--gray); cursor: default; }
 .nx-message .nx-wait { min-height: 0; }
 .spin { animation: nx-spin 1s linear infinite; }
@@ -1177,6 +1183,40 @@ div.nx-row.check .nx-shape { opacity: 0.45; }
 .nx-own-brief + p { padding-top: 6px; }
 .nx-own-brief + p .nx-link { display: inline-flex; align-items: center; min-height: var(--touch); }
 
+/* Che cosa dice l'atleta (ADR 0103): la domanda in una riga, tre tocchi larghi uguali; le segnalazioni sopra la seduta. */
+.nx-own-facts { align-items: baseline; }
+.nx-own-facts .nx-link { min-height: 0; padding-block: 4px; }
+.nx-own-mood { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 18px; max-width: 620px; }
+.nx-own-mood > p { display: flex; align-items: center; font: 700 var(--t-medium)/1.2 var(--font-title); }
+.nx-own-mood > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.nx-own-mood .nx-button { min-height: 48px; padding: 6px 4px; }
+.nx-own-mood .nx-button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 700; }
+.nx-own-mood + *, .nx-own-report + * { margin-top: 18px; }
+.nx-own-report { display: grid; gap: 4px; max-width: 620px; }
+.nx-own-say { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.nx-own-say:not(:has(> *)) { display: none; }
+.nx-own-say .nx-command-row { max-width: 620px; }
+.nx-own-say .nx-button.solid { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 700; }
+.nx-own-say .nx-link + .nx-link { margin-left: 18px; }
+.nx-own-say .nx-link { min-height: var(--touch); }
+.nx-own-waiting { display: flex; gap: 8px; align-items: center; color: var(--gray); }
+.nx-say { width: min(480px, 100%); }
+.nx-say > * + .nx-field, .nx-say > .nx-check, .nx-say > .nx-stepper, .nx-say-days, .nx-efforts-all { margin-top: 16px; }
+.nx-say .nx-pick:first-of-type { margin-top: 0; }
+.nx-say .nx-pick .nx-wrong { padding-top: 8px; }
+.nx-say .nx-stepper { flex-wrap: wrap; }
+.nx-efforts { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.nx-efforts label { position: relative; display: grid; cursor: pointer; }
+.nx-efforts input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.nx-efforts span { display: grid; place-items: center; min-height: 52px; border: 1px solid var(--edge); border-radius: var(--round); font: 700 var(--t-medium) var(--font-title); }
+.nx-efforts input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.nx-efforts input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Due righe sempre: scegliendo un altro numero la finestra non si muove. */
+.nx-dialog .nx-effort-word { min-height: 2.9em; padding-top: 8px; line-height: 1.45; }
+.nx-efforts-all summary { display: inline-flex; align-items: center; min-height: 32px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.nx-efforts-all ul { display: grid; gap: 6px; margin: 0; padding: 6px 0 0; list-style: none; }
+.nx-efforts-all li { display: grid; grid-template-columns: 34px minmax(0, 1fr); font-size: var(--t-small); line-height: 1.35; }
+@media (max-width: 480px) { .nx-efforts { grid-template-columns: repeat(5, minmax(0, 1fr)); } .nx-own-mood { grid-template-columns: minmax(0, 1fr); } }
 .nx-own-pick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; max-width: 620px; }
 .nx-own-pick + .nx-own-session { margin-top: 18px; }
 .nx-own-pick button { display: grid; grid-template-columns: auto minmax(0, auto) auto; align-items: center; justify-content: center; gap: 0 8px; min-height: 52px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: var(--round); background: none; color: inherit; font: 500 var(--t-text)/1.2 var(--font-text); cursor: pointer; }

@@ -17,6 +17,7 @@ describe("cronologia della seduta", () => {
   it("l'origine dell'esecuzione è nel nome, non come nota", () => {
     expect(text(ev("completed", { note: "intervals" }))).toBe("Svolta su Intervals.icu");
     expect(text(ev("completed", { note: "manual" }))).toBe("Segnata come svolta a mano");
+    expect(text(ev("completed", { note: "athlete" }))).toBe("L'ha segnata svolta l'atleta");
   });
   it("modifiche del contenuto e note", () => {
     expect(text(ev("moved", { before: { planned_date: "2026-10-13", title: "A" }, after: { planned_date: "2026-10-14", title: "A" } }))).toMatch(/^Spostata: data dal 13 ott.* al 14 ott/);
