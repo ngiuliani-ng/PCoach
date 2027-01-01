@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [2.2.0] — 2027-01-02
+
 Ciò che non va arriva in cima alle pagine dell'atleta, le pagine sono in due metà e con meno linee, e la struttura è quella del prototipo.
 
 ### Aggiunto
