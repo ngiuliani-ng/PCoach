@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.47.0] — 2027-01-01
+
 L'atleta risponde da PCoach: come sta, che non riesce, com'è andata. Il coach lo legge in Squadra e risponde dalla seduta.
 
 ### Aggiunto
