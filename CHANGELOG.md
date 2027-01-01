@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.44.0] — 2027-01-01
+
+Notifiche al coach, gare sul calendario dell'atleta, orologio e vasca; icona nuova.
+
 ### Aggiunto
 - Notifiche sul telefono o sul computer del coach: subito per una seduta di oggi o domani che l'atleta non ha, e un riepilogo alle 7 solo se c'è qualcosa di nuovo; dalle 21 alle 7 niente — si sapeva solo aprendo PCoach — docs: backend, sicurezza, sviluppo-deploy, design-ui, limiti-roadmap, decisioni/0098.
 - Le gare della Scheda vanno sul calendario dell'atleta, con una conferma dopo «Salva» e le sedute vicine da togliere, se serve — stavano scritte a mano in due posti — docs: integrazioni, modello-dati, design-ui, decisioni/0099.
