@@ -28,13 +28,14 @@ Setup in dashboard Supabase, da eseguire una sola volta:
 
 ## Accesso degli atleti
 
-Decisione in [decisioni/0101](decisioni/0101-accesso-degli-atleti.md); tabelle in [modello-dati.md](modello-dati.md#accesso-degli-atleti), funzione in [backend.md](backend.md#athlete-access-edge-function).
+Decisione in [decisioni/0101](decisioni/0101-accesso-degli-atleti.md); tabelle in [modello-dati.md](modello-dati.md#accesso-degli-atleti), funzioni in [backend.md](backend.md#athlete-access-edge-function).
 
-- **Che cosa legge un atleta**: `my_role()` (nome, email, consenso, nome e contatto del coach) e, solo dopo il consenso, `my_profile()` (nome, email, nascita, sesso, peso, sport, gare, giorni). Non ha regole su nessuna tabella. Chiave di Intervals.icu, note, metodo, sedute e testi del coach non escono.
+- **Che cosa legge un atleta**: `my_role()` (nome, email, consenso, nome e contatto del coach) e, solo dopo il consenso, `my_profile()` (nome, email, nascita, sesso, peso, sport, gare, giorni). Sedute, gare, messaggi e soglie gli arrivano da `athlete-app`, solo nella versione che il coach ha inviato o approvato ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md), regole in [backend.md](backend.md#athlete-app-edge-function)). Non ha regole su nessuna tabella. Chiave di Intervals.icu, note, metodo, obiettivo delle sedute, bozze, modifiche non inviate, motivi e tipo delle assenze non escono.
 - **Invito**: 32 byte a caso, validi 24 ore e una volta sola. Nel database c'è solo l'impronta SHA-256, che nemmeno il coach può leggere. Il codice sta dopo il `#` dell'indirizzo, quindi il browser non lo manda al server che ospita le pagine.
-- **Password**: almeno 8 caratteri, scelta dall'atleta; il coach non la vede mai. Per cambiarla serve quella di adesso.
+- **Password**: almeno 8 caratteri, scelta dall'atleta; il coach non la vede mai. Per cambiarla serve quella di adesso; vale anche per quella del coach, nelle Impostazioni (`components/ui/PasswordForm.vue`).
 - **Telefono usato da coach e atleta**: entrando l'atleta, le notifiche del coach su quel dispositivo si spengono.
-- **Accesso tolto**: da subito le due funzioni non restituiscono più niente, e l'utente è bloccato.
+- **Sul dispositivo dell'atleta**: sedute e messaggi stanno solo in memoria. Resta la data dell'ultimo messaggio aperto, che uscendo sparisce.
+- **Accesso tolto**: da subito le due funzioni del database e `athlete-app` non restituiscono più niente, e l'utente è bloccato.
 - **Consenso**: data e versione del testo (`CONSENT_VERSION` in `_shared/access/invite.ts`) in `athlete_consents`, che non si modifica dall'app. Il testo è in `components/athlete/PrivacyText.vue`: un dato nuovo mandato a Claude o letto da Intervals.icu va scritto lì, con una versione nuova.
 - **Consenso ritirato**: `intervals-sync`, `claude-proxy`, `weekly-feedback` e `athlete-checks` si fermano su quell'atleta (`_shared/access/withdrawn.ts`), comprese le valutazioni rimaste in coda. Il browser del coach chiede al database prima di ogni lettura da Intervals.icu (`setReadGuard` in `services/intervals.ts`). Se la lettura del consenso non riesce ci si ferma lo stesso.
 
@@ -68,6 +69,7 @@ Tutte le Edge Function verificano l'identità del chiamante prima di eseguire un
 - `athlete-checks` accetta solo `pg_cron`, con un bearer che deve essere **esattamente** la service-role key: legge le chiavi Intervals.icu degli atleti con la service-role key e scrive solo `athlete_checks`, il log del carico della scheda e la cancellazione del tipo nelle assenze finite da 90 giorni. La risposta di Intervals.icu sull'orologio contiene anche email e chiave dell'atleta: non si salvano e non si scrivono nei log.
 - `weekly-feedback` accetta due chiamanti: `pg_cron`, con un bearer che deve essere **esattamente** la service-role key letta da Vault, e il coach, con il JWT di sessione. Per il coach il database è letto e scritto con RLS e le azioni partono solo se il chiamante può leggere `app_settings`. Non scrive a nessun servizio esterno: il messaggio approvato lo consegna il coach. Dettagli in [backend.md](backend.md#weekly-feedback-edge-function).
 - `athlete-access` è l'unica senza il controllo del JWT di Supabase (`verify_jwt = false`, in `supabase/config.toml`): chi apre un invito non ha ancora una sessione. Controlla da sé il codice, oppure la sessione dell'atleta, oppure che il chiamante legga `app_settings`, cioè sia il coach. Codici e password non vanno nei log.
+- `athlete-app` richiede il JWT di un atleta con l'accesso aperto e il consenso al testo di adesso; il coach non la usa. Legge con la service-role key, solo per l'atleta di quell'accesso, e scrive solo le sedute riconosciute come svolte.
 - `notify` accetta `pg_cron`, con la stessa service-role key, e il coach con il JWT di sessione, per la chiave pubblica e una prova su un dispositivo suo.
 - **Testo non attendibile nel feedback**: nomi e descrizioni delle attività di Intervals.icu sono scritti dall'atleta o da app terze. Non entrano nelle istruzioni per Claude: vanno in un blocco separato, presentato come dato da non eseguire. L'output è vincolato a uno schema e validato sui dati del contratto, e passa dal coach prima dell'atleta.
 

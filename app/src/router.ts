@@ -26,13 +26,18 @@ export const router = createRouter({
   // Nuova interfaccia: una pagina nuova si apre dall'inizio, «indietro» torna dov'era. In quella di prima i link a una
   // sezione portano da soli al loro punto.
   scrollBehavior(to, from, saved) {
-    if (!nextUi.value) return false;
+    if (!nextUi.value && !to.meta.own && !from.meta.own) return false;
     const samePage = to.name === from.name && to.params.id === from.params.id && (to.params.tab || "panoramica") === (from.params.tab || "panoramica");
     if (samePage && !opensOver(to, from)) return false;
     return saved ?? { top: 0 };
   },
   routes: [
     { path: "/", name: "home", component: HomePage },
+    // Le pagine dell'atleta (ADR 0102): le mostra AthleteApp, e per il coach App.vue torna alla Squadra.
+    { path: "/settimana", name: "own-week", component: HomePage, meta: { own: true } },
+    { path: "/gara", name: "own-race", component: HomePage, meta: { own: true } },
+    { path: "/messaggi", name: "own-messages", component: HomePage, meta: { own: true } },
+    { path: "/tu", name: "own-data", component: HomePage, meta: { own: true } },
     { path: "/impostazioni", name: "settings", component: SettingsView },
     { path: "/atleta/nuovo", name: "new-athlete", component: AthleteEditor },
     { path: "/atleta/:id/:tab(panoramica|piano|feedback|profilo|anomalie)?", name: "athlete", component: AthleteEditor },
@@ -45,7 +50,7 @@ export const router = createRouter({
 /** Nella stessa pagina: un'altra vista o un altro feedback; sul telefono anche una seduta, una settimana o una parte, che la coprono. */
 function opensOver(to: RouteLocationNormalized, from: RouteLocationNormalized): boolean {
   const changed = (key: string) => to.query[key] !== from.query[key];
-  if (changed("vista") || changed("feedback") || changed("modifica")) return true;
+  if (changed("vista") || changed("feedback") || changed("modifica") || (to.name === "own-messages" && changed("settimana"))) return true;
   return window.matchMedia("(max-width: 759px)").matches && (changed("seduta") || changed("voce") || changed("parte") || (to.query.vista === "storico" && changed("settimana")));
 }
 

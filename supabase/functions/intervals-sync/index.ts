@@ -31,10 +31,9 @@ import { adoptEvents, createManualActivity, activitiesOf, eventPaired, type IcuE
 import { isLeftover } from "../_shared/workouts/sync.ts";
 import type { WorkoutContent } from "../_shared/workouts/structure.ts";
 import { validateWorkout } from "../_shared/workouts/structure.ts";
-import { completionColumns, matchedIn, NO_COMPLETION } from "../_shared/feedback/completion.ts";
-import { AROUND_DAYS, readAssigned, SENT_COLUMNS, type SentRow, sentRows, VERSION_COLUMNS, VERSION_EVENTS, type VersionEvent } from "../_shared/feedback/assigned.ts";
+import { assignedIn, recordCompletions } from "../_shared/feedback/record.ts";
 import { resolveFeedbackParams } from "../_shared/feedback/params.ts";
-import type { PlannedWorkout, RawActivity } from "../_shared/feedback/types.ts";
+import type { RawActivity } from "../_shared/feedback/types.ts";
 import { type IcuSportSettings, resolveZoneModels, sportSettingsFor } from "../_shared/workouts/zoneModels.ts";
 import type { ZoneDiscipline } from "../_shared/workouts/zones.ts";
 import { type Alignment, alignmentOf, blockOf, DIFF_VALUES, type DiffValue, icuDiffs, problemText, sportUpdate, usesZones } from "../_shared/workouts/icuDiff.ts";
@@ -159,20 +158,12 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
   }
 
   // Esecuzione: le sedute approvate abbinate con certezza a un'attivita' risultano svolte, con
-  // esito e dati dell'attivita' (regola unica in _shared/feedback/completion.ts, ADR 0021).
+  // esito e dati dell'attivita' (regola unica in _shared/feedback/record.ts, ADR 0021).
   let completed = 0;
   if (weekStart <= today) {
     const until = weekEnd < today ? weekEnd : today;
-    const { data: approved } = await db.from("workouts")
-      .select("id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, completed_activity_id, completion_source, activity_choice, workout_sync(" + SENT_COLUMNS + ")")
-      .eq("athlete_id", athleteId).eq("status", "approved").gte("planned_date", addDaysISO(weekStart, -AROUND_DAYS)).lte("planned_date", addDaysISO(weekEnd, AROUND_DAYS));
-    type Row = Omit<PlannedWorkout, "remote_event_id"> & { workout_sync?: (SentRow & { provider: string })[] };
-    const rows = (approved ?? []) as unknown as Row[];
-    // Come le aveva l'atleta: con una modifica non inviata vale la versione che e' sul calendario (ADR 0090).
-    const planned = await readAssigned(rows.map(({ workout_sync: _sync, ...w }) => w), sentRows(rows), async (outdated) => {
-      const { data, error } = await db.from("workout_events").select(VERSION_COLUMNS).in("workout_id", outdated).in("type", VERSION_EVENTS);
-      return error ? null : (data ?? []) as unknown as VersionEvent[];
-    }, { start: weekStart, end: until }, today);
+    const days = { start: weekStart, end: until };
+    const planned = await assignedIn(db, athleteId, days, today);
     // Anche con tutte le sedute svolte: un'attivita' arrivata dopo puo' essere quella giusta.
     if (planned?.some((w) => w.planned_date >= weekStart && w.planned_date <= until)) {
       const acts = await icu(apiKey, "GET", `/activities?oldest=${weekStart}&newest=${until}`);
@@ -181,15 +172,7 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
         const { data: athlete } = await db.from("athletes").select("data").eq("id", athleteId).maybeSingle();
         const thresholds = (athlete as { data?: { physiological_thresholds?: Parameters<typeof paceContextOf>[0] } } | null)?.data?.physiological_thresholds;
         const pace = paceContextOf(thresholds, resolveZoneModels(zoneModels));
-        const { completions, corrections } = matchedIn(planned, acts.data as RawActivity[], { start: weekStart, end: until }, today, resolveFeedbackParams(feedbackParams), pace);
-        for (const c of completions) {
-          const { data: upd } = await db.from("workouts").update(completionColumns(c)).eq("id", c.workout_id).is("completed_at", null).select("id");
-          completed += upd?.length ?? 0;
-        }
-        for (const c of corrections) {
-          await db.from("workouts").update(c.completion ? completionColumns(c.completion) : NO_COMPLETION)
-            .eq("id", c.workout_id).eq("completion_source", "intervals").eq("completed_activity_id", c.from).is("activity_choice->included->0", null);
-        }
+        completed = await recordCompletions(db, planned, acts.data as RawActivity[], days, today, resolveFeedbackParams(feedbackParams), pace);
       }
     }
   }

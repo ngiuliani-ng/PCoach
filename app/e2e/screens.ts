@@ -6,6 +6,7 @@ import { planState } from "./planState";
 import { seasonState } from "./seasonState";
 import { squadState } from "./squadState";
 import { livedWeek } from "./weekState";
+import { ownEmpty, ownState } from "./ownState";
 
 export type Screen = { name: string; url: (s: MockState) => string; prep?: (page: Page) => Promise<void>; state?: (s: MockState) => void; noSession?: boolean; next?: boolean;
   /** Solo nell'interfaccia di prima: nella nuova c'è un'altra schermata al suo posto. */
@@ -259,7 +260,7 @@ export const ALL_SCREENS: Screen[] = [
   { name: "Nuovo atleta, quanto vale", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 1); } },
   { name: "Nuovo atleta, per che cosa", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 2); await p.getByRole("radio", { name: "Sì" }).check({ force: true }); } },
   { name: "Nuovo atleta, quando", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 3); } },
-  ...["feedback", "notifiche", "privacy", "metodologia", "minuti", "conti", "zone", "guida", "versione"].map((part) => ({ name: `Impostazioni, ${part}`, url: () => `./#/impostazioni?parte=${part}`, next: true, prep: openAllSections })),
+  ...["feedback", "notifiche", "privacy", "metodologia", "minuti", "conti", "zone", "guida", "versione", "password"].map((part) => ({ name: `Impostazioni, ${part}`, url: () => `./#/impostazioni?parte=${part}`, next: true, prep: openAllSections })),
   { name: "Impostazioni, valori cambiati e sbagliati", url: () => "./#/impostazioni?parte=minuti", next: true, prep: async (p) => { await p.getByLabel("Calo nel tapering").fill("50"); await p.getByLabel("Corsa, minimo").fill("900"); await expect(p.locator('[aria-invalid="true"]').first()).toBeVisible(); } },
   // Accesso degli atleti (ADR 0101): la parte del coach, l'invito, l'informativa e i dati dell'atleta.
   { name: "Scheda, accesso da invitare", url: () => `${A}/profilo?parte=accesso`, state: (s) => { entry()(s); (s.tables.athletes[0].data as { identity: Record<string, unknown> }).identity.birth_year = 2010; }, next: true },
@@ -270,8 +271,15 @@ export const ALL_SCREENS: Screen[] = [
   { name: "Invito scaduto", url: () => `./#/invito/${"x".repeat(43)}`, state: entry({}, "signed-out"), next: true },
   { name: "Invito aperto dal coach", url: () => `./#/invito/${"t".repeat(43)}`, state: entry(), next: true },
   { name: "Atleta, che cosa vede il coach", url: () => "./#/", state: entry({ ...INSIDE, consent_at: null }, ME), next: true, prep: async (p) => { await p.getByRole("button", { name: "Accetto", exact: true }).click(); } },
-  { name: "Atleta, i tuoi dati", url: () => "./#/", state: entry(INSIDE, ME), next: true, prep: async (p) => { await expect(p.getByText("Giulia Ferri")).toBeVisible(); } },
-  { name: "Atleta, tutto aperto", url: () => "./#/", state: entry(INSIDE, ME), next: true, prep: async (p) => { await expect(p.getByText("Giulia Ferri")).toBeVisible(); await openAllSections(p); } },
+  // Le pagine dell'atleta (ADR 0102).
+  ...([["oggi", "", "VO2max 5 × 4'"], ["settimana", "settimana", "Lungo collinare"], ["gara", "gara", "Ironman 70.3"], ["messaggi", "messaggi", "hai completato 8 sedute"]] as const).flatMap(([name, path, text]) => [
+    { name: `Atleta, ${name}`, url: () => `./#/${path}`, state: ownState, next: true, prep: async (p: Page) => { await expect(p.getByText(text).first()).toBeVisible(); } },
+    { name: `Atleta, ${name} senza niente`, url: () => `./#/${path}`, state: ownEmpty, next: true, prep: async (p: Page) => { await expect(p.locator(".nx-own-page")).toBeVisible(); } }
+  ]),
+  { name: "Atleta, una seduta della settimana", url: () => "./#/settimana", state: ownState, next: true, prep: async (p) => { await p.getByRole("link", { name: /Soglia 3 × 10'/ }).click(); await expect(p.getByText("3 volte")).toBeVisible(); } },
+  { name: "Atleta, settimana prossima", url: () => "./#/settimana?settimana=2026-10-12", state: ownState, next: true, prep: async (p) => { await expect(p.getByText("Corsa media").first()).toBeVisible(); } },
+  { name: "Atleta, i tuoi dati", url: () => "./#/tu", state: entry(INSIDE, ME), next: true, prep: async (p) => { await expect(p.getByText("Giulia Ferri")).toBeVisible(); } },
+  { name: "Atleta, tutto aperto", url: () => "./#/tu", state: entry(INSIDE, ME), next: true, prep: async (p) => { await expect(p.getByText("Giulia Ferri")).toBeVisible(); await openAllSections(p); } },
   // Gare sul calendario, orologio e vasca (ADR 0099).
   { name: "Scheda, gare sul suo calendario", url: () => `${A}/profilo?parte=calendario`, state: races, next: true, prep: async (p) => { await expect(p.getByText(/È la stessa di/)).toBeVisible(); } },
   {

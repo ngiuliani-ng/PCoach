@@ -76,6 +76,26 @@ test("«Approva e copia» fa le due cose; corretto dopo, torna «da ricopiare» 
   expect(feedback(s)).toMatchObject({ output_text: "Ciao Giulia, bravissima.", coach_text: null });
 });
 
+test("chi entra in PCoach lo legge lì: approvare basta, e la copia resta a parte (ADR 0102)", async ({ page }) => {
+  const s = await open(page, "feedback", (s) => {
+    s.tables.athlete_access = [{ athlete_id: ATHLETE_ID, email: "giulia@example.com", entered_at: "2026-10-05T09:00:00Z", consent_at: "2026-10-05T09:05:00Z", consent_version: "2027-01", closed_at: null, consent_withdrawn_at: null }];
+  });
+  await expect(main(page)).toHaveText("Approva");
+  await expect(box(page).getByText("Quando lo approvi, Giulia lo legge in PCoach.")).toBeVisible();
+  await message(page).fill("Ciao Giulia, brava.");
+  await main(page).click();
+  await expect(box(page).getByText("Giulia lo legge in PCoach.", { exact: true })).toBeVisible();
+  expect(await clip(page)).toEqual([]);
+  await message(page).fill("Ciao Giulia, bravissima.");
+  await expect(box(page).getByText("correzione da approvare")).toBeVisible();
+  await expect(box(page).getByText("Giulia ha ancora quello approvato prima.")).toBeVisible();
+  await main(page).click();
+  await expect(box(page).getByText("approvato", { exact: true })).toBeVisible();
+  expect(feedback(s)).toMatchObject({ output_text: "Ciao Giulia, bravissima.", coach_text: null });
+  await box(page).getByRole("button", { name: "Copia", exact: true }).click();
+  expect(await clip(page)).toEqual(["Ciao Giulia, bravissima."]);
+});
+
 test("se il browser non copia lo dice, e il testo resta selezionato", async ({ page }) => {
   const s = await open(page, "feedback");
   await expect(message(page)).toBeVisible();

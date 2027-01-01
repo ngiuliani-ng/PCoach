@@ -130,7 +130,7 @@ async function reload() { again.value = true; await access.refresh(); again.valu
           <p class="nx-command-row"><button v-if="canShare" type="button" class="nx-button solid" @click="share"><Share2 :size="18" aria-hidden="true" />Manda</button><button type="button" class="nx-button" @click="copy"><Copy :size="18" aria-hidden="true" />Copia</button></p>
         </section>
       </template>
-      <p class="nx-note">Per ora in PCoach l'atleta vede solo i suoi dati. Le sedute restano su Intervals.icu.</p>
+      <p class="nx-note">In PCoach l'atleta vede le sedute che gli hai inviato, le gare, le settimane fino alla gara, i messaggi approvati e i suoi dati. Mai bozze e note tue.</p>
       <p v-if="row?.guardian_ok_at" class="nx-note">Consenso di un genitore segnato il {{ formatDate(row.guardian_ok_at.slice(0, 10)) }}.</p>
     </template>
   </div>

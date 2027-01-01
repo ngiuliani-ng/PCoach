@@ -105,11 +105,14 @@ Limiti noti ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)):
 ## Accesso degli atleti
 
 Limiti noti ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)):
-- **Che cosa vede l'atleta**: solo i suoi dati. Sedute, messaggi e «Come stai?» non ci sono ancora.
+- **Che cosa fa l'atleta in PCoach**: legge sedute, gara, messaggi e i suoi dati ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md)). Dire come sta, che non riesce o com'è andata non c'è ancora.
+- **Senza rete**: l'atleta vede solo ciò che aveva già aperto senza chiudere l'app.
+- **Un'assenza di un giorno solo** non va sul calendario: l'atleta la legge se quel giorno non gli resta una seduta.
+- **Messaggio nuovo**: il numero accanto a «Messaggi» vale per dispositivo; il coach non sa se l'atleta l'ha letto.
 - **Informativa non controllata da un legale**: va fatta controllare prima di uscire dalla beta.
 - **Atleti mai invitati**: PCoach non sa se hanno dato il consenso. Il coach lo chiede fuori da PCoach.
 - **Consenso ritirato**: ciò che c'è già resta finché il coach non elimina la scheda, e le sedute già inviate restano sul calendario dell'atleta.
-- **Copia dei dati**: «Scarica i tuoi dati» contiene ciò che l'atleta vede. Il resto, sedute e feedback compresi, si chiede al coach.
+- **Copia dei dati**: «Scarica i tuoi dati» contiene ciò che si legge in «I tuoi dati». Il resto si chiede al coach.
 - **Tentativi di accesso**: li limita solo Supabase.
 - **Ciò che scrive il coach**: una nota, o il motivo di un piano, va a Claude com'è. Se ci scrive una malattia, Claude la legge.
 - **Interfaccia di prima**: inviti e privacy si gestiscono solo dalla nuova; il consenso ritirato vale in tutte e due.

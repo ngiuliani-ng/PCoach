@@ -30,7 +30,7 @@ const side = (page: Page) => page.locator(".nx-week-side");
 /** Le chiamate alle tabelle e alle funzioni del coach: un atleta non ne fa. */
 function coachCalls(page: Page) {
   const calls: string[] = [];
-  page.on("request", (r) => { if (/rest\/v1\/(?!rpc\/my_)|functions\/v1\/(?!athlete-access)|intervals\.icu/.test(r.url()) && r.method() !== "OPTIONS") calls.push(r.url()); });
+  page.on("request", (r) => { if (/rest\/v1\/(?!rpc\/my_)|functions\/v1\/(?!athlete-a)|intervals\.icu/.test(r.url()) && r.method() !== "OPTIONS") calls.push(r.url()); });
   return calls;
 }
 
@@ -193,6 +193,8 @@ test.describe("chi ha il collegamento", () => {
     await expect(page.getByText(/Per entrare serve il tuo sì/)).toBeVisible();
     await page.getByRole("checkbox", { name: /dati sulla mia salute/ }).check({ force: true });
     await page.getByRole("button", { name: "Accetto", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Sabato 10 ottobre" })).toBeVisible();
+    await page.getByRole("link", { name: "Giulia" }).click();
     await expect(page.getByRole("heading", { name: "I tuoi dati" })).toBeVisible();
     await expect(page.getByText("Giulia Ferri")).toBeVisible();
     await expect(page.getByText("corsa, bici")).toBeVisible();
@@ -202,7 +204,7 @@ test.describe("chi ha il collegamento", () => {
     expect(calls).toEqual([]);
     // Un indirizzo del coach non apre niente di piu'.
     await page.goto(`./#/atleta/${ATHLETE_ID}/piano`);
-    await expect(page.getByRole("heading", { name: "I tuoi dati" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sabato 10 ottobre" })).toBeVisible();
     expect(calls).toEqual([]);
   });
 
@@ -242,7 +244,7 @@ test.describe("chi ha il collegamento", () => {
     await expect(page.getByText("Scegli una nuova password.")).toBeVisible();
     await page.getByLabel(/^Password, almeno 8/).fill("nuova-password");
     await page.getByRole("button", { name: "Salva ed entra" }).click();
-    await expect(page.getByRole("heading", { name: "I tuoi dati" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sabato 10 ottobre" })).toBeVisible();
     expect(s.passwords[EMAIL]).toBe("nuova-password");
   });
 
@@ -262,7 +264,7 @@ test.describe("chi ha il collegamento", () => {
 test.describe("l'atleta", () => {
   test("cambia la password solo sapendo quella di adesso", async ({ page }) => {
     const s = await start(page, { who: athlete, row: INSIDE, change: (s) => { s.passwords[EMAIL] = "di-adesso"; } });
-    await page.goto("./#/");
+    await page.goto("./#/tu");
     await page.getByText("Cambia la password").first().click();
     const [now, next, go] = [page.getByLabel("Password di adesso"), page.getByLabel(/^Password nuova/), page.getByRole("button", { name: "Cambia la password" })];
     await now.fill("sbagliata");
@@ -282,7 +284,7 @@ test.describe("l'atleta", () => {
 
   test("scarica i suoi dati, ritira il consenso e può ripensarci", async ({ page }) => {
     const s = await start(page, { who: athlete, row: INSIDE });
-    await page.goto("./#/");
+    await page.goto("./#/tu");
     await page.getByText("Che cosa vede il tuo coach").click();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Scarica i tuoi dati" }).click();
@@ -343,7 +345,8 @@ test("dall'ingresso, il coach trova Squadra e l'atleta i suoi dati; se il server
   await expect(page.getByText("Il server non risponde: controlla la connessione e riprova.")).toBeVisible();
   s.roleDown = false;
   await page.getByRole("button", { name: "Riprova" }).click();
-  await expect(page.getByRole("heading", { name: "I tuoi dati" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sabato 10 ottobre" })).toBeVisible();
+  await page.getByRole("link", { name: "Giulia" }).click();
   await page.getByRole("button", { name: "Esci" }).click();
   await login("coach@example.com", "qualunque");
   await expect(page.getByRole("heading", { name: "Squadra" })).toBeAttached();
@@ -351,4 +354,32 @@ test("dall'ingresso, il coach trova Squadra e l'atleta i suoi dati; se il server
   s.roleDown = true;
   await page.reload();
   await expect(page.getByRole("heading", { name: "Squadra" })).toBeAttached();
+});
+
+test.describe("La password del coach", () => {
+  const MINE = "coach@example.com";
+  for (const next of [true, false]) test(`si cambia dalle Impostazioni sapendo quella di adesso, ${next ? "nuova interfaccia" : "interfaccia di oggi"}`, async ({ page }) => {
+    const s = await start(page, { next, change: (s) => { s.passwords[MINE] = "di-adesso"; } });
+    await page.goto("./#/impostazioni");
+    const title = next ? /^Password/ : /^La tua password/;
+    await page.getByRole("button", { name: title }).click();
+    const box = page.locator("form").filter({ has: page.getByLabel("Password di adesso") });
+    const [now, fresh, go] = [box.getByLabel("Password di adesso"), box.getByLabel(/^Password nuova/), box.getByRole("button", { name: "Cambia la password" })];
+    await now.fill("sbagliata");
+    await fresh.fill("corta");
+    await go.click();
+    await expect(box.getByText("Almeno 8 caratteri.")).toBeVisible();
+    await expect(fresh).toBeFocused();
+    await fresh.fill("quella-nuova");
+    await go.click();
+    await expect(box.getByText("Non è la password di adesso.")).toBeVisible();
+    await expect(now).toBeFocused();
+    await now.fill("di-adesso");
+    await go.click();
+    await expect(page.getByText("Password cambiata.")).toBeVisible();
+    expect(s.passwords[MINE]).toBe("quella-nuova");
+    // Resta dentro, sulla stessa pagina, e niente risulta da salvare.
+    await expect(page).toHaveURL(/#\/impostazioni/);
+    await expect(page.getByText("Modifiche non salvate")).toHaveCount(0);
+  });
 });

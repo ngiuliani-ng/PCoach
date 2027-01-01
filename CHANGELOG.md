@@ -12,6 +12,23 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Le pagine dell'atleta: Oggi, Settimana, Gara e Messaggi, sul telefono e sul computer. Vede le sedute inviate con watt e passi, quanto manca alla gara e che cosa si fa da qui ad allora, e i messaggi approvati; mai bozze, modifiche non inviate o note del coach — finora trovava le sedute solo su Intervals.icu, e il messaggio in chat — docs: backend, sicurezza, design-ui, modello-dati, architettura, limiti-roadmap, sviluppo-deploy, decisioni/0102.
+- Quando un atleta apre PCoach le sue attività nuove si rileggono, e la seduta risulta fatta anche per il coach — prima bisognava aspettare che il coach sincronizzasse la settimana — docs: backend, decisioni/0102.
+- Il coach cambia la sua password dalle Impostazioni, sapendo quella di adesso — prima poteva farlo solo un atleta — docs: sicurezza, design-ui.
+
+### Modificato
+- Per un atleta che entra in PCoach il messaggio si approva e basta, e si legge lì; «Copia» resta accanto al testo — mandarlo anche in chat non serve più — docs: design-ui, decisioni/0102.
+- In «Accesso» si legge che cosa vede l'atleta — prima vedeva solo i suoi dati — docs: design-ui.
+
+### Corretto
+- Il feedback automatico segna davvero come svolte le sedute che riconosce — alle funzioni mancava un permesso sul database, e la scrittura era rifiutata senza dirlo: le sedute restavano da fare finché il coach non apriva l'atleta — docs: backend, decisioni/0102.
+- Su tablet la colonna a destra finiva sotto la barra delle pagine: ora si ferma prima — le ultime righe non si leggevano senza scorrere fino in fondo — docs: nessuno.
+
+### Interno
+- Il riconoscimento delle sedute svolte sul server è un modulo solo, usato da «Sincronizza settimana» e dalle pagine dell'atleta — due copie prima o poi direbbero cose diverse — docs: nessuno.
+- Nelle prove, gli id creati dal server finto non coincidono più con quelli scritti a mano — dopo centinaia di prove due sedute avevano lo stesso id, e una prova falliva ogni tanto — docs: nessuno.
+
 ## [1.45.0] — 2027-01-01
 
 Accesso degli atleti con un invito, consenso e dati propri; PCoach si ferma se il consenso viene ritirato.

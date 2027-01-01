@@ -26,6 +26,7 @@ import { DEFAULT_LOAD_RULES, LOAD_RULE_KEYS, validateLoadRules, type LoadRules }
 import { hoursText } from "../../domain/sessionText";
 import type { GuideKey } from "../../help/guide";
 import { supabaseUrl } from "../../services/supabase";
+import { useAuthStore } from "../../stores/auth";
 import { useSettingsStore } from "../../stores/settings";
 import { APP_BUILD_DATE, APP_COMMIT, APP_ENVIRONMENT, APP_VERSION } from "../../version";
 import PrivacyText from "../athlete/PrivacyText.vue";
@@ -34,6 +35,7 @@ import FormField from "../ui/FormField.vue";
 import InfoTip from "../ui/InfoTip.vue";
 import LoadError from "../ui/LoadError.vue";
 import PasswordField from "../ui/PasswordField.vue";
+import PasswordForm from "../ui/PasswordForm.vue";
 import SaveStatus from "../ui/SaveStatus.vue";
 import MethodologyFields from "./MethodologyFields.vue";
 import PartGuide from "./PartGuide.vue";
@@ -41,19 +43,20 @@ import PlanGuide from "./PlanGuide.vue";
 import ZoneScale from "./ZoneScale.vue";
 
 const settings = useSettingsStore();
+const email = useAuthStore().session?.user.email ?? "";
 const route = useRoute();
 const phone = usePhone();
 const s = computed(() => settings.settings);
 const before = computed(() => JSON.parse(settings.baseline || "{}") as Partial<typeof settings.settings>);
 
 // ---------- Parti ----------
-const TITLES = { claude: "Claude", feedback: "Feedback", metodologia: "Metodologia", notifiche: "Notifiche", privacy: "Privacy", minuti: "Minuti e carico", conti: "Svolta o no", zone: "Zone e rulli", guida: "Come si fa un piano", versione: "Versione" } as const;
+const TITLES = { claude: "Claude", feedback: "Feedback", metodologia: "Metodologia", notifiche: "Notifiche", privacy: "Privacy", minuti: "Minuti e carico", conti: "Svolta o no", zone: "Zone e rulli", guida: "Come si fa un piano", versione: "Versione", password: "La tua password" } as const;
 type Part = keyof typeof TITLES;
-const SECTIONS: Record<string, Part> = { "imp-claude": "claude", "imp-feedback": "feedback", "imp-minuti": "minuti", "imp-classificazione": "conti", "imp-modelli": "zone", "imp-info": "versione" };
+const SECTIONS: Record<string, Part> = { "imp-claude": "claude", "imp-feedback": "feedback", "imp-minuti": "minuti", "imp-classificazione": "conti", "imp-modelli": "zone", "imp-info": "versione", "imp-password": "password" };
 const layer = useQueryLayer("parte", ["sezione"]);
 const asked = computed<Part | null>(() => { const x = layer.value.value ?? SECTIONS[String(route.query.sezione)]; return x && x in TITLES ? (x as Part) : null; });
 /** Si leggono anche senza le Impostazioni. */
-const FREE = new Set<Part>(["guida", "versione", "notifiche"]);
+const FREE = new Set<Part>(["guida", "versione", "notifiche", "password"]);
 /** Sul computer una parte e' sempre aperta: quella da correggere, altrimenti Claude. Scelta all'arrivo, poi sta ferma. */
 const first = ref<Part>("claude");
 const part = computed<Part | null>(() => { const x = asked.value ?? (phone.value ? null : first.value); return x && (settings.loaded || FREE.has(x)) ? x : null; });
@@ -263,6 +266,7 @@ async function onSwitch(on: boolean) {
         <div class="nx-facts">
           <FactRow name="Come si fa un piano" part="guida" :open="part === 'guida'" @open="open"><span class="nx-gray">7 passi</span></FactRow>
           <FactRow name="Versione" part="versione" :open="part === 'versione'" @open="open"><span>{{ APP_VERSION }}</span></FactRow>
+          <FactRow name="Password" part="password" :open="part === 'password'" @open="open"><span class="nx-gray">entri con {{ email }}</span></FactRow>
           <FactRow name="Interfaccia"><label class="nx-check"><input id="next-ui-switch" type="checkbox" :checked="nextUi" @change="onSwitch(($event.target as HTMLInputElement).checked)" />Nuova interfaccia</label><span class="nx-gray">solo su questo dispositivo</span></FactRow>
         </div>
         <p class="nx-command-row nx-out"><button type="button" class="nx-button" @click="signOut"><LogOut :size="18" aria-hidden="true" />Esci</button></p>
@@ -285,6 +289,8 @@ async function onSwitch(on: boolean) {
               <FormField label="Preferenze per i piani" type="area" :rows="8" :model-value="s.plan_generation_prompt_template" @update:model-value="s.plan_generation_prompt_template = $event"><InfoTip label="Le preferenze" text="Come imposti le settimane, per tutti gli atleti. Dati, calendario e zone li aggiunge PCoach. {{nome_atleta}} diventa il nome." /></FormField>
               <p v-if="custom.claude" class="nx-command-row"><button type="button" class="nx-link" @click="reset('claude')">Rimetti le predefinite</button></p>
             </template>
+
+            <PasswordForm v-else-if="part === 'password'" :email="email" @done="phone && layer.close()" />
 
             <template v-else-if="part === 'feedback'">
               <div class="nx-fields">

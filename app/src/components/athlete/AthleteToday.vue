@@ -1,0 +1,62 @@
+<script setup lang="ts">
+// «Oggi» (ADR 0102): che cosa fare adesso. Prima la seduta, poi quella che viene dopo e l'ultimo messaggio del coach.
+import { computed, ref } from "vue";
+import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
+import { disciplineIcon } from "../../constants";
+import { awayOn, inDays, longDay, nextRace, nextSessions, sessionsOn } from "../../domain/ownSession";
+import { weekScale } from "../../domain/sessionShape";
+import { hoursText, minutesOf } from "../../domain/sessionText";
+import { useOwnStore } from "../../stores/own";
+import AthleteRow from "./AthleteRow.vue";
+import AthleteSession from "./AthleteSession.vue";
+
+const own = useOwnStore();
+const view = computed(() => own.view!);
+const today = computed(() => view.value.today);
+const sessions = computed(() => sessionsOn(view.value.sessions, today.value));
+/** Con due sedute si apre la prima da fare; l'altra e' a un tocco. */
+const picked = ref<string | null>(null);
+const shown = computed(() => sessions.value.find((s) => s.id === picked.value) ?? sessions.value.find((s) => !s.done) ?? sessions.value[0] ?? null);
+
+const week = computed(() => { const from = weekStartISO(today.value), to = addDaysISO(from, 6); return view.value.sessions.filter((s) => s.planned_date >= from && s.planned_date <= to); });
+const doneCount = computed(() => week.value.filter((s) => s.done).length);
+const race = computed(() => nextRace(view.value.races, today.value));
+const racesToday = computed(() => view.value.races.filter((r) => r.date === today.value));
+const away = computed(() => awayOn(view.value.absences, today.value));
+const after = computed(() => nextSessions(view.value.sessions, today.value));
+const afterDay = computed(() => { const d = after.value[0].planned_date; return d === addDaysISO(today.value, 1) ? "Domani" : longDay(d).replace(/^./, (c) => c.toUpperCase()); });
+const scale = computed(() => weekScale(after.value.map((s) => minutesOf(s, own.pace))));
+const message = computed(() => own.latest);
+</script>
+
+<template>
+  <section class="nx-week both nx-own-page">
+    <div class="nx-week-list">
+      <p class="nx-own-facts">
+        <span class="nx-own-wide"><b>{{ longDay(today) }}</b></span>
+        <span v-if="week.length"><b>{{ doneCount }} di {{ week.length }}</b> {{ week.length === 1 ? "fatta" : "fatte" }} questa settimana</span>
+        <span v-if="race">gara <b>{{ inDays(race.date, today) }}</b></span>
+      </p>
+      <div v-for="r in racesToday" :key="r.name" class="nx-own-calm"><h2>Oggi si gara</h2><p>{{ r.name }}</p></div>
+      <template v-if="shown">
+        <div v-if="sessions.length > 1" class="nx-own-pick" role="group" aria-label="Le sedute di oggi">
+          <button v-for="s in sessions" :key="s.id" type="button" :aria-pressed="s.id === shown.id" @click="picked = s.id"><component :is="disciplineIcon(s.discipline)" :size="20" aria-hidden="true" /><span>{{ s.title }}</span><small>{{ s.done ? "fatta" : hoursText(minutesOf(s, own.pace)) }}</small></button>
+        </div>
+        <AthleteSession :key="shown.id" :session="shown" />
+      </template>
+      <div v-else-if="away" class="nx-own-calm"><h2>Assente</h2><p>{{ away.to > today ? `Fino a ${longDay(away.to)}.` : "Solo oggi." }}</p></div>
+      <div v-else-if="!racesToday.length" class="nx-own-calm"><h2>Oggi riposo</h2><p v-if="!after.length">Le prossime sedute compaiono qui quando il tuo coach le manda.</p></div>
+    </div>
+    <div v-if="after.length || message" class="nx-week-side">
+      <template v-if="after.length">
+        <h2 class="nx-own-sub">{{ afterDay }}</h2>
+        <AthleteRow v-for="s in after" :key="s.id" :session="s" :scale="scale" />
+      </template>
+      <template v-if="message">
+        <h2 class="nx-own-sub">{{ own.unread ? "Nuovo messaggio" : "Ultimo messaggio" }}</h2>
+        <p class="nx-own-brief">{{ message.text }}</p>
+        <p><RouterLink class="nx-link" :to="{ name: 'own-messages' }">Leggi tutto</RouterLink></p>
+      </template>
+    </div>
+  </section>
+</template>

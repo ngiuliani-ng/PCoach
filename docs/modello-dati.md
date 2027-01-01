@@ -157,6 +157,7 @@ Migrazione `0030`, decisione in [decisioni/0101](decisioni/0101-accesso-degli-at
 | `entered_at`, `closed_at` | Primo ingresso; accesso tolto. Un ingresso con un invito nuovo riapre. |
 | `consent_at`, `consent_version`, `consent_withdrawn_at` | Il consenso che vale, la versione del testo e il ritiro. |
 | `guardian_ok_at` | Il coach ha segnato il consenso di un genitore. |
+| `activities_read_at` | L'ultima volta che le attività sono state rilette perché l'atleta ha aperto PCoach (migrazione `0031`). |
 
 A che punto è l'ingresso lo dice `accessState` in `_shared/access/invite.ts`, una sola per tutti.
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Shell principale: sidebar + area di lavoro, scelta dalla rotta (vedi router.ts).
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useAthletesStore } from "./stores/athletes";
 import { useSettingsStore } from "./stores/settings";
 import { useReviewsStore } from "./stores/reviews";
@@ -27,6 +27,7 @@ const settings = useSettingsStore();
 const auth = useAuthStore();
 const todo = useTodoStore();
 const route = useRoute();
+const router = useRouter();
 const sidebarToggleEl = ref<HTMLElement | null>(null);
 const {
   open: mobileSidebarOpen,
@@ -54,6 +55,11 @@ const inviting = computed(() => route.name === "invite");
 const waiting = computed(() => auth.loading || (auth.isAuthenticated && !auth.role && !auth.roleError));
 const notCoach = computed(() => auth.isAuthenticated && !waiting.value && !auth.isCoach);
 watchEffect(() => forceNextStyle(inviting.value || notCoach.value));
+// Ognuno le sue pagine (ADR 0102): un indirizzo dell'altro porta all'inizio.
+watchEffect(() => {
+  if (!auth.role || inviting.value || !route.name || route.name === "home") return;
+  if (auth.isCoach ? route.meta.own : notCoach.value && !route.meta.own) void router.replace({ name: "home" });
+});
 watch(
   () => auth.isCoach,
   (ok) => {
@@ -71,13 +77,14 @@ watch(
 // (audit A-11). Formato «Pagina – Atleta – PCoach».
 const TAB_TITLES: Record<string, string> = { panoramica: "Panoramica", piano: "Piano", feedback: "Feedback", profilo: "Profilo", anomalie: "Anomalie" };
 const NEXT_TITLES: Record<string, string> = { ...TAB_TITLES, panoramica: "Percorso", piano: "Settimana", profilo: "Scheda" };
+const OWN_TITLES: Record<string, string> = { home: "Oggi", "own-week": "Settimana", "own-race": "Gara", "own-messages": "Messaggi", "own-data": "I tuoi dati" };
 const PLAN_PAGES = new Set(["genera", "prosegui", "ripianifica"]);
 const pageTitle = (tab: string) => (!nextUi.value ? TAB_TITLES[tab] : tab === "piano" && PLAN_PAGES.has(String(route.query.dialogo)) ? "Piano" : tab === "panoramica" && route.query.vista === "storico" ? "Storico" : NEXT_TITLES[tab]);
 watchEffect(() => {
   const parts: string[] = [];
   if (inviting.value) parts.push("Invito");
   else if (!auth.loading && !auth.isAuthenticated) parts.push("Accesso");
-  else if (notCoach.value) parts.push(auth.role === "athlete" ? "I tuoi dati" : "Accesso");
+  else if (notCoach.value) parts.push(auth.role === "athlete" ? OWN_TITLES[String(route.name)] ?? "Oggi" : "Accesso");
   else if (route.name === "home") parts.push(nextUi.value ? "Squadra" : "Da fare");
   else if (route.name === "settings") parts.push("Impostazioni");
   else if (route.name === "new-athlete") parts.push("Nuovo atleta");

@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // «I tuoi dati»: cio' che il database fa leggere all'atleta di se' (`my_profile`), la password e il consenso (ADR 0101).
-import { computed, nextTick, onMounted, ref } from "vue";
-import { Download } from "lucide-vue-next";
-import { MIN_PASSWORD, passwordProblem } from "@shared/access/invite.ts";
+import { computed, onMounted, ref } from "vue";
+import { Download, LogOut } from "lucide-vue-next";
 import { DAY_LABELS, disciplineLabel, formatDate, todayISO } from "../../constants";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { showToast } from "../../composables/useToast";
@@ -13,8 +12,8 @@ import { downloadJson } from "../../services/download";
 import { supabase } from "../../services/supabase";
 import { useAuthStore } from "../../stores/auth";
 import FactRow from "../ui/FactRow.vue";
-import FormField from "../ui/FormField.vue";
 import LoadError from "../ui/LoadError.vue";
+import PasswordForm from "../ui/PasswordForm.vue";
 import PrivacyText from "./PrivacyText.vue";
 
 interface MyProfile {
@@ -52,39 +51,7 @@ const days = computed(() => DAY_LABELS.flatMap(([day, label]) => {
   return d?.active ? [`${label.slice(0, 3).toLowerCase()}${d.max_duration_minutes ? ` ${hoursText(d.max_duration_minutes)}` : ""}`] : [];
 }).join(", "));
 
-// ---------- Password ----------
-const now = ref("");
-const next = ref("");
-const shown = ref(false);
-const busy = ref(false);
-const wrong = ref<{ now?: string; next?: string }>({});
 const fold = ref(false);
-const box = ref<HTMLFormElement | null>(null);
-/** Il fuoco va sul campo da correggere: chi non vede la pagina sente l'errore. */
-async function say(errors: { now?: string; next?: string }) {
-  wrong.value = errors;
-  await nextTick();
-  box.value?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
-}
-async function changePassword() {
-  if (!supabase || busy.value) return;
-  const problem = passwordProblem(next.value);
-  if (!now.value || problem) return say({ ...(now.value ? {} : { now: "Scrivi la password di adesso." }), ...(problem ? { next: problem } : {}) });
-  wrong.value = {};
-  busy.value = true;
-  try {
-    // Un telefono lasciato aperto non basta per cambiarla.
-    const check = await supabase.auth.signInWithPassword({ email: data.value?.identity.email ?? "", password: now.value });
-    if (check.error) return await say({ now: check.error.name === "AuthRetryableFetchError" ? "Il server non risponde: riprova." : "Non è la password di adesso." });
-    const { error } = await supabase.auth.updateUser({ password: next.value });
-    if (error) return await say({ next: error.code === "same_password" ? "È la stessa di adesso." : error.code === "weak_password" ? "Troppo facile da indovinare: scegline un'altra." : "Non è stata salvata: riprova." });
-    now.value = next.value = "";
-    fold.value = false;
-    showToast("Password cambiata.");
-  } finally {
-    busy.value = false;
-  }
-}
 
 // ---------- Copia e consenso ----------
 const contact = computed(() => auth.me?.privacy_contact ?? "");
@@ -102,8 +69,6 @@ async function withdraw() {
 
 <template>
   <div class="nx-own-form">
-    <h1>I tuoi dati</h1>
-    <p class="nx-gray">Gli allenamenti li trovi sul tuo calendario di Intervals.icu.</p>
     <LoadError v-if="failed && !data" text="Non riesco a leggere i tuoi dati: controlla la connessione e riprova." :busy="reading" @retry="load" />
     <p v-else-if="!data" class="nx-wait" role="status">Leggo i tuoi dati</p>
     <template v-else>
@@ -119,13 +84,7 @@ async function withdraw() {
       <div class="nx-folds">
         <details class="nx-fold" :open="fold" @toggle="fold = ($event.target as HTMLDetailsElement).open">
           <summary>Cambia la password</summary>
-          <form ref="box" class="nx-own-form" novalidate @submit.prevent="changePassword">
-            <input type="text" class="visually-hidden" autocomplete="username" tabindex="-1" aria-hidden="true" readonly :value="data.identity.email" />
-            <FormField v-model="now" label="Password di adesso" :type="shown ? 'text' : 'password'" autocomplete="current-password" :error="wrong.now" />
-            <FormField v-model="next" :label="`Password nuova, almeno ${MIN_PASSWORD} caratteri`" :type="shown ? 'text' : 'password'" autocomplete="new-password" :error="wrong.next" />
-            <label class="nx-check"><input v-model="shown" type="checkbox" />Mostra le password</label>
-            <p class="nx-command-row"><button type="submit" class="nx-button" :disabled="busy">{{ busy ? "Un momento…" : "Cambia la password" }}</button></p>
-          </form>
+          <PasswordForm :email="data.identity.email ?? ''" @done="fold = false" />
         </details>
         <details class="nx-fold">
           <summary>Che cosa vede il tuo coach<small>accettato il {{ formatDate(localDate(auth.me?.consent_at)) }}</small></summary>
@@ -137,5 +96,6 @@ async function withdraw() {
         </details>
       </div>
     </template>
+    <p class="nx-command-row"><button type="button" class="nx-button" @click="auth.signOut()"><LogOut :size="18" aria-hidden="true" />Esci</button></p>
   </div>
 </template>

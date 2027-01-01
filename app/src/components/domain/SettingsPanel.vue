@@ -3,6 +3,7 @@
 // Feedback settimanale, poi «Avanzate» con le regole che cambiano i calcoli per tutti gli atleti.
 // Ogni gruppo e' una sezione comprimibile con riepilogo e guida (icona Info).
 import { computed, nextTick, ref, watch } from "vue";
+import { useAuthStore } from "../../stores/auth";
 import { useSettingsStore } from "../../stores/settings";
 import { DEFAULT_FEEDBACK_PARAMS, validateFeedbackParams, type FeedbackParams } from "@shared/feedback/params.ts";
 import { showResultToast } from "../../composables/useToast";
@@ -23,6 +24,7 @@ import { isValidTimeZone } from "@shared/feedback/period.ts";
 import { defaultZoneModels, ZONE_MODEL_KEYS, zoneModelsErrors } from "@shared/workouts/zoneModels.ts";
 import { isGuideKey, type GuideKey } from "../../help/guide";
 import PasswordField from "../ui/PasswordField.vue";
+import PasswordForm from "../ui/PasswordForm.vue";
 import PageSection from "../ui/PageSection.vue";
 import SaveStatus from "../ui/SaveStatus.vue";
 import SectionNav from "../ui/SectionNav.vue";
@@ -30,6 +32,7 @@ import GuidePanel from "../ui/GuidePanel.vue";
 import ZoneModelsEditor from "./ZoneModelsEditor.vue";
 
 const settings = useSettingsStore();
+const email = useAuthStore().session?.user.email ?? "";
 const paramErrors = computed(() => validateFeedbackParams(settings.settings.feedback_params));
 
 // Etichetta breve visibile, nome completo per i lettori di schermo (che contiene quella breve) e unita'
@@ -84,6 +87,7 @@ const SECTIONS = [
   { id: "imp-minuti", title: "Minuti e carico" },
   { id: "imp-classificazione", title: "Classificazione delle sedute" },
   { id: "imp-modelli", title: "Modelli di zone" },
+  { id: "imp-password", title: "La tua password" },
   { id: "imp-info", title: "Informazioni" }
 ];
 // Sezioni sempre chiuse all'arrivo (scelta del coach): i riepiloghi dicono cosa c'e' dentro.
@@ -300,6 +304,10 @@ async function onSave() {
       :attention="zoneModelsInvalid" guide @toggle="sections.toggle('imp-modelli')" @guide="openGuide('impostazioni-modelli')">
       <ZoneModelsEditor />
       <button type="button" class="link-btn" @click="resetModels">Ripristina i modelli predefiniti</button>
+    </PageSection>
+
+    <PageSection id="imp-password" title="La tua password" :open="sections.isOpen('imp-password')" :summary="`Entri con ${email}`" @toggle="sections.toggle('imp-password')">
+      <PasswordForm plain :email="email" />
     </PageSection>
 
     <PageSection id="imp-info" title="Informazioni" :open="sections.isOpen('imp-info')" :summary="infoSummary" @toggle="sections.toggle('imp-info')">

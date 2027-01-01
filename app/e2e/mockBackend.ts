@@ -10,6 +10,9 @@ import { absenceHash, type AbsenceRow, absenceToSend } from "../../supabase/func
 import { type Race, raceHash, raceId, type RaceRow, raceTasks } from "../../supabase/functions/_shared/workouts/raceEvent.ts";
 import { type IcuSportSettings, resolveZoneModels, sportSettingsFor } from "../../supabase/functions/_shared/workouts/zoneModels.ts";
 import type { ZoneDiscipline } from "../../supabase/functions/_shared/workouts/zones.ts";
+import { ownRaces, ownThresholds, type OwnView, ownWeeks, ownWindow, seenAbsences, seenMessages, seenSessions, type SentState, type StoredAbsence, type StoredMessage, type StoredSession } from "../../supabase/functions/_shared/access/ownView.ts";
+import type { VersionEvent } from "../../supabase/functions/_shared/feedback/assigned.ts";
+import type { PlanWithWeeks } from "../../supabase/functions/_shared/workouts/planWeek.ts";
 import { PCOACH_VERSION } from "../../supabase/functions/_shared/version.ts";
 
 export const SUPABASE_URL = "http://e2e.supabase.test";
@@ -94,16 +97,24 @@ export interface MockState {
   /** Chiamate ad athlete-access, nell'ordine; `accessError`: rifiuto della prossima. */
   accessCalls: Row[];
   accessError: { code?: string; error: string } | null;
+  /** Chiamate ad athlete-app (ADR 0102); `ownDown`: non risponde; `ownArrives`: che cosa trova rileggendo le attivita'. */
+  ownCalls: string[];
+  ownDown: boolean;
+  /** Il giorno per il server, nelle pagine dell'atleta. */
+  ownToday: string;
+  ownArrives: ((state: MockState) => void) | null;
 }
 
 let seq = 1;
-const uuid = () => `00000000-0000-4000-8000-${String(seq++).padStart(12, "0")}`;
+// Il contatore va avanti per tutte le prove di un processo: «a000» e numeri alti, cosi' non arriva mai agli id scritti a mano
+// nelle prove («8000-…0994», eventi 501-799).
+const uuid = () => `00000000-0000-4000-a000-${String(seq++).padStart(12, "0")}`;
 
-function step(seconds: number, zone: number, role = "steady") {
+export function step(seconds: number, zone: number, role = "steady") {
   return { kind: "step", role, duration: { type: "time", seconds }, target: { zone } };
 }
 
-function workout(over: Row): Row {
+export function workout(over: Row): Row {
   return {
     id: uuid(), athlete_id: ATHLETE_ID, plan_id: "plan-1", generation_id: null, slot: 0,
     discipline: "running", title: "Corsa", objective: "", notes_for_athlete: "", duration_min: null,
@@ -218,6 +229,9 @@ export function createState(): MockState {
     invites: {},
     accessCalls: [],
     accessError: null,
+    ownCalls: [],
+    ownDown: false, ownToday: TODAY,
+    ownArrives: null,
     activities: [],
     claudeResponse: null,
     claudeGate: null,
@@ -540,6 +554,25 @@ function athleteAccess(state: MockState, body: Row): { body: Row; status?: numbe
   return { body: { ok: true } };
 }
 
+/** Come la funzione `athlete-app` (ADR 0102): la stessa regola su che cosa vede l'atleta. */
+function athleteApp(state: MockState, body: Row): { body: Row; status?: number } {
+  state.ownCalls.push(String(body.action));
+  const row = typeof state.who === "object" ? accessRow(state, state.who.athlete) : undefined;
+  if (!row || row.closed_at) return { status: 403, body: { error: "Non autorizzato.", code: "closed" } };
+  if (!row.consent_at || row.consent_withdrawn_at) return { status: 403, body: { error: "Prima serve il tuo consenso.", code: "consent" } };
+  if (body.action === "refresh") state.ownArrives?.(state);
+  const of = (t: string) => (state.tables[t] ?? []).filter((r) => r.athlete_id === row.athlete_id);
+  const { from, to } = ownWindow(state.ownToday);
+  const sessions = seenSessions(of("workouts").map((w) => ({ workout: w as unknown as StoredSession, sent: (state.tables.workout_sync.find((s) => s.workout_id === w.id) ?? null) as SentState | null })), state.tables.workout_events as unknown as VersionEvent[], from, to, state.ownToday);
+  const card = profileRow(state, row.athlete_id) as ProfileLike & { goals?: { target_events?: unknown }; physiological_thresholds?: Parameters<typeof ownThresholds>[0] };
+  const races = ownRaces(card.goals?.target_events);
+  const view: OwnView = {
+    today: state.ownToday, from, to, sessions, races, absences: seenAbsences(of("athlete_absences") as unknown as StoredAbsence[], sessions, from, to), messages: seenMessages(of("weekly_reviews") as unknown as StoredMessage[]),
+    weeks: ownWeeks(of("training_plans") as unknown as PlanWithWeeks[], races, state.ownToday), thresholds: ownThresholds(card.physiological_thresholds), zone_models: modelsOf(state)
+  };
+  return { body: { ok: true, view } };
+}
+
 /** L'app e' pronta quando sa chi e' entrato (my_role): prima c'e' solo «Caricamento…», senza barra laterale ne' pagina. */
 export const appReady = (page: Page) => page.locator("#athlete-sidebar").waitFor({ state: "attached" });
 
@@ -577,7 +610,8 @@ export async function installMockBackend(page: Page, state: MockState) {
     if (path === "/auth/v1/token" && url.searchParams.get("grant_type") === "password") {
       const { email, password } = req.postDataJSON() as { email: string; password: string };
       const row = (state.tables.athlete_access ?? []).find((x) => x.email === email);
-      if (email !== COACH.email && (!row || state.passwords[email] !== password)) return fulfillJson(route, { error_code: "invalid_credentials", msg: "Invalid login credentials" }, 400);
+      // Il coach entra con qualunque password, finche' una prova non ne sceglie una.
+      if (email === COACH.email ? (state.passwords[email] ?? password) !== password : !row || state.passwords[email] !== password) return fulfillJson(route, { error_code: "invalid_credentials", msg: "Invalid login credentials" }, 400);
       state.who = row ? { athlete: String(row.athlete_id) } : "coach";
       return fulfillJson(route, sessionOf(userOf(state)));
     }
@@ -653,6 +687,11 @@ export async function installMockBackend(page: Page, state: MockState) {
       const answer = athleteAccess(state, req.postDataJSON() as Row);
       return fulfillJson(route, answer.body, answer.status ?? 200);
     }
+    if (path === "/functions/v1/athlete-app") {
+      if (state.ownDown) return route.abort();
+      const answer = athleteApp(state, req.postDataJSON() as Row);
+      return fulfillJson(route, answer.body, answer.status ?? 200);
+    }
     if (path === "/functions/v1/notify") {
       const body = req.postDataJSON() as Row;
       if (body.action === "key") return fulfillJson(route, { public_key: PUSH_KEY });
@@ -684,7 +723,7 @@ export async function installMockBackend(page: Page, state: MockState) {
         state.manualActivityCalls.push({ workout_id: id, op: String(body.op) });
         if (state.manualActivityError) return fulfillJson(route, { ok: false, error: state.manualActivityError });
         const w = state.tables.workouts.find((x) => x.id === id)!;
-        w.completed_activity_id = body.op === "create" ? `i${700 + seq++}` : null;
+        w.completed_activity_id = body.op === "create" ? `i${70_000 + seq++}` : null;
         return fulfillJson(route, { ok: true, activity_id: w.completed_activity_id ?? undefined });
       }
       if (body.action === "preview") {
@@ -704,7 +743,7 @@ export async function installMockBackend(page: Page, state: MockState) {
         const a = (state.tables.athlete_absences ?? []).find((x) => x.id === body.absence_id) as unknown as AbsenceRow | undefined;
         if (!a || !absenceToSend(a, TODAY)) return fulfillJson(route, { ok: true, outcome: "none" });
         if (a.pending_delete) state.tables.athlete_absences = state.tables.athlete_absences.filter((x) => x.id !== a.id);
-        else Object.assign(a, { remote_event_id: a.remote_event_id ?? 900 + seq++, remote_hash: absenceHash(a), sync_state: "synced", last_error: null });
+        else Object.assign(a, { remote_event_id: a.remote_event_id ?? 90_000 + seq++, remote_hash: absenceHash(a), sync_state: "synced", last_error: null });
         return fulfillJson(route, { ok: true, outcome: "created" });
       }
       if (body.action === "race_apply") {
@@ -726,7 +765,7 @@ export async function installMockBackend(page: Page, state: MockState) {
           const race = races.find((r) => raceId(r) === task.id)!;
           const old = row(task.id);
           const adopted = old ? !!old.adopted : race.intervals_event_id != null;
-          const next = { athlete_id: body.athlete_id, race_id: task.id, name: task.name, race_date: task.date, remote_event_id: old?.remote_event_id ?? race.intervals_event_id ?? 950 + seq++, remote_hash: raceHash(race, adopted), sync_state: "synced", last_error: null, adopted };
+          const next = { athlete_id: body.athlete_id, race_id: task.id, name: task.name, race_date: task.date, remote_event_id: old?.remote_event_id ?? race.intervals_event_id ?? 95_000 + seq++, remote_hash: raceHash(race, adopted), sync_state: "synced", last_error: null, adopted };
           if (old) Object.assign(old, next); else state.tables.race_events.push(next);
         }
         return fulfillJson(route, { ok: true, outcome: "created" });
@@ -754,7 +793,7 @@ export async function installMockBackend(page: Page, state: MockState) {
         state.remoteEvents.delete(Number(existing!.remote_event_id));
         Object.assign(existing!, { state: "removed", pending_delete: false, remote_event_id: null });
       } else {
-        const row = { workout_id: id, provider: "intervals_icu", remote_event_id: existing?.remote_event_id ?? 600 + seq++, external_id: `pcoach:${id}`, synced_revision: w.revision, synced_date: w.planned_date, remote_updated: "t2", state: "synced", pending_delete: false, create_uncertain: false, last_error: null, last_warning: null, synced_hash: hashOf(w) };
+        const row = { workout_id: id, provider: "intervals_icu", remote_event_id: existing?.remote_event_id ?? 60_000 + seq++, external_id: `pcoach:${id}`, synced_revision: w.revision, synced_date: w.planned_date, remote_updated: "t2", state: "synced", pending_delete: false, create_uncertain: false, last_error: null, last_warning: null, synced_hash: hashOf(w) };
         state.remoteEvents.set(row.remote_event_id as number, "t2");
         if (existing) Object.assign(existing, row);
         else state.tables.workout_sync.push(row);

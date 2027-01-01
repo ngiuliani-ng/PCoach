@@ -27,7 +27,7 @@ export function pendingFix(r: MessageRow): string | null {
 /** Il testo da mostrare nel campo. */
 export const messageText = (r: MessageRow): string => (r.status === "approved" ? pendingFix(r) ?? r.output_text : r.coach_text ?? r.output_text) ?? "";
 
-/** «da ricopiare»: approvato, poi corretto; all'atleta va mandato di nuovo. */
+/** `again`: approvato, poi corretto; all'atleta va mandato di nuovo. */
 export type MessageState = "draft" | "approved" | "again";
 export function messageState(r: MessageRow, text: string): MessageState {
   if (r.status !== "approved") return "draft";

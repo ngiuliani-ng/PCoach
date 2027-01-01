@@ -33,7 +33,8 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - `0027`: tabella `send_locks` e funzione `take_send_lock`, un invio alla volta per atleta; evento `activities_corrected` nella cronologia ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md));
 - `0028`: tabelle `athlete_absences` e `athlete_limits`, colonne `workouts.absence_id`, `athlete_checks.absences_found` e `absences_ignored`, funzione `save_absence` ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md));
 - `0029`: tabelle `push_keys`, `push_subscriptions` e `push_sent` e job `notify-30min` ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)); tabella `race_events` e colonne `athlete_checks.races_found`, `races_ignored`, `watch`, `watch_ok` e `push_problems` ([decisioni/0099](decisioni/0099-gare-orologio-vasca.md));
-- `0030`: tabelle `athlete_access` e `athlete_consents`, colonne `app_settings.privacy_name` e `privacy_contact`, funzioni `my_role` e `my_profile` ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)).
+- `0030`: tabelle `athlete_access` e `athlete_consents`, colonne `app_settings.privacy_name` e `privacy_contact`, funzioni `my_role` e `my_profile` ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md));
+- `0031`: colonna `athlete_access.activities_read_at`, e uso dello schema `private` alla service role: senza, i trigger di `workouts` rifiutano le scritture delle funzioni ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md)).
 
 - **`athletes`**: `id` (text, chiave primaria: l'identificativo di 8 caratteri generato dall'app), `data` (jsonb, l'intero `AthleteTrainingProfile` — vedi [modello-dati.md](modello-dati.md)), `updated_at` (timestamptz, usato per il controllo di concorrenza ottimistico).
 - **`app_settings`**: riga singola (`id = 1`), contiene configurazione globale del coach: `claude_api_key` (scritta dall'app solo quando il coach ne inserisce una nuova, mai riletta: l'app sa solo se c'è, con `claude_key_configured()`), `claude_model` (uno dei modelli ammessi), preferenze del piano e tono del feedback (vuoti = predefiniti nel codice), `weekly_feedback_*` (timezone, giorno, ora), `load_rules` (regole di «Minuti e carico» e, in `methodology`, la metodologia per tutti gli atleti che non ne hanno una loro, [decisioni/0095](decisioni/0095-scheda-e-impostazioni-da-leggere.md); jsonb; i valori assenti o non validi prendono il predefinito), `feedback_params` (soglie dell'analisi del feedback, jsonb; i valori assenti prendono i predefiniti di `_shared/feedback/params.ts`, le chiavi sconosciute si ignorano), `zone_models` (modelli di zone a 5 e 7 zone per allineare Intervals.icu a PCoach, da cui vengono anche i domini d'intensità, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md); jsonb; i valori assenti o non validi prendono i predefiniti di `_shared/workouts/zoneModels.ts`; la chiave `sweet_spot`, `{min, max}` in % intere dell'FTP, sono i limiti dello Sweet Spot, [decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md); `indoor_pct`, da 0 a 30, è quanto vale in meno l'FTP sui rulli per tutti, 5 se manca, [decisioni/0096](decisioni/0096-quale-valore-vale.md)).
@@ -247,6 +248,23 @@ L'accesso degli atleti ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)
 | il coach | `email` | porta l'email per entrare a quella della scheda, senza mandare email |
 
 Un rifiuto previsto è una risposta 200 con `{ ok: false, code, error }`; gli errori veri hanno uno stato 4xx o 5xx.
+
+## `athlete-app` (Edge Function)
+
+Ciò che un atleta vede delle sue sedute, gare e messaggi ([decisioni/0102](decisioni/0102-pagine-dell-atleta.md)). Risponde solo a chi ha un accesso aperto e ha accettato il testo di adesso; l'atleta lo dice `athlete_access`, mai la richiesta. Legge con la service-role key e restituisce solo i campi scritti in `_shared/access/ownView.ts`. Due azioni, con la stessa risposta:
+
+- `read`: solo dal database;
+- `refresh`: prima rilegge da Intervals.icu le attività degli ultimi 14 giorni e segna le sedute svolte, con la regola di «Sincronizza settimana» (`_shared/feedback/record.ts`). Al massimo una volta ogni 5 minuti per atleta (`activities_read_at`). Senza chiave, o se Intervals.icu non risponde, vale ciò che si sa già. Su Intervals.icu non scrive mai.
+
+| Che cosa | Regola |
+|---|---|
+| Sedute | dal lunedì della settimana scorsa alla domenica della prossima, nella versione e nel giorno che l'atleta ha sul calendario; le svolte sempre. Tolte o sostituite, finché l'evento è sul suo calendario |
+| Assenze | solo le date, quelle dell'ultimo invio, finché l'evento è sul calendario; quella di un giorno, che non ci va, se quel giorno non resta niente da fare |
+| Messaggi | l'ultimo testo approvato di ogni settimana, al massimo 12 |
+| Gare e settimane | nome, data, distanza e obiettivo; le fasi dall'inizio del piano, al massimo da 8 settimane fa, alla prossima gara A |
+| Soglie | i valori con la data e i modelli di zone: watt e passi li calcola l'app |
+
+Se una lettura non riesce risponde con un errore, mai con una parte. Il giorno è quello del fuso del feedback.
 
 ## `notify` (Edge Function)
 

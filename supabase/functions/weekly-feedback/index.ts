@@ -190,12 +190,14 @@ class SupabaseStore implements FeedbackStore {
   }
 
   async markCompleted(c: Completion): Promise<void> {
-    await this.db.from("workouts").update(completionColumns(c)).eq("id", c.workout_id).is("completed_at", null);
+    const { error } = await this.db.from("workouts").update(completionColumns(c)).eq("id", c.workout_id).is("completed_at", null);
+    if (error) console.error("seduta svolta non scritta", error.code ?? "");
   }
 
   async correctCompletion(c: Correction): Promise<void> {
-    await this.db.from("workouts").update(c.completion ? completionColumns(c.completion) : NO_COMPLETION)
+    const { error } = await this.db.from("workouts").update(c.completion ? completionColumns(c.completion) : NO_COMPLETION)
       .eq("id", c.workout_id).eq("completion_source", "intervals").eq("completed_activity_id", c.from).is("activity_choice->included->0", null);
+    if (error) console.error("seduta svolta non corretta", error.code ?? "");
   }
 }
 

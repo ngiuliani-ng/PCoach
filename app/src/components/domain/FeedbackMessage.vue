@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Il messaggio per l'atleta (ADR 0093): un campo sempre modificabile, che si salva da solo. Il pulsante della testata
-// approva e copia insieme; un messaggio approvato si corregge, e torna «da ricopiare» finche' non si approva di nuovo.
+// approva e copia insieme; un messaggio approvato si corregge, e torna «da ricopiare» finche' non si approva di nuovo. Chi
+// entra in PCoach lo legge li' (ADR 0102): approvare basta, e copiare resta a parte.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { Check, CircleAlert, Copy, Info, LoaderCircle } from "lucide-vue-next";
@@ -12,6 +13,7 @@ import { reducedNote, saysReduced, withNote, withoutNote, type weekAhead } from 
 import { approvedBefore, messageState, messageText, notSent, previousText } from "../../domain/reviewMessage";
 import type { SessionNow } from "../../domain/weekResult";
 import { copyToClipboardFallback } from "../../services/claude";
+import { useAccessStore } from "../../stores/access";
 import { useAthletesStore } from "../../stores/athletes";
 import { useReviewsStore, type ReviewRecord } from "../../stores/reviews";
 import { useTodoStore } from "../../stores/todo";
@@ -49,6 +51,9 @@ const { status: network } = useConnectionStatus();
 const r = computed(() => props.review);
 const athlete = computed(() => athletes.athletes[r.value.athlete_id]);
 const name = computed(() => athlete.value?.identity?.nome?.trim() || "L'atleta");
+
+/** L'atleta entra in PCoach e ha accettato: il messaggio approvato lo trova li'. */
+const readsHere = computed(() => useAccessStore().stateOf(r.value.athlete_id) === "open");
 
 const isDraft = computed(() => r.value.status === "draft");
 const isPreparing = computed(() => r.value.status === "pending" || r.value.status === "analyzed");
@@ -95,6 +100,10 @@ async function told(ok: boolean, message: string) {
 }
 async function approve() {
   const again = state.value === "again";
+  if (readsHere.value) {
+    const res = await during("approve", () => reviews.approve(r.value.id, text.value));
+    return showResultToast(res.ok ? { ok: true, message: again ? "Corretto." : "Approvato." } : res);
+  }
   // La copia parte nel tocco, prima di aspettare il server: dopo, il browser del telefono la rifiuta.
   const value = text.value;
   const copying = copyToClipboardFallback(value);
@@ -181,7 +190,8 @@ const main = computed(() => {
   if (keyFix.value) return { text: keyFix.value, run: () => void router.push({ name: "athlete", params: { id: r.value.athlete_id, tab: "profilo" }, query: { sezione: "sec-intervals" } }), off: false };
   if (isFailed.value) return { text: "Riprova", run: retry, off: blocked.value };
   if (!hasText.value || state.value === "approved") return null;
-  return { text: state.value === "again" ? "Salva e copia" : "Approva e copia", run: approve, off: blocked.value || !text.value.trim() };
+  const verb = state.value === "again" ? (readsHere.value ? "Approva la correzione" : "Salva e copia") : readsHere.value ? "Approva" : "Approva e copia";
+  return { text: verb, run: approve, off: blocked.value || !text.value.trim() };
 });
 useShellAction(computed(() => !!main.value));
 </script>
@@ -194,7 +204,7 @@ useShellAction(computed(() => !!main.value));
     <h2 id="message-title">Messaggio
       <small v-if="hasText && review.revision > 1">versione {{ review.revision }}</small>
       <small v-if="state === 'approved'" class="nx-state"><Check :size="18" aria-hidden="true" />approvato</small>
-      <small v-else-if="state === 'again'" class="nx-state strong">da ricopiare</small>
+      <small v-else-if="state === 'again'" class="nx-state strong">{{ readsHere ? "correzione da approvare" : "da ricopiare" }}</small>
       <small v-else-if="old" class="nx-state">non mandato</small>
     </h2>
     <LoadError v-if="reviews.loadError" :text="reviews.loadError" @retry="reviews.refresh()" />
@@ -230,7 +240,8 @@ useShellAction(computed(() => !!main.value));
       <div v-if="notCopied" class="nx-alert" role="alert"><b>Non copiato</b><p>Il browser non lo permette. Il testo è selezionato: copialo da lì.</p></div>
       <textarea id="testo-messaggio" ref="field" v-model="text" rows="4" aria-label="Messaggio per l'atleta" :readonly="busy || !!reviews.loadError" @blur="reviews.flushText(review.id)"></textarea>
       <p v-if="busy && doing === 'rewrite'" class="nx-wait" role="status"><LoaderCircle :size="20" class="spin" aria-hidden="true" />Claude riscrive il messaggio. Puoi andare altrove.</p>
-      <p v-else-if="sent !== null" class="nx-note">{{ name }} ha ancora quello approvato prima.</p>
+      <p v-else-if="sent !== null || (readsHere && state === 'again')" class="nx-note">{{ name }} ha ancora quello approvato prima.</p>
+      <p v-else-if="readsHere" class="nx-note">{{ state === "approved" ? `${name} lo legge in PCoach.` : `Quando lo approvi, ${name} lo legge in PCoach.` }}</p>
       <div class="nx-command-row">
         <button v-if="state === 'approved'" type="button" class="nx-button" @click="copy"><Copy :size="18" aria-hidden="true" />Copia</button>
         <button type="button" class="nx-link" data-rewrite :disabled="blocked" @click="asking = true">Rigenera</button>
