@@ -606,6 +606,16 @@
 .nx-dialog .nx-field textarea { resize: vertical; }
 
 .nx-race { display: inline-grid; place-items: center; box-sizing: border-box; width: 26px; height: 26px; border: 2px solid var(--ink); border-radius: 3px; background: var(--paper); color: var(--ink); font: 800 16px/1 var(--font-title); }
+.nx-race-line { margin: 0; line-height: 1.7; }
+.nx-race-line .nx-race { margin-right: 10px; vertical-align: middle; }
+.nx-race-line b { margin-right: 6px; }
+.nx-race-line b { overflow-wrap: anywhere; }
+.nx-race-line > span:last-child { display: inline-flex; align-items: center; gap: 6px; }
+.nx-away-lines .nx-race { margin-right: 5px; vertical-align: middle; }
+.nx-alert .nx-race-line + p { padding-top: 6px; }
+.nx-part > div > p:first-child + .nx-command-row { padding-top: 8px; }
+.nx-races small.late { font-weight: 600; color: var(--ink); }
+.nx-races .nx-command-row { flex-wrap: wrap; }
 .nx-race.goal { background: var(--ink); color: var(--on-ink); }
 .nx-goal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding-bottom: 14px; }
 .nx-goal h2 { display: flex; align-items: center; gap: 12px; margin: 0; font: 700 var(--t-title)/1.12 var(--font-title); overflow-wrap: anywhere; }
@@ -967,6 +977,9 @@ div.nx-row.check .nx-shape { opacity: 0.45; }
 .nx-part > section.nx-set, .nx-set { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .nx-set h3, .nx-entry h3 { margin: 0; font: 700 var(--t-medium)/1.2 var(--font-title); }
 .nx-set > p { margin: 0; }
+/* Com'e' una notifica sul telefono */
+.nx-set > .nx-push { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--round); background: var(--paper); font-weight: 600; }
+.nx-check-line .nx-link { margin-left: 18px; }
 .nx-sport { display: flex; align-items: center; gap: 9px; }
 .nx-sport .nx-arrow { margin-left: auto; }
 .nx-field-name { display: flex; align-items: center; font-weight: 600; }
@@ -1086,6 +1099,8 @@ div.nx-row.check .nx-shape { opacity: 0.45; }
 .nx-absence-form .nx-pick { margin: 0; }
 .nx-absence-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
 .nx-absence-week { padding-top: 14px; }
+.nx-race-line + h3 { padding-top: 14px; }
+.nx-absence-rows .nx-check { justify-self: start; }
 .nx-absence-week h3 { padding-bottom: 8px; }
 .nx-absence-rows, .nx-absence-notes, .nx-away-lines { margin: 0; padding: 0; list-style: none; }
 .nx-absence-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px); gap: 6px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }

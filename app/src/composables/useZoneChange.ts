@@ -4,12 +4,15 @@
 import { ref } from "vue";
 import { useAbsencesStore } from "../stores/absences";
 import { useAthletesStore } from "../stores/athletes";
+import { useRacesStore } from "../stores/races";
 import { useWorkoutsStore } from "../stores/workouts";
 import { todayISO } from "@shared/workouts/calendar.ts";
 import { confirmDialog } from "./useConfirmDialog";
+import { nextUi } from "./useNextUi";
 import { profileErrors } from "../domain/profileErrors";
 import { sameData } from "../domain/stableText";
-import { unfitWorkouts } from "../domain/profileWarnings";
+import { type PoolLength, poolOf } from "@shared/workouts/pool.ts";
+import { unfitPool, unfitWorkouts } from "../domain/profileWarnings";
 import { zoneChangeReason, zoneChanges, zoneChangeWarning, type ZoneChange } from "../domain/zoneChange";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 
@@ -17,7 +20,7 @@ export type SaveOutcome = { ok: boolean; message: string; cancelled?: boolean };
 type Constraints = AthleteTrainingProfile["constraints"] | null;
 
 /** Schede salvate con sedute non ancora segnate, per atleta: finche' non riesce, la pagina offre «Riprova». */
-interface Unmarked { athleteId: string; changes: ZoneChange[]; before: Constraints }
+interface Unmarked { athleteId: string; changes: ZoneChange[]; before: Constraints; /** Vasca di prima. */ pool: PoolLength }
 const unmarked = ref<Record<string, Unmarked>>({});
 /** Cio' che restava da segnare, insieme al salvataggio nuovo: si riparte dalla scheda di prima del primo. */
 function withPending(next: Unmarked): Unmarked {
@@ -28,7 +31,7 @@ function withPending(next: Unmarked): Unmarked {
     const mine = all.filter((c) => c.discipline === discipline);
     return { discipline, from: mine[0].from, to: mine.at(-1)!.to };
   }).filter((c) => c.from !== c.to);
-  return { athleteId: next.athleteId, changes, before: old.before };
+  return { athleteId: next.athleteId, changes, before: old.before, pool: old.pool };
 }
 
 /**
@@ -51,10 +54,10 @@ export function useZoneChange() {
 
   /** Segna da verificare le sedute toccate. null se nessuna. */
   async function mark(next: Unmarked): Promise<SaveOutcome | null> {
-    const { athleteId, changes, before } = withPending(next);
+    const { athleteId, changes, before, pool } = withPending(next);
     const today = todayISO();
     const fail = (): SaveOutcome => {
-      unmarked.value = { ...unmarked.value, [athleteId]: { athleteId, changes, before } };
+      unmarked.value = { ...unmarked.value, [athleteId]: { athleteId, changes, before, pool } };
       return { ok: false, message: "Scheda salvata, ma le sedute da verificare non sono state segnate: premi «Riprova» in cima alla scheda." };
     };
     let zones = 0;
@@ -65,15 +68,19 @@ export function useZoneChange() {
     }
     const limits = athletes.athletes[athleteId]?.constraints;
     // Giorni o durate cambiati e sedute non lette, o di un altro atleta aperto nel frattempo: resta da fare.
-    if (!workouts.isLoadedFor(athleteId) && !sameData(before, limits)) return fail();
+    const poolNow = poolOf(athletes.athletes[athleteId]?.physiological_thresholds);
+    if (!workouts.isLoadedFor(athleteId) && (!sameData(before, limits) || pool !== poolNow)) return fail();
     const list = workouts.isLoadedFor(athleteId) ? unfitWorkouts(before, limits, workouts.workouts, today, athletes.paceContexts[athleteId], useAbsencesStore().offOf(athleteId)) : [];
+    const swims = workouts.isLoadedFor(athleteId) ? unfitPool(pool, poolNow, workouts.workouts, today).filter((x) => !list.some((y) => y.id === x.id)) : [];
     const unfit = list.length ? await workouts.markUnfit(list) : null;
-    if (unfit && !unfit.ok) return fail();
+    const short = swims.length ? await workouts.markUnfit(swims) : null;
+    if ((unfit && !unfit.ok) || (short && !short.ok)) return fail();
     const { [athleteId]: _done, ...rest } = unmarked.value;
     unmarked.value = rest;
     const parts = [
       zones ? `${count(zones, "Una seduta è", "sedute sono")} da verificare: adatta le zone al nuovo sistema.` : "",
-      unfit?.ok && unfit.value ? count(unfit.value, "Una seduta non sta più nei giorni o nelle durate dell'atleta: è da verificare.", "sedute non stanno più nei giorni o nelle durate dell'atleta: sono da verificare.") : ""
+      unfit?.ok && unfit.value ? count(unfit.value, "Una seduta non sta più nei giorni o nelle durate dell'atleta: è da verificare.", "sedute non stanno più nei giorni o nelle durate dell'atleta: sono da verificare.") : "",
+      short?.ok && short.value ? count(short.value, "Una seduta di nuoto non va nella sua vasca: è da verificare.", "sedute di nuoto non vanno nella sua vasca: sono da verificare.") : ""
     ].filter(Boolean);
     return parts.length ? { ok: true, message: `Scheda salvata. ${parts.join(" ")}` } : null;
   }
@@ -83,7 +90,7 @@ export function useZoneChange() {
     const pending = unmarked.value[athleteId];
     if (!pending) return null;
     if (!workouts.isLoadedFor(athleteId)) await workouts.load(athleteId);
-    return (await mark({ athleteId, changes: [], before: pending.before })) ?? { ok: true, message: "Nessuna seduta da verificare." };
+    return (await mark({ athleteId, changes: [], before: pending.before, pool: pending.pool })) ?? { ok: true, message: "Nessuna seduta da verificare." };
   }
 
   /**
@@ -102,7 +109,7 @@ export function useZoneChange() {
     const changes = id ? zoneChanges(saved, profile) : [];
     const before = saved ? (JSON.parse(JSON.stringify(saved.constraints)) as Constraints) : null;
     // Con altre zone o altri giorni servono le sedute: senza, quelle che non vanno piu' bene partirebbero lo stesso.
-    if (id && !workouts.isLoadedFor(id) && (changes.length || !sameData(before, profile?.constraints))) {
+    if (id && !workouts.isLoadedFor(id) && (changes.length || !sameData(before, profile?.constraints) || poolOf(saved?.physiological_thresholds) !== poolOf(profile?.physiological_thresholds))) {
       await workouts.load(id);
       if (!workouts.isLoadedFor(id)) return { ok: false, message: "Scheda non salvata: con queste modifiche alcune sedute vanno ricontrollate, e adesso non riesco a leggerle. Riprova." };
     }
@@ -114,7 +121,9 @@ export function useZoneChange() {
     const write = alongside.plan?.() ?? null;
     const { ok, message, saved: wrote } = await athletes.saveCurrent();
     // Le conseguenze si guardano su cio' che e' stato scritto davvero, non su cio' che si e' cambiato nel frattempo.
-    const marks = ok && wrote?.before ? await mark({ athleteId: wrote.id, changes: zoneChanges(wrote.before, wrote.after), before: wrote.before.constraints }) : null;
+    const marks = ok && wrote?.before ? await mark({ athleteId: wrote.id, changes: zoneChanges(wrote.before, wrote.after), before: wrote.before.constraints, pool: poolOf(wrote.before.physiological_thresholds) }) : null;
+    // Una gara presa dal calendario dell'atleta si segna da qualunque pagina si salvi: se no risulterebbe da inviare (ADR 0099).
+    if (ok && wrote && nextUi.value) await useRacesStore().register(wrote.id);
     const out = marks ?? { ok, message };
     return ok && write ? { ...out, message: `${out.message} ${await write()}` } : out;
   }

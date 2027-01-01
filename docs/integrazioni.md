@@ -197,6 +197,38 @@ Un'assenza di due o più giorni è un evento solo sul calendario dell'atleta (`_
 
 **Assenze scritte dall'atleta**: `athlete-checks` legge gli eventi `HOLIDAY`, `SICK` e `INJURED` in corso e dei prossimi 120 giorni. Non si importano da sole: il coach preme «Aggiungi» o «Ignora». Se i giorni sono già segnati in PCoach non si dice nulla. Un'assenza aggiunta resta legata all'evento dell'atleta: PCoach ne aggiorna date e disponibilità, non il nome, e non lo toglie. Se l'atleta ne cambia le date la differenza compare fra quelle da decidere, con «Aggiorna».
 
+## Intervals.icu: gare
+
+Una gara della Scheda, con nome e giorno da oggi in poi, è un evento sul calendario dell'atleta (`_shared/workouts/raceEvent.ts`, decisione in [decisioni/0099](decisioni/0099-gare-orologio-vasca.md)). Parte dalla finestra che si apre salvando la Scheda, o dal riepilogo dell'invio delle sedute di quei giorni; mai da sola.
+
+| PCoach | Evento Intervals.icu |
+|---|---|
+| priorità | `category` `RACE_A`, `RACE_B`, `RACE_C` |
+| giorno | `start_date_local`, a mezzanotte |
+| nome | `name` |
+| sport | `type` `Run`, `Ride`, `Swim`; per gli altri `Other`, o nessuno se non è accettato |
+| distanza o durata | `description` |
+| `id` della gara | `external_id` = `pcoach:race:<id>` |
+
+- **L'obiettivo non parte.**
+- Si crea una volta sola, come le [sedute](#una-sola-creazione); se una creazione resta senza risposta l'evento si cerca in tutti i giorni provati. Dopo la scrittura si controlla il giorno salvato.
+- Un evento è di PCoach solo se ha il suo `external_id`: con lo stesso nome può averlo scritto l'atleta, e allora si chiede.
+- **Prima di aggiornare** si rilegge l'evento: se ha un giorno che PCoach non conosce non si scrive niente, e decide il coach.
+- **Prima di creare** si guarda se entro due giorni c'è già una gara dello stesso sport, o di uno sport non chiaro come il triathlon: se c'è non si scrive niente, e il coach decide se è la stessa.
+- Un evento scritto dall'atleta cambia solo in giorno e priorità, tiene l'ora e non si toglie mai.
+- Una gara passata resta com'era sul calendario.
+
+**Gare scritte dall'atleta**: `athlete-checks` legge gli eventi `RACE_A`, `RACE_B` e `RACE_C` fino a un anno avanti e segna quelle che PCoach non ha. Nella Scheda il coach le aggiunge, le lega a una gara che c'è già o le ignora. Aggiunta così com'è, sul calendario non si scrive niente.
+
+**Gare spostate o tolte dall'atleta** (`movedRaces`): lo stesso controllo confronta ogni gara già inviata o legata con il suo evento. Nella Scheda il coach prende il giorno nuovo o rimette il suo, toglie la gara o la rimette.
+
+## Intervals.icu: orologio
+
+Le sedute all'orologio le passa Intervals.icu, se l'atleta l'ha acceso; PCoach legge soltanto (`_shared/workouts/watch.ts`).
+- `GET /athlete/0` e `GET /athlete/0/connections` dicono quale servizio è collegato e quale riceve le sedute. La prima risposta contiene anche email e chiave dell'atleta: si tengono solo lo stato e il nome del servizio.
+- **Spento** solo se nessun servizio riceve e non ce n'è uno di cui Intervals.icu non lo dice (Polar, Hammerhead, Sigma, iGPSPORT): in quel caso «non si sa».
+- `push_errors` degli eventi dei prossimi 7 giorni dice quali sedute non sono arrivate, e perché.
+
 ## Claude (generazione delle sedute)
 
 Flusso: `composables/usePlanMaker.ts` (dal dialogo `RegenerateDialog.vue` o, nella nuova interfaccia, dalla pagina `PlanPage.vue`) → `planPrompt.ts` costruisce il prompt → `services/claude.ts` (`callClaudeProxy`) → Edge Function `claude-proxy` (vedi [backend.md](backend.md)) → `api.anthropic.com`. Dalla risposta `extractJsonBlock` estrae il JSON (blocco ```` ```json ````, testo intero, oppure dalla prima `{` all'ultima `}` se c'è testo intorno). La risposta viene salvata in `plan_generations` e letta da `parseProposal` (`domain/regeneration.ts`):
@@ -227,6 +259,7 @@ Il coach la vede come anteprima delle differenze prima di applicarla (vedi [arch
 - `storico_allenamento` (`domain/trainingHistory.ts`, [decisioni/0074](decisioni/0074-storico-al-posto-di-volume-e-picco.md)): le ultime 8 settimane concluse e quella in corso, per disciplina con minuti, km, seduta più lunga e sedute svolte su quelle previste, attività fuori piano comprese. Le attività si leggono da Intervals.icu alla generazione (`fetchActivities`) o, se non risponde, da quelle salvate con i feedback; `fonte` dice quale. Una settimana senza attività ha `"dati": "mancanti"`. Una regola fissa chiede di ricavarne il volume di partenza. Senza nessuna attività è «nessuno storico disponibile»;
 - `zone_per_disciplina`: il numero di zone del sistema dell'atleta (corsa e bici dal loro `zone_system`, nuoto 7); una regola fissa chiede di usare solo le zone da Z1 a quel numero;
 - `intensita_per_disciplina`: per ogni disciplina, le zone di intensità bassa, media e alta del modello della sua metrica predefinita («bassa Z1-Z2, media Z3-Z4, alta Z5-Z7», [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md)); la regola sulla distribuzione dell'intensità chiede di contare le zone così, come le conta il feedback;
+- `vasca_m`: per chi nuota, la vasca scelta, 25 o 50; senza una scelta 50, che va bene in tutte e due. Non c'è se la richiesta parte dall'interfaccia di prima, dove la vasca non si sceglie. Una regola fissa chiede distanze che ne siano multipli. `parseProposal` segna «da verificare» le sedute che non ci stanno («75 m non va in una vasca da 50 m.», `poolIssue` in `_shared/workouts/pool.ts`), senza arrotondare; con l'interfaccia di prima il controllo non c'è;
 - `sweet_spot_bici`: i limiti dello Sweet Spot («84-97% dell'FTP») se la bici è in potenza, altrimenti null. Una regola fissa chiede di scrivere lo Sweet Spot come zona `SS`, mai come Z3, Z4 o Z3-Z4, e di non usarlo quando il campo è null ([decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md));
 - ultima soglia nota per sport (running/cycling/swimming), con l'origine; il VO2max stimato, se salvato, non si invia;
 - stato di allenamento: `lifestyle_factors`/`lifestyle_factors_note` e `carico_settimanale`, cioè CTL, ATL e TSB degli ultimi 30 giorni, l'ultimo valore di ogni settimana con un decimale, oppure «storico di carico insufficiente» se l'ultimo CTL è sotto 5 o manca;

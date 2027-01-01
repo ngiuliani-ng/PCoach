@@ -92,6 +92,11 @@ export function addActivityRpe(athleteId: string, workoutId: string, rpe: number
   return call<{ ok: boolean; rpe?: number; kept?: boolean }>({ action: "activity_rpe", athlete_id: athleteId, workout_id: workoutId, rpe });
 }
 
+/** Porta una gara sul calendario dell'atleta, la aggiorna o la toglie (ADR 0099). `same`: ce n'e' gia' una che puo' essere questa. */
+export function applyRace(athleteId: string, raceId: string, sendId?: string) {
+  return call<{ ok: boolean; outcome?: string; code?: string; error?: string }>({ action: "race_apply", athlete_id: athleteId, race_id: raceId, ...(sendId ? { send_id: sendId } : {}) });
+}
+
 /** Porta un'assenza sul calendario dell'atleta, o la toglie (ADR 0097). Rifarlo non crea doppioni. */
 export function applyAbsence(athleteId: string, absenceId: string, sendId?: string) {
   return call<{ ok: boolean; outcome?: string; error?: string }>({ action: "absence_apply", athlete_id: athleteId, absence_id: absenceId, ...(sendId ? { send_id: sendId } : {}) });

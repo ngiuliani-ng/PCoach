@@ -4,6 +4,7 @@ import { daysBetween, addDaysISO } from "@shared/workouts/calendar.ts";
 import { flattenSteps, peakZone, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { entryOf, type LogEntry, type PaceContext } from "@shared/workouts/thresholds.ts";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
+import { poolIssue, type PoolLength } from "@shared/workouts/pool.ts";
 import { availabilityIssues } from "./availability";
 import { MAIN_THRESHOLD } from "./profileErrors";
 
@@ -22,6 +23,13 @@ export function unfitWorkouts(before: Constraints, after: Constraints, workouts:
     const reason = is.get(i);
     return reason && reason !== was.get(i) && !w.completed_at && !w.needs_review ? [{ id: w.id, reason }] : [];
   });
+}
+
+/** Nuoto che non finisce piu' a bordo con la vasca nuova (ADR 0099). Cio' che non ci stava gia' prima resta com'e'. */
+export function unfitPool(before: PoolLength, after: PoolLength, workouts: Planned[], today: string): { id: string; reason: string }[] {
+  if (before === after) return [];
+  return workouts.filter((w) => (w.status === "draft" || w.status === "approved") && w.planned_date >= today && !w.completed_at && !w.needs_review && !poolIssue(w, before))
+    .flatMap((w) => { const reason = poolIssue(w, after); return reason ? [{ id: w.id, reason }] : []; });
 }
 
 /** Oltre questi giorni una soglia puo' non descrivere piu' l'atleta. */

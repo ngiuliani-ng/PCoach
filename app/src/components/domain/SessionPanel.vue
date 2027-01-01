@@ -17,6 +17,7 @@ import { missingScaleNote, scaleFor, thresholdLabel, zoneColor } from "../../dom
 import { isActiveStatus } from "../../domain/regeneration";
 import { disciplineIcon, formatDate, formatLongDate } from "../../constants";
 import { useAthletesStore } from "../../stores/athletes";
+import { useRacesStore } from "../../stores/races";
 import { useSettingsStore } from "../../stores/settings";
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { showToast } from "../../composables/useToast";
@@ -27,6 +28,7 @@ import { useToday } from "../../composables/useToday";
 import { useWeekResults } from "../../composables/useWeekResults";
 import { inLine, savedHere } from "../../composables/useSaveLine";
 import { leaveAfter, useUnsaved } from "../../composables/useUnsaved";
+import InfoTip from "../ui/InfoTip.vue";
 import ActivityChoiceDialog from "./ActivityChoiceDialog.vue";
 import SessionHistory from "./SessionHistory.vue";
 import SessionParts from "./SessionParts.vue";
@@ -41,9 +43,12 @@ const athletes = useAthletesStore();
 const settings = useSettingsStore();
 
 const today = useToday();
-const { profile, pace, limits, dayIssue, reviewPatch } = useSessionChecks(toRef(props, "workoutId"));
+const { profile, pace, limits, dayIssue, poolProblem, reviewPatch } = useSessionChecks(toRef(props, "workoutId"));
 const w = computed<WorkoutRecord>(() => store.byId(props.workoutId)!);
 const row = computed(() => store.syncRows[props.workoutId]);
+const pool = computed(() => (editable.value ? poolProblem(shown.value) : null));
+/** Intervals.icu l'ha, ma non e' riuscito a passarla all'orologio (ADR 0099). */
+const notOnWatch = computed(() => (w.value.planned_date >= today.value ? useRacesStore().problemOf(w.value.athlete_id, row.value?.remote_event_id) : null));
 const { nowOf } = useWeekResults();
 const counted = computed(() => (w.value ? nowOf(w.value) : null));
 const word = computed(() => rowWord(w.value, row.value, today.value, store.neverSent(w.value), counted.value?.group));
@@ -308,6 +313,8 @@ const reasons = computed(() => {
     <p v-for="r in reasons" :key="r" class="nx-reason"><CircleAlert :size="20" aria-hidden="true" />{{ r }}</p>
     <p v-if="broken" class="nx-reason"><CircleAlert :size="20" aria-hidden="true" />Ha dati da correggere: apri «Modifica la seduta».</p>
     <div v-if="canAccept"><button type="button" class="nx-button" @click="accept">Va bene così</button></div>
+    <p v-if="pool && pool !== w.needs_review" class="nx-note">{{ pool }}</p>
+    <p v-if="notOnWatch" class="nx-note">Non arrivata a {{ notOnWatch.service }}.<InfoTip v-if="notOnWatch.message" label="Perché" :text="`Intervals.icu dice: ${notOnWatch.message}`" /></p>
     <p v-if="older" class="nx-note">{{ older }}</p>
     <p v-if="w.status === 'superseded'" class="nx-note">Sostituita<template v-if="replacement"> da <button type="button" class="nx-link" @click="emit('open', replacement.id)">{{ replacement.title }}, {{ dayText(replacement.planned_date) }}</button></template>.</p>
     <p v-if="word?.text === 'mai inviata'" class="nx-note">Quel giorno l'atleta non l'aveva sul calendario: non conta.</p>

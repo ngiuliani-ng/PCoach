@@ -22,6 +22,8 @@ export const MAIN_THRESHOLD = { running: "threshold_pace_per_km", cycling: "ftp_
 const SPORT_NAME = { running: "Corsa", cycling: "Bici", swimming: "Nuoto" } as const;
 const PACE_EXAMPLE = { running: "4:05", swimming: "1:32" } as const;
 
+/** L'identificativo lo mette PCoach: una gara vecchia che l'ha appena avuto non e' cambiata. */
+const raceText = ({ id: _id, ...race }: { id?: string }) => stableText(race);
 const empty = (v: unknown) => v === undefined || v === null || v === "";
 const same = (a: unknown, b: unknown) => (empty(a) && empty(b)) || a === b;
 function inRange(v: unknown, min: number, max: number): string | null {
@@ -62,9 +64,9 @@ export function profileErrors(now: Profile, saved: Profile | null | undefined, t
   const indoor = now.physiological_thresholds?.cycling?.indoor_pct;
   if (!empty(indoor) && !same(indoor, saved?.physiological_thresholds?.cycling?.indoor_pct)) add("thresholds.cycling.indoor_pct", "Rulli", indoorPctError(indoor));
 
-  const races = new Set((saved?.goals.target_events ?? []).map(stableText));
+  const races = new Set((saved?.goals.target_events ?? []).map(raceText));
   (now.goals.target_events ?? []).forEach((r, i) => {
-    if (races.has(stableText(r))) return;
+    if (races.has(raceText(r))) return;
     const name = r.name?.trim() || "Gara";
     add(`races.${i}.taper_weeks`, name, inRange(r.taper_weeks, 0, 4));
     add(`races.${i}.taper_volume_decrease_pct`, name, inRange(r.taper_volume_decrease_pct, 0, 80));

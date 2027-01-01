@@ -17,7 +17,9 @@ import { disciplineIcon, disciplineLabel } from "../../constants";
 import { absenceOn } from "@shared/workouts/absences.ts";
 import { absenceToSend } from "@shared/workouts/absenceEvent.ts";
 import { returnQuestion, returnToConfirm } from "../../domain/absenceChanges";
+import { dueIn } from "@shared/workouts/raceEvent.ts";
 import { useAbsencesStore } from "../../stores/absences";
+import { useRacesStore } from "../../stores/races";
 import { useAthletesStore } from "../../stores/athletes";
 import { useReviewsStore } from "../../stores/reviews";
 import { useSettingsStore } from "../../stores/settings";
@@ -59,6 +61,7 @@ const days = computed(() => Array.from({ length: 7 }, (_, i) => {
 }));
 /** Assenze dell'atleta (ADR 0097): il giorno dice «Assente», e una seduta tenuta si vede lo stesso. */
 const absences = useAbsencesStore();
+const races = useRacesStore();
 const off = computed(() => absences.offOf(athletes.currentId));
 /** Il rientro da confermare si chiede nella Settimana in cui si torna, o in quella aperta adesso. */
 const returns = computed(() => off.value.absences.flatMap((a) => { const back = returnToConfirm(a, today.value, off.value.absences); return back && ((back >= from.value && back <= to.value) || isNow.value) ? [{ id: a.id, back }] : []; }));
@@ -109,8 +112,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 // ---------- Pulsante ----------
 const hasKey = computed(() => !!profile.value?.integrations?.intervals_icu_api_key?.trim());
 const pending = computed(() => pendingReview(store.workouts, store.syncRows, from.value, to.value, today.value).rows);
-/** Assenze non ancora sul calendario, o ancora da togliere. */
-const waiting = computed(() => absences.absences.filter((a) => a.athlete_id === athletes.currentId && absenceToSend(a, today.value) && (a.pending_delete || (a.start_date <= to.value && a.end_date >= from.value))).length);
+/** Assenze e gare non ancora sul calendario, o ancora da togliere. */
+const waiting = computed(() => absences.absences.filter((a) => a.athlete_id === athletes.currentId && absenceToSend(a, today.value) && (a.pending_delete || (a.start_date <= to.value && a.end_date >= from.value))).length
+  + races.tasksOf(athletes.currentId, today.value).filter((t) => dueIn(t, from.value, to.value)).length);
 /** Senza chiave non si invia nulla: le bozze si approvano e basta. */
 const toApprove = computed(() => pending.value.filter((r) => r.approve).map((r) => r.workoutId));
 const label = computed(() => {

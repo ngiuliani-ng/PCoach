@@ -8,6 +8,7 @@ import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { formatDate } from "../constants";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { ENDURANCE, fitMinutes, isEasy, withMinWarmup } from "./alignMinutes";
+import { poolIssue, type PoolLength } from "@shared/workouts/pool.ts";
 import { zoneIssue, type ZoneDiscipline } from "./athlete";
 import { availabilityIssues, isDayIssue } from "./availability";
 import { alignProposal, type AlignInput, type MinutesTargets } from "./minutesPlan";
@@ -113,6 +114,7 @@ export interface QualityOptions {
   hasFtp: boolean;
   rules: AlignInput<WorkoutContent>["rules"];
   zoneLimits: Record<ZoneDiscipline, number>;
+  pool?: PoolLength | null;
   pace?: PaceContext | null;
 }
 
@@ -146,7 +148,7 @@ export function readQuality(raw: unknown, requested: RequestedWorkout[], workout
     if (fit.off) warn(`«${written.title}» del ${formatDate(old.planned_date, false)}: ${Math.round(fit.got)}' invece di ${before}', il riscaldamento non basta a pareggiare.`, old.planned_date);
     const first = Object.values(validateWorkout(fit.workout))[0];
     if (same(old, fit.workout)) return; // Claude l'ha lasciata com'era
-    const review = zoneIssue(fit.workout, o.zoneLimits) ?? (first ? `Struttura da completare: ${first}` : null);
+    const review = zoneIssue(fit.workout, o.zoneLimits) ?? (o.pool ? poolIssue(fit.workout, o.pool) : null) ?? (first ? `Struttura da completare: ${first}` : null);
     if (review) warnings.push(`«${written.title}» del ${formatDate(old.planned_date, false)} è da verificare: ${review}`);
     changes.push({ old, neu: { ...fit.workout, needs_review: review }, before, after: Math.round(fit.got) });
   });

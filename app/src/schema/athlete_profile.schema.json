@@ -136,7 +136,8 @@
                   "css_pace_per_100m": { "type": "string", "examples": ["1:32"] }
                 }
               }
-            }
+            },
+            "pool_length_m": { "type": "integer", "enum": [25, 50], "description": "Vasca in cui nuota. Assente: tutte e due, e gli step a distanza sono multipli di 50 m." }
           }
         }
       }
@@ -206,6 +207,8 @@
           "items": {
             "type": "object",
             "properties": {
+              "id": { "type": "string", "description": "Identificativo della gara: lega la gara al suo evento sul calendario. Lo mette PCoach." },
+              "intervals_event_id": { "type": "integer", "description": "L'evento che l'atleta ha scritto da se' su Intervals.icu e che il coach ha riconosciuto come questa gara." },
               "name": { "type": "string" },
               "date": { "type": "string", "format": "date" },
               "discipline": { "type": "string", "enum": ["running", "cycling", "swimming", "triathlon", "other"], "description": "Qui 'triathlon' è corretto: è una categoria di evento, non un bucket di volume di allenamento." },

@@ -9,10 +9,12 @@ import { DEFAULT_TAPER_WEEKS } from "../../domain/planWeeks";
 import { setObjective } from "../../domain/profileView";
 import { useAthletesStore } from "../../stores/athletes";
 import { useSettingsStore } from "../../stores/settings";
+import { useRoute, useRouter } from "vue-router";
+import { useRacesStore } from "../../stores/races";
 import FormField from "../ui/FormField.vue";
 import InfoTip from "../ui/InfoTip.vue";
 
-const props = defineProps<{ index: number; errors: Record<string, string> }>();
+const props = defineProps<{ index: number; errors: Record<string, string>; /** La chiave c'e' e vale: la gara puo' andare sul calendario. */ hasKey: boolean }>();
 const emit = defineEmits<{ removed: [] }>();
 const athletes = useAthletesStore();
 const settings = useSettingsStore();
@@ -42,6 +44,12 @@ const err = (k: string) => props.errors[`races.${props.index}.${k}`];
 /** Un errore lo apre; correggendolo resta aperto, o il campo sparirebbe alla prima cifra giusta. */
 const taperOpen = ref(false);
 watch(() => !!(err("taper_weeks") || err("taper_volume_decrease_pct")), (bad) => { if (bad) taperOpen.value = true; }, { immediate: true });
+const route = useRoute();
+const router = useRouter();
+const store = useRacesStore();
+/** Salvata, ma sul calendario non c'e' o e' diversa. Con modifiche in corso lo chiede «Salva». */
+const task = computed(() => (props.hasKey && !athletes.isDirty ? store.tasksOf(athletes.currentId, today.value).find((t) => t.id === race.value.id) ?? null : null));
+const send = () => void router.push({ query: { ...route.query, dialogo: "gara", gara: race.value.id } });
 function remove() { goals.value.target_events!.splice(props.index, 1); emit("removed"); }
 </script>
 
@@ -52,6 +60,7 @@ function remove() { goals.value.target_events!.splice(props.index, 1); emit("rem
       <p class="nx-command-row"><button type="button" class="nx-button" @click="locked = false">Correggi</button></p>
     </template>
     <template v-else>
+      <p v-if="task" class="nx-note" role="status">{{ task.error ?? (task.op === "create" ? "Non è ancora sul suo calendario." : "Sul suo calendario è diversa.") }} <button type="button" class="nx-link" @click="send">Invia</button></p>
       <FormField label="Nome" path="race.name" :model-value="race.name" @update:model-value="race.name = $event" />
       <div class="nx-fields">
         <FormField label="Data" type="date" :model-value="race.date" @update:model-value="race.date = $event" />

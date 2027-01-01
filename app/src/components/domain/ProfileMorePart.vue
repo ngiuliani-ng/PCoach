@@ -8,6 +8,8 @@ import { useToday } from "../../composables/useToday";
 import { practicingSince } from "../../domain/athlete";
 import { setObjective, type NamedPart } from "../../domain/profileView";
 import { useAthletesStore } from "../../stores/athletes";
+import { useRacesStore } from "../../stores/races";
+import { showToast } from "../../composables/useToast";
 import { useSettingsStore } from "../../stores/settings";
 import FormField from "../ui/FormField.vue";
 import InfoTip from "../ui/InfoTip.vue";
@@ -41,6 +43,10 @@ function setSince(d: Discipline, v: number | undefined) {
   if (v === undefined) delete d.practicing_since; else d.practicing_since = v;
 }
 const addSport = (sport: string) => p.value.disciplines.push({ sport: sport as Discipline["sport"], level: p.value.disciplines[0]?.level ?? "principiante" });
+/** L'invio all'orologio (ADR 0099): si legge, e lo accende l'atleta. */
+const races = useRacesStore();
+const watch = computed(() => races.watchOf(athletes.currentId));
+const acceptWatch = async () => { if (!(await races.acceptWatch(athletes.currentId!))) showToast("Non sono riuscito a salvare: riprova.", "error"); };
 const SEX: [string, string][] = [["unspecified", "Non indicato"], ["male", "Maschile"], ["female", "Femminile"]];
 </script>
 
@@ -100,6 +106,11 @@ const SEX: [string, string][] = [["unspecified", "Non indicato"], ["male", "Masc
     <template v-else-if="part === 'intervals'">
       <p v-if="keyInvalid" class="nx-alert"><b>Intervals.icu non riconosce la chiave</b><span>Carico, invio e feedback sono fermi: copiala di nuovo.</span></p>
       <p v-else role="status">{{ keyText }}</p>
+      <template v-if="watch && !keyInvalid">
+        <p v-if="watch.state === 'on'">All'orologio: acceso, {{ watch.service }}.</p>
+        <p v-else-if="watch.state === 'unknown'">All'orologio: non si sa. <InfoTip label="L'invio all'orologio" text="Le sedute le passa Intervals.icu. Per alcuni orologi, come i Polar, non dice se lo fa: chiedi all'atleta se le vede." /></p>
+        <p v-else>All'orologio: invio spento. Lo accende l'atleta su Intervals.icu, nelle impostazioni{{ watch.service ? ` di ${watch.service}` : "" }}. <button v-if="races.watchOff(athletes.currentId!)" type="button" class="nx-link" @click="acceptWatch">Va bene così</button></p>
+      </template>
       <div class="nx-field">
         <span class="nx-field-name"><label for="chiave-intervals">Chiave dell'atleta</label><InfoTip label="La chiave" text="Collega l'account dell'atleta: PCoach legge carico e attività e invia le sedute. Si copia da Intervals.icu, Impostazioni, Sviluppatore. Claude non la riceve." /></span>
         <PasswordField input-id="chiave-intervals" data-path="integrations.key" :model-value="(p.integrations?.intervals_icu_api_key as string)" @update:model-value="(p.integrations ??= {}).intervals_icu_api_key = $event" />

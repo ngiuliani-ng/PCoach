@@ -19,6 +19,8 @@ import { useAthletesStore } from "../../stores/athletes";
 import PartGuide from "./PartGuide.vue";
 import AbsenceFlow from "./AbsenceFlow.vue";
 import ProfileAbsencesPart from "./ProfileAbsencesPart.vue";
+import ProfileFoundRaces from "./ProfileFoundRaces.vue";
+import RaceFlow from "./RaceFlow.vue";
 import ProfileDaysPart from "./ProfileDaysPart.vue";
 import ProfileMorePart from "./ProfileMorePart.vue";
 import ProfileRacePart from "./ProfileRacePart.vue";
@@ -76,7 +78,7 @@ watch(part, async (now) => { if (now && asked.value) { await nextTick(); if (!do
 // Sul telefono, chiusa una parte, si riparte dalla riga che l'aveva aperta.
 watch(part, async (now, before) => { if (now || !before) return; await nextTick(); document.querySelector<HTMLElement>(`.nx-week-list [data-part="${before}"]`)?.focus({ preventScroll: true }); });
 const GUIDE: Record<NamedPart, GuideKey[]> = {
-  obiettivo: ["profilo-obiettivi"], giorni: ["profilo-vincoli"], assenze: [], sapere: ["profilo-stato", "profilo-note"], discipline: ["profilo-discipline"],
+  obiettivo: ["profilo-obiettivi"], calendario: [], giorni: ["profilo-vincoli"], assenze: [], sapere: ["profilo-stato", "profilo-note"], discipline: ["profilo-discipline"],
   metodologia: ["profilo-metodologia"], dati: ["profilo-identita"], intervals: ["profilo-intervals"], gestione: []
 };
 const guides = computed<GuideKey[]>(() => (sport.value ? ["profilo-soglie"] : race.value !== null ? ["profilo-obiettivi"] : isNamedPart(part.value) ? GUIDE[part.value] : []));
@@ -85,7 +87,7 @@ function addRace() {
   const list = (p.value.goals.target_events ??= []);
   const sports = p.value.disciplines.map((d) => d.sport);
   const main = list.some((e) => e.priority === "A" && (e.date ?? "") >= today.value);
-  list.push({ name: "", date: "", discipline: sports.includes("swimming") && sports.length > 1 ? "triathlon" : sports[0] === "cycling" ? "cycling" : "running", distance_or_duration: "", priority: main ? "B" : "A", target_result: "" } as never);
+  list.push({ id: crypto.randomUUID(), name: "", date: "", discipline: sports.includes("swimming") && sports.length > 1 ? "triathlon" : sports[0] === "cycling" ? "cycling" : "running", distance_or_duration: "", priority: main ? "B" : "A", target_result: "" } as never);
   void open(`gara-${list.length - 1}`).then(() => focusField("race.name"));
 }
 const onRemovedRace = () => { if (layer.value.value) layer.close(); first.value = firstPart(); };
@@ -139,13 +141,15 @@ onMounted(() => {
         <p v-if="discarded && phone" class="nx-note" role="status">Modifiche annullate. <button type="button" class="nx-link" @click="emit('restore')">Rimetti</button></p>
         <h2 ref="heading" class="nx-side-title" tabindex="-1"><component :is="disciplineIcon(sport)" v-if="sport" :size="24" aria-hidden="true" />{{ title }}</h2>
         <ProfileThresholdPart v-if="sport" :key="`${athletes.currentId}-${sport}`" :sport="sport" :errors="errors" :alignment="alignment" @open="open" />
-        <ProfileRacePart v-else-if="race !== null" :key="`gara-${race}`" :index="race" :errors="errors" @removed="onRemovedRace" />
+        <ProfileRacePart v-else-if="race !== null" :key="`gara-${race}`" :index="race" :errors="errors" :has-key="hasKey && !keyInvalid" @removed="onRemovedRace" />
+        <ProfileFoundRaces v-else-if="part === 'calendario'" @open="open" />
         <ProfileDaysPart v-else-if="part === 'giorni'" :errors="errors" />
         <ProfileAbsencesPart v-else-if="part === 'assenze'" :athlete-id="athletes.currentId!" :has-key="hasKey" />
-        <ProfileMorePart v-else-if="isNamedPart(part)" :part="part as Exclude<NamedPart, 'giorni' | 'assenze'>" :errors="errors" :key-text="keyText" :key-invalid="keyInvalid" :name-missing="nameMissing" @export="emit('export')" @remove="emit('remove')" />
+        <ProfileMorePart v-else-if="isNamedPart(part)" :part="part as Exclude<NamedPart, 'giorni' | 'assenze' | 'calendario'>" :errors="errors" :key-text="keyText" :key-invalid="keyInvalid" :name-missing="nameMissing" @export="emit('export')" @remove="emit('remove')" />
         <PartGuide v-if="guides.length" :key="part" :guides="guides" />
       </template>
     </div>
     <AbsenceFlow v-if="athletes.currentId" :key="athletes.currentId" :athlete-id="athletes.currentId" />
+    <RaceFlow v-if="athletes.currentId" :key="`gare-${athletes.currentId}`" :athlete-id="athletes.currentId" />
   </section>
 </template>

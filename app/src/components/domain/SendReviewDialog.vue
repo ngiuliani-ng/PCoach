@@ -8,23 +8,27 @@ import type { Choice, ReviewDecision, ReviewHold, ReviewRow } from "../../domain
 import { availabilityIssues } from "../../domain/availability";
 import { useAbsencesStore } from "../../stores/absences";
 import { daysSpan } from "../../domain/absenceChanges";
-import { dayText, hoursText, mainWork, minutesOf, versionChanges } from "../../domain/sessionText";
+import { dayMonthText, dayText, hoursText, mainWork, minutesOf, versionChanges } from "../../domain/sessionText";
 import { weekScale } from "../../domain/sessionShape";
 import { isActiveStatus } from "../../domain/regeneration";
 import { disciplineIcon } from "../../constants";
 import { useToday } from "../../composables/useToday";
 import { useAthletesStore } from "../../stores/athletes";
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
+import { useRacesStore } from "../../stores/races";
+import { showToast } from "../../composables/useToast";
 import { useModalFocus } from "../../composables/useModalFocus";
 import { useSendReview } from "../../composables/useSendReview";
+import { poolIssue, poolOf } from "@shared/workouts/pool.ts";
 import { diffName, UNREAD_SETTINGS } from "@shared/workouts/icuDiff.ts";
+import RaceBadge from "./RaceBadge.vue";
 import SessionShape from "./SessionShape.vue";
 
-const props = defineProps<{ athleteId: string; from: string; to: string; only?: string[]; /** Gia' confermato in un'altra finestra (ADR 0097). */ confirmed?: boolean }>();
+const props = defineProps<{ athleteId: string; from: string; to: string; only?: string[]; /** Gia' confermato in un'altra finestra (ADR 0097). */ confirmed?: boolean; /** Solo queste gare (ADR 0099). */ races?: string[] }>();
 const emit = defineEmits<{ (e: "close"): void }>();
 const store = useWorkoutsStore();
 const athletes = useAthletesStore();
-const { state, review, steps, partCount, busy, done, failed, failedAbsences, open, reopen, confirm, retry } = useSendReview();
+const { state, review, steps, partCount, busy, done, failed, failedAbsences, failedRaces, others, open, reopen, confirm, retry } = useSendReview();
 
 const root = ref<HTMLElement | null>(null);
 const heading = ref<HTMLElement | null>(null);
@@ -32,8 +36,10 @@ useModalFocus(root, () => { if (!busy.value) emit("close"); }, heading);
 // Mentre invia la finestra resta aperta, anche con «indietro».
 onBeforeRouteUpdate((to) => to.query.dialogo !== undefined || !busy.value);
 onBeforeRouteLeave(() => !busy.value);
-onMounted(() => void open({ athleteId: props.athleteId, from: props.from, to: props.to, only: props.only, confirmed: props.confirmed }));
+onMounted(() => void open({ athleteId: props.athleteId, from: props.from, to: props.to, only: props.only, confirmed: props.confirmed, races: props.races }));
 
+const racesStore = useRacesStore();
+const acceptWatch = async () => { if (!(await racesStore.acceptWatch(props.athleteId))) showToast("Non sono riuscito a salvare: riprova.", "error"); };
 const today = useToday();
 const name = computed(() => athletes.athletes[props.athleteId]?.identity?.nome?.trim() || "l'atleta");
 const pace = computed(() => athletes.paceContexts[props.athleteId] ?? null);
@@ -47,19 +53,34 @@ function w(id: string): WorkoutRecord {
 const minutes = (id: string) => minutesOf(w(id), pace.value);
 const scale = computed(() => weekScale([...review.value.rows, ...review.value.decisions].map((r) => minutes(r.workoutId))));
 
+/** Assenze e gare, sotto le sedute: che cosa c'e' sul calendario e che cosa ci sara'. */
+const otherLines = computed(() => [
+  ...state.absences.map((a) => ({ key: a.id, priority: null, name: a.max_minutes ? "Poco tempo" : "Assente", before: a.pending_delete ? daysSpan(a.start_date, a.end_date) : null, after: a.pending_delete ? null : daysSpan(a.start_date, a.end_date), outcome: state.absenceOutcomes[a.id] })),
+  ...state.races.map((t) => ({ key: t.id, priority: t.priority ?? "", name: t.name, before: t.before && t.before !== t.date ? dayMonthText(t.before) : null, after: t.date ? dayMonthText(t.date) : "tolta", outcome: state.raceOutcomes[t.id] }))
+]);
+const otherTitle = computed(() => {
+  const [away, races] = [state.absences.length, state.races.length];
+  const bad = failedAbsences.value.length + failedRaces.value.length;
+  const thing = away && races ? "altro" : races ? (races === 1 ? "una gara" : `${races} gare`) : away === 1 ? "un'assenza" : `${away} assenze`;
+  return {
+    failed: !bad ? "Calendario aggiornato" : bad > 1 ? `${bad} non partite` : failedRaces.value.length ? "Gara non partita" : "Assenza non partita",
+    asking: away && races ? `Assenze e gare per ${name.value}` : races ? `${races === 1 ? "Una gara" : `${races} gare`} per ${name.value}` : `${away === 1 ? "Un'assenza" : `${away} assenze`} per ${name.value}`,
+    also: others.value ? ` e ${thing}` : ""
+  };
+});
 const title = computed(() => {
   const { rows } = review.value;
-  const away = state.absences.length;
-  if (state.phase === "done" && !rows.length && !done.value && !failed.value.length && away) return failedAbsences.value.length ? "Assenza non partita" : "Calendario aggiornato";
+  if (state.phase === "done" && !rows.length && !done.value && !failed.value.length && others.value) return otherTitle.value.failed;
   if (state.phase === "done") return `${done.value === 1 ? "1 inviata" : `${done.value} inviate`}${failed.value.length ? `, ${failed.value.length === 1 ? "1 non partita" : `${failed.value.length} non partite`}` : ""}`;
   if (state.phase === "reading") return `Leggo il calendario di ${name.value}`;
   if (state.phase === "error") return "Calendario non letto";
-  if (!rows.length && away) return `Un'assenza per ${name.value}`;
+  if (!rows.length && others.value) return otherTitle.value.asking;
   if (!rows.length) return review.value.decisions.length ? `Da decidere per ${name.value}` : "Niente da inviare";
   // Le stesse parole del pulsante che apre la finestra: «sedute» se ce n'e' di nuove, «modifiche» se no.
   const fresh = rows.filter((r) => r.kind === "new").length;
-  if (rows.length === 1) return `${fresh ? "Una seduta nuova" : "Una modifica"} per ${name.value}`;
-  return `${rows.length} ${fresh === rows.length ? "sedute nuove" : fresh ? "sedute" : "modifiche"} per ${name.value}`;
+  const also = otherTitle.value.also;
+  if (rows.length === 1) return `${fresh ? "Una seduta nuova" : "Una modifica"}${also} per ${name.value}`;
+  return `${rows.length} ${fresh === rows.length ? "sedute nuove" : fresh ? "sedute" : "modifiche"}${also} per ${name.value}`;
 });
 
 const changes = (r: ReviewRow) => (r.kind === "changed" && r.before ? versionChanges(r.before, w(r.workoutId), pace.value) : []);
@@ -67,7 +88,10 @@ const changes = (r: ReviewRow) => (r.kind === "changed" && r.before ? versionCha
 const issues = computed(() => {
   const active = store.workouts.filter((x) => isActiveStatus(x.status));
   const found = availabilityIssues(active, athletes.athletes[props.athleteId]?.constraints, pace.value, useAbsencesStore().offOf(props.athleteId));
-  return new Map([...found].map(([i, text]) => [active[i].id, text]));
+  const out = new Map([...found].map(([i, text]) => [active[i].id, text]));
+  const pool = poolOf(athletes.athletes[props.athleteId]?.physiological_thresholds);
+  for (const x of active) { const short = poolIssue(x, pool); if (short) out.set(x.id, [out.get(x.id), short].filter(Boolean).join(" ")); }
+  return out;
 });
 const issueOf = (r: ReviewRow) => (r.kind === "removed" ? undefined : issues.value.get(r.workoutId));
 
@@ -158,14 +182,14 @@ const lacking = computed(() => { const h = review.value.holds.find((x) => x.reas
           <p v-for="d in fixing" :key="d.discipline + d.value" class="nx-total">{{ diffName(d) }} <s>{{ d.intervals ?? "nessun valore" }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ d.pcoach }}</b></p>
         </section>
 
-        <ul v-if="state.absences.length" class="nx-away-lines">
-          <li v-for="a in state.absences" :key="a.id">
-            <p><b>{{ a.max_minutes ? "Poco tempo" : "Assente" }}</b>, <s v-if="a.pending_delete">{{ daysSpan(a.start_date, a.end_date) }}</s><template v-else>{{ daysSpan(a.start_date, a.end_date) }}</template></p>
-            <p v-if="state.absenceOutcomes[a.id]" class="nx-outcome" :class="state.absenceOutcomes[a.id].state">
-              <LoaderCircle v-if="state.absenceOutcomes[a.id].state === 'run'" class="spin" :size="18" aria-hidden="true" />
-              <Check v-else-if="state.absenceOutcomes[a.id].state === 'ok'" :size="18" aria-hidden="true" />
+        <ul v-if="otherLines.length" class="nx-away-lines">
+          <li v-for="x in otherLines" :key="x.key">
+            <p><template v-if="x.priority"><RaceBadge :priority="x.priority" />{{ " " }}</template><b>{{ x.name }}</b>, <s v-if="x.before">{{ x.before }}</s><template v-if="x.before && x.after">&nbsp;<ArrowRight :size="16" aria-label="diventa" />&nbsp;</template>{{ x.after }}</p>
+            <p v-if="x.outcome" class="nx-outcome" :class="x.outcome.state">
+              <LoaderCircle v-if="x.outcome.state === 'run'" class="spin" :size="18" aria-hidden="true" />
+              <Check v-else-if="x.outcome.state === 'ok'" :size="18" aria-hidden="true" />
               <CircleAlert v-else :size="18" aria-hidden="true" />
-              {{ state.absenceOutcomes[a.id].state === "run" ? "Invio" : state.absenceOutcomes[a.id].state === "ok" ? "Fatto" : state.absenceOutcomes[a.id].error }}
+              {{ x.outcome.state === "run" ? "Invio" : x.outcome.state === "ok" ? "Fatto" : x.outcome.error }}
             </p>
           </li>
         </ul>
@@ -197,6 +221,7 @@ const lacking = computed(() => { const h = review.value.holds.find((x) => x.reas
         </ul>
         <p v-if="total" class="nx-total">Settimana <s>{{ total.before }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ total.after }}</b></p>
         <p v-if="touchesToday && state.phase !== 'done'" class="nx-note">Oggi: avvisa {{ name }}.</p>
+        <p v-if="review.rows.some((r) => r.kind !== 'removed') && racesStore.watchOff(athleteId)" class="nx-note">Invio all'orologio spento: le vede solo su Intervals.icu. <button type="button" class="nx-link" @click="acceptWatch">Va bene così</button></p>
         <details v-if="review.holds.length" class="nx-held">
           <summary>Non partono: {{ review.holds.length }}</summary>
           <ul><li v-for="h in review.holds" :key="h.workoutId"><b>{{ w(h.workoutId).title }}</b>, {{ dayText(w(h.workoutId).planned_date) }}: {{ h.detail || HELD[h.reason] }}</li></ul>
@@ -211,15 +236,15 @@ const lacking = computed(() => { const h = review.value.holds.find((x) => x.reas
 
       <footer>
         <template v-if="state.phase === 'review'">
-          <button type="button" class="nx-button solid" :disabled="!steps.length && !state.absences.length" @click="onConfirm()">{{ fixing.length ? `Aggiorna Intervals.icu e invia${steps.length > 1 ? ` ${steps.length}` : ""}` : "Conferma e invia" }}</button>
+          <button type="button" class="nx-button solid" :disabled="!steps.length && !others" @click="onConfirm()">{{ fixing.length ? `Aggiorna Intervals.icu e invia${steps.length > 1 ? ` ${steps.length}` : ""}` : "Conferma e invia" }}</button>
           <button v-if="fixing.length && partCount" type="button" class="nx-button" @click="onConfirm(true)">Invia solo {{ partCount }}</button>
           <button v-else type="button" class="nx-button" @click="emit('close')">Annulla</button>
         </template>
         <button v-else-if="state.phase === 'checking'" type="button" class="nx-button solid" disabled>Ricontrollo</button>
-        <p v-else-if="state.phase === 'sending'" class="nx-progress" role="status">Invio {{ Math.min(Object.keys(state.outcomes).length || 1, state.total) }} di {{ state.total }}</p>
+        <p v-else-if="state.phase === 'sending'" class="nx-progress" role="status">Invio<template v-if="state.total"> {{ Math.min(Object.keys(state.outcomes).length || 1, state.total) }} di {{ state.total }}</template></p>
         <template v-else-if="state.phase === 'done'">
-          <button v-if="failed.length || failedAbsences.length" type="button" class="nx-button solid" @click="retry">Riprova{{ !failed.length ? " l'assenza" : failed.length === 1 ? " 1 seduta" : ` ${failed.length} sedute` }}</button>
-          <button type="button" class="nx-button" :class="{ solid: !failed.length && !failedAbsences.length }" @click="emit('close')">Chiudi</button>
+          <button v-if="failed.length || failedAbsences.length || failedRaces.length" type="button" class="nx-button solid" @click="retry">Riprova{{ !failed.length ? (failedAbsences.length + failedRaces.length > 1 ? "" : failedRaces.length ? " la gara" : " l'assenza") : failed.length === 1 ? " 1 seduta" : ` ${failed.length} sedute` }}</button>
+          <button type="button" class="nx-button" :class="{ solid: !failed.length && !failedAbsences.length && !failedRaces.length }" @click="emit('close')">Chiudi</button>
         </template>
         <template v-else-if="state.phase === 'error'">
           <button type="button" class="nx-button solid" @click="reopen">Riprova</button>

@@ -3,7 +3,9 @@
 import { nextTick } from "vue";
 import { confirmLeaveProfile, confirmLeaveSettings } from "../router";
 import { forgetChoices } from "./planChoices";
+import { disablePush } from "./usePush";
 import { useAbsencesStore } from "../stores/absences";
+import { useRacesStore } from "../stores/races";
 import { useAthletesStore } from "../stores/athletes";
 import { useAuthStore } from "../stores/auth";
 import { usePlanRequestsStore } from "../stores/planRequests";
@@ -14,9 +16,11 @@ import { useWorkoutsStore } from "../stores/workouts";
 
 export async function signOut() {
   if (!(await confirmLeaveProfile()) || !(await confirmLeaveSettings())) return;
+  // Prima della sessione: serve per dirlo al server. Chi usa dopo il dispositivo non riceve le notifiche di un altro.
+  await disablePush();
   await useAuthStore().signOut();
   await nextTick();
-  for (const store of [useAthletesStore(), useTodoStore(), useSettingsStore(), useAbsencesStore()]) store.forget();
+  for (const store of [useAthletesStore(), useTodoStore(), useSettingsStore(), useAbsencesStore(), useRacesStore()]) store.forget();
   forgetChoices();
   for (const store of [useWorkoutsStore(), useReviewsStore(), usePlanRequestsStore()]) store.$reset();
 }

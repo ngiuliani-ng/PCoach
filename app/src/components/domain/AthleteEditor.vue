@@ -10,13 +10,14 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useAthletesStore } from "../../stores/athletes";
 import { useAbsencesStore } from "../../stores/absences";
+import { useRacesStore } from "../../stores/races";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useSettingsStore } from "../../stores/settings";
 import { useReviewsStore } from "../../stores/reviews";
 import { disciplineLabel, fullName, formatDate, formatSigned, todayISO } from "../../constants";
 import { parseLoadPattern, raceEvents } from "../../domain/planWeeks";
 import { formatMinutes, miniBarScaleSeconds, tallyDetail } from "../../domain/workoutState";
-import { partOfError } from "../../domain/profileView";
+import { partOfError, raceOfPart } from "../../domain/profileView";
 import { isActiveStatus } from "../../domain/regeneration";
 import { latestLoad } from "../../domain/loadChart";
 import { weekProgress } from "../../domain/weekSummary";
@@ -68,6 +69,7 @@ import { Download, Trash2 } from "lucide-vue-next";
 const athletes = useAthletesStore();
 const workouts = useWorkoutsStore();
 const offStore = useAbsencesStore();
+const racesStore = useRacesStore();
 const reviewsStore = useReviewsStore();
 const route = useRoute();
 const router = useRouter();
@@ -288,12 +290,23 @@ async function onRetryMarks() {
 }
 async function onSave() {
   const wasNew = athletes.currentId === null;
+  const racesBefore = athletes.athletes[athletes.currentId ?? ""]?.goals.target_events;
+  // Salvando le gare si riordinano per data: quella aperta si ritrova dal suo identificativo.
+  const openRace = profile.value.goals.target_events?.[raceOfPart(String(route.query.parte ?? "")) ?? -1]?.id;
   const result = await saveProfile();
   if (result.cancelled) return;
   showResultToast(result);
   // Il primo salvataggio assegna l'id: la bozza diventa la scheda dell'atleta, nella stessa vista.
   if (result.ok && wasNew && athletes.currentId) {
     void router.replace({ name: "athlete", params: { id: athletes.currentId, tab: tab.value } });
+  } else if (result.ok && nextUi.value && athletes.currentId && hasIntervalsKey.value && intervalsKeyStatus.value !== "invalid") {
+    // Una gara cambiata si manda da qui (ADR 0099).
+    const id = athletes.currentId;
+    const ids = await racesStore.afterSave(id, racesBefore, today.value);
+    if (ids.length && athletes.currentId === id && route.name === "athlete" && tab.value === "profilo") {
+      const at = openRace ? (profile.value.goals.target_events ?? []).findIndex((r) => r.id === openRace) : -1;
+      void router.push({ query: { ...route.query, ...(at >= 0 ? { parte: `gara-${at}` } : {}), dialogo: "gara", gara: ids.join(",") } });
+    }
   }
 }
 async function onDelete() {

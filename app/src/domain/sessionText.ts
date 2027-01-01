@@ -3,6 +3,7 @@
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { flattenSteps, peakZone, stepSeconds, workoutTotals, zoneLabel, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { isLow, isStride } from "@shared/workouts/easy.ts";
+import { formatDate } from "../constants";
 import { formatMeters } from "./workoutState";
 
 type Pace = PaceContext | null | undefined;
@@ -12,6 +13,9 @@ export function dayText(date: string): string {
   const d = new Date(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10));
   return `${new Intl.DateTimeFormat("it-IT", { weekday: "short" }).format(d)} ${d.getDate()}`;
 }
+
+/** «dom 29 nov», per i giorni lontani. */
+export const dayMonthText = (date: string): string => `${dayText(date).split(" ")[0]} ${formatDate(date, false)}`;
 
 /** «45 min», «1 h», «1 h 04». */
 export function hoursText(minutes: number): string {

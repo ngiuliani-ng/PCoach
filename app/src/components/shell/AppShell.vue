@@ -105,7 +105,7 @@ const sameTab = (id: string) => ({ name: "athlete", params: { id, tab: route.par
       <div class="nx-where">
         <RouterLink class="nx-home" :class="{ back: !isSquad }" :to="{ name: 'home' }" :aria-current="isSquad ? 'page' : undefined">
           <ChevronLeft v-if="!isSquad" :size="20" aria-hidden="true" />
-          <svg v-else class="nx-mark" viewBox="0 0 26 26" fill="currentColor" aria-hidden="true"><path d="M0 26v-9h6v9zM7 26V2h6v24zM14 26V15h5v11zM20 26V8h6v18z" /></svg>
+          <svg v-else class="nx-mark" viewBox="16 9 224 224" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M44 233V107A84 84 0 1 1 128 191H100V233ZM128 79A28 28 0 1 0 128 135A28 28 0 1 0 128 79Z" /></svg>
           Squadra
         </RouterLink>
         <h1 v-if="isSquad || athleteName" class="visually-hidden">{{ athleteName || "Squadra" }}</h1>

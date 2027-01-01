@@ -76,23 +76,12 @@ export default defineConfig({
         start_url: '/PCoach/',
         scope: '/PCoach/',
         lang: 'it',
+        // Angoli arrotondati per il computer; piena, da ritagliare, per Android; solo la sagoma per le icone a tema.
+        // Un disegno nuovo va in una cartella nuova: con lo stesso indirizzo Chrome non aggiorna l'app installata (ADR 0100).
         icons: [
-          {
-            src: '/PCoach/icons/icon-192.png',
-            sizes: '192x192',
-            type: 'image/png',
-          },
-          {
-            src: '/PCoach/icons/icon-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-          },
-          {
-            src: '/PCoach/icons/icon-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
-          },
+          ...[16, 24, 32, 48, 192, 256, 512, 1024].map((n) => ({ src: `/PCoach/icons/2/icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any' as const })),
+          ...[192, 512].map((n) => ({ src: `/PCoach/icons/2/maskable-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'maskable' as const })),
+          { src: '/PCoach/icons/2/monochrome-512.png', sizes: '512x512', type: 'image/png', purpose: 'monochrome' as const },
         ],
       },
     }),

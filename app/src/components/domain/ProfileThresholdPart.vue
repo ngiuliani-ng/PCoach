@@ -64,6 +64,13 @@ const brief = (row: Entry) => [
   ...(row.source === "intervals_icu_sync" ? ["da Intervals.icu"] : [])
 ].join(", ") || "nessun valore";
 
+// ---------- Vasca ----------
+const POOLS: [number, string][] = [[25, "25 m"], [50, "50 m"], [0, "Tutte e due"]];
+const pool = computed({
+  get: () => profile.value.physiological_thresholds?.swimming?.pool_length_m ?? 0,
+  set: (n) => { const t = (profile.value.physiological_thresholds ??= {}); const s = (t.swimming ??= {}); if (n) s.pool_length_m = n as 25; else delete s.pool_length_m; }
+});
+
 // ---------- Zone ----------
 const system = computed({
   get: () => (props.sport === "swimming" ? 7 : zoneCountOf(profile.value.physiological_thresholds?.[props.sport]?.zone_system)),
@@ -145,6 +152,11 @@ const sweetSpot = computed(() => {
       <FormField label="Rulli, in meno della strada" type="number" unit="%" path="thresholds.cycling.indoor_pct" :placeholder="String(settings.savedZoneModels.indoor_pct).replace('.', ',')" :error="errors['thresholds.cycling.indoor_pct']" :model-value="ownPct" @update:model-value="setPct($event)"><InfoTip label="I rulli" text="Sui rulli di solito si fanno meno watt che su strada. Quando cambia l'FTP, i watt sui rulli cambiano da soli. Vuoto: vale la percentuale delle Impostazioni, uguale per tutti." /></FormField>
       <p v-if="ownPct === undefined || ownPct === null || !indoorPctError(ownPct)"><b>{{ indoorWatts(threshold) }}</b></p>
     </div>
+
+    <fieldset v-if="sport === 'swimming'" class="nx-pick">
+      <legend>Vasca<InfoTip label="La vasca" text="Le distanze degli step devono finire a bordo. Con «Tutte e due» sono multipli di 50 m. Claude lo sa; una seduta che non ci sta è da verificare." /></legend>
+      <div class="nx-choices short"><label v-for="[v, l] in POOLS" :key="l"><input v-model="pool" type="radio" name="vasca" :value="v" /><span>{{ l }}</span></label></div>
+    </fieldset>
 
     <div v-if="effect" class="nx-impact" role="status">
       <p>{{ effect.n === 1 ? "Una seduta cambia. " : effect.n ? `${effect.n} sedute cambiano. ` : "" }}Z4: <s>{{ effect.from }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ effect.to }}</b></p>

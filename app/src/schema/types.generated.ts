@@ -144,6 +144,10 @@ export interface AthleteTrainingProfile {
         css_pace_per_100m?: string;
         [k: string]: unknown;
       })[];
+      /**
+       * Vasca in cui nuota. Assente: tutte e due, e gli step a distanza sono multipli di 50 m.
+       */
+      pool_length_m?: 25 | 50;
       [k: string]: unknown;
     };
     [k: string]: unknown;
@@ -227,6 +231,14 @@ export interface AthleteTrainingProfile {
      */
     periodization_model: "continuous_improvement" | "race_peak_taper";
     target_events?: {
+      /**
+       * Identificativo della gara: lega la gara al suo evento sul calendario. Lo mette PCoach.
+       */
+      id?: string;
+      /**
+       * L'evento che l'atleta ha scritto da se' su Intervals.icu e che il coach ha riconosciuto come questa gara.
+       */
+      intervals_event_id?: number;
       name?: string;
       date?: string;
       /**

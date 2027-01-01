@@ -35,7 +35,7 @@ const props = defineProps<{ workoutId: string }>();
 const emit = defineEmits<{ (e: "back"): void; (e: "send", id: string): void }>();
 const store = useWorkoutsStore();
 const athletes = useAthletesStore();
-const { profile, pace, limits, dayIssue, zoneProblem, reviewPatch } = useSessionChecks(toRef(props, "workoutId"));
+const { profile, pace, limits, dayIssue, zoneProblem, poolProblem, reviewPatch } = useSessionChecks(toRef(props, "workoutId"));
 const today = useToday();
 
 const METRIC_HELP = FIELD_HELP["workout.primary_target"];
@@ -75,7 +75,7 @@ const stepError = (k: string) => errors.value[`step:${k}`] ?? "";
 const badLength = computed(() => (step.value && !((step.value.duration.type === "time" ? step.value.duration.seconds : step.value.duration.meters) > 0) ? "Scrivi una durata." : ""));
 const badZone = computed(() => (!badLength.value && step.value ? stepError(key.value) : ""));
 const valid = computed(() => !Object.keys(errors.value).length);
-const notes = computed(() => (valid.value ? [zoneProblem(draft), dayIssue(draft)].filter((t): t is string => !!t) : []));
+const notes = computed(() => (valid.value ? [zoneProblem(draft), dayIssue(draft), poolProblem(draft)].filter((t): t is string => !!t) : []));
 const twice = computed(() => draft.planned_date !== w.value?.planned_date && store.workouts.some((x) => x.athlete_id === w.value?.athlete_id && x.id !== props.workoutId && x.planned_date === draft.planned_date && isActiveStatus(x.status)));
 
 // ---------- Annulla: una modifica alla volta ----------

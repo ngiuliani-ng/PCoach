@@ -13,6 +13,8 @@ import { withMethodology } from "@shared/workouts/methodology.ts";
 import { currentThresholds } from "@shared/workouts/thresholds.ts";
 import { addDaysISO, DEFAULT_PLAN_PREFERENCES, formatDate, todayISO, fromTo } from "../constants";
 import { hasFtp, zoneLimits } from "../domain/athlete";
+import { poolOf } from "@shared/workouts/pool.ts";
+import { nextUi } from "./useNextUi";
 import { absencePlan, NO_ABSENCES } from "../domain/absencePlan";
 import { rulesByDay } from "../domain/availability";
 import { claudeErrorText } from "../domain/claudeErrors";
@@ -325,6 +327,8 @@ export function usePlanMaker(input: PlanMakerInput) {
   // Scale di passo dell'atleta: durata degli step a distanza come Intervals.icu (ADR 0030).
   const pace = computed(() => athletes.paceContexts[id] ?? null);
   const limits = computed(() => zoneLimits(profile.value));
+  /** Con l'interfaccia di prima la vasca non si puo' scegliere: li' non si controlla. */
+  const pool = computed(() => (nextUi.value ? poolOf(profile.value.physiological_thresholds) : null));
   /** Assenze e limiti (ADR 0097): nel calendario per Claude, nei controlli e nei minuti. */
   const off = computed(() => useAbsencesStore().offOf(id));
   const progression = computed(() => loadProgressionOf(profile.value.methodology_preferences));
@@ -333,7 +337,7 @@ export function usePlanMaker(input: PlanMakerInput) {
   function parseOptions(from: string, w: number) {
     return {
       fromDate: from, weeks: w, hasFtp: hasFtp(profile.value), constraints: profile.value.constraints, off: off.value, fixed: staying.value,
-      planWeeks: weeksOfPlan(from, w), progression: progression.value, zoneLimits: limits.value, pace: pace.value,
+      planWeeks: weeksOfPlan(from, w), progression: progression.value, zoneLimits: limits.value, pool: pool.value, pace: pace.value,
       ...(hasEdits(edits.value) ? { edits: { list: edits.value, rules: settings.savedLoadRules } } : {}),
       ...(minutesOn.value ? { adjust: (workouts: Parameters<typeof alignProposal<NewWorkout>>[0]["workouts"]) => alignProposal({
         workouts, fixed: keptWorkouts.value, targets, weeks: planned.value, table: minutesTable.value, rules: settings.savedLoadRules,
@@ -341,7 +345,7 @@ export function usePlanMaker(input: PlanMakerInput) {
       }) } : {})
     };
   }
-  const qualityOptions = () => ({ hasFtp: hasFtp(profile.value), rules: settings.savedLoadRules, zoneLimits: limits.value, pace: pace.value });
+  const qualityOptions = () => ({ hasFtp: hasFtp(profile.value), rules: settings.savedLoadRules, zoneLimits: limits.value, pool: pool.value, pace: pace.value });
   const proposal = computed<Proposal | null>(() => {
     if (!rawProposal.value || scoped.value !== "all") return null;
     const parsed = parseProposal(rawProposal.value, parseOptions(fromDate.value, weeks.value));
@@ -604,7 +608,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     const had = store.workouts.filter((x) => !store.neverSent(x));
     const choicesNow = {
       weeks: w, fromDate: fromDate.value, reason: reason.value, ...workoutsBeforePeriod(had, fromDate.value), history: history.value,
-      planWeeks: weeksOfPlan(fromDate.value, w), off: off.value, pace: pace.value, zoneModels: settings.settings.zone_models, rules: settings.savedLoadRules, season: season.value, cautious: cautiousWeeks(planned.value, store.plans, history.value), quality: lastQuality(had, fromDate.value, todayISO())
+      planWeeks: weeksOfPlan(fromDate.value, w), off: off.value, pool: pool.value, pace: pace.value, zoneModels: settings.settings.zone_models, rules: settings.savedLoadRules, season: season.value, cautious: cautiousWeeks(planned.value, store.plans, history.value), quality: lastQuality(had, fromDate.value, todayISO())
     };
     const rewrite = scoped.value === "quality" ? rewritable.value : [];
     requested.value = rewrite.map(({ id: workoutId, revision }) => ({ id: workoutId, revision }));

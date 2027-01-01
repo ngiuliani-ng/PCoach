@@ -295,3 +295,25 @@ describe("Squadra: piani chiesti a Claude (ADR 0094)", () => {
     expect(shorts(itemsOf({ plans: ending, requests: [request("A", { kind: "regenerate", answered: true })], now: NOW }))).toEqual(["Proposta da leggere", "Piano finisce l'11"]);
   });
 });
+
+describe("Squadra: gare sul calendario (ADR 0099)", () => {
+  const race = { id: "g1", name: "Dieci", date: "2026-11-15", discipline: "running", priority: "B" };
+  const row = (over: Record<string, unknown> = {}) => ({ athlete_id: "A", race_id: "g1", name: "Dieci", race_date: "2026-11-15", remote_event_id: 9, remote_hash: "vecchia", sync_state: "synced", last_error: null, adopted: false, ...over }) as never;
+  const found = { id: 77, name: "Cross", date: "2026-11-01", priority: "C", discipline: "running", distance: "" } as const;
+  const of = (rows: never[], over: Record<string, unknown> = {}, list: object[] = [race], f: object[] = []) =>
+    itemsOf({ athletes: [athlete("A", "Giulia Ferri", { goals: { target_events: list }, ...over })], races: { rows, found: { A: f as never } }, plans: [{ athlete_id: "A", end_date: "2026-11-08", weeks_meta: [] } as never] }).filter((i) => i.key.startsWith("race"));
+  it("una gara mai inviata non si dice: aspetta la sua settimana", () => expect(of([])).toEqual([]));
+  it("non partita, cambiata dopo l'invio, o da togliere", () => {
+    expect(of([row({ remote_event_id: null, sync_state: "error", last_error: "no" })])).toMatchObject([{ short: "Gara non partita", broken: true, detail: "Dieci, dom 15 nov" }]);
+    expect(of([row()])).toMatchObject([{ short: "Gara da aggiornare", broken: false, to: { query: { dialogo: "gara", gara: "g1" } } }]);
+    expect(of([row()], {}, [])).toMatchObject([{ short: "Gara da togliere", verb: "Togli la gara" }]);
+    expect(of([row()], { integrations: {} })).toEqual([]);
+  });
+  it("una gara dell'atleta è da decidere solo se cade nel piano", () => {
+    expect(of([], {}, [], [found, { ...found, id: 78, date: "2026-12-20" }])).toMatchObject([{ short: "Gara da decidere", detail: "Cross", to: { query: { parte: "calendario" } } }]);
+    expect(of([], {}, [{ ...race, intervals_event_id: 77 }], [found])).toEqual([]);
+    // Gia' in PCoach, e l'atleta l'ha spostata o tolta: si dice anche oltre la fine del piano.
+    const ok = row({ remote_hash: null, sync_state: "synced" });
+    for (const [over, short] of [[{}, "Gara spostata"], [{ gone: true }, "Gara tolta"]] as const) expect(of([ok], {}, undefined, [{ ...found, id: 9, race: "g1", date: "2026-12-20", ...over }]).map((i) => i.short)).toContain(short);
+  });
+});

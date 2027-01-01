@@ -12,6 +12,24 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Notifiche sul telefono o sul computer del coach: subito per una seduta di oggi o domani che l'atleta non ha, e un riepilogo alle 7 solo se c'è qualcosa di nuovo; dalle 21 alle 7 niente — si sapeva solo aprendo PCoach — docs: backend, sicurezza, sviluppo-deploy, design-ui, limiti-roadmap, decisioni/0098.
+- Le gare della Scheda vanno sul calendario dell'atleta, con una conferma dopo «Salva» e le sedute vicine da togliere, se serve — stavano scritte a mano in due posti — docs: integrazioni, modello-dati, design-ui, decisioni/0099.
+- Le gare scritte dall'atleta sul suo calendario si possono aggiungere, legare a una che c'è già o ignorare — il piano non le conosceva — docs: integrazioni, design-ui, decisioni/0099.
+- Se l'atleta sposta o toglie una gara dal suo calendario PCoach lo dice, in Squadra e nella Scheda, e il coach sceglie quale giorno vale — il piano contava sul giorno vecchio — docs: integrazioni, design-ui, decisioni/0099.
+- PCoach dice se l'invio all'orologio è spento e quali sedute non ci sono arrivate — una seduta inviata poteva non vedersi al polso — docs: integrazioni, limiti-roadmap, decisioni/0099.
+- Vasca da 25 o da 50 m: una distanza che non finisce a bordo è da verificare, e Claude lo sa — una ripetuta poteva finire a metà vasca — docs: modello-dati, integrazioni, decisioni/0099.
+
+### Modificato
+- Icona nuova, una P che è anche un fischietto, per Android, iPhone, computer, scheda del browser e notifiche; lo stesso segno accanto a «Squadra» nella nuova interfaccia — quella di prima non c'entrava con l'app e Android ritagliava un'immagine già rotonda — docs: sviluppo-deploy, design-ui, decisioni/0100.
+- «Esci» spegne le notifiche su quel dispositivo — chi lo usa dopo non deve riceverle — docs: sicurezza.
+
+### Interno
+- Migrazione `0029` e quinta funzione del server, `notify`, chiamata ogni mezz'ora — docs: backend, sviluppo-deploy.
+- Web Push senza librerie (`_shared/push/webpush.ts`), provato con l'esempio dello standard — docs: decisioni/0098.
+- `PLAN_PROMPT_VERSION` 3.1.0, con la vasca — docs: integrazioni.
+- Prove nuove: `push.spec.ts` e `races.spec.ts` nel browser; `webpush`, `notices`, `raceEvent` e `pool` fra le unitarie.
+
 ## [1.43.0] — 2027-01-01
 
 Assenze, limiti e rientro: PCoach propone che cosa fare delle sedute di quei giorni, toglie i minuti persi dal piano e riparte piano dopo una pausa.

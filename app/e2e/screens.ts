@@ -25,6 +25,19 @@ const A = `./#/atleta/${ATHLETE_ID}`;
 const lived = (s: MockState) => { Object.assign(s, livedWeek()); };
 const season = (s: MockState) => { Object.assign(s, seasonState()); };
 const plan = (s: MockState) => { Object.assign(s, planState()); };
+/** Una gara da mandare, una spostata dopo l'invio, una tolta dalla scheda, e due scritte dall'atleta. */
+const races = (s: MockState) => {
+  (s.tables.athletes[0].data as { goals: { target_events: unknown[] } }).goals.target_events = [
+    { id: "g1", name: "Dieci chilometri della città vecchia", date: "2026-10-16", discipline: "running", distance_or_duration: "10 km", priority: "B", target_result: "40:00" },
+    { id: "g2", name: "Maratona dei Colli", date: "2026-11-29", discipline: "running", distance_or_duration: "42,2 km", priority: "A", target_result: "" }
+  ];
+  const row = { athlete_id: ATHLETE_ID, remote_hash: "prima", sync_state: "synced", last_error: null, adopted: false };
+  s.tables.race_events = [{ ...row, race_id: "g2", name: "Maratona dei Colli", race_date: "2026-11-22", remote_event_id: 950 }, { ...row, race_id: "g3", name: "Campestre", race_date: "2026-12-06", remote_event_id: 951 }];
+  s.tables.athlete_checks = [{
+    athlete_id: ATHLETE_ID, checked_at: "2026-10-10T08:20:00Z", key_status: "valid", zone_problems: [], threshold_problems: [], absences_found: [], absences_ignored: [], races_ignored: [], watch: { state: "off", service: "Garmin" }, watch_ok: false, push_problems: [],
+    races_found: [{ id: 77, name: "Gara sociale", date: "2026-10-17", priority: "C", discipline: "running", distance: "" }, { id: 78, name: "Gran fondo d'autunno", date: "2026-11-08", priority: "B", discipline: "cycling", distance: "" }]
+  }];
+};
 /** Nuovo atleta, tre sport, arrivato al passo dopo `steps` «Avanti». */
 const newAthlete = async (p: Page, steps: number) => {
   await p.getByLabel("Nome", { exact: true }).fill("Marta");
@@ -235,8 +248,30 @@ export const ALL_SCREENS: Screen[] = [
   { name: "Nuovo atleta, quanto vale", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 1); } },
   { name: "Nuovo atleta, per che cosa", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 2); await p.getByRole("radio", { name: "Sì" }).check({ force: true }); } },
   { name: "Nuovo atleta, quando", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 3); } },
-  ...["feedback", "metodologia", "minuti", "conti", "zone", "guida", "versione"].map((part) => ({ name: `Impostazioni, ${part}`, url: () => `./#/impostazioni?parte=${part}`, next: true, prep: openAllSections })),
+  ...["feedback", "notifiche", "metodologia", "minuti", "conti", "zone", "guida", "versione"].map((part) => ({ name: `Impostazioni, ${part}`, url: () => `./#/impostazioni?parte=${part}`, next: true, prep: openAllSections })),
   { name: "Impostazioni, valori cambiati e sbagliati", url: () => "./#/impostazioni?parte=minuti", next: true, prep: async (p) => { await p.getByLabel("Calo nel tapering").fill("50"); await p.getByLabel("Corsa, minimo").fill("900"); await expect(p.locator('[aria-invalid="true"]').first()).toBeVisible(); } },
+  // Gare sul calendario, orologio e vasca (ADR 0099).
+  { name: "Scheda, gare sul suo calendario", url: () => `${A}/profilo?parte=calendario`, state: races, next: true, prep: async (p) => { await expect(p.getByText(/È la stessa di/)).toBeVisible(); } },
+  {
+    name: "Scheda, gare spostate e tolte dall'atleta", url: () => `${A}/profilo?parte=calendario`, next: true,
+    state: (s) => {
+      races(s);
+      const rows = s.tables.race_events as Record<string, unknown>[];
+      const at = (id: string) => rows.find((r) => r.race_id === id)!;
+      s.tables.athlete_checks[0].races_found = [
+        { id: at("g2").remote_event_id, name: "Maratona dei Colli", date: "2026-12-06", priority: "A", discipline: "running", distance: "", race: "g2" },
+        { id: 79, name: "Dieci chilometri della città vecchia", date: "2026-10-16", priority: "B", discipline: "running", distance: "", race: "g1", gone: true }
+      ];
+      rows.push({ ...at("g2"), race_id: "g1", name: "Dieci chilometri della città vecchia", race_date: "2026-10-16", remote_event_id: 79 });
+    },
+    prep: async (p) => { await expect(p.getByText("Non c'è più sul suo calendario.")).toBeVisible(); await expect(p.getByText("Sul suo calendario ha cambiato giorno.")).toBeVisible(); }
+  },
+  { name: "Scheda, gara da inviare e orologio spento", url: () => `${A}/profilo?parte=gara-0`, state: races, next: true, prep: async (p) => { await expect(p.getByText("Non è ancora sul suo calendario.")).toBeVisible(); } },
+  { name: "Scheda, orologio spento", url: () => `${A}/profilo?parte=intervals`, state: races, next: true, prep: async (p) => { await expect(p.getByText(/All'orologio: invio spento/)).toBeVisible(); } },
+  { name: "Scheda, vasca", url: () => `${A}/profilo?parte=soglia-swimming`, state: races, next: true, prep: async (p) => { await expect(p.getByText("Tutte e due", { exact: true })).toBeVisible(); } },
+  { name: "Gara da mandare, con le sedute vicine", url: () => `${A}/profilo?dialogo=gara&gara=g1`, state: races, next: true, prep: async (p) => { await expect(p.getByRole("dialog").getByText("Quel giorno e il giorno prima")).toBeVisible(); } },
+  { name: "Gare spostate e da togliere", url: () => `${A}/profilo?dialogo=gara&gara=g2,g3`, state: races, next: true, prep: async (p) => { await expect(p.getByRole("dialog").getByText("tolta")).toBeVisible(); } },
+  { name: "Riepilogo con una gara e l'orologio spento", url: () => `${A}/piano?settimana=2026-10-12&dialogo=sincronizza`, state: races, next: true, prep: async (p) => { await expect(p.getByRole("dialog").getByText("Invio all'orologio spento")).toBeVisible(); } },
   { name: "Menu degli atleti", url: () => `${A}/panoramica`, state: squad, next: true, prep: async (p) => { await p.locator(".nx-person-button").click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
   ...SCREENS.filter((s) => !s.noSession && !s.old && s.name !== "Da fare").map((s) => ({ ...s, name: `${s.name} (nuova interfaccia)`, next: true }))
 ];

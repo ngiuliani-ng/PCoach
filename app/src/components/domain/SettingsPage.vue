@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Impostazioni nella nuova interfaccia (ADR 0095): a sinistra si legge com'e' impostato PCoach, a destra si cambia una parte
 // sola, aperta dall'indirizzo (?parte=). Un valore diverso da quello di partenza lo dice sotto, e si rimette.
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ChevronLeft, LogOut } from "lucide-vue-next";
 import { SUPPORTED_MODELS } from "@shared/claude/models.ts";
@@ -19,6 +19,7 @@ import { nextUi, setNextUi } from "../../composables/useNextUi";
 import { usePhone } from "../../composables/usePhone";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { saveSettings } from "../../composables/useSettingsSave";
+import { disablePush, enablePush, pushBusy, pushState, readPush, testPush } from "../../composables/usePush";
 import { signOut } from "../../composables/useSignOut";
 import { showResultToast } from "../../composables/useToast";
 import { DEFAULT_LOAD_RULES, LOAD_RULE_KEYS, validateLoadRules, type LoadRules } from "../../domain/loadRules";
@@ -45,13 +46,13 @@ const s = computed(() => settings.settings);
 const before = computed(() => JSON.parse(settings.baseline || "{}") as Partial<typeof settings.settings>);
 
 // ---------- Parti ----------
-const TITLES = { claude: "Claude", feedback: "Feedback", metodologia: "Metodologia", minuti: "Minuti e carico", conti: "Svolta o no", zone: "Zone e rulli", guida: "Come si fa un piano", versione: "Versione" } as const;
+const TITLES = { claude: "Claude", feedback: "Feedback", metodologia: "Metodologia", notifiche: "Notifiche", minuti: "Minuti e carico", conti: "Svolta o no", zone: "Zone e rulli", guida: "Come si fa un piano", versione: "Versione" } as const;
 type Part = keyof typeof TITLES;
 const SECTIONS: Record<string, Part> = { "imp-claude": "claude", "imp-feedback": "feedback", "imp-minuti": "minuti", "imp-classificazione": "conti", "imp-modelli": "zone", "imp-info": "versione" };
 const layer = useQueryLayer("parte", ["sezione"]);
 const asked = computed<Part | null>(() => { const x = layer.value.value ?? SECTIONS[String(route.query.sezione)]; return x && x in TITLES ? (x as Part) : null; });
 /** Si leggono anche senza le Impostazioni. */
-const FREE = new Set<Part>(["guida", "versione"]);
+const FREE = new Set<Part>(["guida", "versione", "notifiche"]);
 /** Sul computer una parte e' sempre aperta: quella da correggere, altrimenti Claude. Scelta all'arrivo, poi sta ferma. */
 const first = ref<Part>("claude");
 const part = computed<Part | null>(() => { const x = asked.value ?? (phone.value ? null : first.value); return x && (settings.loaded || FREE.has(x)) ? x : null; });
@@ -192,6 +193,30 @@ watch(part, async (p) => {
 }, { immediate: true });
 const serverNote = computed(() => (!server.value || server.value === APP_VERSION ? "" : server.value.localeCompare(APP_VERSION, "en", { numeric: true }) > 0 ? "più nuova dell'app: ricarica la pagina" : "più vecchia dell'app"));
 
+// ---------- Notifiche: valgono per questo dispositivo, e si accendono subito, senza «Salva» ----------
+const PUSH_WORD = { unknown: "", on: "accese", off: "spente", denied: "bloccate", install: "spente", none: "non disponibili" } as const;
+const pushNote = ref("");
+watch(part, (p) => { pushNote.value = ""; if (p === "notifiche") void readPush(); }, { immediate: true });
+async function switchPush(box: HTMLInputElement) {
+  pushNote.value = "";
+  if (!box.checked) await disablePush();
+  else {
+    const problem = await enablePush();
+    // Domanda del permesso chiusa senza scegliere: lo stato non cambia, e senza una frase sembrerebbe rotto.
+    pushNote.value = problem ?? (pushState.value === "off" ? "Manca il permesso: riprova e scegli «Consenti»." : "");
+  }
+  // Se non e' riuscito lo stato e' quello di prima, e la spunta va rimessa a mano.
+  box.checked = pushState.value === "on";
+}
+/** Tornando dalle impostazioni del telefono il permesso puo' essere cambiato. */
+const rereadPush = () => { if (part.value === "notifiche" && document.visibilityState === "visible" && !pushBusy.value) void readPush(); };
+onMounted(() => document.addEventListener("visibilitychange", rereadPush));
+onUnmounted(() => document.removeEventListener("visibilitychange", rereadPush));
+async function tryPush() {
+  pushNote.value = "";
+  pushNote.value = (await testPush()) ?? "Mandata: arriva fra pochi secondi.";
+}
+
 // ---------- Salva, annulla ----------
 const discarded = ref<string | null>(null);
 watch(() => settings.isDirty, (d) => { if (d) discarded.value = null; });
@@ -223,6 +248,7 @@ async function onSwitch(on: boolean) {
           <FactRow name="Claude" part="claude" :open="part === 'claude'" :changed="changed('claude_api_key', 'claude_model', 'plan_generation_prompt_template')" @open="open"><b>{{ settings.hasClaudeKey ? "chiave salvata" : s.claude_api_key.trim() ? "chiave da salvare" : "manca la chiave" }}</b><span>{{ MODELS.find(([id]) => id === s.claude_model)?.[1] ?? s.claude_model }}</span><span class="nx-gray">preferenze {{ custom.claude ? "tue" : "predefinite" }}</span></FactRow>
           <FactRow name="Feedback" part="feedback" :open="part === 'feedback'" :changed="changed('weekly_feedback_time', 'weekly_feedback_timezone', 'weekly_feedback_prompt_template')" :wrong="wrongParts.includes('feedback')" @open="open"><b>lunedì alle {{ Number(s.weekly_feedback_time.slice(0, 2)) }}</b><span class="nx-gray">ora di {{ place }}</span></FactRow>
           <FactRow name="Metodologia" part="metodologia" :open="part === 'metodologia'" :changed="changed('methodology')" :wrong="wrongParts.includes('metodologia')" @open="open"><b>{{ INTENSITY_OPTIONS.find(([v]) => v === s.methodology.intensity_distribution_model)?.[1] }}</b><span class="nx-gray">ciclo {{ s.methodology.load_deload_pattern }}</span></FactRow>
+          <FactRow name="Notifiche" part="notifiche" :open="part === 'notifiche'" @open="open"><span :class="{ 'nx-gray': pushState !== 'on' }">{{ PUSH_WORD[pushState] }}</span></FactRow>
         </div>
         <h2 class="nx-facts-title">Avanzate<InfoTip label="Le impostazioni avanzate" text="Cambiano i calcoli per tutti gli atleti. Di solito i valori predefiniti vanno bene." /></h2>
         <div class="nx-facts">
@@ -269,6 +295,17 @@ async function onSwitch(on: boolean) {
             <template v-else-if="part === 'metodologia'">
               <p class="nx-note">Vale per tutti. Un atleta può averne una sua, nella Scheda.</p>
               <MethodologyFields :values="s.methodology" :errors="errors.metodologia" @change="s.methodology = { ...s.methodology, ...$event } as Methodology" />
+            </template>
+
+            <template v-else-if="part === 'notifiche'">
+              <p v-if="pushState === 'install'">Su iPhone e iPad arrivano solo all'app nella schermata Home: in Safari tocca Condividi, «Aggiungi alla schermata Home», poi apri PCoach da lì e torna qui.</p>
+              <p v-else-if="pushState === 'none'">Questo browser non ha le notifiche. Prova con Chrome, Edge, Firefox o Safari.</p>
+              <p v-else-if="pushState === 'denied'">Il browser le blocca. Permettile a PCoach nelle impostazioni {{ phone ? "del telefono" : "del browser" }}, poi torna qui.</p>
+              <div v-else class="nx-check-line"><label class="nx-check"><input type="checkbox" :checked="pushState === 'on'" :disabled="pushBusy" @change="switchPush($event.target as HTMLInputElement)" />{{ phone ? "Su questo telefono" : "Su questo computer" }}</label><button v-if="pushState === 'on'" type="button" class="nx-link" @click="tryPush">Manda una prova</button></div>
+              <p class="nx-note" role="status">{{ pushNote }}</p>
+              <section class="nx-set"><h3>Subito<InfoTip label="Che cosa arriva subito" text="Solo una seduta di oggi o domani che sul calendario dell'atleta non c'è, o è diversa." /></h3><p class="nx-push">Giulia: seduta di domani non partita</p></section>
+              <section class="nx-set"><h3>Alle 7, una sola<InfoTip label="Che cosa arriva alle 7" text="Feedback pronti, piani che finiscono, chiavi non valide. Se non c'è niente non arriva. Il lunedì aspetta che i feedback siano pronti." /></h3><p class="nx-push">5 feedback da leggere</p></section>
+              <p class="nx-gray">Dalle 21 alle 7 non suona niente.</p>
             </template>
 
             <template v-else-if="part === 'minuti'">

@@ -92,6 +92,25 @@ Limiti noti ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md)):
 - **Pausa lunga con il rientro prudente spento**: il livello scelto non si ricorda, e ripianificando si chiede di nuovo.
 - **Interfaccia di prima**: le assenze valgono nei controlli, nei conti e per Claude, ma si scrivono e si leggono solo nella nuova.
 
+## Notifiche
+
+Limiti noti ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)):
+- **iPhone e iPad**: solo per l'app nella schermata Home, da iOS 16.4.
+- **Ogni dispositivo è a sé**: si accendono su ognuno, e ciò che è stato detto vale per tutti. Un dispositivo acceso dopo non riceve le cose già dette.
+- **Una seduta di oggi o domani** si dice da un'ora dopo l'ultima modifica, al primo giro utile: fra una e una e mezza.
+- **Riepilogo perso**: se alle 7 e alle 7:30 il server o il servizio del browser non risponde, ciò che c'era da dire arriva il giorno dopo.
+- **Giro non riuscito**: una notifica immediata che non parte si riprova al giro dopo, senza avvisare.
+- **Solo per il coach**: l'atleta non ha ancora un accesso.
+
+## Gare, orologio e vasca
+
+Limiti noti ([decisioni/0099](decisioni/0099-gare-orologio-vasca.md)):
+- **Gara trovata, spostata o tolta sul calendario**: compare al controllo dopo, entro 30 minuti. Di una gara già in PCoach si confronta solo il giorno: un nome o una priorità cambiati dall'atleta non si vedono, e si riscrivono al prossimo invio.
+- **Distanza di una gara trovata**: non si legge, la scrive il coach.
+- **Triathlon e altri sport**: non è verificato che Intervals.icu accetti il tipo `Other` per una gara; se lo rifiuta si manda senza tipo.
+- **Orologio**: per Polar, Hammerhead, Sigma e iGPSPORT Intervals.icu non dice se le sedute arrivano.
+- **Vasca**: si controllano le distanze degli step, non i metri totali. Con l'interfaccia di prima il controllo non c'è.
+
 ## Pagina «Da fare»
 
 Chiave, zone e soglie rispetto a Intervals.icu arrivano dall'ultimo controllo, ogni 30 minuti o all'apertura della scheda ([decisioni/0037](decisioni/0037-controllo-periodico-degli-atleti.md)): una modifica fatta direttamente su Intervals.icu compare nella pagina iniziale entro mezz'ora; una fatta in PCoach, subito. Se il coach salva una scheda aperta da prima di un giro, il carico torna a quello di poco prima fino al giro successivo.
@@ -113,4 +132,4 @@ Finché è dietro l'interruttore ([decisioni/0091](decisioni/0091-nuova-interfac
 
 ## Versione del server
 
-La versione delle Edge Function si legge dall'intestazione `x-pcoach-version` di `weekly-feedback` ([decisioni/0036](decisioni/0036-versione-dell-app-e-rilasci.md)): se le altre due funzioni fossero pubblicate da un altro commit, Impostazioni › Informazioni non lo mostrerebbe. Il contatore di versione di Supabase resta l'unico riferimento per ognuna.
+La versione delle Edge Function si legge dall'intestazione `x-pcoach-version` di `weekly-feedback` ([decisioni/0036](decisioni/0036-versione-dell-app-e-rilasci.md)): se le altre funzioni fossero pubblicate da un altro commit, Impostazioni › Informazioni non lo mostrerebbe. Il contatore di versione di Supabase resta l'unico riferimento per ognuna.

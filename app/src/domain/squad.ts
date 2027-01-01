@@ -10,6 +10,7 @@ import { absenceToSend, type AbsenceRow, type FoundAbsence } from "@shared/worko
 import { daysSpan, returnToConfirm } from "./absenceChanges";
 import { neverHad, type SyncableWorkout } from "@shared/workouts/sync.ts";
 import { disciplineOfProblem, MISSING_THRESHOLD, missingThresholdSports, usesZones } from "@shared/workouts/icuDiff.ts";
+import { type FoundRace, type Race, type RaceRow, raceTasks, undecided } from "@shared/workouts/raceEvent.ts";
 import { formatDate } from "../constants";
 import { claudeErrorText } from "./claudeErrors";
 import { currentRequest, NO_ANSWER, type RequestRow } from "./planRequest";
@@ -91,6 +92,8 @@ export interface SquadInput extends TodoInput {
   requests?: RequestRow[];
   /** Assenze di tutti, con quelle trovate sui loro calendari (ADR 0097). */
   off?: { absences: AbsenceRow[]; found: Record<string, FoundAbsence[]>; limits?: (Limit & { athlete_id: string })[] };
+  /** Che cosa c'e' sui calendari per le gare delle schede, e le gare scritte dagli atleti (ADR 0099). */
+  races?: { rows: RaceRow[]; found: Record<string, FoundRace[]> };
   /** Adesso, in millisecondi: dice se una richiesta aspetta ancora. */
   now?: number;
 }
@@ -252,6 +255,29 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
   for (const x of absences) {
     const back = returnToConfirm(x, today, absences);
     if (back) add({ key: `return-${x.id}`, short: `Rientro ${shortDay(back)}`, text: `Rientro ${shortDay(back)}`, detail: "Da confermare, o da allungare.", verb: "Conferma il rientro", date: back, to: page(a.id, "piano", { settimana: weekStartISO(back) }), act: page(a.id, "piano", { settimana: weekStartISO(back), dialogo: "rientro", assenza: x.id }) });
+  }
+  // Gare (ADR 0099): non arrivate, o cambiate dopo l'invio. Una mai inviata si vede nella Scheda e nella sua settimana.
+  const races = (a.profile?.goals?.target_events ?? []) as Race[];
+  const raceRows = mine(input.races?.rows ?? []);
+  const stale = keyStops || !input.races ? [] : raceTasks(races, raceRows, today).filter((t) => t.before || t.error);
+  if (stale.length) {
+    const failedToo = stale.some((t) => t.error);
+    const removing = stale.every((t) => t.op === "delete");
+    const verb = removing ? "Togli" : failedToo ? "Riprova" : "Aggiorna";
+    add({
+      key: "race-unsent", broken: failedToo, short: failedToo ? "Gara non partita" : removing ? "Gara da togliere" : "Gara da aggiornare",
+      text: stale.length > 1 ? `${stale.length} gare da sistemare sul calendario` : failedToo ? "Una gara non arrivata sul calendario" : removing ? "Una gara da togliere dal calendario" : "Una gara da aggiornare sul calendario",
+      detail: stale.map((t) => `${t.name}, ${dayText((t.date ?? t.before)!)}`).join("; "), verb: `${verb} ${stale.length > 1 ? "le gare" : "la gara"}`, date: earliest(stale.map((t) => t.date ?? t.before)),
+      to: page(a.id, "profilo", { dialogo: "gara", gara: stale.map((t) => t.id).join(",") })
+    });
+  }
+  const planEnd = input.plans?.find((x) => x.athlete_id === a.id)?.end_date ?? null;
+  const toDecide = { verb: "Decidi sulla gara", to: page(a.id, "profilo", { parte: "calendario" }) };
+  for (const f of undecided(input.races?.found[a.id], races, raceRows)) {
+    // Gia' nel piano, e l'atleta l'ha spostata o tolta: il piano conta sul giorno di prima.
+    if (f.race) add({ key: `race-moved-${f.id}`, short: f.gone ? "Gara tolta" : "Gara spostata", text: f.gone ? "Una gara che non c'è più sul suo calendario" : `Una gara spostata sul suo calendario, ${dayText(f.date)}`, detail: f.name, date: f.date, ...toDecide });
+    // Nuova: solo se cade nel piano. Le altre aspettano nella Scheda.
+    else if (f.date >= today && !!planEnd && f.date <= planEnd) add({ key: `race-found-${f.id}`, short: "Gara da decidere", text: `Una gara sul suo calendario, ${dayText(f.date)}`, detail: f.name, date: f.date, ...toDecide });
   }
   const toVerify = workouts.filter((w) => w.needs_review);
   if (toVerify.length) {

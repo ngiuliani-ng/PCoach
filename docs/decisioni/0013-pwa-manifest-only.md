@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: per capire perché l'app usa `vite-plugin-pwa` senza Service Worker attivo, e cosa cambia se in futuro si vuole aggiungere supporto offline.
 
-**Stato**: attiva.
+**Stato**: attiva. Dove dice «nessun Service Worker» è superata da [0098](0098-notifiche-sul-dispositivo.md): ce n'è uno, solo per le notifiche. L'app resta senza uso offline.
 
 ## Contesto
 

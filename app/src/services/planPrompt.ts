@@ -3,6 +3,7 @@
 import { addDaysISO, todayISO, TRAINING_PLAN_JSON_SHAPE } from "../constants";
 import type { TimeOff } from "@shared/workouts/absences.ts";
 import { weekStartISO } from "@shared/workouts/calendar.ts";
+import type { PoolLength } from "@shared/workouts/pool.ts";
 import { hasFtp, yearsOfPractice, zoneLimits, type ZoneDiscipline } from "../domain/athlete";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { defaultTargetMetric, workoutTotals, zoneLabel, flattenSteps } from "@shared/workouts/structure.ts";
@@ -173,7 +174,7 @@ function withoutEmptyPct<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => !k.endsWith("_pct") || typeof v === "number")) as T;
 }
 
-export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, recent: PromptWorkout[] = [], reviews: RecentReview[] = [], pace?: PaceContext | null, models?: ZoneModels | null, upcoming: PromptWorkout[] = [], history: TrainingHistory | null = null) {
+export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, recent: PromptWorkout[] = [], reviews: RecentReview[] = [], pace?: PaceContext | null, models?: ZoneModels | null, upcoming: PromptWorkout[] = [], history: TrainingHistory | null = null, pool: PoolLength | null = null) {
   const { vo2max_estimated: _vo2max, ...running } = (latestValues(profile.physiological_thresholds?.running?.thresholds_log as LogEntry[] | undefined) ?? {}) as Record<string, unknown>;
   // La periodizzazione deriva dall'obiettivo: a Claude bastano obiettivo, gare e fasi del calendario.
   const { periodization_model: _model, ...goals } = profile.goals ?? {};
@@ -186,6 +187,8 @@ export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, re
     storico_allenamento: historyForPrompt(history),
     // Sistema di zone dell'atleta (D-UX-3): le sedute restano entro queste zone.
     zone_per_disciplina: zoneLimits(profile),
+    // Lunghezza a cui devono tornare gli step a distanza del nuoto (ADR 0099).
+    vasca_m: pool && profile.disciplines?.some((d) => d.sport === "swimming") ? pool : undefined,
     // Intensita' di ogni zona, come la misura il feedback (ADR 0050).
     intensita_per_disciplina: intensityByDiscipline(profile, models ?? resolveZoneModels(null)),
     // Sweet Spot (ADR 0063): solo con la bici in potenza, altrimenti null e Claude non lo usa.
@@ -200,7 +203,7 @@ export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, re
       lifestyle_factors_note: profile.training_status?.lifestyle_factors_note,
       carico_settimanale: weeklyLoad(profile.training_status?.load_metrics_log)
     },
-    goals: { ...goals, target_events: goals.target_events?.map(withoutEmptyPct) },
+    goals: { ...goals, target_events: goals.target_events?.map(({ id: _id, intervals_event_id: _event, ...race }) => withoutEmptyPct(race)) },
     constraints: profile.constraints,
     methodology_preferences: withoutEmptyPct(profile.methodology_preferences),
     notes_free_text: profile.notes_free_text,
@@ -217,6 +220,8 @@ export interface PlanPromptInput {
   planWeeks?: PlanWeek[];
   /** Assenze e limiti, riportati nel calendario senza il motivo (ADR 0097). */
   off?: TimeOff;
+  /** Vasca dell'atleta; senza, le distanze del nuoto restano libere (interfaccia di prima). */
+  pool?: PoolLength | null;
   reason: string;
   /** Sedute che restano nel periodo (svolte o mantenute dal coach). */
   fixed: PromptWorkout[];
@@ -245,7 +250,7 @@ export interface PlanPromptInput {
 }
 
 /** Versione delle istruzioni fisse e della forma del messaggio: salvata con ogni generazione. */
-export const PLAN_PROMPT_VERSION = "3.0.0";
+export const PLAN_PROMPT_VERSION = "3.1.0";
 
 // Regole e formato fissi nel codice (ADR 0020, decisione del coach D-01): il coach modifica solo le
 // preferenze metodologiche, che non possono togliere a Claude i dati dell'atleta, i vincoli o il formato.
@@ -287,6 +292,7 @@ ${withMinutes ? MINUTES_RULES : FREE_VOLUME_RULES}
 ${QUALITY_RULES}
 - Usa in ogni disciplina solo le zone da Z1 al numero indicato in "zone_per_disciplina": è il sistema di zone impostato per l'atleta, lo stesso del suo account Intervals.icu.
 - Sweet Spot: se "sweet_spot_bici" è indicato, uno step di bici in Sweet Spot ha "zone": "SS", senza zone_to, mai Z3, Z4 o Z3-Z4: è la fascia di potenza indicata, a cavallo di Z3 e Z4, e conta metà in ciascuna. Se è null, e in corsa e nuoto, non usare "SS" e non chiamare Sweet Spot una seduta o uno step.
+- Nuoto: se "vasca_m" è indicata, "distance_m" di ogni step di nuoto è un suo multiplo.
 - Un giorno con il campo "gara" è il giorno di una gara: non pianificare altre sedute quel giorno. Una gara di priorità C è un allenamento: la settimana segue la sua fase e la gara vale come la seduta lunga della sua disciplina.
 - Le sedute già fissate nel periodo non vanno ripetute né spostate: pianifica intorno a queste, tenendone conto nel carico.
 - "recent_workouts" e "recent_reviews" descrivono com'è andato il periodo precedente, con dati calcolati da PCoach (esiti, minuti svolti, RPE, scostamenti di volume): usali per calibrare il carico, senza ricalcolarli. "nessuna attività registrata" non significa che l'atleta non si sia allenato.
@@ -321,7 +327,7 @@ ${prefs}`
 function promptContext(profile: AthleteTrainingProfile, input: Omit<PlanPromptInput, "minutes" | "fixed">) {
   const rules = input.rules ?? DEFAULT_LOAD_RULES;
   return {
-    ...buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace, input.zoneModels, input.upcoming ?? [], input.history ?? null),
+    ...buildAthleteContextForPrompt(profile, input.recent, input.reviews ?? [], input.pace, input.zoneModels, input.upcoming ?? [], input.history ?? null, input.pool ?? null),
     distribuzione_intensita: methodForPrompt(profile.methodology_preferences?.intensity_distribution_model),
     riscaldamento_minimo_min: { running: rules.warmup_min_running, cycling: rules.warmup_min_cycling },
     settimane_prudenti: input.cautious ?? [],
@@ -378,6 +384,7 @@ Regole:
 ${QUALITY_RULES}
 - Usa in ogni disciplina solo le zone da Z1 al numero indicato in "zone_per_disciplina".
 - Sweet Spot: solo in bici e solo se "sweet_spot_bici" è indicato, con "zone": "SS" senza zone_to.
+- Nuoto: se "vasca_m" è indicata, "distance_m" di ogni step di nuoto è un suo multiplo.
 - Il "cue" non ripete la durata o la distanza dello step.
 
 Restituisci SOLO un oggetto JSON valido, con questa struttura esatta:

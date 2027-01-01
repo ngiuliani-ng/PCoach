@@ -13,6 +13,7 @@ import { REMEMBER_MS, requestState, type RequestRow } from "../domain/planReques
 import { nextUi } from "../composables/useNextUi";
 import { buildTodo, type TodoInput, TODO_FEEDBACK_WEEKS, TODO_SEND_DAYS, type AthleteTodo, type TodoCheck, type TodoPlan, type TodoReview, type TodoSync, type TodoWorkout } from "../domain/todo";
 import { useAbsencesStore } from "./absences";
+import { useRacesStore } from "./races";
 import { useAthletesStore } from "./athletes";
 
 const rowsOf = (data: unknown[] | null): Rows => Object.fromEntries((data ?? []).map((x) => [(x as SyncRow).workout_id, x as SyncRow]));
@@ -59,7 +60,8 @@ export const useTodoStore = defineStore("todo", {
     /** Righe di Squadra, nell'ordine in cui si guardano. */
     squad(): SquadRow[] {
       const { absences, found, limits } = useAbsencesStore();
-      return buildSquad({ ...this.input, off: { absences, found, limits }, lastWeek: this.lastWeek, requests: this.requests, now: Date.now() });
+      const races = useRacesStore();
+      return buildSquad({ ...this.input, off: { absences, found, limits }, races: races.loaded ? { rows: races.rows, found: Object.fromEntries(Object.entries(races.checks).map(([id, c]) => [id, c.races_found ?? []])) } : undefined, lastWeek: this.lastWeek, requests: this.requests, now: Date.now() });
     }
   },
   actions: {
@@ -75,6 +77,7 @@ export const useTodoStore = defineStore("todo", {
       const today = todayISO();
       const mine = ++reads;
       void useAbsencesStore().refresh();
+      void useRacesStore().refresh();
       const start = lastWeekStart(today);
       const end = addDaysISO(start, 6);
       const none = Promise.resolve({ data: null, error: null });

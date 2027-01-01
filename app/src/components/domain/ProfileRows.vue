@@ -2,12 +2,14 @@
 // La Scheda da leggere (ADR 0095): quanto vale, per che cosa si prepara, quando puo' allenarsi e che cosa sapere. Ogni riga
 // apre la sua parte accanto.
 import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { Plus } from "lucide-vue-next";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { DISCIPLINE_ICONS, disciplineLabel, formatDate, INTENSITY_OPTIONS, LEVEL_OPTIONS, LIFESTYLE_FACTOR_OPTIONS, OBJECTIVE_OPTIONS } from "../../constants";
 import { daysSpan, limitText, limitWhen } from "../../domain/absenceChanges";
 import { useAbsencesStore } from "../../stores/absences";
 import { useAthletesStore } from "../../stores/athletes";
+import { useRacesStore } from "../../stores/races";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useMethodology } from "../../composables/useMethodology";
 import { useToday } from "../../composables/useToday";
@@ -52,6 +54,17 @@ const showPast = ref(false);
 const races = computed(() => (p.value.goals.target_events ?? []).map((e, i) => ({ e, part: `gara-${i}`, past: isPastEvent(e, today.value) }))
   .sort((a, b) => (a.e.date || "9").localeCompare(b.e.date || "9")));
 const past = computed(() => races.value.filter((r) => r.past));
+const raceStore = useRacesStore();
+/** Senza una chiave che vale non parte niente: lo dice la sua riga. */
+const late = computed(() => (props.keyStrong ? [] : raceStore.tasksOf(athletes.currentId, today.value)));
+const lateOf = (id: string | undefined) => { const t = late.value.find((x) => x.id === id && x.op !== "delete"); return !t ? "" : t.error ? "non arrivata sul calendario" : t.before ? "da aggiornare sul calendario" : "da inviare"; };
+const watch = computed(() => { const w = raceStore.watchOf(athletes.currentId); return !w ? "" : w.state === "on" ? `${w.service} acceso` : w.state === "off" ? "invio all'orologio spento" : "orologio: non si sa"; });
+const toRemove = computed(() => late.value.filter((t) => t.op === "delete"));
+const found = computed(() => raceStore.foundOf(athletes.currentId, p.value.goals.target_events));
+const foundText = computed(() => { const [n, changed] = [found.value.length, found.value.filter((f) => f.race).length]; return !changed ? `${n} solo sul suo calendario` : changed < n ? `${n} da decidere` : n === 1 ? "1 cambiata sul suo calendario" : `${n} cambiate sul suo calendario`; });
+const route = useRoute();
+const router = useRouter();
+const removeThere = () => void router.push({ query: { ...route.query, dialogo: "gara", gara: toRemove.value.map((t) => t.id).join(",") } });
 const shownRaces = computed(() => races.value.filter((r) => !r.past || showPast.value || r.part === props.open));
 
 // ---------- Settimana ----------
@@ -97,12 +110,14 @@ const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
       <template #info><InfoTip label="Le gare" text="A: la gara principale, il piano cala nei giorni prima e poi riparte. B: una tappa. C: un allenamento, il piano non cambia." /></template>
       <div class="nx-races">
         <button v-for="r in shownRaces" :key="r.part" type="button" :aria-current="open === r.part ? 'true' : undefined" :data-part="r.part" @click="emit('open', r.part)">
-          <RaceBadge :priority="r.e.priority ?? 'C'" /><span>{{ r.e.name?.trim() || "Gara senza nome" }}<small v-if="r.e.distance_or_duration || r.e.target_result">{{ [r.e.distance_or_duration, r.e.target_result && `obiettivo ${r.e.target_result}`].filter(Boolean).join(", ") }}</small></span>
+          <RaceBadge :priority="r.e.priority ?? 'C'" /><span>{{ r.e.name?.trim() || "Gara senza nome" }}<small v-if="r.e.distance_or_duration || r.e.target_result">{{ [r.e.distance_or_duration, r.e.target_result && `obiettivo ${r.e.target_result}`].filter(Boolean).join(", ") }}</small><small v-if="lateOf(r.e.id)" class="late">{{ lateOf(r.e.id) }}</small></span>
           <span>{{ r.e.date ? formatDate(r.e.date, r.e.date.slice(0, 4) !== today.slice(0, 4)) : "senza data" }}</span>
         </button>
         <p class="nx-command-row">
           <button type="button" class="nx-link" @click="emit('race')"><Plus :size="18" aria-hidden="true" />Aggiungi una gara</button>
           <button v-if="past.length" type="button" class="nx-link" :aria-expanded="showPast" @click="showPast = !showPast">{{ showPast ? "Nascondi le passate" : past.length === 1 ? "1 passata" : `${past.length} passate` }}</button>
+          <button v-if="found.length" type="button" class="nx-link" data-part="calendario" :aria-current="open === 'calendario' ? 'true' : undefined" @click="emit('open', 'calendario')">{{ foundText }}</button>
+          <button v-if="toRemove.length" type="button" class="nx-link" @click="removeThere">{{ toRemove.length === 1 ? "1 da togliere dal calendario" : `${toRemove.length} da togliere dal calendario` }}</button>
         </p>
       </div>
     </FactRow>
@@ -139,7 +154,7 @@ const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
       <template v-else><b>{{ labelOf(INTENSITY_OPTIONS, method.intensity_distribution_model) }}</b><span class="nx-gray">ciclo {{ method.load_deload_pattern || "da scegliere" }}, {{ own ? "solo sua" : "come tutti" }}</span></template>
     </FactRow>
     <FactRow name="Dati personali" part="dati" :open="open === 'dati'" :changed="changed.has('dati')" :wrong="wrong.has('dati')" @open="emit('open', $event)"><b v-if="person">{{ person }}</b><span v-else class="nx-gray">da completare</span></FactRow>
-    <FactRow name="Intervals.icu" part="intervals" :open="open === 'intervals'" :changed="changed.has('intervals')" :wrong="wrong.has('intervals')" @open="emit('open', $event)"><b v-if="keyStrong">{{ keyText }}</b><span v-else>{{ keyText }}</span></FactRow>
+    <FactRow name="Intervals.icu" part="intervals" :open="open === 'intervals'" :changed="changed.has('intervals')" :wrong="wrong.has('intervals')" @open="emit('open', $event)"><b v-if="keyStrong">{{ keyText }}</b><span v-else>{{ keyText }}</span><span v-if="watch && !keyStrong" class="nx-gray">{{ watch }}</span></FactRow>
     <FactRow name="Esporta, elimina" part="gestione" :open="open === 'gestione'" @open="emit('open', $event)" />
   </div>
 </template>

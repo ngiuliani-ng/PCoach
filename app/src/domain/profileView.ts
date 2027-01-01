@@ -18,7 +18,7 @@ export const THRESHOLD_EXAMPLE = { running: "4:05", cycling: "250", swimming: "1
 
 /** Titoli delle parti che si aprono a destra; soglie e gare hanno il loro nome. */
 export const PART_TITLES = {
-  obiettivo: "Obiettivo", giorni: "Disponibilità", assenze: "Assenze e limiti", sapere: "Da sapere", discipline: "Discipline", metodologia: "Metodologia",
+  obiettivo: "Obiettivo", calendario: "Sul suo calendario", giorni: "Disponibilità", assenze: "Assenze e limiti", sapere: "Da sapere", discipline: "Discipline", metodologia: "Metodologia",
   dati: "Dati personali", intervals: "Intervals.icu", gestione: "Esporta, elimina"
 } as const;
 export type NamedPart = keyof typeof PART_TITLES;
@@ -45,7 +45,7 @@ export function partOfError(path: string): string {
 }
 
 /** La riga della Scheda che apre quella parte. */
-export const rowOfPart = (part: string): string => (sportOfPart(part) ? "soglie" : raceOfPart(part) !== null ? "gare" : part);
+export const rowOfPart = (part: string): string => (sportOfPart(part) ? "soglie" : raceOfPart(part) !== null || part === "calendario" ? "gare" : part);
 
 export const logOf = (p: Profile, sport: ThresholdSport) => (p.physiological_thresholds?.[sport]?.thresholds_log ?? []) as Entry[];
 /** Gli sport con una soglia: quelli che pratica, e quelli di cui ha gia' una rilevazione. */

@@ -7,6 +7,7 @@ import type { WorkoutContent } from "../../supabase/functions/_shared/workouts/s
 import { type Alignment, alignmentOf, type DiffValue, sportUpdate } from "../../supabase/functions/_shared/workouts/icuDiff.ts";
 import type { ProfileLike } from "../../supabase/functions/_shared/workouts/thresholds.ts";
 import { absenceHash, type AbsenceRow, absenceToSend } from "../../supabase/functions/_shared/workouts/absenceEvent.ts";
+import { type Race, raceHash, raceId, type RaceRow, raceTasks } from "../../supabase/functions/_shared/workouts/raceEvent.ts";
 import { type IcuSportSettings, resolveZoneModels, sportSettingsFor } from "../../supabase/functions/_shared/workouts/zoneModels.ts";
 import type { ZoneDiscipline } from "../../supabase/functions/_shared/workouts/zones.ts";
 import { PCOACH_VERSION } from "../../supabase/functions/_shared/version.ts";
@@ -55,6 +56,9 @@ export interface MockState {
   /** Assenze portate sul calendario (ADR 0097), ed eventuale errore di Intervals.icu. */
   absenceApplyCalls: string[];
   absenceApplyError: string | null;
+  /** Gare mandate a Intervals.icu (ADR 0099). */
+  raceApplyCalls: string[];
+  raceApplyError: { code?: string; error: string } | null;
   /** Attivita' su Intervals.icu dell'atleta (GET /activities). */
   activities: Row[];
   /** Eventi sul calendario Intervals.icu, id → `updated`; cambiarne uno simula una modifica fatta a mano. */
@@ -220,6 +224,8 @@ export function createState(): MockState {
     sportApplyError: null,
     absenceApplyCalls: [],
     absenceApplyError: null,
+    raceApplyCalls: [],
+    raceApplyError: null,
     changedOnceIds: new Set(),
     pairedEvents: new Set(),
     sendBusy: false,
@@ -258,6 +264,8 @@ function matches(row: Row, key: string, raw: string): boolean {
   return neg ? !ok : ok;
 }
 
+/** Chiave pubblica finta: un punto P-256 qualunque. */
+export const PUSH_KEY = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 
 /** Come il trigger workouts_audit per la scelta delle attivita' (migrazione 0022). */
@@ -328,7 +336,7 @@ async function handleRest(state: MockState, route: Route, table: string, params:
     const out: Row[] = [];
     for (const item of items) {
       if (prefer.includes("merge-duplicates")) {
-        const key = table === "workout_sync" ? "workout_id" : "id";
+        const key = table === "workout_sync" ? "workout_id" : table === "push_subscriptions" ? "endpoint" : table === "race_events" ? "race_id" : "id";
         const existing = state.tables[table].find((r) => r[key] === item[key]);
         if (existing) { Object.assign(existing, item); out.push(existing); continue; }
       }
@@ -541,6 +549,12 @@ export async function installMockBackend(page: Page, state: MockState) {
       }
       return fulfillJson(route, { error: "Azione non gestita dal backend finto." }, 400);
     }
+    if (path === "/functions/v1/notify") {
+      const body = req.postDataJSON() as Row;
+      if (body.action === "key") return fulfillJson(route, { public_key: PUSH_KEY });
+      const known = (state.tables.push_subscriptions ?? []).some((d) => d.endpoint === body.endpoint);
+      return fulfillJson(route, known ? { ok: true } : { ok: false, code: "missing", error: "Su questo dispositivo le notifiche non sono accese." });
+    }
     if (path === "/functions/v1/intervals-sync") {
       const body = req.postDataJSON() as Row;
       if (body.action === "zones_read") return fulfillJson(route, { settings: state.icuSportSettings });
@@ -587,6 +601,30 @@ export async function installMockBackend(page: Page, state: MockState) {
         if (!a || !absenceToSend(a, TODAY)) return fulfillJson(route, { ok: true, outcome: "none" });
         if (a.pending_delete) state.tables.athlete_absences = state.tables.athlete_absences.filter((x) => x.id !== a.id);
         else Object.assign(a, { remote_event_id: a.remote_event_id ?? 900 + seq++, remote_hash: absenceHash(a), sync_state: "synced", last_error: null });
+        return fulfillJson(route, { ok: true, outcome: "created" });
+      }
+      if (body.action === "race_apply") {
+        state.raceApplyCalls.push(String(body.race_id));
+        const row = (id: string) => (state.tables.race_events ??= []).find((x) => x.athlete_id === body.athlete_id && x.race_id === id);
+        const races = (profileRow(state, body.athlete_id) as { goals?: { target_events?: Race[] } }).goals?.target_events ?? [];
+        const task = raceTasks(races, (state.tables.race_events ?? []) as unknown as RaceRow[], TODAY).find((t) => t.id === body.race_id);
+        if (!task) return fulfillJson(route, { ok: true, outcome: "none" });
+        if (state.raceApplyError) {
+          if (!state.raceApplyError.code) {
+            const failed = { sync_state: "error", last_error: state.raceApplyError.error };
+            if (row(task.id)) Object.assign(row(task.id)!, failed);
+            else state.tables.race_events.push({ athlete_id: body.athlete_id, race_id: task.id, name: task.name, race_date: task.date, remote_event_id: null, remote_hash: null, adopted: false, ...failed });
+          }
+          return fulfillJson(route, { ok: false, ...state.raceApplyError });
+        }
+        if (task.op === "delete") state.tables.race_events = state.tables.race_events.filter((x) => x.race_id !== task.id);
+        else {
+          const race = races.find((r) => raceId(r) === task.id)!;
+          const old = row(task.id);
+          const adopted = old ? !!old.adopted : race.intervals_event_id != null;
+          const next = { athlete_id: body.athlete_id, race_id: task.id, name: task.name, race_date: task.date, remote_event_id: old?.remote_event_id ?? race.intervals_event_id ?? 950 + seq++, remote_hash: raceHash(race, adopted), sync_state: "synced", last_error: null, adopted };
+          if (old) Object.assign(old, next); else state.tables.race_events.push(next);
+        }
         return fulfillJson(route, { ok: true, outcome: "created" });
       }
       if (body.action === "send_done") {

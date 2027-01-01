@@ -31,7 +31,8 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - `0025`: colonna `workout_sync.remote_hash`, per riconoscere gli eventi cambiati a mano ([decisioni/0082](decisioni/0082-applica-e-invia.md));
 - `0026`: funzione `restore_weekly_review`, che rimette il feedback di prima se «Rigenera» non riesce ([decisioni/0089](decisioni/0089-una-sola-creazione-e-messaggio-che-resta.md));
 - `0027`: tabella `send_locks` e funzione `take_send_lock`, un invio alla volta per atleta; evento `activities_corrected` nella cronologia ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md));
-- `0028`: tabelle `athlete_absences` e `athlete_limits`, colonne `workouts.absence_id`, `athlete_checks.absences_found` e `absences_ignored`, funzione `save_absence` ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md)).
+- `0028`: tabelle `athlete_absences` e `athlete_limits`, colonne `workouts.absence_id`, `athlete_checks.absences_found` e `absences_ignored`, funzione `save_absence` ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md));
+- `0029`: tabelle `push_keys`, `push_subscriptions` e `push_sent` e job `notify-30min` ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)); tabella `race_events` e colonne `athlete_checks.races_found`, `races_ignored`, `watch`, `watch_ok` e `push_problems` ([decisioni/0099](decisioni/0099-gare-orologio-vasca.md)).
 
 - **`athletes`**: `id` (text, chiave primaria: l'identificativo di 8 caratteri generato dall'app), `data` (jsonb, l'intero `AthleteTrainingProfile` — vedi [modello-dati.md](modello-dati.md)), `updated_at` (timestamptz, usato per il controllo di concorrenza ottimistico).
 - **`app_settings`**: riga singola (`id = 1`), contiene configurazione globale del coach: `claude_api_key` (scritta dall'app solo quando il coach ne inserisce una nuova, mai riletta: l'app sa solo se c'è, con `claude_key_configured()`), `claude_model` (uno dei modelli ammessi), preferenze del piano e tono del feedback (vuoti = predefiniti nel codice), `weekly_feedback_*` (timezone, giorno, ora), `load_rules` (regole di «Minuti e carico» e, in `methodology`, la metodologia per tutti gli atleti che non ne hanno una loro, [decisioni/0095](decisioni/0095-scheda-e-impostazioni-da-leggere.md); jsonb; i valori assenti o non validi prendono il predefinito), `feedback_params` (soglie dell'analisi del feedback, jsonb; i valori assenti prendono i predefiniti di `_shared/feedback/params.ts`, le chiavi sconosciute si ignorano), `zone_models` (modelli di zone a 5 e 7 zone per allineare Intervals.icu a PCoach, da cui vengono anche i domini d'intensità, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md); jsonb; i valori assenti o non validi prendono i predefiniti di `_shared/workouts/zoneModels.ts`; la chiave `sweet_spot`, `{min, max}` in % intere dell'FTP, sono i limiti dello Sweet Spot, [decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md); `indoor_pct`, da 0 a 30, è quanto vale in meno l'FTP sui rulli per tutti, 5 se manca, [decisioni/0096](decisioni/0096-quale-valore-vale.md)).
@@ -39,6 +40,8 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - **`weekly_reviews`**: le valutazioni settimanali. Colonne e stati in [modello-dati.md § Valutazioni settimanali](modello-dati.md#valutazioni-settimanali).
 - **`athlete_checks`**: l'ultimo controllo di ogni atleta su Intervals.icu. Colonne in [modello-dati.md § Controlli su Intervals.icu](modello-dati.md#controlli-su-intervalsicu).
 - **`athlete_absences`, `athlete_limits`**: assenze e limiti. Colonne e regole in [modello-dati.md § Assenze e limiti](modello-dati.md#assenze-e-limiti).
+- **`race_events`**: che cosa c'è sul calendario per ogni gara. Colonne in [modello-dati.md § Gare sul calendario](modello-dati.md#gare-sul-calendario).
+- **`push_keys`** (una riga sola: le chiavi con cui il server firma), **`push_subscriptions`** (un dispositivo per riga: indirizzo, chiavi per cifrare, ultimo invio) e **`push_sent`** (ciò che è già stato detto): vedi [`notify`](#notify-edge-function).
 
 ## Funzioni SQL del feedback
 
@@ -106,7 +109,7 @@ Supabase Auth a singolo utente coach (vedi [sicurezza.md](sicurezza.md) per setu
 
 - `private.is_coach()`: funzione SQL `security definer` con `search_path` vuoto, che confronta `auth.uid()` con l'UUID letterale dell'utente coach (incollato in `0001` al posto del placeholder `INCOLLA-QUI-UUID-UTENTE-COACH`). Vive nello schema `private`, che non è esposto da PostgREST: non esiste un endpoint `/rest/v1/rpc/is_coach` e nessun client può chiamarla direttamente. `EXECUTE` è revocato a `public` e `anon` e concesso solo ad `authenticated` (con `USAGE` sullo schema `private`), perché le policy RLS sono valutate con i privilegi del chiamante. Motivazione in [decisioni/0012-is-coach-schema-privato.md](decisioni/0012-is-coach-schema-privato.md).
 - RLS abilitata su `athletes` e `app_settings`, con 4 policy ciascuna (select/insert/update/delete, tutte `to authenticated using/with check (private.is_coach())`).
-- RLS abilitata anche sulle tabelle delle sedute e su `weekly_reviews`. `training_plans`, `plan_generations`, `workouts`, `workout_sync`, `weekly_reviews`, `athlete_checks`, `send_locks`, `athlete_absences` e `athlete_limits` hanno una policy `for all` con `private.is_coach()`. `workout_events` ha solo select e insert: la cronologia non si modifica né si cancella, se non a cascata con la seduta. Nessuna policy per il ruolo `anon`: con RLS abilitata, Postgres nega di default ogni richiesta priva di policy applicabile.
+- RLS abilitata anche sulle tabelle delle sedute e su `weekly_reviews`. `training_plans`, `plan_generations`, `workouts`, `workout_sync`, `weekly_reviews`, `athlete_checks`, `send_locks`, `athlete_absences`, `athlete_limits` e `race_events` hanno una policy `for all` con `private.is_coach()`; `push_subscriptions` chiede anche che la riga sia dell'utente. `push_keys` e `push_sent` non hanno policy né permessi: le legge solo `notify`, con la service-role key. `workout_events` ha solo select e insert: la cronologia non si modifica né si cancella, se non a cascata con la seduta. Nessuna policy per il ruolo `anon`: con RLS abilitata, Postgres nega di default ogni richiesta priva di policy applicabile.
 - Il JWT del coach autenticato è allegato automaticamente dal client `supabase-js`: nessuna modifica è stata necessaria alle query esistenti per abilitare RLS (vedi [decisioni/0010-autenticazione-coach-rls-reale.md](decisioni/0010-autenticazione-coach-rls-reale.md)).
 
 ## Concorrenza ottimistica: `syncLoadMetrics`
@@ -156,6 +159,7 @@ Scrive le sedute sul calendario Intervals.icu dell'atleta, registra come attivit
 
   Risponde `{ ok, outcome, warning }` oppure `{ ok: false, error }`.
 - **Richiesta `{ action: "absence_apply", athlete_id, absence_id, send_id }`** ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md)): porta l'assenza sul calendario, ne aggiorna l'evento o lo toglie, secondo la riga riletta dal database, con lo stesso blocco delle sedute. Regole in [integrazioni.md](integrazioni.md#intervalsicu-assenze). Salva l'esito in `athlete_absences` e risponde `{ ok: true, outcome }` (`created`, `updated`, `deleted`, `none`) oppure `{ ok: false, error }`. Se non riesce l'assenza vale comunque in PCoach.
+- **Richiesta `{ action: "race_apply", athlete_id, race_id, send_id }`** ([decisioni/0099](decisioni/0099-gare-orologio-vasca.md)): porta una gara sul calendario, ne aggiorna l'evento o lo toglie. Che cosa fare lo ricava dalla scheda salvata e da `race_events` (`raceTasks`), con lo stesso blocco delle sedute. Regole in [integrazioni.md](integrazioni.md#intervalsicu-gare). Risponde `{ ok: true, outcome }` (`created`, `updated`, `deleted`, `none`) oppure `{ ok: false, error }`, con `code: "ask"` se sul calendario c'è già una gara che può essere quella, o se l'atleta l'ha spostata: non si scrive niente e ciò che c'è entra in `races_found`.
 - **Richiesta `{ action: "send_done", athlete_id, send_id }`**: libera il blocco dell'invio appena finito.
 - **Richiesta `{ action: "zones_read", athlete_id }`**: legge `GET /sport-settings` e risponde `{ settings }` con, per ogni sport, solo `id`, `types`, `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, `power_zones`, `hr_zones`, `pace_zones`, `sweet_spot_min` e `sweet_spot_max`. Non scrive nulla.
 - **Richiesta `{ action: "sport_apply", athlete_id, discipline, values, seen }`** ([decisioni/0096](decisioni/0096-quale-valore-vale.md)), con `values` fra `threshold`, `indoor`, `zones`, `bounds` e `sweet_spot`, e `seen` i due valori letti dal coach per ciascuno. Legge la scheda salvata, i modelli di `app_settings.zone_models` e `GET /sport-settings`:
@@ -218,8 +222,29 @@ Per ogni atleta, uno alla volta:
 1. senza chiave Intervals.icu salva `key_status: none`;
 2. legge `/sport-settings` e salva in `athlete_checks` l'esito (`athleteCheck`, `_shared/workouts/athleteChecks.ts`): `invalid` su 401/403, `unreachable` se Intervals.icu non risponde, altrimenti `valid` con soglie, zone e Sweet Spot diversi (`icuDiffs`);
 3. con una chiave valida legge wellness e attività (finestra `syncWindowStart`), unisce il log (`mergeLoadMetrics`, `_shared/workouts/loadMetrics.ts`) e, se qualcosa cambia, aggiorna `athletes.data` **senza cambiare `updated_at`**, con la condizione `updated_at = valore letto`: se il coach ha salvato nel frattempo, la scrittura si salta;
-4. legge dal calendario le assenze da 42 giorni prima, per quelle già cominciate, a 120 dopo, e segna in `athlete_checks.absences_found` quelle che PCoach non ha o ha con altre date; senza una chiave valida svuota l'elenco ([integrazioni.md](integrazioni.md#intervalsicu-assenze)).
+4. legge dal calendario le assenze da 42 giorni prima, per quelle già cominciate, a 120 dopo, e segna in `athlete_checks.absences_found` quelle che PCoach non ha o ha con altre date; senza una chiave valida svuota l'elenco ([integrazioni.md](integrazioni.md#intervalsicu-assenze));
+5. legge le gare fino a un anno avanti e segna in `races_found` quelle che PCoach non ha e quelle che l'atleta ha spostato o tolto; legge se l'invio all'orologio è acceso (`watch`; quando lo è, `watch_ok` torna falso) e le sedute dei prossimi 7 giorni che l'orologio non ha ricevuto (`push_problems`), [integrazioni.md](integrazioni.md#intervalsicu-gare). Una lettura non riuscita lascia ciò che si sapeva; senza una chiave valida si svuotano.
 
 Prima degli atleti toglie il tipo dalle assenze finite da più di 90 giorni.
 
 Risponde con un riepilogo (atleti, controllati, chiavi non valide, non raggiungibili, carichi aggiornati o saltati), che resta in `net._http_response`. Un errore su un atleta non ferma gli altri. Anche `intervals-sync` (`zones_read`) salva lo stesso esito in `athlete_checks`, con RLS del coach, quando la scheda controlla zone e soglie.
+
+## `notify` (Edge Function)
+
+Notifiche sui dispositivi del coach ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)). Due chiamanti:
+- **`pg_cron`**, job `notify-30min` (`0,30 * * * *`, `migrations/0029_notifiche_e_gare.sql`), con un bearer che deve essere **esattamente** la service-role key;
+- **il coach**, con il JWT di sessione e solo se legge `app_settings`: `{ action: "key" }` dà la chiave pubblica per accenderle, `{ action: "test", endpoint }` manda una prova a un dispositivo suo.
+
+A ogni giro:
+1. senza dispositivi in `push_subscriptions` non fa nulla e non segna nulla come detto;
+2. legge le sedute di oggi e domani, quelle che oggi o domani sono ancora sul calendario, i feedback dell'ultima settimana conclusa, i piani attivi, lo stato delle chiavi e `push_sent`. Se una lettura non riesce non manda niente;
+3. `buildNotices` (`_shared/push/notices.ts`) decide che cosa dire. Giorno e ora sono quelli del fuso del feedback;
+4. scrive in `push_sent` prima di mandare, così due giri insieme non mandano due volte; se non arriva a nessun dispositivo toglie ciò che ha scritto e si riprova al giro dopo;
+5. manda con `sendPush` (`_shared/push/webpush.ts`). Un dispositivo che non c'è più (404 o 410) si cancella.
+
+| Notifica | Quando |
+|---|---|
+| «Giulia: seduta di domani non partita», o «calendario di domani da aggiornare» | dalle 7 alle 21, per una seduta di oggi o domani ferma da almeno un'ora. Una per atleta e giorno. Non per chi non ha una chiave valida |
+| Riepilogo: feedback da leggere, feedback non riusciti, piani che finiscono entro 7 giorni, chiavi non valide | una al giorno, alle 7 o alle 7:30, se c'è qualcosa di nuovo. Il giorno del feedback aspetta che siano pronti, fino a 3 ore dopo la loro ora, mai oltre le 20 |
+
+Ciò che è stato detto si dimentica dopo 60 giorni; una chiave, quando torna valida.

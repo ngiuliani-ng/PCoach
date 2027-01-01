@@ -15,6 +15,7 @@ import type { LoadProgression } from "@shared/feedback/params.ts";
 import { weeklyNotes } from "./planChecks";
 import { applyEdits, type ProposalEdits } from "./proposalEdit";
 import type { LoadRules } from "./loadRules";
+import { poolIssue, type PoolLength } from "@shared/workouts/pool.ts";
 import { zoneIssue, type ZoneDiscipline } from "./athlete";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { alignToDay, availabilityIssues, isDayKey } from "./availability";
@@ -74,6 +75,8 @@ export interface ParseOptions {
   progression?: LoadProgression;
   /** Zone del sistema dell'atleta per disciplina (D-UX-3): oltre, la seduta arriva "da verificare". */
   zoneLimits?: Record<ZoneDiscipline, number>;
+  /** Vasca dell'atleta: uno step che non finisce a bordo arriva "da verificare" (ADR 0099). */
+  pool?: PoolLength | null;
   /** Scale di passo dell'atleta: durata degli step a distanza come Intervals.icu (ADR 0030). */
   pace?: PaceContext | null;
   /** Porta le sedute ai minuti decisi dal coach (ADR 0077), prima di ogni altro controllo. */
@@ -167,6 +170,16 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
       }
     }
     if (overZone) warnings.push(`${overZone === 1 ? "Una seduta usa" : `${overZone} sedute usano`} zone oltre il sistema impostato per l'atleta: ${overZone === 1 ? "è segnata" : "sono segnate"} da verificare.`);
+  }
+
+  if (opts.pool) {
+    let short = 0;
+    for (const w of workouts) {
+      if (w.needs_review) continue;
+      w.needs_review = poolIssue(w, opts.pool);
+      if (w.needs_review) short++;
+    }
+    if (short) warnings.push(`${short === 1 ? "Una seduta di nuoto ha" : `${short} sedute di nuoto hanno`} distanze che non vanno nella vasca dell'atleta: ${short === 1 ? "è segnata" : "sono segnate"} da verificare.`);
   }
 
   // Struttura incompleta (step senza durata o zona, seduta senza step): da verificare, non scartata.

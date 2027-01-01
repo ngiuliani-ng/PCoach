@@ -12,6 +12,7 @@
 // - manual_activity: crea (o rimuove) l'attivita' di una seduta segnata come svolta a mano, cosi'
 //   il carico la conta (ADR 0054).
 // - send_done: libera il blocco dell'invio appena finito (ADR 0090). apply lo prende e lo rinnova a ogni seduta.
+// - absence_apply, race_apply: portano un'assenza (ADR 0097) o una gara (ADR 0099) sul calendario, o la tolgono.
 // - activity_rpe: aggiunge l'RPE all'attivita' di una seduta riconosciuta, se non ce l'ha gia' (ADR 0086).
 // Il database e' letto e scritto con il JWT del coach (RLS attiva). La chiave Intervals.icu e'
 // letta dalla scheda dell'atleta e non compare mai nei log ne' nelle risposte.
@@ -21,6 +22,7 @@
 // l'id dell'evento e opera per id. external_id resta valorizzato per la riconciliazione.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { absenceHash, type AbsenceRow, absenceToSend, attemptHash, removeAbsence, sendAbsence } from "../_shared/workouts/absenceEvent.ts";
+import { type FoundRace, type Race, raceHash, raceId, type RaceRow, raceTasks, removeRace, sendRace, triedHash } from "../_shared/workouts/raceEvent.ts";
 import { addDaysISO, isISODate, todayISO } from "../_shared/workouts/calendar.ts";
 import { buildIntervalsEvent, externalIdFor, intervalsPayloadHash, remoteEventHash, workoutDocIssue } from "../_shared/workouts/intervals.ts";
 import { type IcuCall, icuRequest } from "../_shared/workouts/icuClient.ts";
@@ -533,6 +535,62 @@ async function absenceApply(db: SupabaseClient, athleteId: string, absenceId: st
   return jsonResponse({ ok: true, outcome: row.remote_event_id == null ? "created" : "updated" });
 }
 
+/**
+ * Porta una gara sul calendario, la aggiorna o la toglie (ADR 0099). Vale la scheda salvata, non cio' che la pagina crede.
+ * Se l'atleta ne ha gia' scritta una che puo' essere la stessa, o l'ha spostata, non si scrive niente: decide il coach.
+ */
+async function raceApply(db: SupabaseClient, athleteId: string, id: string, timezone: string) {
+  const today = todayISO(timezone);
+  const [{ data: athlete, error: e1 }, { data: list, error: e2 }, { data: check }] = await Promise.all([
+    db.from("athletes").select("data").eq("id", athleteId).maybeSingle(), db.from("race_events").select("*").eq("athlete_id", athleteId),
+    db.from("athlete_checks").select("races_found, races_ignored").eq("athlete_id", athleteId).maybeSingle()
+  ]);
+  if (e1 || e2 || !athlete) return jsonResponse({ error: "Lettura delle gare non riuscita." }, 500);
+  const races = (athlete as { data?: { goals?: { target_events?: Race[] } } }).data?.goals?.target_events ?? [];
+  const rows = (list ?? []) as RaceRow[];
+  const task = raceTasks(races, rows, today).find((t) => t.id === id);
+  if (!task) return jsonResponse({ ok: true, outcome: "none" });
+  const apiKey = await athleteKey(db, athleteId);
+  if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu." }, 400);
+  const row = rows.find((r) => r.race_id === id) ?? null;
+  const save = (patch: Partial<RaceRow>) => db.from("race_events").update(patch).eq("athlete_id", athleteId).eq("race_id", id);
+
+  if (task.op === "delete") {
+    const gone = await removeRace(icuFor(apiKey), row!);
+    if (!gone.ok) {
+      await save({ last_error: gone.error });
+      return jsonResponse({ ok: false, error: gone.error });
+    }
+    await db.from("race_events").delete().eq("athlete_id", athleteId).eq("race_id", id);
+    return jsonResponse({ ok: true, outcome: "deleted" });
+  }
+  const race = races.find((r) => raceId(r) === id)!;
+  const fresh = row?.remote_event_id == null;
+  /** Anche di una gara mai tentata: la riga nasce qui. Cio' che non si dice resta com'era. */
+  const write = async (patch: Partial<RaceRow>) => !(await db.from("race_events").upsert({ athlete_id: athleteId, race_id: id, name: row?.name ?? task.name, race_date: row?.race_date ?? race.date, ...patch }, { onConflict: "athlete_id,race_id" })).error;
+  const { races_ignored: ignored = [], races_found = [] } = (check ?? {}) as { races_found?: FoundRace[]; races_ignored?: number[] };
+  let tried = false;
+  const sent = await sendRace(icuFor(apiKey), race, row, races, rows, today, {
+    ignored, seenDay: races_found.find((f) => f.id === race.intervals_event_id)?.date ?? null,
+    // Solo adesso l'esito puo' restare sconosciuto: se ci si interrompe, al prossimo tentativo si cerca in tutti i giorni provati.
+    beforeCreate: async () => (tried = await write({ name: task.name, race_date: race.date!, remote_event_id: null, remote_hash: triedHash(row, race.date!), sync_state: "error", last_error: "Non si sa se è arrivata: riprova.", adopted: false }))
+  });
+  if (!sent.ok) {
+    if (sent.ask) {
+      // Non e' partito niente: cio' che c'e' sul calendario si vede nella Scheda, e li' si decide.
+      if (row?.last_error) await write({ last_error: null });
+      await db.from("athlete_checks").update({ races_found: [...races_found.filter((f) => f.id !== sent.ask!.id), sent.ask] }).eq("athlete_id", athleteId);
+      return jsonResponse({ ok: false, code: "ask", error: sent.error });
+    }
+    const known = { remote_event_id: null, remote_hash: null, sync_state: null, adopted: false };
+    await write({ last_error: sent.error, ...(sent.missing || (tried && !sent.uncertain) ? known : !fresh ? { sync_state: "error" as const } : {}) });
+    return jsonResponse({ ok: false, error: sent.error });
+  }
+  const adopted = fresh ? sent.id === race.intervals_event_id : row!.adopted;
+  await write({ name: task.name, race_date: sent.date, remote_event_id: sent.id, remote_hash: raceHash(race, adopted), sync_state: "synced", last_error: null, adopted });
+  return jsonResponse({ ok: true, outcome: task.op === "create" ? "created" : "updated" });
+}
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const sendIdOf = (body: Record<string, unknown>) => (typeof body.send_id === "string" && UUID.test(body.send_id) ? body.send_id : null);
 
@@ -583,6 +641,13 @@ Deno.serve(async (req: Request) => {
       const { data: settings } = await db.from("app_settings").select("weekly_feedback_timezone").eq("id", 1).maybeSingle();
       const timezone = (settings as { weekly_feedback_timezone?: string } | null)?.weekly_feedback_timezone || "Europe/Rome";
       return await locked(db, athleteId, sendIdOf(body), () => absenceApply(db, athleteId, absenceId, timezone));
+    }
+    if (body.action === "race_apply") {
+      if (typeof body.race_id !== "string" || !body.race_id || body.race_id.length > 80) return jsonResponse({ error: "Gara mancante." }, 400);
+      const id = body.race_id;
+      const { data: settings } = await db.from("app_settings").select("weekly_feedback_timezone").eq("id", 1).maybeSingle();
+      const timezone = (settings as { weekly_feedback_timezone?: string } | null)?.weekly_feedback_timezone || "Europe/Rome";
+      return await locked(db, athleteId, sendIdOf(body), () => raceApply(db, athleteId, id, timezone));
     }
     if (body.action === "send_done") {
       const sendId = sendIdOf(body);

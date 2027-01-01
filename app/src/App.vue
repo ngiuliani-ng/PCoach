@@ -9,6 +9,7 @@ import { useAuthStore } from "./stores/auth";
 import { useTodoStore } from "./stores/todo";
 import { useMobileSidebar } from "./composables/useMobileSidebar";
 import { nextUi } from "./composables/useNextUi";
+import { readPush } from "./composables/usePush";
 import AppShell from "./components/shell/AppShell.vue";
 import AthleteSidebar from "./components/domain/AthleteSidebar.vue";
 import LoginView from "./components/domain/LoginView.vue";
@@ -51,6 +52,7 @@ watch(
       athletes.init();
       settings.load();
       void todo.refresh();
+      void readPush();
     } else athletes.stopPolling();
   },
   { immediate: true }

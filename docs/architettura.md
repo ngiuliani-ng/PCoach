@@ -31,7 +31,7 @@ Applicazione mono-coach, pensata per uso personale con un link non condiviso pub
 - **Backend**: Supabase (Postgres + REST autogenerata tramite `@supabase/supabase-js`), più Edge Functions (Deno) per operazioni che richiedono un segreto lato server — vedi [backend.md](backend.md).
 - **Integrazioni esterne**: Intervals.icu, Anthropic Claude — vedi [integrazioni.md](integrazioni.md).
 - **Hosting**: GitHub Pages, build statica via GitHub Actions — vedi [sviluppo-deploy.md](sviluppo-deploy.md).
-- **PWA**: l'app è installabile come Progressive Web App (manifest + icone, nessun Service Worker attivo). Configurata tramite `vite-plugin-pwa` con `selfDestroying: true` — vedi [sviluppo-deploy.md](sviluppo-deploy.md).
+- **PWA**: l'app è installabile come Progressive Web App (manifest + icone), senza uso offline; il solo Service Worker, `public/push-sw.js`, riceve le notifiche ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)) — vedi [sviluppo-deploy.md](sviluppo-deploy.md).
 
 ## Struttura delle cartelle
 
@@ -46,14 +46,15 @@ app/
     constants.ts Opzioni condivise tra componenti (discipline, obiettivi, ...), prompt predefiniti e helper di presentazione (formatDate, formatSigned, icone ed etichette delle discipline)
     domain/      Funzioni pure delle sedute (e test dei moduli condivisi del feedback): calendario e vincoli di disponibilità, settimane e ciclo di carico, minuti di ogni settimana e riallineamento delle sedute, storico di allenamento, avvisi sul piano, invio di un periodo a Intervals.icu, lettura della proposta di Claude e differenze di una rigenerazione, stati derivati
     stores/      Pinia: athletes.ts (schede atleti, CRUD, polling), workouts.ts (sedute, piani e stato di sincronizzazione dell'atleta aperto), reviews.ts (valutazioni settimanali dell'atleta aperto), todo.ts (cosa c'è da fare per tutti gli atleti), absences.ts (assenze e limiti di tutti gli atleti), settings.ts (impostazioni globali del coach), auth.ts (sessione del coach)
-    services/    Accesso a sistemi esterni: supabase.ts, intervals.ts (lettura del carico), intervalsSync.ts (Edge Function intervals-sync), feedback.ts (azioni del coach sulla Edge Function weekly-feedback), claude.ts, planPrompt.ts
+    services/    Accesso a sistemi esterni: supabase.ts, intervals.ts (lettura del carico), intervalsSync.ts (Edge Function intervals-sync), feedback.ts (azioni del coach sulla Edge Function weekly-feedback), claude.ts, planPrompt.ts, notify.ts (Edge Function notify)
     help/        fieldHelp.ts: testi d'aiuto dei campi, con cosa va a Claude; guide.ts: la guida di ogni gruppo di dati e «Come si fa un piano» (verificati da fieldHelp.test.ts)
     version.ts   Versione, commit e data della build (iniettati da vite.config.ts, ADR 0036)
     schema/      athlete_profile.schema.json (sorgente di verità, vedi modello-dati.md), types.generated.ts (generato, non modificare a mano)
     styles/      tokens.css (variabili di design), base.css (stili globali), next.css (nuova interfaccia, solo con la classe `next-ui`)
   public/
-    favicon.png             Favicon del browser (PNG circolare 32×32)
-    icons/                  Icone PNG per la PWA (circolari 192×192 e 512×512)
+    favicon.svg, .ico       Icona della scheda del browser
+    icons/2/                Icone dell'app installata e delle notifiche (sviluppo-deploy.md)
+    push-sw.js              Service Worker delle notifiche, e di nient'altro
   e2e/                      Test end-to-end Playwright con backend finto in memoria
   index.html, main.ts, App.vue  Bootstrap applicazione
   src/router.ts             Rotte e guardie di navigazione (modifiche non salvate)
@@ -61,8 +62,11 @@ supabase/
   functions/claude-proxy/     Edge Function: proxy verso l'API Claude
   functions/intervals-sync/   Edge Function: anteprima e invio delle sedute al calendario Intervals.icu, lettura e allineamento delle zone
   functions/weekly-feedback/  Edge Function del feedback settimanale: schedulata e azioni del coach
+  functions/athlete-checks/   Edge Function: controllo degli atleti su Intervals.icu, ogni 30 minuti
+  functions/notify/           Edge Function: notifiche sui dispositivi del coach, ogni 30 minuti
   functions/_shared/version.ts  Versione delle Edge Function, la stessa dell'app (ADR 0036)
   functions/_shared/workouts/ Moduli puri condivisi con l'app (alias @shared): calendario, settimana di un piano, struttura della seduta, conversione per Intervals.icu, soglie e zone con le loro differenze da Intervals.icu, classificazione della sincronizzazione
+  functions/_shared/push/     Moduli puri delle notifiche: che cosa dire e quando (notices.ts), cifratura e firma (webpush.ts)
   functions/_shared/feedback/ Moduli puri del feedback: parametri, periodo, normalizzazione, abbinamento, contratto, output di Claude, pipeline a stati
   functions/_shared/claude/   Modelli Claude ammessi e parametri comuni delle chiamate (app, claude-proxy, weekly-feedback)
   migrations/0001_enable_rls.sql  is_coach() + policy RLS su athletes/app_settings
@@ -93,6 +97,7 @@ supabase/
   migrations/0026_rigenera_non_riuscito.sql  restore_weekly_review: il feedback di prima torna se «Rigenera» non riesce
   migrations/0027_un_invio_alla_volta.sql  send_locks e take_send_lock: un invio alla volta per atleta; attività corretta nella cronologia
   migrations/0028_assenze_e_limiti.sql  athlete_absences, athlete_limits e save_absence: assenze e limiti salvati insieme alle loro sedute
+  migrations/0029_notifiche_e_gare.sql  chiavi, dispositivi e cose già dette delle notifiche, race_events, orologio e gare trovate in athlete_checks
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```
 
@@ -164,6 +169,8 @@ App.vue
      │    │    ├─ domain/ProfileRows.vue (ciò che si legge), ProfileThresholdPart.vue, ProfileRacePart.vue,
      │    │    │    ProfileDaysPart.vue, ProfileMorePart.vue (ciò che si cambia; campi in ui/FormField.vue), PartGuide.vue
      │    │    └─ domain/NewAthletePage.vue  (/atleta/nuovo, in quattro passi)
+     │    ├─ sopra la pagina, da `?dialogo=`: domain/AbsenceFlow.vue (assenze, limiti, rientro) e domain/RaceFlow.vue
+     │    │    (gare sul calendario: domain/RaceDialog.vue; quelle scritte dall'atleta sono in domain/ProfileFoundRaces.vue)
      │    └─ Anomalie: domain/AnomaliesTab.vue  (elenco da useAthleteAnomalies; differenze con Intervals.icu da useIcuAlignment,
      │         le stesse della Scheda: domain/WhichValue.vue)
      ├─ shell/HomePage.vue        (/: domain/TodoPage.vue, da stores/todo.ts e domain/todo.ts; con la nuova interfaccia

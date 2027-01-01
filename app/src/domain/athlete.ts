@@ -4,6 +4,7 @@ import type { WorkoutContent } from "@shared/workouts/structure.ts";
 import { flattenSteps, peakZone } from "@shared/workouts/structure.ts";
 import { currentThresholds } from "@shared/workouts/thresholds.ts";
 import { zoneCountsOf, type ZoneDiscipline } from "@shared/workouts/zones.ts";
+import { giveRaceIds } from "@shared/workouts/raceEvent.ts";
 
 /** true se c'e' un FTP: la bici si pianifica in potenza, altrimenti in frequenza cardiaca (decisione del coach, ADR 0017). */
 export const hasFtp = (profile: AthleteTrainingProfile | null | undefined): boolean => currentThresholds(profile?.physiological_thresholds).cyclingFtp !== null;
@@ -74,8 +75,9 @@ export function yearsOfPractice(d: { practicing_since?: number; years_practice?:
   return since === null ? undefined : Math.max(0, Number(today.slice(0, 4)) - since);
 }
 
-/** Gare e rilevazioni in ordine di data: all'apertura della scheda e al salvataggio, non mentre si scrive. */
+/** Gare, con il loro identificativo, e rilevazioni in ordine di data: all'apertura della scheda e al salvataggio, non mentre si scrive. */
 export function sortDatedLists(profile: AthleteTrainingProfile): void {
+  giveRaceIds(profile.goals?.target_events);
   sortTargetEvents(profile);
   sortThresholdLogs(profile);
 }
