@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.42.0] — 2027-01-01
+
+Un valore diverso da Intervals.icu ferma solo le sedute che lo usano, il coach sceglie quale vale, e l'FTP sui rulli è una percentuale di quello di strada.
+
 ### Aggiunto
 - «Quale vale?»: se un valore è diverso fra PCoach e Intervals.icu, tutti quelli dello sport insieme e un pulsante solo, nella Scheda e nelle Anomalie — andavano sistemati uno alla volta, e in un verso solo — docs: design-ui, integrazioni, decisioni/0096.
 - FTP sui rulli come percentuale in meno di quello di strada, per tutti nelle Impostazioni e per un atleta nella Scheda — sui rulli molti reggono meno watt — docs: modello-dati, backend, decisioni/0096.
