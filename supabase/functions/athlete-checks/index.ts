@@ -9,7 +9,7 @@ import { todayISO } from "../_shared/workouts/calendar.ts";
 import { athleteCheck, pickZones } from "../_shared/workouts/athleteChecks.ts";
 import { mergeLoadMetrics, syncWindowStart, type IcuWellness, type LoadMetricsEntry } from "../_shared/workouts/loadMetrics.ts";
 import type { ProfileLike } from "../_shared/workouts/thresholds.ts";
-import { resolveZoneModels, type SweetSpot } from "../_shared/workouts/zoneModels.ts";
+import { resolveZoneModels, type ZoneModels } from "../_shared/workouts/zoneModels.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
 
 const CORS_HEADERS = {
@@ -51,15 +51,15 @@ interface Summary {
   loadSkipped: number;
 }
 
-async function checkAthlete(db: SupabaseClient, row: { id: string; data: Profile; updated_at: string }, today: string, summary: Summary, sweetSpot: SweetSpot) {
+async function checkAthlete(db: SupabaseClient, row: { id: string; data: Profile; updated_at: string }, today: string, summary: Summary, models: ZoneModels) {
   const profile = row.data;
   const apiKey = profile?.integrations?.intervals_icu_api_key?.trim();
   if (!apiKey) {
-    await db.from("athlete_checks").upsert(athleteCheck(row.id, profile, false, null, null, new Date()));
+    await db.from("athlete_checks").upsert(athleteCheck(row.id, profile, false, null, null, new Date(), models));
     return;
   }
   const settings = await icuGet(apiKey, "/sport-settings");
-  const check = athleteCheck(row.id, profile, true, settings.ok ? pickZones(settings.data) : null, settings.ok ? null : settings.status, new Date(), sweetSpot);
+  const check = athleteCheck(row.id, profile, true, settings.ok ? pickZones(settings.data) : null, settings.ok ? null : settings.status, new Date(), models);
   await db.from("athlete_checks").upsert(check);
   summary.checked++;
   if (check.key_status === "invalid") {
@@ -101,7 +101,7 @@ Deno.serve(async (req: Request) => {
   const db = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
   try {
     const { data: cfg } = await db.from("app_settings").select("weekly_feedback_timezone, zone_models").eq("id", 1).maybeSingle();
-    const sweetSpot = resolveZoneModels((cfg as { zone_models?: unknown } | null)?.zone_models).sweet_spot;
+    const models = resolveZoneModels((cfg as { zone_models?: unknown } | null)?.zone_models);
     const tz = (cfg as { weekly_feedback_timezone?: string } | null)?.weekly_feedback_timezone || "Europe/Rome";
     let today: string;
     try {
@@ -115,7 +115,7 @@ Deno.serve(async (req: Request) => {
     // Un atleta alla volta: pochi atleti, e Intervals.icu non riceve raffiche dalla stessa origine.
     for (const row of (rows ?? []) as { id: string; data: Profile; updated_at: string }[]) {
       try {
-        await checkAthlete(db, row, today, summary, sweetSpot);
+        await checkAthlete(db, row, today, summary, models);
       } catch (err) {
         console.error("athlete-checks", row.id, err instanceof Error ? err.message : "errore");
       }

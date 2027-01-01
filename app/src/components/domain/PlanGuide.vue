@@ -8,7 +8,7 @@ const STEPS = [
   ["Decidi i minuti", "Una settimana di carico piena, con il lungo: le altre le calcola PCoach.", "Una cella che cambi resta fissa. Dopo una pausa o un infortunio c'è il rientro prudente."],
   ["Scrivi che cosa è cambiato", "Stanchezza, viaggi, meno tempo: Claude non lo sa dai dati.", "Scegli anche le sedute da mantenere. Quelle già svolte restano sempre. Niente motivi di salute."],
   ["Leggi la proposta", "Finché non la applichi, il piano resta quello di prima.", "Gli avvisi sono da leggere, non da ubbidire: decidi tu. Ogni seduta si apre e si ritocca."],
-  ["Applica e invia", "Le sedute arrivano sul calendario dell'atleta.", "Se zone o soglie sono diverse su Intervals.icu non parte nulla: si sistemano nella Scheda."],
+  ["Applica e invia", "Le sedute arrivano sul calendario dell'atleta.", "Se una soglia o una zona è diversa su Intervals.icu, le sedute che la usano non partono: il riepilogo propone di aggiornarla."],
   ["Ogni lunedì, leggi il feedback", "Correggi il messaggio, approvalo e mandalo tu.", "Se serve alleggerire, riduci la settimana prima di approvare: la frase per l'atleta entra nel messaggio."]
 ];
 </script>

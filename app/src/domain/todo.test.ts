@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildTodo, type TodoInput } from "./todo";
 
+/** Una seduta che usa il passo di soglia. */
+const PACE: Pick<TodoInput["workouts"][number], "discipline" | "primary_target" | "structure"> = { discipline: "running", primary_target: "pace", structure: { version: 2, steps: [{ kind: "step", role: "work", duration: { type: "time", seconds: 600 }, target: { zone: 4 } }] } };
 const base = (over: Partial<TodoInput> = {}): TodoInput => ({
   athletes: [
     { id: "A", name: "Giulia Ferri", profile: { identity: { email: "" }, disciplines: [{ sport: "running" }], physiological_thresholds: { running: { thresholds_log: [{ date: "2026-09-01", threshold_pace_per_km: "4:46" }] } } } as never },
@@ -45,7 +47,8 @@ describe("pagina «Da fare» (D-01)", () => {
       { athlete_id: "A", checked_at: "2026-10-10T08:20:00Z", key_status: "valid", zone_problems: ["Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu"], threshold_problems: [] },
       { athlete_id: "B", checked_at: "2026-10-10T08:20:00Z", key_status: "invalid", zone_problems: [], threshold_problems: [] }
     ];
-    const todo = buildTodo(base({ checks }));
+    const run = { id: "w1", athlete_id: "A", planned_date: "2026-10-12", title: "Soglia", status: "approved", needs_review: null, ...PACE };
+    const todo = buildTodo(base({ checks, workouts: [run] }));
     // La chiave non valida (errore) viene prima delle zone (da sistemare), anche se B segue A nell'alfabeto.
     expect(todo.map((a) => [a.id, a.items.map((i) => [i.key, i.tone])])).toEqual([
       ["B", [["icu-key", "err"]]],
@@ -54,7 +57,10 @@ describe("pagina «Da fare» (D-01)", () => {
     expect(todo[1].items[0].detail).toBe("Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu");
     expect(todo[1].items[0].links[0].to).toEqual({ name: "athlete", params: { id: "A", tab: "anomalie" }, query: undefined });
     // Intervals.icu non raggiungibile: nessuna anomalia aggiunta.
-    expect(buildTodo(base({ checks: [{ ...checks[0], key_status: "unreachable" }] }))).toEqual([]);
+    expect(buildTodo(base({ checks: [{ ...checks[0], key_status: "unreachable" }], workouts: [run] }))).toEqual([]);
+    // Nessuna seduta da oggi usa quel valore: niente da sistemare adesso (ADR 0096).
+    expect(buildTodo(base({ checks: [checks[0]], workouts: [{ ...run, planned_date: "2026-10-09" }] }))).toEqual([]);
+    expect(buildTodo(base({ checks: [checks[0]], workouts: [{ ...run, primary_target: "hr" }] }))).toEqual([]);
   });
 
   it("soglia mancante per uno sport praticato; l'email dell'atleta non conta", () => {
@@ -74,8 +80,17 @@ describe("voci corrette con la nuova interfaccia (ADR 0091)", () => {
   it("il solo Sweet Spot diverso ha il suo titolo; la CSS mancante apre il nuoto", () => {
     const check = (zone_problems: string[]) => [{ athlete_id: "A", checked_at: "2026-10-10T08:20:00Z", key_status: "valid", zone_problems, threshold_problems: [] }];
     const ss = "Bici, SS: 84-97% in PCoach, 88-94% su Intervals.icu";
-    expect(buildTodo(base({ checks: check([ss]) }))[0].items[0].title).toBe("Sweet Spot diverso da Intervals.icu");
-    expect(buildTodo(base({ checks: check([ss, "Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu"]) }))[0].items[0].title).toBe("Zone diverse da Intervals.icu");
+    const withFtp = base();
+    Object.assign((withFtp.athletes[0].profile as { physiological_thresholds: object }).physiological_thresholds, { cycling: { thresholds_log: [{ date: "2026-09-01", ftp_watts: 250 }] } });
+    const ahead = [
+      { id: "run", athlete_id: "A", planned_date: "2026-10-12", title: "Soglia", status: "approved", needs_review: null, ...PACE },
+      { id: "ss", athlete_id: "A", planned_date: "2026-10-13", title: "SS", status: "approved", needs_review: null, discipline: "cycling", primary_target: "power",
+        structure: { version: 2, steps: [{ kind: "step", role: "work", duration: { type: "time", seconds: 600 }, target: { zone: 3, zone_to: 4, sweet_spot: true } }] } }
+    ] as TodoInput["workouts"];
+    const to = { athletes: withFtp.athletes, workouts: ahead };
+    expect(buildTodo(base({ ...to, checks: check([ss]) }))[0].items[0].title).toBe("Sweet Spot diverso da Intervals.icu");
+    expect(buildTodo(base({ ...to, checks: check(["Bici, Sweet Spot: 84-97% in PCoach, 88-94% su Intervals.icu"]) }))[0].items[0].title).toBe("Sweet Spot diverso da Intervals.icu");
+    expect(buildTodo(base({ ...to, checks: check([ss, "Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu"]) }))[0].items[0].title).toBe("Zone diverse da Intervals.icu");
     const swim = base();
     Object.assign(swim.athletes[0].profile as object, { disciplines: [{ sport: "swimming" }], physiological_thresholds: {} });
     expect(buildTodo(swim)[0].items[0].links[0].to).toMatchObject({ query: { sezione: "sec-soglie", disciplina: "swimming" } });

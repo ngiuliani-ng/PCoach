@@ -30,6 +30,12 @@ function withPending(next: Unmarked): Unmarked {
   return { athleteId: next.athleteId, changes, before: old.before };
 }
 
+/**
+ * Cio' che il salvataggio porta anche su Intervals.icu (useIcuAlignment.ts, ADR 0096): si decide prima di salvare, si scrive
+ * dopo. Restituisce il testo da aggiungere al messaggio.
+ */
+export const alongside: { plan: (() => (() => Promise<string>) | null) | null } = { plan: null };
+
 const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
 
 export function useZoneChange() {
@@ -104,10 +110,12 @@ export function useZoneChange() {
       const ok = await confirmDialog(`Stai cambiando il sistema di zone. ${warning}`, { confirmLabel: "Salva e segna le sedute", cancelLabel: "Non salvare", tone: "primary" });
       if (!ok) return { ok: false, message: "", cancelled: true };
     }
+    const write = alongside.plan?.() ?? null;
     const { ok, message, saved: wrote } = await athletes.saveCurrent();
     // Le conseguenze si guardano su cio' che e' stato scritto davvero, non su cio' che si e' cambiato nel frattempo.
     const marks = ok && wrote?.before ? await mark({ athleteId: wrote.id, changes: zoneChanges(wrote.before, wrote.after), before: wrote.before.constraints }) : null;
-    return marks ?? { ok, message };
+    const out = marks ?? { ok, message };
+    return ok && write ? { ...out, message: `${out.message} ${await write()}` } : out;
   }
 
   return { warningFor, saveProfile, retryMarks, unmarked };

@@ -2,11 +2,13 @@
 // Tab «Anomalie» della scheda (ADR 0031, 0033, 0034): un solo elenco, prima cio' che e' gia' fallito e
 // poi cio' che va sistemato. Ogni voce dice cosa ferma e porta l'azione per sistemarla. L'elenco lo
 // calcola useAthleteAnomalies, che da' anche il numero nell'etichetta della tab.
-import { ANOMALY_STOPS, type Anomaly, type AnomalyGap } from "../../composables/useAthleteAnomalies";
+import type { Anomaly, AnomalyGap } from "../../composables/useAthleteAnomalies";
+import type { IcuAlignment } from "../../composables/useIcuAlignment";
 import { nextUi } from "../../composables/useNextUi";
 import { CircleAlert, TriangleAlert } from "lucide-vue-next";
+import WhichValue from "./WhichValue.vue";
 
-defineProps<{ anomalies: Anomaly[]; checking: boolean; busy: boolean; /** Controlli che non si sono potuti fare. */ gaps: AnomalyGap[] }>();
+defineProps<{ anomalies: Anomaly[]; alignment: IcuAlignment; checking: boolean; busy: boolean; /** Controlli che non si sono potuti fare. */ gaps: AnomalyGap[] }>();
 </script>
 
 <template>
@@ -25,8 +27,9 @@ defineProps<{ anomalies: Anomaly[]; checking: boolean; busy: boolean; /** Contro
         <component :is="a.tone === 'err' ? CircleAlert : TriangleAlert" :size="16" class="anomaly-icon" aria-hidden="true" />
         <div class="anomaly-main">
           <p class="anomaly-title">{{ a.title }}</p>
-          <p class="anomaly-stops">Ferma: {{ ANOMALY_STOPS[a.group] }}</p>
-          <p class="anomaly-detail">{{ a.detail }}</p>
+          <p class="anomaly-stops">{{ a.stops ? `Ferma: ${a.stops}` : "Non ferma niente: nessuna seduta da oggi in poi lo usa" }}</p>
+          <p v-if="a.detail" class="anomaly-detail">{{ a.detail }}</p>
+          <WhichValue v-if="a.compare" :c="a.compare" :busy="busy" @resolve="(...x) => alignment.resolve(...x)" @accept="alignment.accept(a.compare)" />
           <ul v-if="a.items?.length" class="anomaly-items">
             <li v-for="i in a.items" :key="i.id">
               <button type="button" class="link-btn" @click="i.open">{{ i.text }}</button>

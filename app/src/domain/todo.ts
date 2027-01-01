@@ -5,14 +5,16 @@
 import type { RouteLocationRaw } from "vue-router";
 import { addDaysISO, weekdayName, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { StoredWeekMeta } from "@shared/workouts/planWeek.ts";
-import { missingThresholds } from "@shared/workouts/thresholds.ts";
+import { disciplineOfProblem, MISSING_THRESHOLD, missingThresholdSports, usesZones } from "@shared/workouts/icuDiff.ts";
+import { usesSweetSpot, type WorkoutContent } from "@shared/workouts/structure.ts";
+import { currentThresholds, type ProfileLike } from "@shared/workouts/thresholds.ts";
 import { formatDate } from "../constants";
 import { raceEvents } from "./planWeeks";
 import { claudeErrorText } from "./claudeErrors";
 import { raceChanges, raceChangesFrom } from "./raceChanges";
 import { unsentOf, type Linked, type Rows, type SendableWorkout } from "./sendPlan";
 
-export interface TodoWorkout {
+export interface TodoWorkout extends Partial<Pick<WorkoutContent, "discipline" | "primary_target" | "structure">> {
   id: string;
   athlete_id: string;
   planned_date: string;
@@ -78,7 +80,7 @@ export interface AthleteTodo {
 }
 
 export interface TodoInput {
-  athletes: { id: string; name: string; profile: Parameters<typeof missingThresholds>[0] & { goals?: { target_events?: Parameters<typeof raceEvents>[0] } | null; integrations?: { intervals_icu_api_key?: string | null } | null } }[];
+  athletes: { id: string; name: string; profile: ProfileLike & { goals?: { target_events?: Parameters<typeof raceEvents>[0] } | null; integrations?: { intervals_icu_api_key?: string | null } | null } }[];
   workouts: TodoWorkout[];
   /** Id delle sedute con l'ultimo invio a Intervals.icu non riuscito. */
   syncErrors: Set<string>;
@@ -100,8 +102,18 @@ export const TODO_PLAN_DAYS = 7;
 /** Le sedute non inviate contano se cadono entro questi giorni (ADR 0082). */
 export const TODO_SEND_DAYS = 14;
 
-/** Il controllo salva la SS insieme alle zone («Bici, SS: …»), ma ferma solo le sedute che la usano (ADR 0063). */
-export const isSweetSpotProblem = (problem: string) => /, SS:/.test(problem);
+/** Il controllo salva lo Sweet Spot insieme alle zone; «SS» e' di un controllo di prima della 1.42.0. */
+export const isSweetSpotProblem = (problem: string) => /, (SS|Sweet Spot):/.test(problem);
+
+/** Il numero di zone e' diverso, non i loro limiti. */
+export const isZoneCountProblem = (problem: string) => /: \d+ zone in PCoach/.test(problem);
+
+/** Le sedute, fra quelle date, che usano il valore di una differenza: solo loro si fermano (ADR 0096). */
+export function usingProblem<T extends TodoWorkout>(problem: string, workouts: T[], profile: ProfileLike | null | undefined): T[] {
+  const sport = disciplineOfProblem(problem);
+  const metric = sport !== "cycling" ? "pace" : currentThresholds(profile?.physiological_thresholds).cyclingFtp ? "power" : "hr";
+  return workouts.filter((w) => w.discipline === sport && w.primary_target === metric && (isSweetSpotProblem(problem) ? usesSweetSpot(w.structure ?? null) : usesZones(w)));
+}
 
 const athleteRoute = (id: string, tab: string, query?: Record<string, string>): RouteLocationRaw => ({ name: "athlete", params: { id, tab }, query });
 const workoutText = (w: TodoWorkout) => `${formatDate(w.planned_date, false)}, ${w.title || "Seduta senza nome"}`;
@@ -136,19 +148,24 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
       items.push({ key: "icu-key", tone: "err", title: "Chiave Intervals.icu non valida", detail: "PCoach non invia le sedute e non legge carico, zone e attività.",
         links: [{ text: "Cambia la chiave nella scheda", to: athleteRoute(a.id, "profilo", { sezione: "sec-intervals" }) }] });
     } else if (check?.key_status === "valid") {
-      if (check.zone_problems.length) {
-        items.push({ key: "icu-zones", tone: "warn", title: check.zone_problems.every(isSweetSpotProblem) ? "Sweet Spot diverso da Intervals.icu" : "Zone diverse da Intervals.icu", detail: check.zone_problems.join("; "),
+      // Solo cio' che tocca almeno una seduta da oggi in poi.
+      const ahead = input.workouts.filter((w) => w.athlete_id === a.id && w.planned_date >= today);
+      const touching = (list: string[]) => list.filter((p) => usingProblem(p, ahead, a.profile).length);
+      const zones = touching(check.zone_problems);
+      const thresholds = touching(check.threshold_problems);
+      if (zones.length) {
+        items.push({ key: "icu-zones", tone: "warn", title: zones.every(isSweetSpotProblem) ? "Sweet Spot diverso da Intervals.icu" : "Zone diverse da Intervals.icu", detail: zones.join("; "),
           links: [{ text: "Sistemale nelle Anomalie", to: athleteRoute(a.id, "anomalie") }] });
       }
-      if (check.threshold_problems.length) {
-        items.push({ key: "icu-thresholds", tone: "warn", title: "Soglie diverse da Intervals.icu", detail: check.threshold_problems.join("; "),
+      if (thresholds.length) {
+        items.push({ key: "icu-thresholds", tone: "warn", title: "Soglie diverse da Intervals.icu", detail: thresholds.join("; "),
           links: [{ text: "Sistemale nelle Anomalie", to: athleteRoute(a.id, "anomalie") }] });
       }
     }
 
     // Scheda: soglie mancanti.
-    for (const m of missingThresholds(a.profile)) {
-      items.push({ key: `missing-${m}`, tone: "warn", title: `Manca ${m}`, links: [{ text: "Aggiungila nella scheda", to: athleteRoute(a.id, "profilo", { sezione: "sec-soglie", disciplina: m.includes("nuoto") ? "swimming" : "running" }) }] });
+    for (const sport of missingThresholdSports(a.profile)) {
+      items.push({ key: `missing-${sport}`, tone: "warn", title: `Manca ${MISSING_THRESHOLD[sport]}`, links: [{ text: "Aggiungila nella scheda", to: athleteRoute(a.id, "profilo", { sezione: "sec-soglie", disciplina: sport }) }] });
     }
 
     // Piano da fare e gare cambiate (ADR 0076): aprono il dialogo giusto, non generano nulla.

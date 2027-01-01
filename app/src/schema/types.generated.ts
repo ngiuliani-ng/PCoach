@@ -92,7 +92,7 @@ export interface AthleteTrainingProfile {
     [k: string]: unknown;
   }[];
   /**
-   * Soglie per ciascuno sport. 'zone_system' è il sistema di zone dell'atleta (5 o 7): le sedute di quello sport usano solo le zone da Z1 a quel numero, come su Intervals.icu; 'thresholds_log' è uno storico datato — il valore corrente è l'ultima voce per data, non un campo a sé da sovrascrivere.
+   * Soglie per ciascuno sport. 'zone_system' è il sistema di zone dell'atleta (5 o 7): le sedute di quello sport usano solo le zone da Z1 a quel numero, come su Intervals.icu; 'thresholds_log' è uno storico datato: ogni valore vale dall'ultima voce che lo contiene, e un campo vuoto vuol dire «come prima».
    */
   physiological_thresholds?: {
     running?: {
@@ -118,6 +118,10 @@ export interface AthleteTrainingProfile {
     };
     cycling?: {
       zone_system?: "5-zone" | "7-zone";
+      /**
+       * Rulli, in meno della strada, in percentuale dell'FTP (0-30, al massimo un decimale). Vuoto: vale la percentuale delle Impostazioni, uguale per tutti.
+       */
+      indoor_pct?: number;
       /**
        * Una voce per ogni test FTP nel tempo. Il valore attuale è quella con la data più recente.
        */

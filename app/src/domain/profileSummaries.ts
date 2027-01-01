@@ -6,15 +6,13 @@ import {
   disciplineLabel, formatDate, fullName, todayISO
 } from "../constants";
 import { parseLoadPattern } from "./planWeeks";
+import { latestValues } from "@shared/workouts/thresholds.ts";
 import type { Methodology } from "@shared/workouts/methodology.ts";
 
 const labelOf = (options: [string, string][], value: string | undefined | null) => options.find(([v]) => v === value)?.[1] ?? "";
 const zones = (system: string | undefined) => `${(system ?? "7-zone").split("-")[0]} zone`;
 
 type Log = Record<string, unknown> & { date?: string };
-function latest(log: Log[] | undefined): Log | null {
-  return [...(log ?? [])].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "")).at(-1) ?? null;
-}
 
 export function identitySummary(p: AthleteTrainingProfile, thisYear = Number(todayISO().slice(0, 4))): string {
   const parts = [fullName(p.identity) || "Senza nome"];
@@ -31,15 +29,15 @@ export function disciplinesSummary(p: AthleteTrainingProfile): string {
 export function thresholdsSummary(p: AthleteTrainingProfile): string {
   const t = p.physiological_thresholds ?? {};
   const parts: string[] = [];
-  const run = latest(t.running?.thresholds_log as Log[] | undefined);
+  const run = latestValues(t.running?.thresholds_log as Log[] | undefined);
   if (run?.threshold_pace_per_km || run?.lthr_bpm) {
     parts.push(`Corsa ${run.threshold_pace_per_km ? `${run.threshold_pace_per_km}/km` : `${run.lthr_bpm} bpm`}, ${zones(t.running?.zone_system)}`);
   }
-  const bike = latest(t.cycling?.thresholds_log as Log[] | undefined);
+  const bike = latestValues(t.cycling?.thresholds_log as Log[] | undefined);
   if (bike?.ftp_watts || bike?.lthr_bpm) {
     parts.push(`Bici ${bike.ftp_watts ? `${bike.ftp_watts} W` : `${bike.lthr_bpm} bpm`}, ${zones(t.cycling?.zone_system)}`);
   }
-  const swim = latest(t.swimming?.thresholds_log as Log[] | undefined);
+  const swim = latestValues(t.swimming?.thresholds_log as Log[] | undefined);
   if (swim?.css_pace_per_100m) parts.push(`Nuoto ${swim.css_pace_per_100m}/100 m`);
   return parts.length ? parts.join("; ") : "Nessuna rilevazione";
 }

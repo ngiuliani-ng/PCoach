@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import type { RemoteSnapshot, SyncOp, SyncOpKind } from "@shared/workouts/sync.ts";
 import { changedRemotely, classifyWeek, isRunnable } from "@shared/workouts/sync.ts";
+import type { Alignment } from "@shared/workouts/icuDiff.ts";
 import { eventOf, waitsFor } from "../../domain/sendPlan";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { useWorkoutsStore } from "../../stores/workouts";
@@ -49,7 +50,7 @@ async function read(): Promise<SyncOp[] | null> {
     phase.value = "error";
     return null;
   }
-  return classify(res.data.remote, res.data.blocked ?? null, res.data.blocked_sweet_spot ?? null);
+  return classify(res.data.remote, res.data.alignment ?? null);
 }
 async function load() {
   phase.value = "loading";
@@ -87,16 +88,15 @@ async function confirm() {
   show(list);
   if (!changed) await run();
 }
-function classify(remote: RemoteSnapshot, blocked: string | null, sweetSpotBlocked: string | null): SyncOp[] {
+function classify(remote: RemoteSnapshot, alignment: Alignment | null): SyncOp[] {
   // Le sedute della settimana, piu' quelle spostate altrove il cui evento e' ancora in questa.
   const scope = store.workouts.filter((w) => {
     const row = store.syncRows[w.id];
     return (w.planned_date >= props.weekStart && w.planned_date <= weekEnd.value)
       || (row?.synced_date && row.synced_date >= props.weekStart && row.synced_date <= weekEnd.value && row.remote_event_id != null);
   });
-  // Zone o soglie non allineate (ADR 0033): da creare e da aggiornare restano bloccate;
-  // con la sola SS diversa, solo le sedute che la usano (ADR 0063).
-  const list = classifyWeek(scope, store.syncRows, remote, blocked, sweetSpotBlocked, todayISO());
+  // Le sedute che usano un valore diverso da Intervals.icu restano bloccate, le altre partono (ADR 0096).
+  const list = classifyWeek(scope, store.syncRows, remote, alignment, todayISO());
   // Rimozioni non preselezionate (ADR 0082): l'evento e' stato cambiato a mano, o la sostituta non e' sul calendario
   // e non parte nemmeno adesso. Il coach puo' sceglierle lo stesso.
   for (const op of list.filter((o) => o.kind === "delete")) {

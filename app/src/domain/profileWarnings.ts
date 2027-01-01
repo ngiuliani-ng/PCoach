@@ -1,9 +1,10 @@
 // Conseguenze della scheda sulle sedute gia' in piano e sulla generazione (ADR 0076). Funzioni pure.
 import { daysBetween, addDaysISO } from "@shared/workouts/calendar.ts";
 import { flattenSteps, peakZone, type WorkoutContent } from "@shared/workouts/structure.ts";
-import type { PaceContext } from "@shared/workouts/thresholds.ts";
+import { entryOf, type LogEntry, type PaceContext } from "@shared/workouts/thresholds.ts";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { availabilityIssues } from "./availability";
+import { MAIN_THRESHOLD } from "./profileErrors";
 
 type Constraints = AthleteTrainingProfile["constraints"] | null | undefined;
 type Planned = Pick<WorkoutContent, "planned_date" | "discipline" | "structure" | "duration_min"> & { id: string; status: string; completed_at: string | null; needs_review: string | null };
@@ -37,7 +38,7 @@ export function oldThresholds(profile: AthleteTrainingProfile, workouts: Pick<Pl
     .filter((w) => w.status === "approved" && w.planned_date >= since && flattenSteps(w.structure).some((s) => (peakZone(s.target) ?? 0) > 2))
     .map((w) => w.discipline as string));
   const old = (Object.keys(NAMES) as (keyof typeof NAMES)[]).flatMap((d) => {
-    const last = (profile.physiological_thresholds?.[d]?.thresholds_log ?? []).map((e) => e.date).filter(Boolean).sort().at(-1);
+    const last = entryOf(profile.physiological_thresholds?.[d]?.thresholds_log as LogEntry[] | undefined, MAIN_THRESHOLD[d])?.date;
     if (!last || !quality.has(d) || daysBetween(last, today) <= OLD_THRESHOLD_DAYS) return [];
     return [`${NAMES[d]} di ${Math.round(daysBetween(last, today) / 30.4)} mesi fa`];
   });

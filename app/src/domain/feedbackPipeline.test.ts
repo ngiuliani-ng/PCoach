@@ -302,55 +302,40 @@ describe("pipeline del feedback", () => {
     expect(store.completed).toEqual([]);
   });
 
-  it("zone non allineate con Intervals.icu: il feedback non parte finché non si allineano", async () => {
-    const store = new MemoryStore();
-    store.profile = { ...store.profile, disciplines: [{ sport: "running" }], physiological_thresholds: { running: { zone_system: "5-zone", thresholds_log: [{ date: "2026-09-30", threshold_pace_per_km: "4:00" }] } } };
-    store.icuSports = [{ id: 2, types: ["Run"], threshold_pace: 1000 / 240, pace_zones: [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999] }];
-    const { d } = deps(store);
-    await runScheduled(d);
-    const row = store.rows[0];
-    expect(row.status).toBe("analysis_failed");
-    expect(row.error).toBe("Zone non allineate con Intervals.icu (Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu). Allineale dalla scheda dell'atleta, poi premi «Riprova».");
-    expect(store.completed).toEqual([]);
-    // Il coach allinea le zone e riprova.
-    store.profile.physiological_thresholds.running.zone_system = "7-zone";
-    Object.assign(row, { status: "pending", attempts: 0, error: null });
-    await processReview(d, row.id);
-    expect(store.rows[0].status).toBe("draft");
-  });
-
-  it("soglie diverse da Intervals.icu: il feedback non parte finché non si aggiorna Intervals.icu", async () => {
-    const store = new MemoryStore();
-    store.profile = {
-      ...store.profile, disciplines: [{ sport: "running" }],
-      physiological_thresholds: { running: { zone_system: "7-zone", thresholds_log: [{ date: "2026-09-30", threshold_pace_per_km: "4:00" }] } }
+  describe("valori diversi da Intervals.icu: il feedback esce lo stesso (ADR 0096)", () => {
+    const PACE7 = [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999];
+    const quality = (): PlannedWorkout => ({ ...workout(), title: "Soglia", structure: { version: 2, steps: [{ kind: "step", role: "work", duration: { type: "time", seconds: 2700 }, target: { zone: 4 } }] } });
+    /** Feedback di una seduta di qualità, con la soglia della scheda e quella di Intervals.icu. */
+    const run = async (pace: string | null, icu: number, activity: Partial<RawActivity> = {}) => {
+      const store = new MemoryStore();
+      store.workouts = [quality()];
+      store.profile = { ...store.profile, disciplines: [{ sport: "running" }], physiological_thresholds: { running: { zone_system: "7-zone", thresholds_log: pace ? [{ date: "2026-09-30", threshold_pace_per_km: pace }] : [] } } };
+      store.icuSports = [{ id: 2, types: ["Run"], threshold_pace: 1000 / icu, pace_zones: PACE7 }];
+      const { d } = deps(store);
+      const read = d.intervals.activities;
+      d.intervals.activities = async (...args) => { const r = await read(...args); return r.ok ? { ...r, data: r.data.map((a) => ({ ...a, pace_zone_times: [0, 0, 0, 2600, 100, 0, 0], ...activity })) } : r; };
+      await runScheduled(d);
+      const input = store.rows[0].input as { sessions: { quality: { reason: string | null; done_min: number | null } | null }[]; anomalies: { code: string; detail: string }[] };
+      return { status: store.rows[0].status, error: store.rows[0].error, quality: { ...input.sessions[0].quality, reason: input.sessions[0].quality?.reason ?? null }, codes: input.anomalies.filter((x) => x.code === "threshold_mismatch").map((x) => x.detail) };
     };
-    store.icuSports = [{ id: 2, types: ["Run"], threshold_pace: 1000 / 250, pace_zones: [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999] }];
-    const { d } = deps(store);
-    await runScheduled(d);
-    const row = store.rows[0];
-    expect(row.status).toBe("analysis_failed");
-    expect(row.error).toBe("Soglie non allineate con Intervals.icu (Corsa, passo di soglia: 4:00/km in PCoach, 4:10/km su Intervals.icu). Aggiorna Intervals.icu dalla scheda dell'atleta, poi premi «Riprova».");
-    // Il coach aggiorna Intervals.icu e riprova.
-    store.icuSports[0].threshold_pace = 1000 / 240;
-    Object.assign(row, { status: "pending", attempts: 0, error: null });
-    await processReview(d, row.id);
-    expect(store.rows[0].status).toBe("draft");
-  });
 
-  it("soglia mancante per uno sport praticato: il feedback non parte finché non si aggiunge nella scheda", async () => {
-    const store = new MemoryStore();
-    store.profile = { ...store.profile, disciplines: [{ sport: "running" }], physiological_thresholds: { running: { zone_system: "7-zone", thresholds_log: [] } } };
-    store.icuSports = [{ id: 2, types: ["Run"], threshold_pace: 1000 / 240, pace_zones: [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999] }];
-    const { d } = deps(store);
-    await runScheduled(d);
-    const row = store.rows[0];
-    expect(row.status).toBe("analysis_failed");
-    expect(row.error).toBe("Soglia mancante nella scheda (il passo di soglia della corsa). Aggiungila, poi premi «Riprova».");
-    store.profile.physiological_thresholds.running.thresholds_log = [{ date: "2026-09-30", threshold_pace_per_km: "4:00" }];
-    Object.assign(row, { status: "pending", attempts: 0, error: null });
-    await processReview(d, row.id);
-    expect(store.rows[0].status).toBe("draft");
+    it("stessi valori: la qualità si giudica", async () => {
+      expect(await run("4:00", 240)).toMatchObject({ status: "draft", error: null, quality: { reason: null, done_min: 45 }, codes: [] });
+    });
+
+    it("soglia diversa: la qualità non si giudica, e si dice perché", async () => {
+      const r = await run("4:00", 250);
+      expect(r).toMatchObject({ status: "draft", error: null, quality: { reason: "passo di soglia 4:00/km in PCoach, 4:10/km su Intervals.icu", done_min: null } });
+      expect(r.codes).toHaveLength(1);
+    });
+
+    it("soglia cambiata dopo la seduta: conta quella registrata nell'attività", async () => {
+      expect(await run("4:00", 250, { threshold_pace: 1000 / 240, pace_zones: PACE7 })).toMatchObject({ quality: { reason: null, done_min: 45 }, codes: [] });
+    });
+
+    it("soglia che manca nella scheda", async () => {
+      expect(await run(null, 240)).toMatchObject({ status: "draft", quality: { reason: "manca il passo di soglia nella scheda" } });
+    });
   });
 
   it("approvazione del coach: il testo approvato e' quello definitivo", async () => {

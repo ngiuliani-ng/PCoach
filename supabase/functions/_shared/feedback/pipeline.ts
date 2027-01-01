@@ -19,7 +19,7 @@ import { loadProgressionOf, resolveFeedbackParams } from "./params.ts";
 import { zoneCountsOf } from "../workouts/zones.ts";
 import { methodologyOf, resolveMethodology } from "../workouts/methodology.ts";
 import { type IcuSportSettings, resolveZoneModels } from "../workouts/zoneModels.ts";
-import { alignmentProblems, paceContextOf } from "../workouts/thresholds.ts";
+import { latestValues, paceContextOf } from "../workouts/thresholds.ts";
 import { inScheduleWindow, localDayHour, reviewPeriod, safeTimeZone } from "./period.ts";
 import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawStream, RawWellness } from "./types.ts";
 
@@ -138,10 +138,6 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function latest(log: Profile[] | undefined): Profile | undefined {
-  return log?.length ? [...log].sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? ""))).at(-1) : undefined;
-}
-
 // ---------- Passi ----------
 
 export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSettings): Promise<ReviewStatus> {
@@ -169,22 +165,9 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
     await store.update(row.id, "pending", { status: "skipped", skip_reason: "no_assigned_workouts", error: null });
     return "skipped";
   }
-  // Il feedback parte solo con le zone allineate fra scheda e Intervals.icu (ADR 0029): altrimenti
-  // sedute prescritte e tempo nelle zone misurato non si possono confrontare.
+  // Zone e soglie diverse non fermano il feedback: si dice quali sedute non si possono giudicare (ADR 0096).
   const sports = await deps.intervals.sportSettings(apiKey);
   if (!sports.ok) return fail(`Intervals.icu (zone): ${sports.error}`);
-  // Stessa regola per le soglie (ADR 0030): il tempo nelle zone di Intervals.icu dipende dalla sua
-  // soglia, e senza soglia nella scheda i minuti previsti degli step a distanza sono solo stimati.
-  const problems = alignmentProblems(profile, sports.data);
-  if (problems.zones.length) {
-    return fail(`Zone non allineate con Intervals.icu (${problems.zones.join("; ")}). Allineale dalla scheda dell'atleta, poi premi «Riprova».`, true);
-  }
-  if (problems.missing.length) {
-    return fail(`Soglia mancante nella scheda (${problems.missing.join(", ")}). Aggiungila, poi premi «Riprova».`, true);
-  }
-  if (problems.thresholds.length) {
-    return fail(`Soglie non allineate con Intervals.icu (${problems.thresholds.join("; ")}). Aggiorna Intervals.icu dalla scheda dell'atleta, poi premi «Riprova».`, true);
-  }
 
   const prevStart = addDaysISO(period.start, -7);
   const [acts, well] = await Promise.all([
@@ -209,8 +192,8 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
       load_pattern: method.load_deload_pattern ?? "",
       progression: loadProgressionOf(method),
       zone_counts: zoneCountsOf(profile.physiological_thresholds),
-      ftp_watts: latest(profile.physiological_thresholds?.cycling?.thresholds_log)?.ftp_watts ?? null,
-      lthr_bpm: latest(profile.physiological_thresholds?.running?.thresholds_log)?.lthr_bpm ?? null,
+      ftp_watts: latestValues<Profile>(profile.physiological_thresholds?.cycling?.thresholds_log)?.ftp_watts ?? null,
+      lthr_bpm: latestValues<Profile>(profile.physiological_thresholds?.running?.thresholds_log)?.lthr_bpm ?? null,
       event_dates: (profile.goals?.target_events ?? []).map((e: { date?: string }) => e.date).filter(Boolean)
     },
     period,
@@ -226,6 +209,7 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
     wellness: well.data,
     pace: paceContextOf(profile.physiological_thresholds, zoneModels),
     zone_models: zoneModels,
+    yardstick: { profile, settings: sports.data },
     params: resolveFeedbackParams(settings.feedback_params)
   };
   let input = buildFeedbackInput(analysis);

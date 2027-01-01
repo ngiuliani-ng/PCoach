@@ -2,7 +2,8 @@
 // una seduta. Modulo puro condiviso: l'app lo usa per l'anteprima e i badge, l'Edge Function
 // intervals-sync per ricontrollare ogni operazione prima di eseguirla.
 import type { WorkoutContent } from "./structure.ts";
-import { usesSweetSpot, validateWorkout } from "./structure.ts";
+import { validateWorkout } from "./structure.ts";
+import { blockOf, type Alignment } from "./icuDiff.ts";
 import { buildIntervalsEvent, intervalsPayloadHash } from "./intervals.ts";
 
 export type WorkoutStatus = "draft" | "approved" | "cancelled" | "superseded";
@@ -153,17 +154,15 @@ export function localSyncState(w: SyncableWorkout, row: SyncRow | null | undefin
 }
 
 /**
- * `blockReason`: zone o soglie non allineate con Intervals.icu (ADR 0033). Le sedute da creare o
- * aggiornare restano bloccate con il motivo; le rimozioni restano possibili. `sweetSpotReason`: SS
- * diversa da Intervals.icu, ferma solo le sedute che la usano (ADR 0063). `today`: serve per i giorni passati e per gli
- * eventi rimasti in un giorno che deve venire (ADR 0090); senza, non si guardano.
+ * `alignment`: zone e soglie rispetto a Intervals.icu. Le sedute da creare o aggiornare che usano un valore diverso
+ * restano ferme con il motivo, le altre partono, e le rimozioni sempre (ADR 0096). `today`: serve per i giorni passati e
+ * per gli eventi rimasti in un giorno che deve venire (ADR 0090); senza, non si guardano.
  */
 export function classifySyncOp(
   w: SyncableWorkout,
   row: SyncRow | null | undefined,
   remote: RemoteSnapshot | null,
-  blockReason: string | null = null,
-  sweetSpotReason: string | null = null,
+  alignment: Alignment | null = null,
   today: string | null = null
 ): SyncOp | null {
   const op = (kind: SyncOpKind, detail = "", selected = true): SyncOp => ({ workoutId: w.id, kind, detail, selected });
@@ -193,9 +192,8 @@ export function classifySyncOp(
   if (w.needs_review) return op("blocked", w.needs_review, false);
   if (Object.keys(errors).length) return op("blocked", Object.values(errors)[0], false);
   if (row?.state === "unlinked") return op("same", "unlinked", false);
-  // Zone o soglie non allineate (ADR 0033): nulla da creare o aggiornare parte verso Intervals.icu.
   const result = classifyApproved();
-  const reason = blockReason ?? (usesSweetSpot(w.structure) ? sweetSpotReason : null);
+  const reason = blockOf(w, alignment);
   if (reason && result.kind !== "same") return op("blocked", reason, false);
   return result;
 
@@ -216,12 +214,11 @@ export function classifyWeek(
   workouts: SyncableWorkout[],
   rows: Record<string, SyncRow | undefined>,
   remote: RemoteSnapshot | null,
-  blockReason: string | null = null,
-  sweetSpotReason: string | null = null,
+  alignment: Alignment | null = null,
   today: string | null = null
 ): SyncOp[] {
   return workouts
-    .map((w) => classifySyncOp(w, rows[w.id], remote, blockReason, sweetSpotReason, today))
+    .map((w) => classifySyncOp(w, rows[w.id], remote, alignment, today))
     .filter((o): o is SyncOp => o !== null);
 }
 

@@ -5,7 +5,7 @@ import { computed, nextTick, onMounted, ref, toRaw, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ChevronLeft } from "lucide-vue-next";
 import { disciplineIcon, disciplineLabel } from "../../constants";
-import type { Anomaly } from "../../composables/useAthleteAnomalies";
+import type { IcuAlignment } from "../../composables/useIcuAlignment";
 import { afterLeaving } from "../../composables/useLeaving";
 import { useMethodology } from "../../composables/useMethodology";
 import { usePhone } from "../../composables/usePhone";
@@ -23,7 +23,7 @@ import ProfileRacePart from "./ProfileRacePart.vue";
 import ProfileRows from "./ProfileRows.vue";
 import ProfileThresholdPart from "./ProfileThresholdPart.vue";
 
-const props = defineProps<{ anomalies: Anomaly[]; busy: boolean; keyText: string; keyInvalid: boolean; hasKey: boolean; /** Modifiche appena annullate: si possono rimettere. */ discarded: boolean }>();
+const props = defineProps<{ alignment: IcuAlignment; keyText: string; keyInvalid: boolean; hasKey: boolean; /** Modifiche appena annullate: si possono rimettere. */ discarded: boolean }>();
 const emit = defineEmits<{ export: []; remove: []; restore: [] }>();
 const athletes = useAthletesStore();
 const route = useRoute();
@@ -49,12 +49,11 @@ function firstPart(): string {
   if (!parseLoadPattern(method.value.load_deload_pattern)) return "metodologia";
   return sports[0] ? `soglia-${sports[0]}` : "discipline";
 }
-const OF_SPORT = (key: string) => ["running", "cycling", "swimming"].find((s) => key === `zones-${s}` || key === `threshold-${s}`) ?? (key === "sweet-spot" ? "cycling" : null);
-const difference = computed(() => {
-  const out: Partial<Record<string, string>> = {};
-  for (const a of props.anomalies) { const s = OF_SPORT(a.key); if (s && a.short) out[s] ??= a.short; }
-  return out;
-});
+/** Una differenza che ferma delle sedute si vede anche nella riga della soglia. */
+const difference = computed(() => Object.fromEntries(props.alignment.compares.value.flatMap((c) => {
+  const r = c.rows.find((x) => x.used);
+  return r ? [[c.sport, r.d.value === "bounds" || r.d.value === "sweet_spot" ? `${r.d.value === "bounds" ? "limiti diversi" : "Sweet Spot diverso"} su Intervals.icu` : `${r.d.intervals ?? "manca"} su Intervals.icu`]] : [];
+})) as Partial<Record<string, string>>);
 /** Mai una gara: toglierla lascerebbe aperta una parte che non c'e' piu'. */
 const first = ref(firstPart());
 const part = computed(() => asked.value ?? (phone.value ? null : first.value));
@@ -123,7 +122,6 @@ onMounted(() => {
   const field = route.query.campo;
   if (typeof field === "string") { tried.value = true; focusField(field); } else if (route.query.sezione) heading.value?.focus({ preventScroll: true });
 });
-const sportAnomalies = computed(() => props.anomalies.filter((a) => OF_SPORT(a.key) === sport.value));
 </script>
 
 <template>
@@ -138,7 +136,7 @@ const sportAnomalies = computed(() => props.anomalies.filter((a) => OF_SPORT(a.k
         <button type="button" class="nx-back" @click="layer.close()"><ChevronLeft :size="20" aria-hidden="true" />Scheda</button>
         <p v-if="discarded && phone" class="nx-note" role="status">Modifiche annullate. <button type="button" class="nx-link" @click="emit('restore')">Rimetti</button></p>
         <h2 ref="heading" class="nx-side-title" tabindex="-1"><component :is="disciplineIcon(sport)" v-if="sport" :size="24" aria-hidden="true" />{{ title }}</h2>
-        <ProfileThresholdPart v-if="sport" :key="`${athletes.currentId}-${sport}`" :sport="sport" :errors="errors" :anomalies="sportAnomalies" :busy="busy" @open="open" />
+        <ProfileThresholdPart v-if="sport" :key="`${athletes.currentId}-${sport}`" :sport="sport" :errors="errors" :alignment="alignment" @open="open" />
         <ProfileRacePart v-else-if="race !== null" :key="`gara-${race}`" :index="race" :errors="errors" @removed="onRemovedRace" />
         <ProfileDaysPart v-else-if="part === 'giorni'" :errors="errors" />
         <ProfileMorePart v-else-if="isNamedPart(part)" :part="part as Exclude<NamedPart, 'giorni'>" :errors="errors" :key-text="keyText" :key-invalid="keyInvalid" :name-missing="nameMissing" @export="emit('export')" @remove="emit('remove')" />

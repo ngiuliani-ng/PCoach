@@ -333,15 +333,27 @@ test("«Applica e invia»: prima il riepilogo, poi l'esito; senza conferma non c
   await expect(page.locator(".nx-week .nx-row").first()).toBeVisible();
 });
 
-test("se zone o soglie fermano l'invio si vede prima di applicare, e il piano si può applicare lo stesso", async ({ page }) => {
+test("se zone e soglie non si leggono si vede prima di applicare, e il piano si può applicare lo stesso", async ({ page }) => {
   const s = await propose(page);
-  s.previewBlocked = "Le zone sono diverse da Intervals.icu.";
+  s.settingsUnread = true;
   await main(page).click();
-  await expect(dialog(page).getByRole("alert")).toContainText("Le zone sono diverse");
+  await expect(dialog(page).getByRole("alert")).toContainText("Zone e soglie su Intervals.icu non lette");
   await expect(dialog(page).getByRole("button", { name: "Conferma e invia" })).toHaveCount(0);
   await dialog(page).getByRole("button", { name: "Applica senza inviare" }).click();
   await expect(page).toHaveURL(/settimana=2026-10-19$/);
   expect([applied(s).length, s.applyCalls.length]).toEqual([1, 0]);
+});
+
+test("una soglia diversa si vede prima di applicare: si aggiorna Intervals.icu e parte tutto (ADR 0096)", async ({ page }) => {
+  const s = await propose(page);
+  s.icuSportSettings[1].threshold_pace = 1000 / 250;
+  await main(page).click();
+  await expect(dialog(page).locator(".nx-fixes")).toContainText("Corsa, passo di soglia 4:10/km");
+  await expect(dialog(page).getByRole("button", { name: "Invia il resto" })).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Aggiorna Intervals.icu e invia" }).click();
+  await expect(page.getByRole("heading", { name: "Piano applicato" })).toBeVisible();
+  expect(s.sportApplyCalls).toEqual([expect.objectContaining({ discipline: "running", values: ["threshold"] })]);
+  expect(s.applyCalls.filter((c) => c.op === "create").length).toBeGreaterThan(0);
 });
 
 test("una seduta da verificare non parte: la vecchia resta sul calendario, oppure «Toglila»", async ({ page }) => {

@@ -1,6 +1,6 @@
 // Controlli della scheda prima di salvare (ADR 0095). Solo sui valori cambiati: un dato vecchio scritto male non ferma il
 // salvataggio di altro. Ogni errore ha il percorso del campo, cosi' la pagina lo mostra sotto il campo giusto. Funzioni pure.
-import { parsePace } from "@shared/workouts/thresholds.ts";
+import { indoorPctError, parsePace } from "@shared/workouts/thresholds.ts";
 import { hasOwnMethodology, METHODOLOGY_RANGES } from "@shared/workouts/methodology.ts";
 import { stableText } from "./stableText";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
@@ -49,7 +49,7 @@ export function profileErrors(now: Profile, saved: Profile | null | undefined, t
       const value = r[key];
       if (sport === "cycling") {
         if (!(typeof value === "number" && value >= 50 && value <= 600)) add(p + key, label, "Scrivi i watt, per esempio 250.");
-      } else if (parsePace(String(value ?? "")) === null) {
+      } else if (parsePace(String(value ?? "")) === null && !(sport === "running" && empty(value) && !empty(r.lthr_bpm))) {
         add(p + key, label, `Scrivi minuti e secondi, per esempio ${PACE_EXAMPLE[sport]}.`);
       }
       const date = String(r.date ?? "");
@@ -58,6 +58,9 @@ export function profileErrors(now: Profile, saved: Profile | null | undefined, t
       if (sport === "running") add(p + "lthr_bpm", label, inRange(r.lthr_bpm, 80, 230));
     });
   }
+
+  const indoor = now.physiological_thresholds?.cycling?.indoor_pct;
+  if (!empty(indoor) && !same(indoor, saved?.physiological_thresholds?.cycling?.indoor_pct)) add("thresholds.cycling.indoor_pct", "Rulli", indoorPctError(indoor));
 
   const races = new Set((saved?.goals.target_events ?? []).map(stableText));
   (now.goals.target_events ?? []).forEach((r, i) => {

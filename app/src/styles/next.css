@@ -1042,3 +1042,40 @@ div.nx-row.check .nx-shape { opacity: 0.45; }
 .nx-guide li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
 .nx-guide li > b { font: 700 var(--t-medium)/1.2 var(--font-title); color: var(--gray); }
 .nx-guide h3 { margin: 0 0 2px; font: 700 var(--t-text)/1.3 var(--font-title); }
+
+/* ---------- «Quale vale?» e prima di salvare una soglia (ADR 0096) ---------- */
+.nx-which { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.nx-which :is(h3, p) { margin: 0; }
+.nx-which h3, .nx-which > fieldset:not(.nx-which-row) > legend { display: flex; align-items: center; padding: 0; font: 700 var(--t-medium)/1.2 var(--font-title); }
+.nx-which fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.nx-which > fieldset:not(.nx-which-row) .nx-choices { padding-top: 8px; }
+.nx-which > fieldset:not(.nx-which-row) .nx-choices b { display: block; font: 700 var(--t-medium)/1.25 var(--font-title); }
+.nx-which-heads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; justify-self: end; width: min(60%, 260px); font-size: var(--t-small); color: var(--gray); text-align: center; }
+.nx-which .nx-which-row { display: grid; grid-template-columns: minmax(0, 1fr) min(60%, 260px); align-items: center; padding: 8px 0 0; border-top: 1px solid var(--line); }
+.nx-which-row legend { float: left; padding: 0; font-weight: 600; }
+.nx-which-row legend small { display: block; font-size: var(--t-small); font-weight: 400; color: var(--gray); }
+.nx-which-row .nx-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.nx-which-row .nx-choices span { padding-inline: 4px; }
+.nx-which-row .nx-choices input:disabled + span { color: var(--gray); border-style: dashed; cursor: default; }
+.nx-which .nx-command-row { flex-wrap: wrap; }
+.nx-which .nx-button.solid { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 700; }
+.nx-which .nx-button.solid:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
+.nx-which .nx-button.solid:disabled { opacity: 0.45; cursor: default; }
+/* Nelle Anomalie ogni voce ha gia' la sua riga: niente cornice dentro la cornice. */
+.anomaly .nx-which { max-width: 520px; margin-top: 8px; padding: 0; border: 0; background: none; }
+.nx-onesided > span { min-width: 0; }
+.nx-indoor { display: grid; grid-template-columns: minmax(0, 250px) auto; justify-content: start; align-items: end; gap: 4px 14px; }
+.nx-indoor > p { margin: 0; min-height: var(--touch); display: flex; align-items: center; }
+.nx-impact { display: grid; gap: 4px; }
+.nx-impact p { margin: 0; }
+.nx-impact svg { width: 16px; height: 16px; vertical-align: -2px; color: var(--gray); }
+.nx-fixes { display: grid; gap: 4px; padding-bottom: 14px; }
+.nx-fixes h3 { margin: 0; font: 700 var(--t-medium)/1.2 var(--font-title); }
+.nx-fixes .nx-total { margin: 0; padding: 0; font-size: var(--t-text); }
+.nx-fixes svg { width: 16px; height: 16px; color: var(--gray); }
+@media (max-width: 350px) {
+  .nx-which-heads { font-size: 12px; }
+  .nx-which-row .nx-choices span { padding-inline: 2px; font-size: var(--t-small); white-space: nowrap; }
+  .nx-dialog > footer:has(.solid + .nx-button) { flex-wrap: wrap; }
+  .nx-dialog > footer .solid:has(+ .nx-button) { flex-basis: 100%; }
+}

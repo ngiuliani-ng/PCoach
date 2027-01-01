@@ -6,7 +6,7 @@
 // una FC di soglia della bici).
 import type { Discipline, TargetMetric, ZoneTarget } from "@shared/workouts/structure.ts";
 import { peakZone } from "@shared/workouts/structure.ts";
-import { currentThresholds, formatPace } from "@shared/workouts/thresholds.ts";
+import { currentThresholds, entryOf, formatPace, type ThresholdsLike } from "@shared/workouts/thresholds.ts";
 import type { SweetSpot, ZoneModels } from "@shared/workouts/zoneModels.ts";
 import { zoneCountOf } from "@shared/workouts/zones.ts";
 
@@ -22,46 +22,21 @@ export interface ZoneScale {
 }
 export type ZoneScales = Partial<Record<"cycling" | "running" | "swimming", ZoneScale>>;
 
-interface LogEntry { date?: string | null; [k: string]: unknown }
-interface ThresholdsLike {
-  running?: { zone_system?: string | null; thresholds_log?: LogEntry[] | null } | null;
-  cycling?: { zone_system?: string | null; thresholds_log?: LogEntry[] | null } | null;
-  swimming?: { thresholds_log?: LogEntry[] | null } | null;
-}
-
 /**
- * Rilevazione valida in un giorno: l'ultima con data uguale o precedente. Un giorno precedente alla
- * prima rilevazione usa la prima, l'unica nota; senza giorno vale l'ultima, come currentThresholds.
- */
-export function entryAt(log: LogEntry[] | null | undefined, day?: string | null): LogEntry | undefined {
-  const sorted = [...(log ?? [])].sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")));
-  if (!day) return sorted.at(-1);
-  return sorted.filter((e) => String(e.date ?? "") <= day).at(-1) ?? sorted[0];
-}
-
-/**
- * Scale dell'atleta nel giorno indicato (ADR 0047): per ogni disciplina la soglia della rilevazione
- * valida quel giorno, con i limiti delle zone del sistema attuale dell'atleta e dei modelli attuali di
+ * Scale dell'atleta nel giorno indicato (ADR 0047): per ogni disciplina la soglia
+ * valida quel giorno (currentThresholds), con i limiti delle zone del sistema attuale dell'atleta e dei modelli attuali di
  * Impostazioni (di quelli non c'è uno storico). Senza giorno, le soglie correnti. Una disciplina senza
  * soglia resta fuori (si vedono solo le zone).
  */
 export function zoneScalesOf(t: ThresholdsLike | null | undefined, models: ZoneModels, day?: string | null): ZoneScales {
   const out: ZoneScales = {};
-  const bike = entryAt(t?.cycling?.thresholds_log, day);
-  const run = entryAt(t?.running?.thresholds_log, day);
-  const swim = entryAt(t?.swimming?.thresholds_log, day);
-  // Lettura dei valori come currentThresholds, sulla rilevazione scelta.
-  const now = currentThresholds({
-    cycling: { thresholds_log: bike ? [bike] : [] },
-    running: { thresholds_log: run ? [run] : [] },
-    swimming: { thresholds_log: swim ? [swim] : [] }
-  });
+  const now = currentThresholds(t, day);
   const power = models.cycling_power[zoneCountOf(t?.cycling?.zone_system)];
-  if (now.cyclingFtp && power) out.cycling = { threshold: now.cyclingFtp, bounds: power.bounds, since: bike?.date ?? null, sweetSpot: models.sweet_spot };
+  if (now.cyclingFtp && power) out.cycling = { threshold: now.cyclingFtp, bounds: power.bounds, since: entryOf(t?.cycling?.thresholds_log, "ftp_watts", day)?.date ?? null, sweetSpot: models.sweet_spot };
   const runModel = models.running_pace[zoneCountOf(t?.running?.zone_system)];
-  if (now.runningPace && runModel) out.running = { threshold: now.runningPace, bounds: runModel.bounds, since: run?.date ?? null };
+  if (now.runningPace && runModel) out.running = { threshold: now.runningPace, bounds: runModel.bounds, since: entryOf(t?.running?.thresholds_log, "threshold_pace_per_km", day)?.date ?? null };
   const swimModel = models.swimming_pace[7];
-  if (now.swimmingCss && swimModel) out.swimming = { threshold: now.swimmingCss, bounds: swimModel.bounds, since: swim?.date ?? null };
+  if (now.swimmingCss && swimModel) out.swimming = { threshold: now.swimmingCss, bounds: swimModel.bounds, since: entryOf(t?.swimming?.thresholds_log, "css_pace_per_100m", day)?.date ?? null };
   return out;
 }
 

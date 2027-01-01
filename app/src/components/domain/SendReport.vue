@@ -45,10 +45,11 @@ const groups = computed(() => HOLDS.map(([reason, title, action]) => ({ reason, 
 const progress = computed(() => props.send.phase === "approving" ? "Approvo le sedute…"
   : props.send.phase === "reading" ? "Leggo il calendario di Intervals.icu…"
     : `Invio a Intervals.icu, ${Math.min(tried.value, props.send.steps.length)} di ${props.send.steps.length}…`);
+const blocked = computed(() => props.send.holds.some((h) => h.reason === "blocked"));
 const summary = computed(() => {
   if (props.send.stopped && !done.value) return "Il piano è applicato, ma non è partito nulla.";
-  if (props.send.stopped || failures.value.length) return "Il piano è applicato, l'invio non è completo.";
-  if (!props.send.steps.length) return "Il piano è applicato: non c'era nulla da inviare.";
+  if (props.send.stopped || failures.value.length || (blocked.value && done.value)) return "Il piano è applicato, l'invio non è completo.";
+  if (!props.send.steps.length) return blocked.value ? "Il piano è applicato, ma non è partito nulla." : "Il piano è applicato: non c'era nulla da inviare.";
   return groups.value.length ? "Fatto. Restano alcune sedute da guardare." : "Fatto: Intervals.icu è allineato con il piano.";
 });
 </script>

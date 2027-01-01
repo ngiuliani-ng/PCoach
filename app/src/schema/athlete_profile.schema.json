@@ -85,7 +85,7 @@
 
     "physiological_thresholds": {
       "type": "object",
-      "description": "Soglie per ciascuno sport. 'zone_system' è il sistema di zone dell'atleta (5 o 7): le sedute di quello sport usano solo le zone da Z1 a quel numero, come su Intervals.icu; 'thresholds_log' è uno storico datato — il valore corrente è l'ultima voce per data, non un campo a sé da sovrascrivere.",
+      "description": "Soglie per ciascuno sport. 'zone_system' è il sistema di zone dell'atleta (5 o 7): le sedute di quello sport usano solo le zone da Z1 a quel numero, come su Intervals.icu; 'thresholds_log' è uno storico datato: ogni valore vale dall'ultima voce che lo contiene, e un campo vuoto vuol dire «come prima».",
       "properties": {
         "running": {
           "type": "object",
@@ -110,6 +110,7 @@
           "type": "object",
           "properties": {
             "zone_system": { "type": "string", "enum": ["5-zone", "7-zone"] },
+            "indoor_pct": { "type": "number", "description": "Rulli, in meno della strada, in percentuale dell'FTP (0-30, al massimo un decimale). Vuoto: vale la percentuale delle Impostazioni, uguale per tutti." },
             "thresholds_log": {
               "type": "array",
               "description": "Una voce per ogni test FTP nel tempo. Il valore attuale è quella con la data più recente.",

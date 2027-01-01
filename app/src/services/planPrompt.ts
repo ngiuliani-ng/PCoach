@@ -9,7 +9,7 @@ import { domainsText, intensityBands, modelKeyForMetric } from "@shared/workouts
 import { resolveZoneModels, sweetSpotText, type ZoneModels } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
-import type { PaceContext } from "@shared/workouts/thresholds.ts";
+import { latestValues, type LogEntry, type PaceContext } from "@shared/workouts/thresholds.ts";
 import { dayName, planningCalendar } from "../domain/availability";
 import { periodEnd, type PlanWeek } from "../domain/planWeeks";
 import { DEFAULT_LOAD_RULES, type LoadRules } from "../domain/loadRules";
@@ -173,9 +173,7 @@ function withoutEmptyPct<T extends object>(o: T): T {
 }
 
 export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, recent: PromptWorkout[] = [], reviews: RecentReview[] = [], pace?: PaceContext | null, models?: ZoneModels | null, upcoming: PromptWorkout[] = [], history: TrainingHistory | null = null) {
-  const latestThreshold = <T extends { date: string }>(log: T[] | undefined): T | undefined =>
-    log && log.length ? [...log].sort((a, b) => a.date.localeCompare(b.date)).at(-1) : undefined;
-  const { vo2max_estimated: _vo2max, ...running } = latestThreshold(profile.physiological_thresholds?.running?.thresholds_log) ?? {};
+  const { vo2max_estimated: _vo2max, ...running } = (latestValues(profile.physiological_thresholds?.running?.thresholds_log as LogEntry[] | undefined) ?? {}) as Record<string, unknown>;
   // La periodizzazione deriva dall'obiettivo: a Claude bastano obiettivo, gare e fasi del calendario.
   const { periodization_model: _model, ...goals } = profile.goals ?? {};
 
@@ -193,8 +191,8 @@ export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, re
     sweet_spot_bici: hasFtp(profile) ? `${sweetSpotText((models ?? resolveZoneModels(null)).sweet_spot)} dell'FTP` : null,
     latest_thresholds: {
       running: Object.keys(running).length ? running : undefined,
-      cycling: latestThreshold(profile.physiological_thresholds?.cycling?.thresholds_log),
-      swimming: latestThreshold(profile.physiological_thresholds?.swimming?.thresholds_log)
+      cycling: latestValues(profile.physiological_thresholds?.cycling?.thresholds_log as LogEntry[] | undefined),
+      swimming: latestValues(profile.physiological_thresholds?.swimming?.thresholds_log as LogEntry[] | undefined)
     },
     training_status: {
       lifestyle_factors: profile.training_status?.lifestyle_factors,

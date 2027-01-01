@@ -2,11 +2,13 @@
 // Scheda, una soglia (ADR 0095): quanto vale oggi, le differenze con Intervals.icu, le zone che ne vengono e le rilevazioni
 // di prima. Le vecchie danno watt e passi delle sedute passate: si correggono solo se lo si chiede.
 import { computed, nextTick, ref, toRaw, watch } from "vue";
-import { Plus } from "lucide-vue-next";
-import { parsePace, formatPace } from "@shared/workouts/thresholds.ts";
+import { ArrowRight, Plus } from "lucide-vue-next";
+import { addDaysISO } from "@shared/workouts/calendar.ts";
+import { usesZones } from "@shared/workouts/icuDiff.ts";
+import { entryOf, formatPace, indoorFtp, indoorPctError, indoorPctOf, parsePace } from "@shared/workouts/thresholds.ts";
 import { zoneCountOf } from "@shared/workouts/zones.ts";
 import { BIKE_THRESHOLD_FIELDS, formatDate, RUN_THRESHOLD_FIELDS, SOURCE_OPTIONS, SWIM_THRESHOLD_FIELDS } from "../../constants";
-import type { Anomaly } from "../../composables/useAthleteAnomalies";
+import { alsoIntervals, type IcuAlignment } from "../../composables/useIcuAlignment";
 import { useToday } from "../../composables/useToday";
 import { MAIN_THRESHOLD, type ThresholdSport } from "../../domain/profileErrors";
 import { logOf, sportsWithThreshold, THRESHOLD_EXAMPLE, THRESHOLD_NAME, THRESHOLD_SPORTS, THRESHOLD_UNIT, thresholdCell, type Entry } from "../../domain/profileView";
@@ -14,9 +16,10 @@ import { useAthletesStore } from "../../stores/athletes";
 import { useSettingsStore } from "../../stores/settings";
 import FormField from "../ui/FormField.vue";
 import InfoTip from "../ui/InfoTip.vue";
+import WhichValue from "./WhichValue.vue";
 import ZoneScale from "./ZoneScale.vue";
 
-const props = defineProps<{ sport: ThresholdSport; errors: Record<string, string>; anomalies: Anomaly[]; busy: boolean }>();
+const props = defineProps<{ sport: ThresholdSport; errors: Record<string, string>; alignment: IcuAlignment }>();
 const emit = defineEmits<{ open: [part: string] }>();
 const athletes = useAthletesStore();
 const settings = useSettingsStore();
@@ -27,7 +30,10 @@ const key = computed(() => MAIN_THRESHOLD[props.sport]);
 const profile = computed(() => athletes.currentProfile!);
 const rows = computed(() => logOf(profile.value, props.sport));
 const shown = computed(() => rows.value.map((row, index) => ({ row, index })).reverse());
+/** La rilevazione da cui viene il valore di oggi: una piu' recente senza quel valore non lo cambia. */
+const main = computed(() => { const e = entryOf(rows.value, key.value); return e ? rows.value.indexOf(e) : rows.value.length - 1; });
 const cell = computed(() => thresholdCell(profile.value, props.sport, today.value));
+const others = computed(() => shown.value.filter((s) => s.index !== main.value && !isOpen(s.row)));
 const origins = computed(() => FIELDS[props.sport].find((f) => f.key === "test_type")?.options);
 
 /** Le rilevazioni aperte per scriverle: una nuova, una da correggere, quella con un errore. */
@@ -52,7 +58,7 @@ function add() {
 }
 const set = (row: Entry, k: string, v: unknown) => { if (v === undefined || v === "") delete row[k]; else row[k] = v; };
 /** Gli sport senza soglia in elenco: la loro si puo' scrivere lo stesso. */
-const others = computed(() => THRESHOLD_SPORTS.filter((s) => s !== props.sport && !sportsWithThreshold(profile.value).includes(s)));
+const otherSports = computed(() => THRESHOLD_SPORTS.filter((s) => s !== props.sport && !sportsWithThreshold(profile.value).includes(s)));
 const brief = (row: Entry) => [
   ...FIELDS[props.sport].filter((f) => row[f.key] !== undefined && row[f.key] !== null && row[f.key] !== "").map((f) => f.brief(f.options?.find(([v]) => v === row[f.key])?.[1] ?? String(row[f.key]))),
   ...(row.source === "intervals_icu_sync" ? ["da Intervals.icu"] : [])
@@ -66,7 +72,27 @@ const system = computed({
 const MODEL = { running: "running_pace", cycling: "cycling_power", swimming: "swimming_pace" } as const;
 const bounds = computed(() => (settings.savedZoneModels[MODEL[props.sport]] as Record<number, { bounds: number[] } | undefined>)[system.value]?.bounds ?? null);
 const threshold = computed(() => (props.sport === "cycling" ? Number(cell.value.value) || null : parsePace(cell.value.value)));
-const write = (pct: number) => (props.sport === "cycling" ? String(Math.round((threshold.value! * pct) / 100)) : formatPace((threshold.value! * 100) / pct));
+const write = (pct: number, of = threshold.value!) => (props.sport === "cycling" ? String(Math.round((of * pct) / 100)) : formatPace((of * 100) / pct));
+// ---------- Rispetto a Intervals.icu, e prima di salvare (ADR 0096) ----------
+const compare = computed(() => (athletes.isDirty ? null : props.alignment.compares.value.find((c) => c.sport === props.sport) ?? null));
+const toWrite = computed(() => props.alignment.pending.value.filter((d) => d.discipline === props.sport));
+const saved = computed(() => athletes.athletes[athletes.currentId ?? ""] ?? null);
+const pct = computed(() => indoorPctOf(profile.value.physiological_thresholds, settings.savedZoneModels.indoor_pct));
+const ownPct = computed(() => profile.value.physiological_thresholds?.cycling?.indoor_pct as unknown);
+const indoorWatts = (ftp: number, p = pct.value) => `${indoorFtp(ftp, p)} W`;
+function setPct(v: unknown) { const c = profile.value.physiological_thresholds!.cycling!; if (v === undefined || v === "") delete c.indoor_pct; else c.indoor_pct = v as number; }
+/** Che cosa cambia nelle sedute con la soglia in modifica. */
+const effect = computed(() => {
+  if (!athletes.isDirty || !saved.value || !threshold.value || !bounds.value) return null;
+  const old = thresholdCell(saved.value, props.sport, today.value).value;
+  const was = props.sport === "cycling" ? Number(old) || null : parsePace(old);
+  if (!was || was === threshold.value) return null;
+  const unit = props.sport === "cycling" ? " W" : ` ${THRESHOLD_UNIT[props.sport]}`;
+  const z4 = (v: number) => `${write(bounds.value![2], v)}–${write(bounds.value![3], v)}${unit}`;
+  const touched = props.alignment.ahead.value.filter((w) => w.discipline === props.sport && w.primary_target === (props.sport === "cycling" ? "power" : "pace") && usesZones(w)).map((w) => w.planned_date).sort();
+  const soon = touched[0] === today.value ? "Oggi" : touched[0] === addDaysISO(today.value, 1) ? "Domani" : null;
+  return { n: touched.length, from: z4(was), to: z4(threshold.value), soon, indoor: props.sport === "cycling" ? { from: indoorWatts(was, indoorPctOf(saved.value.physiological_thresholds, settings.savedZoneModels.indoor_pct)), to: indoorWatts(threshold.value) } : null };
+});
 const sweetSpot = computed(() => {
   const s = settings.savedZoneModels.sweet_spot;
   return props.sport === "cycling" && threshold.value ? `Sweet Spot ${Math.round((threshold.value * s.min) / 100)}–${Math.round((threshold.value * s.max) / 100)} W` : null;
@@ -75,18 +101,12 @@ const sweetSpot = computed(() => {
 
 <template>
   <div ref="root" class="nx-part">
-    <template v-if="!athletes.isDirty">
-      <div v-for="a in anomalies" :key="a.key" class="nx-alert">
-        <b>{{ a.title }}</b><p>{{ a.detail }}</p>
-        <p v-if="a.actions.some((x) => x.kind === 'write')" class="nx-command-row"><button v-for="x in a.actions.filter((x) => x.kind === 'write')" :key="x.label" type="button" class="nx-button" :disabled="busy" @click="x.run">{{ x.label }}</button></p>
-        <p v-if="a.key !== 'sweet-spot'" class="nx-note">Finché sono diverse, feedback e invio delle sedute sono fermi.</p>
-      </div>
-    </template>
+    <WhichValue v-if="compare?.rows.length" :c="compare" :busy="alignment.busy.value" @resolve="(...x) => alignment.resolve(...x)" @accept="alignment.accept(compare)" />
 
     <template v-for="{ row, index } in shown" :key="index">
-      <div v-if="index === rows.length - 1 || isOpen(row)" :class="{ 'nx-entry': isOpen(row) }">
+      <div v-if="index === main || isOpen(row)" :class="{ 'nx-entry': isOpen(row) }">
         <template v-if="isOpen(row)">
-          <h3 v-if="index !== rows.length - 1">Rilevazione di prima</h3>
+          <h3 v-if="index < main">Rilevazione di prima</h3>
           <div class="nx-fields">
             <FormField :label="THRESHOLD_NAME[sport]" :type="sport === 'cycling' ? 'number' : 'text'" :unit="THRESHOLD_UNIT[sport]" :placeholder="THRESHOLD_EXAMPLE[sport]" :path="`thresholds.${sport}.${index}.${key}`"
               :error="errors[`thresholds.${sport}.${index}.${key}`]" :model-value="row[key]" @update:model-value="set(row, key, $event)" />
@@ -113,22 +133,40 @@ const sweetSpot = computed(() => {
       </div>
     </template>
     <div v-if="!rows.length">
-      <p>{{ sport === "cycling" ? "Nessun FTP: le sedute si scrivono in frequenza cardiaca." : "Senza questa soglia feedback e invio delle sedute sono fermi." }}</p>
+      <p>{{ sport === "cycling" ? "Nessun FTP: le sedute si scrivono in frequenza cardiaca." : "Senza, le sedute di questo sport non partono e non si giudicano." }}</p>
       <p class="nx-command-row"><button type="button" class="nx-button" @click="add"><Plus :size="18" aria-hidden="true" />Aggiungi la soglia</button></p>
     </div>
+
+    <template v-if="compare">
+      <p v-for="d in compare.oneSided" :key="d.value" class="nx-command-row nx-onesided"><span>{{ d.pcoach === null ? `Su Intervals.icu: ${d.name} ${d.intervals}` : `${d.name}: su Intervals.icu manca` }}</span><button v-if="d.pcoach !== null || d.take !== null" type="button" class="nx-link" :disabled="alignment.busy.value" @click="alignment.resolve([d], d.pcoach === null ? [d.value] : [], today)">{{ d.pcoach === null ? "Prendi" : "Aggiungilo" }}</button></p>
+    </template>
+
+    <div v-if="sport === 'cycling' && threshold" class="nx-indoor">
+      <FormField label="Rulli, in meno della strada" type="number" unit="%" path="thresholds.cycling.indoor_pct" :placeholder="String(settings.savedZoneModels.indoor_pct).replace('.', ',')" :error="errors['thresholds.cycling.indoor_pct']" :model-value="ownPct" @update:model-value="setPct($event)"><InfoTip label="I rulli" text="Sui rulli di solito si fanno meno watt che su strada. Quando cambia l'FTP, i watt sui rulli cambiano da soli. Vuoto: vale la percentuale delle Impostazioni, uguale per tutti." /></FormField>
+      <p v-if="ownPct === undefined || ownPct === null || !indoorPctError(ownPct)"><b>{{ indoorWatts(threshold) }}</b></p>
+    </div>
+
+    <div v-if="effect" class="nx-impact" role="status">
+      <p>{{ effect.n === 1 ? "Una seduta cambia. " : effect.n ? `${effect.n} sedute cambiano. ` : "" }}Z4: <s>{{ effect.from }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ effect.to }}</b></p>
+      <p v-if="effect.indoor && effect.indoor.from !== effect.indoor.to">Rulli: <s>{{ effect.indoor.from }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ effect.indoor.to }}</b></p>
+      <p v-if="effect.soon" class="nx-gray">{{ effect.soon }} ha una seduta: avvisa l'atleta.</p>
+    </div>
+    <label v-if="toWrite.length" class="nx-check"><input v-model="alsoIntervals" type="checkbox" /><span>Aggiorna anche Intervals.icu</span></label>
+    <p v-if="toWrite.length && !alsoIntervals" class="nx-note">Le sedute che usano quel valore non partono finché i due sono diversi.</p>
 
     <section v-if="sport !== 'swimming' || threshold" class="nx-set">
       <h3>Zone<InfoTip label="Le zone" :text="sport === 'swimming' ? 'Il nuoto ha sempre 7 zone. I limiti stanno nelle Impostazioni.' : 'In quante zone si dividono le sedute. Il numero deve essere uguale su Intervals.icu; i limiti stanno nelle Impostazioni.'" /></h3>
       <div v-if="sport !== 'swimming'" class="nx-choices short" role="group" aria-label="Quante zone"><label v-for="n in [5, 7] as const" :key="n"><input v-model="system" type="radio" :name="`zone-${sport}`" :value="n" /><span>{{ n }} zone</span></label></div>
-      <ZoneScale v-if="threshold && bounds" :bounds="bounds" :write="write" :note="sweetSpot" />
+      <ZoneScale v-if="threshold && bounds" :bounds="bounds" :write="(p: number) => write(p)" :note="sweetSpot" />
+      <p v-if="compare?.waiting" class="nx-note">Su Intervals.icu le zone cambiano con il primo invio di una seduta verificata.</p>
     </section>
 
-    <section v-if="shown.slice(1).some((s) => !isOpen(s.row))" class="nx-set">
-      <h3>Prima</h3>
+    <section v-if="others.length" class="nx-set">
+      <h3>{{ others.some((s) => s.index > main) ? "Altre rilevazioni" : "Prima" }}</h3>
       <ul class="nx-older">
-        <template v-for="{ row, index } in shown.slice(1)" :key="index"><li v-if="!isOpen(row)"><span>{{ brief(row) }}<small>{{ [row.date ? formatDate(row.date) : "senza data", row.note].filter(Boolean).join(", ") }}</small></span><button type="button" class="nx-link" :aria-label="`Correggi la rilevazione del ${formatDate(row.date) || 'giorno non indicato'}`" @click="correct(row, index)">Correggi</button></li></template>
+        <template v-for="{ row, index } in others" :key="index"><li><span>{{ brief(row) }}<small>{{ [row.date ? formatDate(row.date) : "senza data", row.note].filter(Boolean).join(", ") }}</small></span><button type="button" class="nx-link" :aria-label="`Correggi la rilevazione del ${formatDate(row.date) || 'giorno non indicato'}`" @click="correct(row, index)">Correggi</button></li></template>
       </ul>
     </section>
-    <p v-if="others.length" class="nx-command-row"><button v-for="s in others" :key="s" type="button" class="nx-link" @click="emit('open', `soglia-${s}`)">Soglia {{ s === "swimming" ? "del nuoto" : s === "cycling" ? "della bici" : "della corsa" }}</button></p>
+    <p v-if="otherSports.length" class="nx-command-row"><button v-for="s in otherSports" :key="s" type="button" class="nx-link" @click="emit('open', `soglia-${s}`)">Soglia {{ s === "swimming" ? "del nuoto" : s === "cycling" ? "della bici" : "della corsa" }}</button></p>
   </div>
 </template>

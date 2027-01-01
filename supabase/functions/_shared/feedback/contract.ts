@@ -9,6 +9,7 @@ import type { PaceContext } from "../workouts/thresholds.ts";
 import { matchWeek } from "./match.ts";
 import { judgeSession } from "./verdict.ts";
 import { measureReps, needsFile } from "./reps.ts";
+import { offYardstick, type YardstickContext } from "./yardstick.ts";
 import { isUnmappedType, normalizeActivities } from "./normalize.ts";
 import type { ZoneCount, ZoneDiscipline } from "../workouts/zones.ts";
 import { domainOf, domainsLabel, intensityBands, modelKeyForMetric, type ZoneBands } from "../workouts/intensity.ts";
@@ -27,7 +28,7 @@ export interface AthleteInfo {
   progression: LoadProgression;
   /** Sistema di zone per disciplina (corsa e bici dalla scheda, nuoto 7): decide i domini d'intensita'. */
   zone_counts: Record<ZoneDiscipline, ZoneCount>;
-  /** Soglie correnti in PCoach, per segnalare differenze con quelle usate da Intervals.icu. */
+  /** Soglie correnti in PCoach: l'FTP vale per le attivita' che non lo registrano, la FC si confronta con la loro. */
   ftp_watts: number | null;
   lthr_bpm: number | null;
   /** Date degli eventi obiettivo (gare). */
@@ -58,6 +59,8 @@ export interface AnalysisInput {
   pace?: PaceContext | null;
   /** Modelli di zone (Impostazioni): danno i domini d'intensita' (ADR 0050). Senza, i predefiniti. */
   zone_models?: ZoneModels | null;
+  /** Scheda e impostazioni di Intervals.icu, per il metro di ogni attivita' (ADR 0096). Senza, non si controlla. */
+  yardstick?: Omit<YardstickContext, "models">;
 }
 
 const ENDURANCE: Discipline[] = ["running", "cycling", "swimming"];
@@ -125,12 +128,15 @@ function deviationOf(r: number | null, p: FeedbackParams) {
 /** Ripetute misurate dal file, se la seduta ne ha. Vuoto se non si misurano. */
 function repsOf(s: SessionResult, acts: NormalizedActivity[], a: AnalysisInput, models: ZoneModels) {
   const w = a.workouts.find((x) => x.id === s.workout_id)!;
-  if (!needsFile(w, acts, a.pace)) return {};
+  if (s.quality?.reason || !needsFile(w, acts, a.pace)) return {};
   const files = [...acts].sort((x, y) => x.start_local.localeCompare(y.start_local)).map((x) => a.files?.[x.id] ?? null);
   if (files.some((f) => !f)) return { reps: null };
+  // I limiti sono quelli che l'atleta aveva: la soglia registrata nell'attivita', poi quella di PCoach.
+  const run = acts.find((x) => x.meter?.threshold_pace)?.meter?.threshold_pace;
+  const pace = run && a.pace?.running ? { ...a.pace, running: { ...a.pace.running, secondsPerMeter: 1 / run } } : a.pace;
   return { reps: measureReps(w, files as RawStream[][], {
-    models, zones: a.athlete.zone_counts[w.discipline as ZoneDiscipline], pace: a.pace,
-    ftp: acts.find((x) => x.ftp)?.ftp ?? a.athlete.ftp_watts
+    models, zones: a.athlete.zone_counts[w.discipline as ZoneDiscipline], pace,
+    ftp: acts.find((x) => x.meter?.ftp)?.meter?.ftp ?? a.athlete.ftp_watts
   }) };
 }
 
@@ -145,13 +151,13 @@ export function buildFeedbackInput(a: AnalysisInput) {
   const prevEnd = addDaysISO(a.period.start, -1);
   const inPlan = inPlanFn(a.plans);
 
-  const current = normalizeActivities(a.activities, a.period);
+  const models = a.zone_models ?? resolveZoneModels(null);
+  const current = normalizeActivities(a.activities, a.period).map((x) => (a.yardstick && x.status === "ok" ? { ...x, off: offYardstick(x, { ...a.yardstick, models }) } : x));
   const previous = normalizeActivities(a.activities, { start: prevStart, end: prevEnd });
   const { sessions: matched, activities, neverSent } = matchWeek({ workouts: a.workouts, others: a.others, activities: current, today: a.today, params: p, pace: a.pace, inPlan });
   const actById = new Map(current.map((x) => [x.id, x]));
   const had = a.workouts.filter((w) => !neverSent.includes(w.id));
   // Giudizio di ogni seduta dal suo scopo (ADR 0083), con l'RPE della sua attivita' piu' lunga.
-  const models = a.zone_models ?? resolveZoneModels(null);
   const sessions = matched.map((m): SessionResult => {
     const acts = m.activity_ids.map((id) => actById.get(id)).filter((x) => !!x);
     const rpe = [...acts].sort((x, y) => y.minutes - x.minutes)[0]?.rpe ?? null;
@@ -220,7 +226,7 @@ export function buildFeedbackInput(a: AnalysisInput) {
     const observed = [0, 0, 0];
     let basisSec = 0;
     for (const x of acts) {
-      const zones = metric === "power" && !x.sensors.power ? null : x.zone_seconds[metric];
+      const zones = (metric === "power" && !x.sensors.power) || x.off?.[metric] ? null : x.zone_seconds[metric];
       if (!zones) continue;
       observedDomains(zones, bands).forEach((v, i) => { observed[i] += v; });
       basisSec += zones.reduce((s, v) => s + v, 0);
@@ -348,11 +354,9 @@ export function buildFeedbackInput(a: AnalysisInput) {
   const outside = Array.from({ length: daysBetween(a.period.start, a.period.end) + 1 }, (_, i) => addDaysISO(a.period.start, i)).filter((d) => !inPlan(d));
   if (outside.length) anomalies.push({ code: "period_outside_plan", detail: `${outside.length} giorni della settimana fuori dal piano: le attività di quei giorni non sono extra.` });
   for (const s of sessions) if (s.quality?.reason) anomalies.push({ code: "metric_mismatch", detail: `${s.title} (${s.date}): ${s.quality.reason}.` });
-  const ftps = current.filter((x) => x.discipline === "cycling" && x.ftp).map((x) => x.ftp!);
-  if (a.athlete.ftp_watts && ftps.length && Math.abs(ftps.at(-1)! - a.athlete.ftp_watts) / a.athlete.ftp_watts > 0.03) {
-    anomalies.push({ code: "threshold_mismatch", detail: `FTP ${a.athlete.ftp_watts} W in PCoach, ${ftps.at(-1)} W su Intervals.icu: le zone di potenza seguono Intervals.icu.` });
-  }
-  const lthrs = current.filter((x) => x.discipline === "running" && x.lthr).map((x) => x.lthr!);
+  const off = new Set(observedActs.flatMap((x) => Object.values(x.off ?? {})));
+  if (off.size) anomalies.push({ code: "threshold_mismatch", detail: `${[...off].join("; ")}: il tempo nelle zone di quelle attività non si usa.` });
+  const lthrs = current.filter((x) => x.discipline === "running" && x.meter?.lthr).map((x) => x.meter!.lthr!);
   if (a.athlete.lthr_bpm && lthrs.length && Math.abs(lthrs.at(-1)! - a.athlete.lthr_bpm) / a.athlete.lthr_bpm > 0.03) {
     anomalies.push({ code: "threshold_mismatch", detail: `Soglia anaerobica ${a.athlete.lthr_bpm} bpm in PCoach, ${lthrs.at(-1)} bpm su Intervals.icu (corsa).` });
   }
@@ -364,7 +368,7 @@ export function buildFeedbackInput(a: AnalysisInput) {
   if (sessionCounts.ambiguous) limitations.push("Alcune sedute non sono attribuibili con certezza alle attività svolte.");
   if (!completion_rate.reportable && past > 0) limitations.push("Troppe sedute indeterminate: il tasso di completamento non si comunica.");
   if (!complete) limitations.push("La settimana non è ancora finita: i giorni restanti non sono valutabili.");
-  if (anomalies.some((x) => x.code === "threshold_mismatch")) limitations.push("Le soglie in PCoach e su Intervals.icu non coincidono: il tempo nelle zone segue Intervals.icu.");
+  if (off.size) limitations.push("Zone o soglie diverse fra PCoach e Intervals.icu: le sedute di qualità che le usano non si possono giudicare.");
 
   const allowed: Topic[] = ["adherence", "volume"];
   if (Object.values(intensity).some((v) => (v as { reportable: boolean }).reportable)) allowed.push("intensity");

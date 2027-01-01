@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare il confronto delle zone con Intervals.icu, i modelli di zone in Impostazioni o la scrittura delle zone sull'account dell'atleta.
 
-**Stato**: attiva. Completa [0025](0025-sistema-di-zone-e-dati-personali-a-claude.md) e [0028](0028-domini-d-intensita-per-sistema-di-zone.md); per le scritture su Intervals.icu segue [0017](0017-sedute-entita-proprie-sincronizzazione-intervals.md).
+**Stato**: attiva. I punti 6 e 7 e il confronto del solo numero di zone sono superati da [0096](0096-quale-valore-vale.md): si confrontano anche i limiti, le scritture sono in un'azione sola e il feedback non si ferma. Completa [0025](0025-sistema-di-zone-e-dati-personali-a-claude.md) e [0028](0028-domini-d-intensita-per-sistema-di-zone.md); per le scritture su Intervals.icu segue [0017](0017-sedute-entita-proprie-sincronizzazione-intervals.md).
 
 ## Contesto
 

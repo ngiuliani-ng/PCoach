@@ -1,6 +1,7 @@
 // La Scheda da leggere (ADR 0095): le parti, le soglie di oggi in una riga, che cosa e' cambiato e dove si corregge un
 // errore. Funzioni pure.
 import { addDaysISO, daysBetween } from "@shared/workouts/calendar.ts";
+import { entriesWith } from "@shared/workouts/thresholds.ts";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { formatDate } from "../constants";
 import { sortDatedLists } from "./athlete";
@@ -54,7 +55,7 @@ const valueOf = (sport: ThresholdSport, e: Entry | undefined) => { const v = e?.
 export interface ThresholdCell { sport: ThresholdSport; value: string | null; /** Sotto la cifra: da quando vale, com'era. */ note: string; /** Da guardare: vecchia o mancante. */ strong: boolean }
 /** La soglia di oggi di uno sport. */
 export function thresholdCell(p: Profile, sport: ThresholdSport, today: string): ThresholdCell {
-  const log = [...logOf(p, sport)].sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")));
+  const log = entriesWith(logOf(p, sport), MAIN_THRESHOLD[sport]);
   const now = log.at(-1), value = valueOf(sport, now);
   if (!value) return { sport, value: null, note: sport === "cycling" ? "in frequenza cardiaca" : "", strong: sport !== "cycling" };
   const days = now?.date ? daysBetween(now.date, today) : 0;

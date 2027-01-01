@@ -11,6 +11,7 @@ import { domainsText, intensityBands } from "@shared/workouts/intensity.ts";
 import { DEFAULT_METHODOLOGY, METHODOLOGY_KEYS, validateMethodology, type Methodology } from "@shared/workouts/methodology.ts";
 import { boundsError, defaultZoneModels, presetsFor, sweetSpotError, ZONE_MODEL_INFO, ZONE_MODEL_KEYS, zoneModelsErrors, type ZoneModelKey } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
+import { indoorPctError } from "@shared/workouts/thresholds.ts";
 import { DEFAULT_PLAN_PREFERENCES, formatDate, INTENSITY_OPTIONS } from "../../constants";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { afterLeaving } from "../../composables/useLeaving";
@@ -44,7 +45,7 @@ const s = computed(() => settings.settings);
 const before = computed(() => JSON.parse(settings.baseline || "{}") as Partial<typeof settings.settings>);
 
 // ---------- Parti ----------
-const TITLES = { claude: "Claude", feedback: "Feedback", metodologia: "Metodologia", minuti: "Minuti e carico", conti: "Svolta o no", zone: "Limiti delle zone", guida: "Come si fa un piano", versione: "Versione" } as const;
+const TITLES = { claude: "Claude", feedback: "Feedback", metodologia: "Metodologia", minuti: "Minuti e carico", conti: "Svolta o no", zone: "Zone e rulli", guida: "Come si fa un piano", versione: "Versione" } as const;
 type Part = keyof typeof TITLES;
 const SECTIONS: Record<string, Part> = { "imp-claude": "claude", "imp-feedback": "feedback", "imp-minuti": "minuti", "imp-classificazione": "conti", "imp-modelli": "zone", "imp-info": "versione" };
 const layer = useQueryLayer("parte", ["sezione"]);
@@ -83,6 +84,7 @@ const custom = computed(() => ({
   conti: PARAMS.filter((k) => s.value.feedback_params[k] !== DEFAULT_FEEDBACK_PARAMS[k]).length,
   zone: ZONE_MODEL_KEYS.flatMap((k) => ZONE_MODEL_INFO[k].counts.filter((n) => model(k, n).bounds.join() !== standardModels[k][n]!.bounds.join())).length
     + (s.value.zone_models.sweet_spot.min !== standardModels.sweet_spot.min || s.value.zone_models.sweet_spot.max !== standardModels.sweet_spot.max ? 1 : 0)
+    + (s.value.zone_models.indoor_pct !== standardModels.indoor_pct ? 1 : 0)
 }));
 const values = (n: number, one = "valore cambiato", many = "valori cambiati") => (n ? `${n} ${n === 1 ? one : many}` : "predefiniti");
 const FIELD = { claude: "plan_generation_prompt_template", metodologia: "methodology", minuti: "load_rules", conti: "feedback_params", zone: "zone_models" } as const;
@@ -114,7 +116,7 @@ watch(() => settings.rejectedAttempts, () => afterLeaving(async () => {
   if (wrong === "zone") {
     const bad = ZONE_MODEL_KEYS.flatMap((k) => ZONE_MODEL_INFO[k].counts.map((n) => [k, n] as const)).find(([k, n]) => boundsError(k, n, model(k, n).bounds));
     [measure.value, count.value] = bad ?? ["cycling_power", count.value];
-    editBounds.value = true;
+    editBounds.value = !!bad;
   }
   open(wrong);
   await nextTick();
@@ -226,7 +228,7 @@ async function onSwitch(on: boolean) {
         <div class="nx-facts">
           <FactRow name="Minuti e carico" part="minuti" :open="part === 'minuti'" :changed="changed('load_rules')" :wrong="wrongParts.includes('minuti')" @open="open"><span :class="{ 'nx-gray': !custom.minuti }">{{ values(custom.minuti) }}</span></FactRow>
           <FactRow name="Svolta o no" part="conti" :open="part === 'conti'" :changed="changed('feedback_params')" :wrong="wrongParts.includes('conti')" @open="open"><span :class="{ 'nx-gray': !custom.conti }">{{ values(custom.conti) }}</span></FactRow>
-          <FactRow name="Limiti delle zone" part="zone" :open="part === 'zone'" :changed="changed('zone_models')" :wrong="wrongParts.includes('zone')" @open="open"><span :class="{ 'nx-gray': !custom.zone }">{{ values(custom.zone, "modello cambiato", "modelli cambiati") }}</span></FactRow>
+          <FactRow name="Zone e rulli" part="zone" :open="part === 'zone'" :changed="changed('zone_models')" :wrong="wrongParts.includes('zone')" @open="open"><span :class="{ 'nx-gray': !custom.zone }">{{ values(custom.zone, "valore cambiato", "valori cambiati") }}</span></FactRow>
         </div>
         </template>
         <h2 class="nx-facts-title">PCoach</h2>
@@ -317,6 +319,10 @@ Potenza: Coggan. FC: Friel o Coggan. Corsa: Friel. Nuoto: Intervals.icu. Quelli 
                   <FormField label="Da" type="number" unit="%" :error="wrongSs === 'min' ? ssError! : undefined" :model-value="s.zone_models.sweet_spot.min" @update:model-value="setSs('min', $event)" />
                   <FormField label="Fino a" type="number" unit="%" :error="wrongSs === 'max' ? ssError! : undefined" :model-value="s.zone_models.sweet_spot.max" @update:model-value="setSs('max', $event)" />
                 </div>
+              </section>
+              <section v-if="measure === 'cycling_power'" class="nx-set">
+                <h3>Rulli<InfoTip label="I rulli" text="Sui rulli di solito si fanno meno watt che su strada. Vale per tutti gli atleti; nella Scheda, in «Bici», puoi dare a uno il suo valore." /></h3>
+                <div class="nx-inline"><FormField label="In meno della strada" type="number" unit="%" :error="indoorPctError(s.zone_models.indoor_pct) ?? undefined" :model-value="s.zone_models.indoor_pct" @update:model-value="s.zone_models.indoor_pct = $event" /></div>
               </section>
             </template>
 

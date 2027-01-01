@@ -4,6 +4,7 @@
 // un evento cambiato a mano su Intervals.icu non si tocca. Funzioni pure, testate in sendPlan.test.ts.
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { changedRemotely, classifyWeek, localSyncState, type RemoteSnapshot, type SyncableWorkout, type SyncOp, type SyncRow } from "@shared/workouts/sync.ts";
+import type { Alignment } from "@shared/workouts/icuDiff.ts";
 import { validateWorkout } from "@shared/workouts/structure.ts";
 
 export type Rows = Record<string, SyncRow | undefined>;
@@ -14,7 +15,7 @@ export type SendableWorkout = SyncableWorkout & { superseded_by: string | null }
 export type HoldReason =
   | "draft" // bozza gia' in piano, mantenuta
   | "review" // da verificare: resta in bozza
-  | "blocked" // approvata ma con dati non validi, o Sweet Spot diverso da Intervals.icu
+  | "blocked" // approvata ma con dati non validi, o usa un valore diverso da Intervals.icu
   | "changed" // cambiata a mano su Intervals.icu
   | "missing" // tolta da Intervals.icu
   | "waiting" // sostituita, con la sostituta non ancora sul calendario
@@ -77,8 +78,8 @@ export interface SendInput {
   workouts: SendableWorkout[];
   rows: Rows;
   remote: RemoteSnapshot;
-  /** SS diversa da Intervals.icu: ferma solo le sedute che la usano (ADR 0063). */
-  sweetSpotReason: string | null;
+  /** Zone e soglie rispetto a Intervals.icu: un valore diverso ferma le sedute che lo usano (ADR 0096). */
+  alignment: Alignment | null;
   from: string;
   to: string;
   today: string;
@@ -99,7 +100,7 @@ export function buildSend(i: SendInput): { steps: SendStep[]; holds: SendHold[] 
   const holds: SendHold[] = [];
   const hold = (op: SyncOp, reason: HoldReason, detail = "") => holds.push({ workoutId: op.workoutId, reason, detail });
   const removals: SyncOp[] = [];
-  for (const op of classifyWeek(scope, i.rows, i.remote, null, i.sweetSpotReason, i.today)) {
+  for (const op of classifyWeek(scope, i.rows, i.remote, i.alignment, i.today)) {
     const w = byId.get(op.workoutId)!;
     if (op.kind === "create" || op.kind === "update") steps.push({ workoutId: w.id, op: op.kind, week: weekOf(w), after: null });
     else if (op.kind === "delete" && w.status === "approved") hold(op, "leftover");

@@ -24,40 +24,53 @@ test("zone diverse: «Usa 7 zone in PCoach» aggiorna e salva la scheda", async 
   // Il numero nell'etichetta della tab e' l'unico richiamo fuori dalla tab.
   await expect(page.getByRole("tab", { name: /Anomalie/ })).toContainText("1");
   await page.getByRole("tab", { name: /Anomalie/ }).click();
-  await expect(page.getByText("Ferma: feedback settimanale e invio a Intervals.icu", { exact: true })).toBeVisible();
-  await expect(page.getByText("Zone della corsa diverse da Intervals.icu")).toBeVisible();
+  // Solo le sedute che le usano (ADR 0096).
+  await expect(page.getByText("Ferma: invio di 3 sedute a Intervals.icu", { exact: true })).toBeVisible();
+  await expect(page.getByText("Corsa: zone diverse")).toBeVisible();
   // Il dettaglio dice solo la differenza (ADR 0060).
-  await expect(page.getByText("5 zone in PCoach, 7 su Intervals.icu.", { exact: true })).toBeVisible();
+  await expect(page.getByText("5 zone in PCoach, 7 zone su Intervals.icu.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Usa 7 zone in PCoach" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("Impostare 7 zone per corsa in PCoach");
-  // Con un piano in corso la stessa conferma avvisa delle sedute da ricontrollare.
+  // Con un piano in corso la conferma avvisa delle sedute da ricontrollare.
   await expect(page.getByRole("alertdialog")).toContainText("le 3 sedute di corsa (da 5 a 7 zone) da oggi in poi tornano «Da verificare»");
   await page.getByRole("alertdialog").getByRole("button", { name: "Usa 7 zone in PCoach" }).click();
   await expect(page.getByText("3 sedute sono da verificare")).toBeVisible();
-  await expect(page.getByText("Zone della corsa diverse da Intervals.icu")).toHaveCount(0);
+  await expect(page.getByText("Corsa: zone diverse")).toHaveCount(0);
   // Le sedute tornate da verificare ora fermano l'invio: sono elencate nella stessa tab.
   await expect(page.getByText("Ferma: invio a Intervals.icu", { exact: true })).toBeVisible();
   await expect(page.getByText("3 sedute da verificare")).toBeVisible();
   expect(profileOf(state).physiological_thresholds.running.zone_system).toBe("7-zone");
   const runs = state.tables.workouts.filter((w) => w.discipline === "running" && String(w.planned_date) >= "2026-10-10");
   expect(runs.map((w) => w.needs_review)).toEqual(Array(3).fill("Il sistema di zone della corsa è passato da 5 a 7 zone il 10/10/2026: adatta le zone della seduta."));
-  expect(state.zoneApplyCalls).toHaveLength(0);
+  expect(state.sportApplyCalls).toHaveLength(0);
 });
 
-test("zone diverse: «Porta Intervals.icu a 5 zone» mostra i limiti e li scrive dopo la conferma", async ({ page }) => {
+test("zone diverse: «Aggiorna Intervals.icu» mostra i limiti e li scrive dopo la conferma", async ({ page }) => {
   const state = createState();
   profileOf(state).physiological_thresholds.running.zone_system = "5-zone";
   await installMockBackend(page, state);
   await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
-  await page.getByRole("button", { name: "Porta Intervals.icu a 5 zone" }).click();
+  await page.getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
   const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText("Friel, 5 zone");
-  await expect(dialog).toContainText("Z1 fino a 77,5%, Z2 fino a 87,7%, Z3 fino a 94,3%, Z4 fino a 100%, Z5 oltre");
+  await expect(dialog).toContainText("Corsa, zone: 7 zone → 5 zone");
+  await expect(dialog).toContainText("Z1 fino a 77,5, Z2 fino a 87,7, Z3 fino a 94,3, Z4 fino a 100.");
   await dialog.getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await expect(page.getByText("Zone aggiornate su Intervals.icu: 5 zone per corsa.")).toBeVisible();
+  await expect(page.getByText("Intervals.icu aggiornato.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Nessuna anomalia" })).toBeVisible();
-  expect(state.zoneApplyCalls).toEqual([expect.objectContaining({ action: "zones_apply", discipline: "running", key: "running_pace", zones: 5 })]);
+  expect(state.sportApplyCalls).toEqual([expect.objectContaining({ discipline: "running", values: ["zones"], seen: { zones: { pcoach: "5 zone", intervals: "7 zone" } } })]);
+  expect(state.icuSportSettings[1].pace_zones).toEqual([77.5, 87.7, 94.3, 100, 999]);
   expect(profileOf(state).physiological_thresholds.running.zone_system).toBe("5-zone");
+});
+
+test("dopo un passaggio a 5 zone, con sedute ancora da verificare, Intervals.icu si aggiorna dalle Anomalie", async ({ page }) => {
+  const state = createState();
+  profileOf(state).physiological_thresholds.running.zone_system = "5-zone";
+  state.tables.workouts.find((w) => w.title === "Tempo")!.needs_review = "Il sistema di zone della corsa è passato da 7 a 5 zone il 10/10/2026: adatta le zone della seduta.";
+  await installMockBackend(page, state);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
+  await page.getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
+  await expect.poll(() => state.sportApplyCalls.length).toBe(1);
+  expect(state.sportApplyCalls[0]).toMatchObject({ discipline: "running", values: ["zones"] });
 });
 
 test("in Impostazioni si sceglie il modello di zone da un preset o con limiti propri", async ({ page }) => {
@@ -118,14 +131,14 @@ test("soglia diversa da Intervals.icu: «Aggiorna Intervals.icu» scrive il valo
   profileOf(state).physiological_thresholds.running.thresholds_log = [{ date: "2026-09-30", source: "manual", threshold_pace_per_km: "4:00" }];
   await installMockBackend(page, state);
   await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
-  await expect(page.getByText("Soglia della corsa diversa da Intervals.icu")).toBeVisible();
-  await expect(page.getByText("Passo di soglia 4:00/km in PCoach, 4:46/km su Intervals.icu.")).toBeVisible();
+  await expect(page.getByText("Corsa: passo di soglia diverso")).toBeVisible();
+  await expect(page.getByText("4:00/km in PCoach, 4:46/km su Intervals.icu.")).toBeVisible();
   await page.getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("Impostare su Intervals.icu corsa, passo di soglia 4:00/km, come nella scheda?");
+  await expect(page.getByRole("alertdialog")).toContainText("Corsa, passo di soglia: 4:46/km → 4:00/km.");
   await page.getByRole("alertdialog").getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await expect(page.getByText("Soglia aggiornata su Intervals.icu: corsa, passo di soglia 4:00/km.")).toBeVisible();
+  await expect(page.getByText("Intervals.icu aggiornato.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Nessuna anomalia" })).toBeVisible();
-  expect(state.thresholdApplyCalls).toEqual([expect.objectContaining({ action: "threshold_apply", discipline: "running" })]);
+  expect(state.sportApplyCalls).toEqual([expect.objectContaining({ discipline: "running", values: ["threshold"] })]);
 });
 
 test("sport praticato senza soglia: l'anomalia porta alle soglie nel Profilo", async ({ page }) => {
@@ -135,7 +148,7 @@ test("sport praticato senza soglia: l'anomalia porta alle soglie nel Profilo", a
   await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
   await expect(page.getByText("Manca il passo di soglia della corsa")).toBeVisible();
   // Senza la soglia della scheda non c'e' nulla da confrontare: nessuna soglia diversa.
-  await expect(page.getByText("Soglia della corsa diversa da Intervals.icu")).toHaveCount(0);
+  await expect(page.getByText(/passo di soglia diverso/)).toHaveCount(0);
   await page.getByRole("button", { name: "Aggiungila nella scheda" }).click();
   await expect(page.getByRole("tab", { name: "Profilo" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: /^Soglie e zone/ })).toHaveAttribute("aria-expanded", "true");
@@ -196,15 +209,15 @@ test("SS diversa da Intervals.icu: l'anomalia la porta ai limiti di Impostazioni
   Object.assign(state.icuSportSettings[0], { sweet_spot_min: 88, sweet_spot_max: 94 });
   await installMockBackend(page, state);
   await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
-  await expect(page.getByText("SS della bici diversa da Intervals.icu")).toBeVisible();
-  await expect(page.getByText("84-97% dell'FTP in PCoach, 88-94% su Intervals.icu.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Ferma: invio a Intervals.icu delle sedute con la SS", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Aggiorna la SS su Intervals.icu" }).click();
+  await expect(page.getByText("Bici: Sweet Spot diverso")).toBeVisible();
+  await expect(page.getByText("84-97% in PCoach, 88-94% su Intervals.icu.", { exact: true })).toBeVisible();
+  // Nessuna seduta in piano la usa (ADR 0096).
+  await expect(page.getByText("Non ferma niente: nessuna seduta da oggi in poi lo usa", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Aggiorna Intervals.icu" }).click();
-  await expect(page.getByText("SS aggiornata su Intervals.icu: 84-97% dell'FTP.")).toBeVisible();
+  await expect(page.getByText("Intervals.icu aggiornato.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Nessuna anomalia" })).toBeVisible();
-  expect(state.sweetSpotApplyCalls).toHaveLength(1);
-  expect(state.zoneApplyCalls).toHaveLength(0);
+  expect(state.sportApplyCalls).toEqual([expect.objectContaining({ discipline: "cycling", values: ["sweet_spot"] })]);
 });
 
 test("in Impostazioni i limiti della SS stanno con la potenza della bici", async ({ page }) => {

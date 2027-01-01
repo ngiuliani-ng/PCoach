@@ -29,7 +29,7 @@ describe("gare degli obiettivi", () => {
 });
 
 describe("rilevazioni delle soglie (ADR 0068)", () => {
-  it("dalla meno alla più recente, stabile, senza data per prime: l'ultima è quella che il codice usa", () => {
+  it("dalla meno alla più recente, stabile, senza data per prime; un campo vuoto non toglie il valore di prima (ADR 0096)", () => {
     const p = blankProfile();
     const log = [
       { date: "2026-12-28", source: "manual", ftp_watts: 220 },
@@ -42,8 +42,8 @@ describe("rilevazioni delle soglie (ADR 0068)", () => {
     sortThresholdLogs(p);
     const sorted = p.physiological_thresholds!.cycling!.thresholds_log as unknown as typeof log;
     expect(sorted.map((e) => e.ftp_watts)).toEqual([1, 230, 220, null]);
-    expect(before).toBe(false); // a parità di data vale l'ultima inserita, prima e dopo l'ordinamento
-    expect(hasFtp(p)).toBe(false);
+    expect(before).toBe(true);
+    expect(hasFtp(p)).toBe(true);
   });
 });
 

@@ -2,6 +2,7 @@
 // fra la Edge Function athlete-checks, intervals-sync e l'app.
 import { describe, expect, it } from "vitest";
 import { athleteCheck, pickZones } from "@shared/workouts/athleteChecks.ts";
+import { defaultZoneModels } from "@shared/workouts/zoneModels.ts";
 import { mergeLoadMetrics, syncWindowStart } from "@shared/workouts/loadMetrics.ts";
 
 const now = new Date("2026-10-10T08:20:00Z");
@@ -13,9 +14,9 @@ const run = { id: 12, types: ["Run"], ftp: null, lthr: 170, max_hr: 190, thresho
 
 describe("controllo di un atleta su Intervals.icu", () => {
   it("chiave assente, non valida o Intervals.icu non raggiungibile", () => {
-    expect(athleteCheck("A", profile as never, false, null, null, now).key_status).toBe("none");
-    expect(athleteCheck("A", profile as never, true, null, 401, now).key_status).toBe("invalid");
-    expect(athleteCheck("A", profile as never, true, null, 0, now)).toEqual({
+    expect(athleteCheck("A", profile as never, false, null, null, now, defaultZoneModels()).key_status).toBe("none");
+    expect(athleteCheck("A", profile as never, true, null, 401, now, defaultZoneModels()).key_status).toBe("invalid");
+    expect(athleteCheck("A", profile as never, true, null, 0, now, defaultZoneModels())).toEqual({
       athlete_id: "A", checked_at: "2026-10-10T08:20:00.000Z", key_status: "unreachable", zone_problems: [], threshold_problems: []
     });
   });
@@ -23,10 +24,10 @@ describe("controllo di un atleta su Intervals.icu", () => {
   it("zone diverse dalla scheda, soglie allineate", () => {
     const sports = pickZones([run]);
     expect(Object.keys(sports[0])).not.toContain("extra");
-    const check = athleteCheck("A", profile as never, true, sports, null, now);
+    const check = athleteCheck("A", profile as never, true, sports, null, now, defaultZoneModels());
     expect(check.key_status).toBe("valid");
     expect(check.zone_problems).toHaveLength(1);
-    expect(check.zone_problems[0]).toContain("5 zone in PCoach, 7 su Intervals.icu");
+    expect(check.zone_problems[0]).toContain("5 zone in PCoach, 7 zone su Intervals.icu");
     expect(check.threshold_problems).toEqual([]);
   });
 });

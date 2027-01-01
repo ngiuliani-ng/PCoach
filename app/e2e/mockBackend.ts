@@ -4,6 +4,10 @@
 import type { Page, Route } from "@playwright/test";
 import { buildIntervalsEvent, intervalsPayloadHash } from "../../supabase/functions/_shared/workouts/intervals.ts";
 import type { WorkoutContent } from "../../supabase/functions/_shared/workouts/structure.ts";
+import { type Alignment, alignmentOf, type DiffValue, sportUpdate } from "../../supabase/functions/_shared/workouts/icuDiff.ts";
+import type { ProfileLike } from "../../supabase/functions/_shared/workouts/thresholds.ts";
+import { type IcuSportSettings, resolveZoneModels, sportSettingsFor } from "../../supabase/functions/_shared/workouts/zoneModels.ts";
+import type { ZoneDiscipline } from "../../supabase/functions/_shared/workouts/zones.ts";
 import { PCOACH_VERSION } from "../../supabase/functions/_shared/version.ts";
 
 export const SUPABASE_URL = "http://e2e.supabase.test";
@@ -16,6 +20,9 @@ type Row = Record<string, unknown>;
 function hashOf(w: Row): string {
   return intervalsPayloadHash(buildIntervalsEvent(String(w.id), w as unknown as WorkoutContent));
 }
+
+const profileRow = (state: MockState, id: unknown) => state.tables.athletes.find((a) => a.id === id)?.data as ProfileLike | undefined;
+const modelsOf = (state: MockState) => resolveZoneModels(state.tables.app_settings[0].zone_models);
 
 export interface MockState {
   tables: Record<string, Row[]>;
@@ -37,15 +44,13 @@ export interface MockState {
   rpeError: string | null;
   athleteRpe: number | null;
   rpcCalls: { name: string; body: unknown }[];
-  /** Impostazioni degli sport su Intervals.icu (zone_read / zones_apply). */
+  /** Impostazioni degli sport su Intervals.icu: l'anteprima e la Scheda le confrontano con PCoach (ADR 0096). */
   icuSportSettings: Row[];
-  zoneApplyCalls: Row[];
-  thresholdApplyCalls: Row[];
-  /** Motivo del blocco dell'invio restituito dall'anteprima (zone o soglie non allineate, ADR 0033). */
-  previewBlocked: string | null;
-  /** Motivo del blocco delle sole sedute con la SS (ADR 0063), e chiamate per allinearla. */
-  previewBlockedSweetSpot: string | null;
-  sweetSpotApplyCalls: Row[];
+  /** Impostazioni non lette dall'anteprima. */
+  settingsUnread: boolean;
+  /** Scritture delle impostazioni, ed eventuale errore di Intervals.icu. */
+  sportApplyCalls: Row[];
+  sportApplyError: string | null;
   /** Attivita' su Intervals.icu dell'atleta (GET /activities). */
   activities: Row[];
   /** Eventi sul calendario Intervals.icu, id → `updated`; cambiarne uno simula una modifica fatta a mano. */
@@ -203,14 +208,12 @@ export function createState(): MockState {
     athleteRpe: null,
     // Zone allineate alla scheda (7 zone): nessun avviso, salvo i test che le cambiano.
     icuSportSettings: [
-      { id: 11, types: ["Ride", "VirtualRide"], ftp: 230, lthr: 165, max_hr: 190, threshold_pace: null, power_zones: [55, 75, 90, 105, 120, 150, 999], hr_zones: [133, 146, 153, 163, 168, 175, 190], pace_zones: null, sweet_spot_min: 84, sweet_spot_max: 97 },
+      { id: 11, types: ["Ride", "VirtualRide"], ftp: 230, indoor_ftp: 219, lthr: 165, max_hr: 190, threshold_pace: null, power_zones: [55, 75, 90, 105, 120, 150, 999], hr_zones: [133, 146, 153, 163, 168, 175, 190], pace_zones: null, sweet_spot_min: 84, sweet_spot_max: 97 },
       { id: 12, types: ["Run", "TrailRun"], ftp: null, lthr: 170, max_hr: 190, threshold_pace: 3.5, power_zones: null, hr_zones: [144, 151, 160, 168, 173, 180, 190], pace_zones: [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999] }
     ],
-    zoneApplyCalls: [],
-    thresholdApplyCalls: [],
-    previewBlocked: null,
-    previewBlockedSweetSpot: null,
-    sweetSpotApplyCalls: [],
+    settingsUnread: false,
+    sportApplyCalls: [],
+    sportApplyError: null,
     changedOnceIds: new Set(),
     pairedEvents: new Set(),
     sendBusy: false,
@@ -498,24 +501,13 @@ export async function installMockBackend(page: Page, state: MockState) {
     if (path === "/functions/v1/intervals-sync") {
       const body = req.postDataJSON() as Row;
       if (body.action === "zones_read") return fulfillJson(route, { settings: state.icuSportSettings });
-      if (body.action === "threshold_apply") {
-        state.thresholdApplyCalls.push(body);
-        const run = state.icuSportSettings.find((x) => (x.types as string[]).includes("Run"));
-        if (run) run.threshold_pace = 1000 / 240;
-        return fulfillJson(route, { ok: true, settings: run });
-      }
-      if (body.action === "sweet_spot_apply") {
-        state.sweetSpotApplyCalls.push(body);
-        const ride = state.icuSportSettings.find((x) => (x.types as string[]).includes("Ride"))!;
-        const ss = (state.tables.app_settings[0].zone_models as { sweet_spot?: { min: number; max: number } } | undefined)?.sweet_spot ?? { min: 84, max: 97 };
-        Object.assign(ride, { sweet_spot_min: ss.min, sweet_spot_max: ss.max });
-        return fulfillJson(route, { ok: true, settings: ride });
-      }
-      if (body.action === "zones_apply") {
-        state.zoneApplyCalls.push(body);
-        const sport = state.icuSportSettings.find((x) => (x.types as string[]).includes(body.discipline === "running" ? "Run" : body.discipline === "cycling" ? "Ride" : "Swim"));
-        const field = String(body.key).endsWith("power") ? "power_zones" : String(body.key).endsWith("hr") ? "hr_zones" : "pace_zones";
-        if (sport) sport[field] = Array.from({ length: Number(body.zones) }, (_, i) => (i + 1) * 10);
+      if (body.action === "sport_apply") {
+        state.sportApplyCalls.push(body);
+        if (state.sportApplyError) return fulfillJson(route, { ok: false, error: state.sportApplyError });
+        const sport = sportSettingsFor(state.icuSportSettings as unknown as IcuSportSettings[], body.discipline as ZoneDiscipline)!;
+        const update = sportUpdate(profileRow(state, body.athlete_id), body.discipline as ZoneDiscipline, body.values as DiffValue[], sport, modelsOf(state));
+        if (!update.ok) return fulfillJson(route, { error: update.error }, 400);
+        Object.assign(sport, update.body);
         return fulfillJson(route, { ok: true, settings: sport });
       }
       if (body.action === "activity_rpe") {
@@ -542,7 +534,8 @@ export async function installMockBackend(page: Page, state: MockState) {
           const s = state.tables.workout_sync.find((x) => x.remote_event_id === eventId);
           return { id: eventId, updated, date: s?.synced_date ?? null, paired: state.pairedEvents.has(eventId) };
         });
-        return fulfillJson(route, { remote: { events, missingIds: [] }, completed: 0, blocked: state.previewBlocked, blocked_sweet_spot: state.previewBlockedSweetSpot });
+        const alignment: Alignment = alignmentOf(profileRow(state, body.athlete_id), state.settingsUnread ? null : state.icuSportSettings as unknown as IcuSportSettings[], modelsOf(state));
+        return fulfillJson(route, { remote: { events, missingIds: [] }, completed: 0, alignment });
       }
       if (body.action === "send_done") {
         state.sendDone.push(String(body.send_id));

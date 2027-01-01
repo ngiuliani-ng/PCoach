@@ -15,7 +15,7 @@ const row = (x: SendableWorkout, event: number, over: Partial<SyncRow> = {}): Sy
 });
 const run = (workouts: SendableWorkout[], rows: SyncRow[], over: Partial<Parameters<typeof buildSend>[0]> = {}) => {
   const r = buildSend({
-    workouts, rows: Object.fromEntries(rows.map((x) => [x.workout_id, x])), sweetSpotReason: null, from: "2027-01-04", to: "2027-01-17", today: "2027-01-04",
+    workouts, rows: Object.fromEntries(rows.map((x) => [x.workout_id, x])), alignment: null, from: "2027-01-04", to: "2027-01-17", today: "2027-01-04",
     remote: { events: rows.filter((x) => x.remote_event_id != null).map((x) => ({ id: x.remote_event_id!, updated: "t1" })), missingIds: [] }, ...over
   });
   return { steps: r.steps.map((s) => `${s.week.slice(5)} ${s.op} ${s.workoutId}`), holds: r.holds.map((h) => `${h.reason} ${h.workoutId}`) };
@@ -42,7 +42,7 @@ describe("«Applica e invia» (ADR 0082)", () => {
     const old = w("vecchia", { status: "superseded", superseded_by: "nuova" });
     expect(run([old, w("nuova", { status: "draft", needs_review: "Troppo lunga" })], [row(old, 1)])).toEqual({ steps: [], holds: ["review nuova", "waiting vecchia"] });
     const ss = w("nuova", { discipline: "cycling", primary_target: "power", structure: { version: 2, steps: [{ kind: "step", role: "work", duration: { type: "time", seconds: 600 }, target: { zone: 3, sweet_spot: true } }] } } as never);
-    const sweetSpot = run([old, ss], [row(old, 1)], { sweetSpotReason: "SS diversa" });
+    const sweetSpot = run([old, ss], [row(old, 1)], { alignment: { read: true, missing: [], diffs: [{ discipline: "cycling", value: "sweet_spot", metric: "power", name: "Sweet Spot", pcoach: "84-97%", intervals: "88-94%", take: null, shared: true, locked: null }] } });
     expect(sweetSpot.steps.filter((s) => s.includes("vecchia"))).toEqual([]);
     expect(sweetSpot.holds).toContain("waiting vecchia");
   });

@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare la stima della durata delle sedute, il confronto delle soglie con Intervals.icu o la scrittura della soglia sull'account dell'atleta.
 
-**Stato**: attiva. Completa [0029](0029-zone-allineate-con-intervals.md).
+**Stato**: attiva. I punti 2 (il verso unico), 4, 5 per il feedback e 7 sono superati da [0096](0096-quale-valore-vale.md): il coach sceglie quale valore vale, il feedback esce e si confrontano anche i limiti delle zone. Completa [0029](0029-zone-allineate-con-intervals.md).
 
 ## Contesto
 

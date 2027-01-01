@@ -1,23 +1,19 @@
 // Test delle soglie della scheda (ADR 0030): stima della durata degli step a distanza dal passo
-// della zona, confronto con Intervals.icu e soglie mancanti.
+// della zona, valore che vale in un giorno e FTP sui rulli (ADR 0096). Il confronto con Intervals.icu e' in icuDiff.test.ts.
 import { describe, expect, it } from "vitest";
 import {
-  alignmentProblems, currentThresholds, distanceSeconds, missingThresholds, paceContextOf, parsePace, syncBlockReason, thresholdChecks, zoneSpeedPct
+  currentThresholds, distanceSeconds, entryOf, indoorFtp, indoorPctError, indoorPctOf, latestValues, paceContextOf, parsePace, zoneSpeedPct
 } from "@shared/workouts/thresholds.ts";
-import { defaultZoneModels, type IcuSportSettings } from "@shared/workouts/zoneModels.ts";
+import { defaultZoneModels } from "@shared/workouts/zoneModels.ts";
 import { workoutDistance, workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
 
 const FRIEL7 = [77.5, 87.7, 94.3, 100, 103.4, 111.5];
-const RUN: IcuSportSettings = { id: 2, types: ["Run"], threshold_pace: 1000 / 240 };
-const RIDE: IcuSportSettings = { id: 1, types: ["Ride"], ftp: 250 };
-const SWIM: IcuSportSettings = { id: 3, types: ["Swim"], threshold_pace: 100 / 120 };
 
 const thresholds = (run?: string, css?: string, ftp?: number) => ({
   running: { zone_system: "7-zone", thresholds_log: run ? [{ date: "2026-01-01", threshold_pace_per_km: "9:00" }, { date: "2026-09-30", threshold_pace_per_km: run }] : [] },
   cycling: { zone_system: "7-zone", thresholds_log: ftp ? [{ date: "2026-09-01", ftp_watts: ftp }] : [] },
   swimming: { thresholds_log: css ? [{ date: "2026-10-04", css_pace_per_100m: css }] : [] }
 });
-const profile = (sports: string[], t = thresholds("4:00", "2:00", 250)) => ({ disciplines: sports.map((sport) => ({ sport })), physiological_thresholds: t });
 
 describe("soglie della scheda", () => {
   it("il valore corrente è l'ultima rilevazione per data", () => {
@@ -106,49 +102,35 @@ describe("distanza totale della seduta (ADR 0051)", () => {
   });
 });
 
-describe("confronto con Intervals.icu", () => {
-  it("passo e CSS in m/s su Intervals.icu, FTP in watt: allineati entro 1 s o 1 W", () => {
-    const checks = thresholdChecks(profile(["running", "cycling", "swimming"]), [RUN, RIDE, SWIM]);
-    expect(checks.map((c) => [c.discipline, c.aligned])).toEqual([["cycling", true], ["running", true], ["swimming", true]]);
-    const off = thresholdChecks(profile(["running"]), [{ ...RUN, threshold_pace: 1000 / 242 }])[0];
-    expect(off.aligned).toBe(false);
-    expect(off.format(off.intervals!)).toBe("4:02/km");
-    expect(off.body).toEqual({ threshold_pace: 4.1667 });
-    expect(thresholdChecks(profile(["running"]), [{ ...RUN, threshold_pace: 1000 / 240.6 }])[0].aligned).toBe(true);
+describe("storia di ogni valore (ADR 0096)", () => {
+  const log = [{ date: "2026-11-10", ftp_watts: 262 }, { date: "2026-12-20", lthr_bpm: 171, notes: "Solo battiti" }, { date: "2026-09-01", ftp_watts: 250, lthr_bpm: 168 }];
+  const t = { cycling: { thresholds_log: log } };
+
+  it("un campo vuoto vuol dire «come prima»: una rilevazione con i soli battiti non toglie l'FTP", () => {
+    expect(currentThresholds(t).cyclingFtp).toBe(262);
+    expect(entryOf(log, "ftp_watts")?.date).toBe("2026-11-10");
+    expect(latestValues(log)).toEqual({ date: "2026-12-20", ftp_watts: 262, lthr_bpm: 171, notes: "Solo battiti" });
+    expect(latestValues([])).toBeUndefined();
+    // La nota e il tipo di test di una rilevazione vecchia non valgono per la soglia nuova.
+    expect(latestValues([{ date: "2026-05-10", source: "manual", test_type: "test_20min", note: "Al caldo: poco affidabile", ftp_watts: 250, lthr_bpm: 168 }, { date: "2026-12-10", source: "manual", ftp_watts: 262 }]))
+      .toEqual({ date: "2026-12-10", source: "manual", ftp_watts: 262, lthr_bpm: 168 });
   });
 
-  it("una soglia assente su Intervals.icu va aggiornata; una assente in PCoach non si confronta", () => {
-    expect(thresholdChecks(profile(["cycling"]), [{ ...RIDE, ftp: null }])[0]).toMatchObject({ aligned: false, intervals: null, body: { ftp: 250 } });
-    expect(thresholdChecks(profile(["running"], thresholds()), [RUN])[0]).toMatchObject({ aligned: true, pcoach: null });
-    // Bici senza FTP: si prescrive in FC, nessuna soglia della scheda da confrontare.
-    expect(thresholdChecks(profile(["cycling"], thresholds("4:00")), [RIDE])).toEqual([]);
-  });
-
-  it("solo gli sport praticati con impostazioni su Intervals.icu", () => {
-    expect(thresholdChecks(profile(["running"]), [RIDE])).toEqual([]);
-    expect(thresholdChecks(profile(["cycling"]), [RUN, RIDE]).map((c) => c.discipline)).toEqual(["cycling"]);
+  it("in un giorno vale l'ultima fino a quel giorno; prima della prima, la prima", () => {
+    expect(["2026-08-01", "2026-09-01", "2026-11-09", "2026-11-10", "2027-01-01"].map((d) => currentThresholds(t, d).cyclingFtp)).toEqual([250, 250, 250, 262, 262]);
   });
 });
 
-describe("soglie mancanti", () => {
-  it("solo per corsa e nuoto praticati; la bici senza FTP va in FC", () => {
-    expect(missingThresholds(profile(["running", "cycling", "swimming"], thresholds()))).toEqual(["il passo di soglia della corsa", "la CSS del nuoto"]);
-    expect(missingThresholds(profile(["cycling"], thresholds()))).toEqual([]);
-    expect(missingThresholds(profile(["running"]))).toEqual([]);
+describe("rulli in percentuale (ADR 0096)", () => {
+  it("la percentuale dell'atleta, altrimenti quella di tutti; anche 0", () => {
+    expect(indoorPctOf({ cycling: {} }, 5)).toBe(5);
+    expect(indoorPctOf({ cycling: { indoor_pct: 8.5 } }, 5)).toBe(8.5);
+    expect(indoorPctOf({ cycling: { indoor_pct: 0 } }, 5)).toBe(0);
+    expect(indoorPctOf({ cycling: { indoor_pct: 90 } }, 5)).toBe(5);
+    expect([indoorFtp(250, 5), indoorFtp(262, 5), indoorFtp(250, 0)]).toEqual([238, 249, 250]);
   });
-});
-
-describe("allineamento con Intervals.icu: blocca feedback e invio (ADR 0033)", () => {
-  const RUN7: IcuSportSettings = { ...RUN, pace_zones: [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999] };
-  it("tutto allineato: nessun blocco", () => {
-    expect(syncBlockReason(alignmentProblems(profile(["running"]), [RUN7]))).toBeNull();
-  });
-  it("zone, soglie diverse e soglie mancanti finiscono nello stesso motivo", () => {
-    const p = profile(["running", "swimming"], thresholds("4:00"));
-    const problems = alignmentProblems({ ...p, physiological_thresholds: { ...p.physiological_thresholds, running: { ...p.physiological_thresholds.running, zone_system: "5-zone" } } }, [{ ...RUN7, threshold_pace: 1000 / 250 }, { ...SWIM, pace_zones: RUN7.pace_zones }]);
-    expect(problems.zones).toEqual(["Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu"]);
-    expect(problems.missing).toEqual(["la CSS del nuoto"]);
-    expect(problems.thresholds).toEqual(["Corsa, passo di soglia: 4:00/km in PCoach, 4:10/km su Intervals.icu"]);
-    expect(syncBlockReason(problems)).toMatch(/^Non si invia finché zone e soglie non sono allineate con Intervals.icu: zone diverse .*soglia mancante.*soglie diverse.*Sistemale dalla tab Anomalie\.$/);
+  it("da 0 a 30, al massimo un decimale", () => {
+    expect([0, 5, 7.5, 30].map(indoorPctError)).toEqual([null, null, null, null]);
+    for (const v of [-1, 31, 5.25, NaN, "5", null]) expect(indoorPctError(v)).toMatch(/Da 0 a 30/);
   });
 });

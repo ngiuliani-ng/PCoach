@@ -6,6 +6,7 @@ import { blockSeconds, defaultTargetMetric, flattenSteps, hasZoneRange, parseZon
 import { buildIntervalsEvent, intervalsPayloadHash, intervalsWorkoutText, workoutDocIssue } from "@shared/workouts/intervals.ts";
 import type { SyncRow, SyncableWorkout } from "@shared/workouts/sync.ts";
 import { classifySyncOp, isRunnable, localSyncState } from "@shared/workouts/sync.ts";
+import type { Alignment } from "@shared/workouts/icuDiff.ts";
 
 describe("calendario", () => {
   it("somma i giorni senza spostamenti di fuso (bug di addDaysISO in UTC+2)", () => {
@@ -267,9 +268,11 @@ describe("classificazione della sincronizzazione", () => {
     // Una seduta svolta non si confronta: il suo evento non si tocca.
     expect(localSyncState(base({ completed_at: "2026-10-13T08:00:00Z" }), row({ synced_hash: null }))).toBe("synced");
   });
-  it("zone o soglie non allineate: da creare e da aggiornare bloccate con il motivo, le rimozioni no", () => {
-    const why = "Non si invia finché zone e soglie non sono allineate con Intervals.icu: zone diverse (…).";
-    expect(classifySyncOp(base(), null, remote, why)).toMatchObject({ kind: "blocked", detail: why, selected: false });
+  it("FTP diverso: da creare e da aggiornare bloccate con il motivo, le rimozioni no", () => {
+    const diff = (value: "threshold" | "sweet_spot") => ({ read: true, missing: [], diffs: [{ discipline: "cycling", value, metric: "power", name: value === "threshold" ? "FTP" : "Sweet Spot", pcoach: "250 W", intervals: "262 W", take: 262, shared: false, locked: null }] }) as Alignment;
+    const why = diff("threshold");
+    expect(classifySyncOp(base(), null, remote, why)).toMatchObject({ kind: "blocked", detail: "FTP diverso: 250 W in PCoach, 262 W su Intervals.icu.", selected: false });
+    expect(classifySyncOp(base(), null, remote, diff("sweet_spot"))?.kind).toBe("create");
     expect(classifySyncOp(base({ revision: 2 }), row(), remote, why)?.kind).toBe("blocked");
     expect(classifySyncOp(base(), row(), remote, why)?.kind).toBe("same");
     expect(classifySyncOp(base({ status: "cancelled" }), row({ pending_delete: true }), remote, why)?.kind).toBe("delete");

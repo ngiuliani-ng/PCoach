@@ -10,6 +10,12 @@ const athlete = (id: string, name: string, over: Record<string, unknown> = {}) =
 const w = (id: string, athlete_id: string, planned_date: string, over: Record<string, unknown> = {}) => ({ id, athlete_id, planned_date, title: `Seduta ${id}`, status: "approved", needs_review: null, ...over });
 const review = (id: string, athlete_id: string, period_start: string, status = "draft", over: Record<string, unknown> = {}) => ({ id, athlete_id, period_start, revision: 1, status, error: null, ...over });
 const check = (athlete_id: string, over: Record<string, unknown> = {}) => ({ athlete_id, checked_at: "2026-10-10T08:20:00Z", key_status: "valid", zone_problems: [] as string[], threshold_problems: [] as string[], ...over });
+/** Seduta approvata che usa il passo di soglia, o l'FTP. */
+const zoned = (id: string, planned_date: string, discipline: "running" | "cycling" = "running", sweetSpot = false) => approved(id, "A", planned_date, {
+  discipline, primary_target: discipline === "running" ? "pace" : "power",
+  structure: { version: 2, steps: [{ kind: "step", role: "work", duration: { type: "time", seconds: 600 }, target: sweetSpot ? { zone: 3, zone_to: 4, sweet_spot: true } : { zone: 4 } }] }
+});
+const biker = () => [athlete("A", "Giulia Ferri", { disciplines: [{ sport: "running" }, { sport: "cycling" }], physiological_thresholds: { running: { thresholds_log: [{ date: "2026-09-01", threshold_pace_per_km: "4:46" }] }, cycling: { thresholds_log: [{ date: "2026-09-01", ftp_watts: 250 }] } } })];
 const input = (over: Partial<SquadInput> = {}): SquadInput => ({ athletes: [athlete("A", "Giulia Ferri"), athlete("B", "Marco Testa")], workouts: [], syncErrors: new Set(), reviews: [], today: TODAY, lastWeek: null, ...over });
 const approved = (id: string, athlete_id: string, planned_date: string, over: Record<string, unknown> = {}) => ({ ...w(id, athlete_id, planned_date), discipline: "running", objective: null, notes_for_athlete: null, duration_min: 45, structure: null, primary_target: "none", revision: 1, completed_at: null, superseded_by: null, ...over }) as never;
 const itemsOf = (over: Partial<SquadInput>, id = "A") => buildSquad(input(over)).find((r) => r.id === id)!.items;
@@ -72,17 +78,39 @@ describe("Squadra: voci", () => {
     expect([missing.short, missing.verb, missing.rank]).toEqual(["Manca la chiave", "Aggiungi la chiave", 3]);
   });
 
-  it("zone o soglie diverse fermano gli invii; il solo Sweet Spot no", () => {
-    const sync = { approved: [approved("y", "A", "2026-10-13")], closed: [], rows: {} };
-    expect(shorts(itemsOf({ sync, checks: [check("A", { zone_problems: ["Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu"] })] }))).toEqual(["Zone diverse"]);
-    expect(shorts(itemsOf({ sync, checks: [check("A", { threshold_problems: ["Bici, FTP: 230 W, 244 W"] })] }))).toEqual(["Soglia diversa"]);
-    expect(shorts(itemsOf({ sync, checks: [check("A", { zone_problems: ["Bici, SS: 84-97% in PCoach, 88-94% su Intervals.icu"] })] })).sort()).toEqual(["1 da inviare", "Sweet Spot diverso"]);
+  it("un valore diverso ferma solo le sedute che lo usano, e le altre restano da inviare (ADR 0096)", () => {
+    const list = [zoned("corsa", "2026-10-13"), zoned("bici", "2026-10-14", "cycling"), zoned("ss", "2026-10-15", "cycling", true)];
+    const over = { athletes: biker(), workouts: list as never, sync: { approved: list, closed: [], rows: {} } };
+    const of = (problems: Record<string, unknown>) => itemsOf({ ...over, checks: [check("A", problems)] });
+    const zones = of({ zone_problems: ["Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu"] });
+    expect(shorts(zones).sort()).toEqual(["2 da inviare", "Zone diverse"]);
+    expect(zones.find((i) => i.short === "Zone diverse")).toMatchObject({ date: "2026-10-13", detail: expect.stringContaining("Ferma una seduta da inviare.") });
+    expect(shorts(of({ threshold_problems: ["Bici, FTP: 230 W, 244 W"] })).sort()).toEqual(["1 da inviare", "Soglia diversa"]);
+    expect(shorts(of({ zone_problems: ["Bici, Sweet Spot: 84-97% in PCoach, 88-94% su Intervals.icu"] })).sort()).toEqual(["2 da inviare", "Sweet Spot diverso"]);
+    // Nessuna seduta la usa: non è una cosa da fare.
+    expect(shorts(itemsOf({ ...over, workouts: [], sync: null, checks: [check("A", { threshold_problems: ["Bici, FTP: 230 W, 244 W"] })] }))).toEqual([]);
+  });
+
+  it("dopo un passaggio fra 5 e 7 zone si aspettano le sedute da verificare, non un confronto", () => {
+    const changed = { ...(zoned("da-verificare", "2026-10-15") as Record<string, unknown>), needs_review: "Il sistema di zone della corsa è passato da 7 a 5 zone il 10/10/2026: adatta le zone della seduta." };
+    const over = { athletes: biker(), workouts: [zoned("corsa", "2026-10-13"), changed] as never };
+    const of = (zone_problems: string[]) => shorts(itemsOf({ ...over, checks: [check("A", { zone_problems })] }));
+    expect(of(["Corsa, zone: 5 zone in PCoach, 7 zone su Intervals.icu"])).not.toContain("Zone diverse");
+    expect(of(["Corsa, limite Z3: 94,3% in PCoach, 90% su Intervals.icu"])).toContain("Zone diverse");
+  });
+
+  it("un invio fallito per un valore diverso si sistema da lì, non riprovando", () => {
+    const list = [zoned("bici", "2026-10-14", "cycling")];
+    const over = { athletes: biker(), workouts: list as never, syncErrors: new Set(["bici"]) };
+    expect(shorts(itemsOf(over))).toEqual(["Invio fallito"]);
+    expect(shorts(itemsOf({ ...over, checks: [check("A", { threshold_problems: ["Bici, FTP: 230 W, 244 W"] })] }))).toEqual(["Soglia diversa"]);
   });
 
   it("zone e soglie non fermano ciò che va tolto dal calendario; la chiave sì", () => {
     const row = { workout_id: "x", state: "synced", synced_revision: 1, synced_date: "2026-10-12", remote_event_id: 5, pending_delete: true, create_uncertain: false } as never;
-    const sync = { approved: [approved("y", "A", "2026-10-13")], closed: [{ id: "x", athlete_id: "A", status: "cancelled", superseded_by: null }] as never, rows: { x: row } };
-    const items = itemsOf({ sync, checks: [check("A", { threshold_problems: ["Bici, FTP: 230 W, 244 W"] })] });
+    const ride = zoned("y", "2026-10-13", "cycling");
+    const sync = { approved: [ride], closed: [{ id: "x", athlete_id: "A", status: "cancelled", superseded_by: null }] as never, rows: { x: row } };
+    const items = itemsOf({ athletes: biker(), workouts: [ride], sync, checks: [check("A", { threshold_problems: ["Bici, FTP: 230 W, 244 W"] })] });
     expect(items.map((i) => [i.short, i.verb])).toEqual([["1 da togliere", "Togli la seduta"], ["Soglia diversa", "Confronta la soglia"]]);
     expect(items[1].detail).toContain("Ferma una seduta da inviare.");
     expect(shorts(itemsOf({ sync }))).toEqual(["2 da inviare"]);

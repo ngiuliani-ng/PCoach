@@ -82,7 +82,7 @@ export function qualityZone(w: PlannedWorkout): number | null {
 function minutesFrom(w: PlannedWorkout, acts: NormalizedActivity[], from: number): number | null {
   const metric = w.primary_target;
   if (metric === "none" || !acts.length || (metric === "power" && acts.some((a) => !a.sensors.power))) return null;
-  if (acts.some((a) => !a.zone_seconds[metric])) return null;
+  if (acts.some((a) => !a.zone_seconds[metric] || a.off?.[metric])) return null;
   return acts.reduce((t, a) => t + a.zone_seconds[metric]!.slice(from - 1).reduce((s, x) => s + x, 0), 0) / 60;
 }
 const plannedFrom = (w: PlannedWorkout, from: number, pace?: PaceContext | null) =>
@@ -104,6 +104,11 @@ function quality(w: PlannedWorkout, acts: NormalizedActivity[], pace?: PaceConte
   if (metric === "power" && acts.some((a) => !a.sensors.power)) {
     return { ...base, done_min: null, ratio: null, reason: "potenza non misurata da un misuratore" };
   }
+  const off = acts.find((a) => a.off?.[metric])?.off?.[metric];
+  if (off) return { ...base, done_min: null, ratio: null, reason: off };
+  // Due attivita' misurate con soglie diverse non si sommano.
+  const field = metric === "power" ? "ftp" : metric === "pace" ? "threshold_pace" : "lthr";
+  if (new Set(acts.map((a) => a.meter?.[field]).filter(Boolean)).size > 1) return { ...base, done_min: null, ratio: null, reason: "le sue attività sono misurate con soglie diverse" };
   const done = minutesFrom(w, acts, from);
   if (done === null) return { ...base, done_min: null, ratio: null, reason: `tempo nelle zone di ${metric === "hr" ? "frequenza cardiaca" : metric === "pace" ? "passo" : "potenza"} non disponibile` };
   const doneMin = Math.round(done);

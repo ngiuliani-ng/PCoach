@@ -1,11 +1,11 @@
-// Soglie di riferimento della scheda (ADR 0030): stima della durata degli step a distanza dal passo
-// della zona, confronto con le soglie su Intervals.icu e soglie mancanti. Modulo puro condiviso tra
-// app (totali, avvisi nella scheda) ed Edge Function (feedback, completamenti, scrittura della soglia).
+// Soglie di riferimento della scheda (ADR 0030, 0096): il valore che vale in un giorno, la stima della durata degli step
+// a distanza dal passo della zona e l'FTP sui rulli. Modulo puro condiviso tra app ed Edge Function. Le differenze con
+// Intervals.icu stanno in icuDiff.ts.
 //
 // Formato su Intervals.icu (sport-settings): threshold_pace in metri al secondo, ftp in watt; le
 // pace_zones sono percentuali della velocita' di soglia (vedi zoneModels.ts).
-import { zoneCountOf, type ZoneDiscipline } from "./zones.ts";
-import { sportSettingsFor, sweetSpotCheck, sweetSpotText, zoneChecks, type IcuSportSettings, type SweetSpot, type ZoneModels } from "./zoneModels.ts";
+import { zoneCountOf } from "./zones.ts";
+import type { ZoneModels } from "./zoneModels.ts";
 
 /** "4:05" → 245 secondi; null se il testo non e' un passo valido. */
 export function parsePace(text: string | null | undefined): number | null {
@@ -21,10 +21,10 @@ export function formatPace(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-interface LogEntry { date?: string | null; [k: string]: unknown }
-interface ThresholdsLike {
+export interface LogEntry { date?: string | null; [k: string]: unknown }
+export interface ThresholdsLike {
   running?: { zone_system?: string | null; thresholds_log?: LogEntry[] | null } | null;
-  cycling?: { zone_system?: string | null; thresholds_log?: LogEntry[] | null } | null;
+  cycling?: { zone_system?: string | null; thresholds_log?: LogEntry[] | null; indoor_pct?: number | null } | null;
   swimming?: { thresholds_log?: LogEntry[] | null } | null;
 }
 export interface ProfileLike {
@@ -32,9 +32,30 @@ export interface ProfileLike {
   physiological_thresholds?: ThresholdsLike | null;
 }
 
-/** Ultima voce per data di uno storico: e' il valore corrente (vedi lo schema della scheda). */
-function latest(log: LogEntry[] | null | undefined): LogEntry | undefined {
-  return [...(log ?? [])].sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? ""))).at(-1);
+const filled = (v: unknown) => v !== undefined && v !== null && v !== "";
+
+/** Le rilevazioni che contengono quel valore, dalla piu' vecchia. Un campo vuoto vuol dire «come prima» (ADR 0096). */
+export function entriesWith<T extends LogEntry>(log: T[] | null | undefined, key: string): T[] {
+  return (log ?? []).filter((e) => filled(e[key])).sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")));
+}
+
+/**
+ * La rilevazione da cui viene un valore: l'ultima che lo contiene, con data fino a `day`. Un giorno prima della prima
+ * rilevazione usa la prima, l'unica nota; senza giorno vale l'ultima.
+ */
+export function entryOf<T extends LogEntry>(log: T[] | null | undefined, key: string, day?: string | null): T | undefined {
+  const list = entriesWith(log, key);
+  return day ? list.filter((e) => String(e.date ?? "") <= day).at(-1) ?? list[0] : list.at(-1);
+}
+
+/** Campi che parlano di una rilevazione, non di un valore: una nota vecchia non vale per la soglia nuova. */
+const ABOUT = ["date", "source", "note", "test_type"];
+
+/** L'ultimo valore noto di ogni campo, in una voce sola: cio' che vale oggi. Data, fonte e nota sono dell'ultima rilevazione. */
+export function latestValues<T extends LogEntry>(log: T[] | null | undefined): T | undefined {
+  const list = [...(log ?? [])].sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")));
+  const last = list.at(-1);
+  return last && list.reduce<T>((out, e) => ({ ...out, ...Object.fromEntries(Object.entries(e).filter(([k, v]) => filled(v) && (e === last || !ABOUT.includes(k)))) }), {} as T);
 }
 
 export interface CurrentThresholds {
@@ -46,15 +67,35 @@ export interface CurrentThresholds {
   cyclingFtp: number | null;
 }
 
-/** Soglie correnti: l'ultima rilevazione di ogni storico. */
-export function currentThresholds(t: ThresholdsLike | null | undefined): CurrentThresholds {
-  const ftp = Number(latest(t?.cycling?.thresholds_log)?.ftp_watts);
+/** Soglie che valgono in un giorno, o quelle correnti: ognuna dall'ultima rilevazione che la contiene. */
+export function currentThresholds(t: ThresholdsLike | null | undefined, day?: string | null): CurrentThresholds {
+  const ftp = Number(entryOf(t?.cycling?.thresholds_log, "ftp_watts", day)?.ftp_watts);
   return {
-    runningPace: parsePace(latest(t?.running?.thresholds_log)?.threshold_pace_per_km as string | undefined),
-    swimmingCss: parsePace(latest(t?.swimming?.thresholds_log)?.css_pace_per_100m as string | undefined),
+    runningPace: parsePace(entryOf(t?.running?.thresholds_log, "threshold_pace_per_km", day)?.threshold_pace_per_km as string | undefined),
+    swimmingCss: parsePace(entryOf(t?.swimming?.thresholds_log, "css_pace_per_100m", day)?.css_pace_per_100m as string | undefined),
     cyclingFtp: ftp > 0 ? ftp : null
   };
 }
+
+// ---------- Rulli (ADR 0096) ----------
+
+/** In meno della strada, per tutti gli atleti, finche' il coach non lo cambia nelle Impostazioni. */
+export const DEFAULT_INDOOR_PCT = 5;
+export const INDOOR_PCT_MAX = 30;
+
+/** Errore della percentuale dei rulli, oppure null. */
+export function indoorPctError(v: unknown): string | null {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= INDOOR_PCT_MAX && Math.abs(v * 10 - Math.round(v * 10)) < 1e-6 ? null : `Da 0 a ${INDOOR_PCT_MAX}, al massimo un decimale.`;
+}
+
+/** La percentuale che vale per un atleta: la sua, altrimenti quella di tutti. */
+export function indoorPctOf(t: ThresholdsLike | null | undefined, general: number): number {
+  const own = t?.cycling?.indoor_pct;
+  return own !== null && own !== undefined && !indoorPctError(own) ? own : general;
+}
+
+/** FTP sui rulli, al watt. */
+export const indoorFtp = (ftp: number, pct: number): number => Math.round((ftp * (100 - pct)) / 100);
 
 // ---------- Stima della durata degli step a distanza ----------
 
@@ -96,130 +137,4 @@ export function distanceSeconds(meters: number, zone: { zone: number; zone_to?: 
   if (!scale || !zone) return null;
   const pct = zoneSpeedPct(scale.bounds, zone.zone, zone.zone_to);
   return pct > 0 ? (meters * scale.secondsPerMeter * 100) / pct : null;
-}
-
-// ---------- Confronto con Intervals.icu ----------
-
-/** Tolleranze decise dal coach: 1 s/km, 1 s/100 m, 1 W. */
-const TOLERANCE = { running: 1, swimming: 1, cycling: 1 } as const;
-
-export interface ThresholdCheck {
-  discipline: ZoneDiscipline;
-  /** "Corsa, passo di soglia" ecc. */
-  label: string;
-  /** Valore della scheda (s/km, s/100 m o W), null se manca. */
-  pcoach: number | null;
-  /** Valore su Intervals.icu nella stessa unita', null se manca. */
-  intervals: number | null;
-  /** true se coincidono entro la tolleranza; una soglia mancante in PCoach non si confronta. */
-  aligned: boolean;
-  /** Valore per l'utente, es. "4:00/km" o "250 W". */
-  format: (v: number) => string;
-  /** Campi da scrivere su Intervals.icu per portarlo al valore della scheda. */
-  body: Record<string, number> | null;
-}
-
-const DISCIPLINE_NAME: Record<ZoneDiscipline, string> = { running: "Corsa", cycling: "Bici", swimming: "Nuoto" };
-
-/** Secondi per unita' (1000 m o 100 m) ↔ metri al secondo. */
-const toSpeed = (seconds: number, unit: number) => unit / seconds;
-const fromSpeed = (mps: number | null | undefined, unit: number) => (mps && mps > 0 ? unit / mps : null);
-
-/**
- * Soglie da confrontare: quelle della misura con cui PCoach prescrive (ADR 0029). Corsa: passo di
- * soglia; nuoto: CSS; bici: FTP solo se la scheda lo ha (senza FTP la bici e' in FC e la scheda non
- * ha una FC di soglia della bici da confrontare). Solo discipline praticate con impostazioni su
- * Intervals.icu.
- */
-export function thresholdChecks(profile: ProfileLike | null | undefined, list: IcuSportSettings[]): ThresholdCheck[] {
-  const sports = new Set((profile?.disciplines ?? []).map((d) => d?.sport));
-  const now = currentThresholds(profile?.physiological_thresholds);
-  const out: ThresholdCheck[] = [];
-  for (const discipline of ["cycling", "running", "swimming"] as ZoneDiscipline[]) {
-    if (!sports.has(discipline)) continue;
-    const s = sportSettingsFor(list, discipline);
-    if (!s) continue;
-    let pcoach: number | null;
-    let intervals: number | null;
-    let format: (v: number) => string;
-    let body: Record<string, number> | null;
-    if (discipline === "cycling") {
-      if (!now.cyclingFtp) continue;
-      pcoach = now.cyclingFtp;
-      intervals = s.ftp && s.ftp > 0 ? s.ftp : null;
-      format = (v) => `${Math.round(v)} W`;
-      body = { ftp: Math.round(pcoach) };
-    } else {
-      const unit = discipline === "running" ? 1000 : 100;
-      pcoach = discipline === "running" ? now.runningPace : now.swimmingCss;
-      intervals = fromSpeed(s.threshold_pace, unit);
-      format = (v) => `${formatPace(v)}/${discipline === "running" ? "km" : "100 m"}`;
-      body = pcoach ? { threshold_pace: Math.round(toSpeed(pcoach, unit) * 10000) / 10000 } : null;
-    }
-    const aligned = pcoach === null || (intervals !== null && Math.abs(pcoach - intervals) <= TOLERANCE[discipline]);
-    const label = `${DISCIPLINE_NAME[discipline]}, ${discipline === "cycling" ? "FTP" : discipline === "running" ? "passo di soglia" : "CSS"}`;
-    out.push({ discipline, label, pcoach, intervals, aligned, format, body });
-  }
-  return out;
-}
-
-/**
- * Soglie mancanti nella scheda per le discipline praticate, indipendenti da Intervals.icu: passo di
- * soglia della corsa e CSS del nuoto, che servono a stimare la durata degli step a distanza. La bici
- * senza FTP si prescrive in FC (ADR 0017) e non e' una soglia mancante.
- */
-export function missingThresholds(profile: ProfileLike | null | undefined): string[] {
-  const sports = new Set((profile?.disciplines ?? []).map((d) => d?.sport));
-  const now = currentThresholds(profile?.physiological_thresholds);
-  const out: string[] = [];
-  if (sports.has("running") && !now.runningPace) out.push("il passo di soglia della corsa");
-  if (sports.has("swimming") && !now.swimmingCss) out.push("la CSS del nuoto");
-  return out;
-}
-
-// ---------- Allineamento con Intervals.icu: blocca feedback e invio (ADR 0029, 0030, 0033) ----------
-
-export interface AlignmentProblems {
-  /** Discipline con un numero di zone diverso, es. "Corsa (passo): 5 zone in PCoach, 7 su Intervals.icu". */
-  zones: string[];
-  /** Soglie mancanti nella scheda, es. "il passo di soglia della corsa". */
-  missing: string[];
-  /** Soglie diverse, es. "Corsa, passo di soglia: 4:00/km in PCoach, 4:10/km su Intervals.icu". */
-  thresholds: string[];
-  /** Sweet Spot diverso, es. "Bici, SS: 84-97% dell'FTP in PCoach, 88-94% su Intervals.icu". Ferma solo
-   * l'invio delle sedute con la SS (ADR 0063), non le altre ne' il feedback. */
-  sweetSpot: string | null;
-}
-
-/** Problemi di allineamento fra la scheda e le impostazioni dell'atleta su Intervals.icu. Senza i limiti
- * dello Sweet Spot di Impostazioni (`sweetSpot`) quello non si confronta. */
-export function alignmentProblems(profile: ProfileLike | null | undefined, list: IcuSportSettings[], sweetSpot?: SweetSpot): AlignmentProblems {
-  const hasFtp = !!currentThresholds(profile?.physiological_thresholds).cyclingFtp;
-  const ss = sweetSpot ? sweetSpotCheck(profile, hasFtp, list, sweetSpot) : null;
-  return {
-    sweetSpot: ss && !ss.aligned
-      ? `Bici, SS: ${sweetSpotText(ss.pcoach)} dell'FTP in PCoach, ${ss.intervals ? sweetSpotText(ss.intervals) : "nessuna"} su Intervals.icu`
-      : null,
-    zones: zoneChecks(profile, hasFtp, list).filter((c) => !c.aligned)
-      .map((c) => `${c.label}: ${c.pcoach} zone in PCoach, ${c.intervals ?? "nessuna"} su Intervals.icu`),
-    missing: missingThresholds(profile),
-    thresholds: thresholdChecks(profile, list).filter((c) => !c.aligned)
-      .map((c) => `${c.label}: ${c.format(c.pcoach!)} in PCoach, ${c.intervals === null ? "nessuna" : c.format(c.intervals)} su Intervals.icu`)
-  };
-}
-
-/** Motivo per cui le sedute non si inviano a Intervals.icu, oppure null se zone e soglie sono allineate. */
-export function syncBlockReason(p: AlignmentProblems): string | null {
-  const parts = [
-    ...(p.zones.length ? [`zone diverse (${p.zones.join("; ")})`] : []),
-    ...(p.missing.length ? [`soglia mancante nella scheda (${p.missing.join(", ")})`] : []),
-    ...(p.thresholds.length ? [`soglie diverse (${p.thresholds.join("; ")})`] : [])
-  ];
-  return parts.length ? `Non si invia finché zone e soglie non sono allineate con Intervals.icu: ${parts.join("; ")}. Sistemale dalla tab Anomalie.` : null;
-}
-
-/** Motivo per cui le sole sedute con la SS non si inviano, oppure null (ADR 0063): lo step parte come «SS»
- * e vale i limiti di Intervals.icu, quindi devono essere quelli di PCoach. */
-export function sweetSpotBlockReason(p: AlignmentProblems): string | null {
-  return p.sweetSpot ? `La seduta usa la SS, che è diversa su Intervals.icu (${p.sweetSpot}). Sistemala dalla tab Anomalie.` : null;
 }

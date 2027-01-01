@@ -12,6 +12,28 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- «Quale vale?»: se un valore è diverso fra PCoach e Intervals.icu, tutti quelli dello sport insieme e un pulsante solo, nella Scheda e nelle Anomalie — andavano sistemati uno alla volta, e in un verso solo — docs: design-ui, integrazioni, decisioni/0096.
+- FTP sui rulli come percentuale in meno di quello di strada, per tutti nelle Impostazioni e per un atleta nella Scheda — sui rulli molti reggono meno watt — docs: modello-dati, backend, decisioni/0096.
+- Scrivendo una soglia nuova si vede prima di salvare quante sedute cambiano e come, e si può aggiornare anche Intervals.icu — si scopriva dopo, e Intervals.icu restava indietro — docs: design-ui, decisioni/0096.
+- Nel riepilogo dell'invio «Aggiorna Intervals.icu e invia», oppure «Invia solo» quelle che possono partire — bisognava uscire, sistemare il valore e ricominciare — docs: design-ui, integrazioni.
+- Cambiando zone o rulli nelle Impostazioni si vede a quali atleti e a quante sedute cambiano, e si può aggiornare Intervals.icu per tutti — si sapeva solo che cambiavano — docs: design-ui.
+
+### Modificato
+- Un valore diverso da Intervals.icu ferma solo le sedute che lo usano: con il passo della corsa da sistemare la bici parte — si fermava tutto — docs: integrazioni, backend, decisioni/0096.
+- Il feedback esce anche con zone o soglie diverse, e dice quali sedute di qualità non può giudicare — restava fermo fino alla correzione — docs: integrazioni, backend, decisioni/0096.
+- Si confrontano anche i limiti delle zone, non solo quante sono — con limiti diversi «Z4» arrivava con altri watt, senza un avviso — docs: integrazioni, decisioni/0096.
+- Se zone e soglie di Intervals.icu non si leggono, le sedute con una zona non partono — partivano senza sapere con quali valori — docs: integrazioni, decisioni/0096.
+- Le ripetute e il tempo nelle zone si giudicano con la soglia che l'atleta aveva quel giorno — una soglia nuova cambiava il giudizio delle sedute già fatte — docs: integrazioni, decisioni/0096.
+
+### Corretto
+- Una rilevazione con la sola FC di soglia non fa più sparire il passo o l'FTP di prima — contava solo l'ultima voce — docs: modello-dati, decisioni/0096.
+- Su Intervals.icu si scrive solo ciò che si è letto: se intanto un valore è cambiato, lo dice e non scrive — poteva sovrascrivere una modifica appena fatta — docs: backend, decisioni/0096.
+
+### Interno
+- Un solo elenco delle differenze con Intervals.icu (`_shared/workouts/icuDiff.ts`) e una sola azione di scrittura, `sport_apply`, al posto di tre — ogni schermata aveva il suo confronto — docs: backend, architettura.
+- Prove nuove: `thresholds.spec.ts` nel browser, `icuDiff`, `yardstick` e `zoneSettings` fra le unitarie — docs: sviluppo-deploy.
+
 ## [1.41.0] — 2027-01-01
 
 Scheda e Impostazioni nella nuova interfaccia (interruttore spento all'inizio), e una metodologia per tutti.

@@ -215,7 +215,7 @@ test("Impostazioni: un errore apre la sua parte, qualunque sia quella aperta", a
   await page.evaluate((url) => { location.hash = url; }, `${S.slice(3)}?parte=versione`);
   await expect(side(page).getByText("1.", { exact: false }).first()).toBeVisible();
   await save(page).click();
-  await expect(title(page, "Limiti delle zone")).toBeVisible();
+  await expect(title(page, "Zone e rulli")).toBeVisible();
   await expect(side(page).locator('[aria-invalid="true"]').first()).toBeVisible();
   expect(settings(s).zone_models ?? null).toBeNull();
 });

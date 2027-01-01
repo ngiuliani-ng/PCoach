@@ -7,9 +7,8 @@
 //   Il client invoca apply una seduta alla volta: l'avanzamento e' visibile riga per riga e una
 //   pagina chiusa a meta' lascia uno stato coerente.
 // - zones_read: legge le zone dell'atleta su Intervals.icu (sport-settings), per confrontarle con la scheda.
-// - zones_apply: porta le zone di uno sport al modello scelto in Impostazioni, su richiesta del coach.
-// - sweet_spot_apply: porta lo Sweet Spot della bici ai limiti di Impostazioni, senza toccare le zone (ADR 0063).
-// - threshold_apply: porta la soglia di uno sport su Intervals.icu al valore della scheda (ADR 0030).
+// - sport_apply: porta su Intervals.icu i valori di uno sport diversi dalla scheda (soglia, rulli, zone, Sweet Spot), quelli
+//   che il coach ha letto e confermato (ADR 0096).
 // - manual_activity: crea (o rimuove) l'attivita' di una seduta segnata come svolta a mano, cosi'
 //   il carico la conta (ADR 0054).
 // - send_done: libera il blocco dell'invio appena finito (ADR 0090). apply lo prende e lo rinnova a ogni seduta.
@@ -27,14 +26,15 @@ import { type IcuCall, icuRequest } from "../_shared/workouts/icuClient.ts";
 import { adoptEvents, createManualActivity, activitiesOf, eventPaired, type IcuEvent, leftoverProblem, sendEvent } from "../_shared/workouts/sendOnce.ts";
 import { isLeftover } from "../_shared/workouts/sync.ts";
 import type { WorkoutContent } from "../_shared/workouts/structure.ts";
-import { usesSweetSpot, validateWorkout } from "../_shared/workouts/structure.ts";
+import { validateWorkout } from "../_shared/workouts/structure.ts";
 import { completionColumns, matchedIn, NO_COMPLETION } from "../_shared/feedback/completion.ts";
 import { AROUND_DAYS, readAssigned, SENT_COLUMNS, type SentRow, sentRows, VERSION_COLUMNS, VERSION_EVENTS, type VersionEvent } from "../_shared/feedback/assigned.ts";
 import { resolveFeedbackParams } from "../_shared/feedback/params.ts";
 import type { PlannedWorkout, RawActivity } from "../_shared/feedback/types.ts";
-import { type IcuSportSettings, icuSweetSpotBody, icuZoneCount, icuZonesUpdate, resolveZoneModels, sportSettingsFor, ZONE_MODEL_KEYS, type ZoneModelKey } from "../_shared/workouts/zoneModels.ts";
-import { ZONE_COUNTS, type ZoneCount, type ZoneDiscipline } from "../_shared/workouts/zones.ts";
-import { alignmentProblems, paceContextOf, sweetSpotBlockReason, syncBlockReason, thresholdChecks } from "../_shared/workouts/thresholds.ts";
+import { type IcuSportSettings, resolveZoneModels, sportSettingsFor } from "../_shared/workouts/zoneModels.ts";
+import type { ZoneDiscipline } from "../_shared/workouts/zones.ts";
+import { type Alignment, alignmentOf, blockOf, DIFF_VALUES, type DiffValue, icuDiffs, problemText, sportUpdate, usesZones } from "../_shared/workouts/icuDiff.ts";
+import { paceContextOf } from "../_shared/workouts/thresholds.ts";
 import { manualActivityPayload } from "../_shared/workouts/manualActivity.ts";
 import { isRpe, rpeDecision } from "../_shared/workouts/activityRpe.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
@@ -86,18 +86,12 @@ async function athleteKey(db: SupabaseClient, athleteId: string): Promise<string
   return key && key.trim() ? key.trim() : null;
 }
 
-/**
- * Motivo per cui le sedute non si inviano: zone o soglie della scheda non allineate con Intervals.icu
- * (ADR 0033), e a parte quello delle sole sedute con la SS (ADR 0063). Una lettura non riuscita non
- * blocca: la scrittura dell'evento fallirebbe comunque.
- */
-async function alignmentBlock(db: SupabaseClient, athleteId: string, apiKey: string): Promise<{ all: string | null; sweetSpot: string | null }> {
-  const { data } = await db.from("athletes").select("data").eq("id", athleteId).maybeSingle();
-  const profile = (data as { data?: Parameters<typeof alignmentProblems>[0] } | null)?.data;
-  const res = await icu(apiKey, "GET", "/sport-settings");
-  if (!res.ok) return { all: null, sweetSpot: null };
-  const problems = alignmentProblems(profile, pickZones(res.data), (await savedZoneModels(db)).sweet_spot);
-  return { all: syncBlockReason(problems), sweetSpot: sweetSpotBlockReason(problems) };
+/** Zone e soglie della scheda rispetto a quelle dell'atleta su Intervals.icu: dicono quali sedute non partono (ADR 0096). */
+async function alignment(db: SupabaseClient, athleteId: string, apiKey: string): Promise<Alignment> {
+  const [{ data }, res, models] = await Promise.all([
+    db.from("athletes").select("data").eq("id", athleteId).maybeSingle(), icu(apiKey, "GET", "/sport-settings"), savedZoneModels(db)
+  ]);
+  return alignmentOf((data as { data?: ProfileLike } | null)?.data, res.ok ? pickZones(res.data) : null, models);
 }
 
 /** Modelli di zone salvati in Impostazioni (predefiniti se mancano). */
@@ -209,7 +203,6 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
     paired.set(ev.id, await eventPaired(icuFor(apiKey), ev.id, activitiesOf(w), today));
   }
 
-  const blocked = await alignmentBlock(db, athleteId, apiKey);
   return jsonResponse({
     remote: {
       events: [...known.values()].map((e) => ({
@@ -219,8 +212,7 @@ async function preview(db: SupabaseClient, athleteId: string, weekStart: string,
       missingIds,
     },
     completed,
-    blocked: blocked.all,
-    blocked_sweet_spot: blocked.sweetSpot,
+    alignment: await alignment(db, athleteId, apiKey),
   });
 }
 
@@ -303,8 +295,7 @@ async function apply(db: SupabaseClient, athleteId: string, workoutId: string, o
   if (workout.needs_review) return jsonResponse({ error: workout.needs_review }, 400);
   const errors = validateWorkout(workout);
   if (Object.keys(errors).length) return jsonResponse({ error: Object.values(errors)[0] }, 400);
-  const block = await alignmentBlock(db, athleteId, apiKey);
-  const blocked = block.all ?? (usesSweetSpot(workout.structure) ? block.sweetSpot : null);
+  const blocked = blockOf(workout, usesZones(workout) ? await alignment(db, athleteId, apiKey) : null);
   if (blocked) return jsonResponse({ ok: false, error: blocked });
   const payload = buildIntervalsEvent(workoutId, workout);
 
@@ -454,79 +445,48 @@ async function zonesRead(db: SupabaseClient, athleteId: string) {
   const res = await icu(apiKey, "GET", "/sport-settings");
   const sports = res.ok ? pickZones(res.data) : null;
   // Lo stesso controllo del giro periodico (ADR 0037): la pagina «Da fare» si aggiorna appena si apre la scheda.
-  await db.from("athlete_checks").upsert(athleteCheck(athleteId, profile, true, sports, res.ok ? null : res.status ?? null, new Date(), (await savedZoneModels(db)).sweet_spot));
+  await db.from("athlete_checks").upsert(athleteCheck(athleteId, profile, true, sports, res.ok ? null : res.status ?? null, new Date(), await savedZoneModels(db)));
   if (!res.ok) return jsonResponse({ error: res.status === 401 || res.status === 403 ? "Chiave Intervals.icu non valida." : res.error }, 502);
   return jsonResponse({ settings: sports });
 }
 
-async function zonesApply(db: SupabaseClient, athleteId: string, discipline: ZoneDiscipline, key: ZoneModelKey, zones: ZoneCount) {
-  const apiKey = await athleteKey(db, athleteId);
+/**
+ * Porta su Intervals.icu i valori indicati di uno sport, in una scrittura sola (ADR 0096). `seen` e' cio' che il coach ha
+ * letto prima di confermare: se intanto uno dei due lati e' cambiato non si scrive nulla.
+ */
+async function sportApply(db: SupabaseClient, athleteId: string, discipline: ZoneDiscipline, values: DiffValue[], seen: Record<string, { pcoach?: unknown; intervals?: unknown } | undefined>) {
+  const { data } = await db.from("athletes").select("data").eq("id", athleteId).maybeSingle();
+  const profile = (data as { data?: ProfileLike & { integrations?: { intervals_icu_api_key?: string } } } | null)?.data;
+  const apiKey = profile?.integrations?.intervals_icu_api_key?.trim();
   if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu." }, 400);
   const models = await savedZoneModels(db);
   const list = await icu(apiKey, "GET", "/sport-settings");
   if (!list.ok) return jsonResponse({ error: list.error }, 502);
-  const sport = sportSettingsFor(pickZones(list.data), discipline);
+  const sports = pickZones(list.data);
+  const sport = sportSettingsFor(sports, discipline);
   if (!sport) return jsonResponse({ error: "Su Intervals.icu non ci sono impostazioni per questo sport." }, 400);
-  const update = icuZonesUpdate(key, zones, models, sport);
+
+  const different = (from: IcuSportSettings[]) => icuDiffs(profile, from, models).filter((d) => d.discipline === discipline && d.pcoach !== null);
+  // Un valore gia' uguale non si riscrive.
+  const todo = different(sports).filter((d) => values.includes(d.value));
+  if (todo.some((d) => seen[d.value] && (seen[d.value]!.pcoach !== d.pcoach || seen[d.value]!.intervals !== d.intervals))) {
+    return jsonResponse({ ok: false, code: "changed", error: "Nel frattempo un valore è cambiato: ricontrolla." });
+  }
+  if (!todo.length) return jsonResponse({ ok: true, settings: sport });
+  const update = sportUpdate(profile, discipline, todo.map((d) => d.value), sport, models);
   if (!update.ok) return jsonResponse({ error: update.error }, 400);
   const res = await icu(apiKey, "PUT", `/sport-settings/${sport.id}?recalcHrZones=false`, update.body);
   if (!res.ok) {
-    const error = res.status === 401 || res.status === 403 ? "Chiave Intervals.icu senza permesso di modificare le impostazioni." : res.uncertain ? `${res.error} Ricontrolla le zone: la modifica potrebbe essere avvenuta.` : res.error;
-    return jsonResponse({ ok: false, error });
+    const error = res.status === 401 || res.status === 403 ? "La chiave non può cambiare le impostazioni di Intervals.icu." : res.uncertain ? "Non si sa se Intervals.icu è cambiato: ricontrolla." : res.error;
+    return jsonResponse({ ok: false, error, ...(res.uncertain ? { code: "uncertain" } : {}) });
   }
-  // Verifica: Intervals.icu restituisce le impostazioni salvate.
-  const saved = pickZones([res.data])[0];
-  const count = saved ? icuZoneCount(saved, key) : null;
-  if (count !== zones) return jsonResponse({ ok: false, error: `Intervals.icu ha salvato ${count ?? "nessuna"} zone invece di ${zones}: controlla le impostazioni dell'atleta.` });
-  const ss = models.sweet_spot;
-  if (key === "cycling_power" && (saved.sweet_spot_min !== ss.min || saved.sweet_spot_max !== ss.max)) {
-    return jsonResponse({ ok: false, error: "Intervals.icu ha salvato le zone ma non la SS: controlla le impostazioni dell'atleta." });
-  }
-  return jsonResponse({ ok: true, settings: saved });
-}
-
-/** Scrive su Intervals.icu i limiti dello Sweet Spot di Impostazioni e controlla quelli salvati (ADR 0063). */
-async function sweetSpotApply(db: SupabaseClient, athleteId: string) {
-  const apiKey = await athleteKey(db, athleteId);
-  if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu." }, 400);
-  const { sweet_spot: ss } = await savedZoneModels(db);
-  const list = await icu(apiKey, "GET", "/sport-settings");
-  if (!list.ok) return jsonResponse({ error: list.error }, 502);
-  const sport = sportSettingsFor(pickZones(list.data), "cycling");
-  if (!sport) return jsonResponse({ error: "Su Intervals.icu non ci sono impostazioni per questo sport." }, 400);
-  const res = await icu(apiKey, "PUT", `/sport-settings/${sport.id}?recalcHrZones=false`, icuSweetSpotBody(ss));
-  if (!res.ok) {
-    const error = res.status === 401 || res.status === 403 ? "Chiave Intervals.icu senza permesso di modificare le impostazioni." : res.uncertain ? `${res.error} Ricontrolla la SS: la modifica potrebbe essere avvenuta.` : res.error;
-    return jsonResponse({ ok: false, error });
-  }
-  const saved = pickZones([res.data])[0];
-  if (saved?.sweet_spot_min !== ss.min || saved?.sweet_spot_max !== ss.max) {
-    return jsonResponse({ ok: false, error: "Intervals.icu non ha salvato la SS richiesta: controlla le impostazioni dell'atleta." });
-  }
-  return jsonResponse({ ok: true, settings: saved });
-}
-
-/** Scrive su Intervals.icu la soglia della scheda (passo, CSS o FTP) e controlla il valore salvato. */
-async function thresholdApply(db: SupabaseClient, athleteId: string, discipline: ZoneDiscipline) {
-  const { data } = await db.from("athletes").select("data").eq("id", athleteId).maybeSingle();
-  const profile = (data as { data?: Parameters<typeof thresholdChecks>[0] & { integrations?: { intervals_icu_api_key?: string } } } | null)?.data;
-  const apiKey = profile?.integrations?.intervals_icu_api_key?.trim();
-  if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu." }, 400);
-  const list = await icu(apiKey, "GET", "/sport-settings");
-  if (!list.ok) return jsonResponse({ error: list.error }, 502);
-  const sports = pickZones(list.data);
-  const check = thresholdChecks(profile, sports).find((c) => c.discipline === discipline);
-  if (!check?.body || check.pcoach === null) return jsonResponse({ error: "La scheda non ha una soglia per questo sport." }, 400);
-  const sport = sportSettingsFor(sports, discipline)!;
-  const res = await icu(apiKey, "PUT", `/sport-settings/${sport.id}?recalcHrZones=false`, check.body);
-  if (!res.ok) {
-    const error = res.status === 401 || res.status === 403 ? "Chiave Intervals.icu senza permesso di modificare le impostazioni." : res.uncertain ? `${res.error} Ricontrolla la soglia: la modifica potrebbe essere avvenuta.` : res.error;
-    return jsonResponse({ ok: false, error });
-  }
-  // Verifica: Intervals.icu restituisce le impostazioni salvate.
+  // Verifica: Intervals.icu restituisce le impostazioni salvate. Con altre zone contano anche i loro limiti.
+  const wrote = new Set(todo.flatMap((d) => (d.value === "zones" ? ["zones", "bounds"] : [d.value])));
   const saved = pickZones([res.data]);
-  const after = thresholdChecks(profile, saved).find((c) => c.discipline === discipline);
-  if (!after?.aligned) return jsonResponse({ ok: false, error: "Intervals.icu non ha salvato la soglia richiesta: controlla le impostazioni dell'atleta." });
+  // «Da fare» legge il controllo salvato: senza questo direbbe ancora «diverso» fino al prossimo giro.
+  if (saved[0]) await db.from("athlete_checks").upsert(athleteCheck(athleteId, profile, true, sports.map((s) => (s.id === sport.id ? saved[0] : s)), null, new Date(), models));
+  const left = different(saved).filter((d) => wrote.has(d.value));
+  if (left.length) return jsonResponse({ ok: false, error: `Intervals.icu non ha salvato tutto: ${left.map(problemText).join("; ")}.` });
   return jsonResponse({ ok: true, settings: saved[0] });
 }
 
@@ -592,20 +552,13 @@ Deno.serve(async (req: Request) => {
       return await activityRpe(db, athleteId, body.workout_id, body.rpe);
     }
     if (body.action === "zones_read") return await zonesRead(db, athleteId);
-    if (body.action === "threshold_apply") {
+    if (body.action === "sport_apply") {
       const discipline = body.discipline as ZoneDiscipline;
-      if (!["running", "cycling", "swimming"].includes(discipline)) return jsonResponse({ error: "Richiesta di allineamento non valida." }, 400);
-      return await thresholdApply(db, athleteId, discipline);
-    }
-    if (body.action === "sweet_spot_apply") return await sweetSpotApply(db, athleteId);
-    if (body.action === "zones_apply") {
-      const discipline = body.discipline as ZoneDiscipline;
-      const key = body.key as ZoneModelKey;
-      const zones = body.zones as ZoneCount;
-      if (!["running", "cycling", "swimming"].includes(discipline) || !ZONE_MODEL_KEYS.includes(key) || !key.startsWith(`${discipline}_`) || !(ZONE_COUNTS as readonly number[]).includes(zones)) {
+      const values = Array.isArray(body.values) ? body.values as DiffValue[] : [];
+      if (!["running", "cycling", "swimming"].includes(discipline) || !values.length || values.some((v) => !DIFF_VALUES.includes(v))) {
         return jsonResponse({ error: "Richiesta di allineamento non valida." }, 400);
       }
-      return await zonesApply(db, athleteId, discipline, key, zones);
+      return await sportApply(db, athleteId, discipline, values, (body.seen && typeof body.seen === "object" ? body.seen : {}) as Parameters<typeof sportApply>[4]);
     }
     return jsonResponse({ error: "Azione non valida." }, 400);
   } catch (err) {

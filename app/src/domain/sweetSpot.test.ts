@@ -5,10 +5,10 @@ import {
 } from "@shared/workouts/structure.ts";
 import { intervalsWorkoutText, workoutDocIssue } from "@shared/workouts/intervals.ts";
 import { classifySyncOp, type SyncableWorkout } from "@shared/workouts/sync.ts";
-import { alignmentProblems, sweetSpotBlockReason, syncBlockReason } from "@shared/workouts/thresholds.ts";
+import { alignmentOf, problemText } from "@shared/workouts/icuDiff.ts";
 import { athleteCheck, pickZones } from "@shared/workouts/athleteChecks.ts";
 import {
-  defaultZoneModels, icuZonesUpdate, resolveZoneModels, sweetSpotCheck, sweetSpotError, zoneModelsErrors, type IcuSportSettings
+  defaultZoneModels, icuZonesUpdate, resolveZoneModels, sweetSpotError, zoneModelsErrors, type IcuSportSettings
 } from "@shared/workouts/zoneModels.ts";
 import { buildAthleteContextForPrompt, PLAN_RULES } from "../services/planPrompt";
 import { readZone } from "./workoutDraft";
@@ -26,7 +26,7 @@ const ride = (target: ZoneTarget = ss): WorkoutContent => ({
     ] }
   ] }
 });
-const RIDE: IcuSportSettings = { id: 1, types: ["Ride"], ftp: 250, power_zones: [55, 75, 90, 105, 120, 150, 999], sweet_spot_min: 84, sweet_spot_max: 97 };
+const RIDE: IcuSportSettings = { id: 1, types: ["Ride"], ftp: 250, indoor_ftp: 238, power_zones: [55, 75, 90, 105, 120, 150, 999], sweet_spot_min: 84, sweet_spot_max: 97 };
 const cyclist = (ftp: number | null = 250, sports = ["cycling"]) => ({
   disciplines: sports.map((sport) => ({ sport })),
   physiological_thresholds: { cycling: { zone_system: "7-zone", thresholds_log: ftp ? [{ date: "2026-11-29", ftp_watts: ftp }] : [] } }
@@ -80,34 +80,20 @@ describe("Sweet Spot su Intervals.icu", () => {
     expect(workoutDocIssue(ride({ zone: 4 }), doc())).toBeNull();
   });
 
-  it("si scrive con le zone di potenza, non con quelle di FC o passo", () => {
-    expect(icuZonesUpdate("cycling_power", 7, models, RIDE)).toMatchObject({ ok: true, body: { sweet_spot_min: 84, sweet_spot_max: 97 } });
-    const hr = icuZonesUpdate("cycling_hr", 7, models, { ...RIDE, lthr: 170, max_hr: 190 });
-    expect(hr.ok && Object.keys(hr.body)).not.toContain("sweet_spot_min");
-  });
-
-  it("si confronta solo per la bici in potenza, e solo se la lettura comprende la SS", () => {
-    const check = (over: Partial<IcuSportSettings>, profile = cyclist(), ftp = true) => sweetSpotCheck(profile, ftp, [{ ...RIDE, ...over }], models.sweet_spot);
-    expect(check({})?.aligned).toBe(true);
-    expect(check({ sweet_spot_min: 88 })).toMatchObject({ aligned: false, intervals: { min: 88, max: 97 } });
-    expect(check({ sweet_spot_min: null, sweet_spot_max: null })).toMatchObject({ aligned: false, intervals: null });
-    expect(check({ sweet_spot_min: undefined })).toBeNull();
-    expect(check({ sweet_spot_min: 88 }, cyclist(250, ["running"]))).toBeNull();
-    expect(check({ sweet_spot_min: 88 }, cyclist(null), false)).toBeNull();
+  it("è un valore a sé: scrivere le zone non lo tocca (ADR 0096)", () => {
+    const power = icuZonesUpdate("cycling_power", 7, models, RIDE);
+    expect(power.ok && Object.keys(power.body)).not.toContain("sweet_spot_min");
   });
 
   it("una SS diversa ferma solo le sedute che la usano, e compare fra i controlli dell'atleta", () => {
     const list = pickZones([{ ...RIDE, sweet_spot_min: 88, sweet_spot_max: 94 }]);
-    const problems = alignmentProblems(cyclist(), list, models.sweet_spot);
-    expect(problems.zones).toEqual([]);
-    expect(syncBlockReason(problems)).toBeNull();
-    const why = sweetSpotBlockReason(problems)!;
-    expect(why).toContain("84-97% dell'FTP in PCoach, 88-94% su Intervals.icu");
+    const a = alignmentOf(cyclist(), list, models);
+    expect(a.diffs.map((d) => d.value)).toEqual(["sweet_spot"]);
+    const why = "Sweet Spot diverso: 84-97% in PCoach, 88-94% su Intervals.icu.";
     const w = (c: WorkoutContent): SyncableWorkout => ({ ...c, id: "w", status: "approved", revision: 1, completed_at: null, needs_review: null });
-    expect(classifySyncOp(w(ride()), null, null, null, why)).toMatchObject({ kind: "blocked", detail: why });
-    expect(classifySyncOp(w(ride({ zone: 4 })), null, null, null, why)?.kind).toBe("create");
-    expect(classifySyncOp(w(ride()), null, null, "zone diverse", why)?.detail).toBe("zone diverse");
-    expect(athleteCheck("A", cyclist(), true, list, null, new Date(), models.sweet_spot).zone_problems).toEqual([problems.sweetSpot]);
+    expect(classifySyncOp(w(ride()), null, null, a)).toMatchObject({ kind: "blocked", detail: why });
+    expect(classifySyncOp(w(ride({ zone: 4 })), null, null, a)?.kind).toBe("create");
+    expect(athleteCheck("A", cyclist(), true, list, null, new Date(), models).zone_problems).toEqual(a.diffs.map(problemText));
   });
 });
 

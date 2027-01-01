@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { RemoteEventState, SyncRow } from "@shared/workouts/sync.ts";
 import { buildIntervalsEvent, intervalsPayloadHash, remoteEventHash } from "@shared/workouts/intervals.ts";
 import { contentOf, sweetSpotTarget, type WorkoutContent, type WorkoutStep } from "@shared/workouts/structure.ts";
+import type { Alignment, IcuDiff } from "@shared/workouts/icuDiff.ts";
 import type { SendableWorkout } from "./sendPlan";
-import { buildReview, reviewSignature, reviewWeeks, type ReviewInput } from "./sendReview";
+import { buildReview, reviewAfterFixes, reviewSignature, reviewWeeks, type ReviewInput } from "./sendReview";
 import { dayText, hoursText, mainWork, versionChanges } from "./sessionText";
 
 const step = (role: WorkoutStep["role"], min: number, zone: number): WorkoutStep => ({ kind: "step", role, duration: { type: "time", seconds: min * 60 }, target: { zone } });
@@ -20,7 +21,7 @@ const row = (x: SendableWorkout, event: number, over: Partial<SyncRow> = {}): Sy
 function review(workouts: SendableWorkout[], rows: SyncRow[] = [], over: Partial<ReviewInput> & { events?: Record<number, Partial<RemoteEventState>> } = {}) {
   const { events = {}, ...input } = over;
   return buildReview({
-    workouts, rows: Object.fromEntries(rows.map((x) => [x.workout_id, x])), sent: {}, blockReason: null, sweetSpotReason: null, from: "2027-01-04", to: "2027-01-10", today: "2027-01-05",
+    workouts, rows: Object.fromEntries(rows.map((x) => [x.workout_id, x])), sent: {}, alignment: null, from: "2027-01-04", to: "2027-01-10", today: "2027-01-05",
     remote: { events: rows.filter((r) => r.remote_event_id != null).map((r) => ({ id: r.remote_event_id!, updated: "t1", hash: r.remote_hash ?? null, date: r.synced_date, ...events[r.remote_event_id!] }) as RemoteEventState), missingIds: [] },
     ...input
   });
@@ -55,11 +56,47 @@ describe("riepilogo prima di inviare (ADR 0092)", () => {
     expect(brief(review([w("ieri", { planned_date: "2027-01-04" }), w("bozza", { planned_date: "2027-01-04", status: "draft" }), w("oggi", { planned_date: "2027-01-05" })])).rows).toEqual(["new oggi"]);
   });
 
-  it("con zone o soglie diverse partono solo le tolte; lo Sweet Spot ferma solo chi lo usa", () => {
+  describe("con valori diversi da Intervals.icu (ADR 0096)", () => {
+    const diff = (discipline: IcuDiff["discipline"], value: IcuDiff["value"], over: Partial<IcuDiff> = {}): IcuDiff => ({
+      discipline, value, metric: discipline === "cycling" ? "power" : "pace", name: value, pcoach: "a", intervals: "b", take: null, shared: false, locked: null, ...over
+    });
+    const off = (diffs: IcuDiff[], over: Partial<Alignment> = {}): Alignment => ({ read: true, missing: [], diffs, ...over });
+    const ride = (id: string, ss = false) => w(id, { discipline: "cycling", primary_target: "power", structure: { version: 2, steps: [ss ? { ...step("work", 20, 3), target: sweetSpotTarget() } : step("work", 20, 3)] } });
     const gone = w("tolta", { status: "cancelled" });
-    expect(brief(review([gone, w("nuova")], [row(gone, 1)], { blockReason: "FTP diverso" }))).toEqual({ rows: ["removed tolta"], decisions: [], holds: ["blocked nuova"] });
-    const ss = w("ss", { discipline: "cycling", primary_target: "power", structure: { version: 2, steps: [{ ...step("work", 20, 3), target: sweetSpotTarget() }] } });
-    expect(brief(review([ss, w("facile")], [], { sweetSpotReason: "SS diverso" }))).toEqual({ rows: ["new facile"], decisions: [], holds: ["blocked ss"] });
+
+    it("si fermano solo le sedute che usano quel valore; le tolte partono", () => {
+      const r = review([gone, w("corsa"), ride("bici")], [row(gone, 1)], { alignment: off([diff("running", "threshold")]) });
+      expect(brief(r)).toEqual({ rows: ["removed tolta", "new bici"], decisions: [], holds: ["blocked corsa"] });
+      expect(brief(review([ride("ss", true), ride("facile")], [], { alignment: off([diff("cycling", "sweet_spot")]) }))).toEqual({ rows: ["new facile"], decisions: [], holds: ["blocked ss"] });
+    });
+
+    it("aggiornando Intervals.icu partono anche quelle, ognuna per ciò che usa", () => {
+      const input = { alignment: off([diff("cycling", "threshold"), diff("cycling", "sweet_spot"), diff("running", "threshold")]) };
+      const r = review([ride("ss", true), ride("facile")], [], input);
+      expect(r.fixes.map((d) => `${d.discipline} ${d.value}`)).toEqual(["cycling threshold", "cycling sweet_spot"]);
+      const all = reviewAfterFixes({ workouts: [ride("ss", true), ride("facile")], rows: {}, sent: {}, remote: { events: [], missingIds: [] }, from: "2027-01-04", to: "2027-01-10", today: "2027-01-05", ...input }, r)!;
+      expect(all.rows.map((x) => x.workoutId).sort()).toEqual(["facile", "ss"]);
+      expect(all.holds).toEqual([]);
+    });
+
+    it("una bozza ferma non si approva da sola: resta fuori finché non si aggiorna", () => {
+      const r = review([{ ...w("corsa"), status: "draft" } as SendableWorkout], [], { alignment: off([diff("running", "threshold")]) });
+      expect(brief(r)).toEqual({ rows: [], decisions: [], holds: ["blocked corsa"] });
+      expect(r.fixes).toHaveLength(1);
+    });
+
+    it("ciò che non si può scrivere, una soglia che manca o impostazioni non lette: niente da aggiornare", () => {
+      for (const alignment of [off([diff("running", "zones", { locked: "manca la corsa" })]), off([], { missing: ["running"] }), off([], { read: false })]) {
+        const r = review([w("corsa")], [], { alignment });
+        expect(brief(r).holds).toEqual(["blocked corsa"]);
+        expect(r.fixes).toEqual([]);
+      }
+    });
+
+    it("se un valore cambia fra la lettura e la conferma, la firma è un'altra", () => {
+      const sig = (intervals: string) => reviewSignature(review([w("corsa")], [], { alignment: off([diff("running", "threshold", { intervals })]) }), () => 1);
+      expect(sig("4:10/km")).not.toBe(sig("4:12/km"));
+    });
   });
 
   it("cambiata dall'atleta: si decide, e si sa se ha spostato solo il giorno", () => {

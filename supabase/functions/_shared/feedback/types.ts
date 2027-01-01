@@ -4,8 +4,9 @@ import type { Discipline, TargetMetric, WorkoutStructure } from "../workouts/str
 import type { PlanWithWeeks } from "../workouts/planWeek.ts";
 import type { Verdict } from "./verdict.ts";
 import type { RepsResult } from "./reps.ts";
+import type { Meter } from "./yardstick.ts";
 
-export const ANALYSIS_VERSION = "1.9.1";
+export const ANALYSIS_VERSION = "1.10.0";
 
 /** Perche' due settimane non si confrontano quando la prima e' vuota (ADR 0093). */
 export const NOTHING_BEFORE = "nella settimana prima non risultano attività";
@@ -91,6 +92,10 @@ export interface RawActivity {
   use_gap_zone_times?: boolean | null;
   icu_ftp?: number | null;
   lthr?: number | null;
+  threshold_pace?: number | null;
+  icu_power_zones?: number[] | null;
+  icu_hr_zones?: number[] | null;
+  pace_zones?: number[] | null;
 }
 
 /** Dati grezzi di un'attivita' da GET /activity/{id}/streams.json: una voce per istante registrato. */
@@ -142,8 +147,10 @@ export interface NormalizedActivity {
   session_rpe: number | null;
   sensors: { hr: boolean; power: boolean; pace: boolean };
   paired_event_id: number | null;
-  ftp: number | null;
-  lthr: number | null;
+  /** Soglia e zone con cui Intervals.icu l'ha misurata (yardstick.ts). */
+  meter?: Meter;
+  /** Perche' il suo tempo nelle zone non si puo' usare, per misura. */
+  off?: Partial<Record<TargetMetric, string>>;
   name: string;
   status: ActivityStatus;
   duplicate_of?: string;

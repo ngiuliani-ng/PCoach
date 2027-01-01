@@ -3,9 +3,10 @@
 // alla volta. Le regole sono in domain/sendReview.ts.
 import { computed, reactive } from "vue";
 import type { RemoteSnapshot } from "@shared/workouts/sync.ts";
-import { buildReview, inOrder, reviewSignature, reviewWeeks, type Choice, type Review, type ReviewDecision, type ReviewRow } from "../domain/sendReview";
+import type { Alignment } from "@shared/workouts/icuDiff.ts";
+import { buildReview, inOrder, reviewAfterFixes, reviewSignature, reviewWeeks, type Choice, type Review, type ReviewDecision, type ReviewRow } from "../domain/sendReview";
 import { eventOf } from "../domain/sendPlan";
-import { applyOperation, finishSend, previewWeek, type ApplyOp } from "../services/intervalsSync";
+import { applyOperation, finishSend, previewWeek, writeToIntervals, type ApplyOp } from "../services/intervalsSync";
 import { useWorkoutsStore } from "../stores/workouts";
 import { todayISO } from "../constants";
 
@@ -16,13 +17,18 @@ export interface ReviewRequest { athleteId: string; from: string; to: string; on
 export interface RowOutcome { state: "run" | "ok" | "ko"; error?: string; warning?: string | null }
 type Step = Pick<ReviewRow, "workoutId" | "kind" | "op" | "after" | "approve"> & { moveTo?: string; cancel?: boolean };
 
-const EMPTY: Review = { rows: [], decisions: [], holds: [], same: [] };
+const EMPTY: Review = { rows: [], decisions: [], holds: [], same: [], fixes: [] };
+/** Cio' che parte adesso, e cio' che partirebbe aggiornando Intervals.icu (null se non serve, ADR 0096). */
+interface Reading { part: Review; all: Review | null }
 
 export function useSendReview() {
   const store = useWorkoutsStore();
   const state = reactive({
     phase: "idle" as "idle" | "reading" | "error" | "review" | "checking" | "sending" | "done",
-    review: EMPTY as Review,
+    part: EMPTY as Review,
+    all: null as Review | null,
+    /** Il coach ha scelto «Invia solo»: le sedute ferme per un valore diverso restano qui. */
+    partOnly: false,
     choices: {} as Record<string, Choice | undefined>,
     /** Fra la lettura e la conferma qualcosa e' cambiato: non e' partito nulla. */
     recheck: false,
@@ -42,17 +48,18 @@ export function useSendReview() {
   /** Versione di ogni seduta confermata dal coach: «Riprova» manda solo quelle. */
   let confirmed: Record<string, number | undefined> = {};
 
-  async function read(): Promise<Review | null> {
+  /** L'elenco in vista: con Intervals.icu da aggiornare comprende anche le sedute che lo aspettano. */
+  const review = computed(() => (state.partOnly ? state.part : state.all ?? state.part));
+
+  async function read(): Promise<Reading | null> {
     const r = request!;
     const remote: RemoteSnapshot = { events: [], missingIds: [] };
-    let blockReason: string | null = null;
-    let sweetSpotReason: string | null = null;
+    let alignment: Alignment | null = null;
     const fail = (message: string) => { state.message = message; state.phase = "error"; return null; };
     for (const week of reviewWeeks({ workouts: store.workouts, rows: store.syncRows, ...r })) {
       const res = await previewWeek(r.athleteId, week);
       if (!res.ok) return fail(res.error);
-      blockReason ??= res.data.blocked ?? null;
-      sweetSpotReason ??= res.data.blocked_sweet_spot ?? null;
+      alignment = res.data.alignment ?? alignment;
       remote.events.push(...res.data.remote.events);
       remote.missingIds.push(...res.data.remote.missingIds);
     }
@@ -61,14 +68,16 @@ export function useSendReview() {
     const near = store.workouts.filter((w) => eventOf(store.syncRows[w.id], remote) || remote.missingIds.includes(store.syncRows[w.id]?.remote_event_id ?? -1));
     // Senza cronologia il riepilogo resta valido: manca solo il «prima».
     const sent = (await store.sentVersions(near.map((w) => w.id))) ?? {};
-    return buildReview({ workouts: store.workouts, rows: store.syncRows, remote, sent, blockReason, sweetSpotReason, from: r.from, to: r.to, today: todayISO(), only: r.only, exact: r.exact });
+    const input = { workouts: store.workouts, rows: store.syncRows, remote, sent, alignment, from: r.from, to: r.to, today: todayISO(), only: r.only, exact: r.exact };
+    const part = buildReview(input);
+    return { part, all: reviewAfterFixes(input, part) };
   }
 
   async function open(r: ReviewRequest) {
     request = r;
-    Object.assign(state, { phase: "reading", review: EMPTY, choices: {}, recheck: false, outcomes: {}, total: 0, message: "" });
-    const review = await read();
-    if (review) Object.assign(state, { review, phase: "review" });
+    Object.assign(state, { phase: "reading", part: EMPTY, all: null, partOnly: false, choices: {}, recheck: false, outcomes: {}, total: 0, message: "" });
+    const next = await read();
+    if (next) Object.assign(state, { ...next, phase: "review" });
   }
 
   const OPS: Record<ReviewDecision["kind"], ApplyOp> = { changed: "overwrite", missing: "recreate", removal: "delete", leftover: "delete", waiting: "delete" };
@@ -80,22 +89,36 @@ export function useSendReview() {
     if (c === "remove") return { ...step, kind: "removed", op: "delete", approve: false, cancel: d.kind === "missing" };
     return c === "day" ? { ...step, moveTo: d.eventDate! } : step;
   }
-  const steps = computed<Step[]>(() => inOrder([...state.review.rows, ...state.review.decisions.map(chosen).filter((s): s is Step => !!s)], (id) => store.byId(id)?.planned_date ?? ""));
+  const stepsOf = (r: Review): Step[] => inOrder([...r.rows, ...r.decisions.map(chosen).filter((s): s is Step => !!s)], (id) => store.byId(id)?.planned_date ?? "");
+  const steps = computed<Step[]>(() => stepsOf(review.value));
+  /** Quante partono senza aggiornare Intervals.icu. */
+  const partCount = computed(() => stepsOf(state.part).length);
+  const signature = (r: Reading) => [r.part, r.all ?? EMPTY].map((x) => reviewSignature(x, revisionOf)).join("\n");
 
-  async function confirm() {
-    if (state.phase !== "review" || !steps.value.length) return;
+  /** `partOnly`: le sedute ferme per un valore diverso restano ferme, e Intervals.icu non si tocca. */
+  async function confirm(partOnly = false) {
+    if (state.phase !== "review" || !(partOnly ? partCount.value : steps.value.length)) return;
     state.phase = "checking";
-    const before = reviewSignature(state.review, revisionOf);
-    const review = await read();
-    if (!review) return;
-    if (reviewSignature(review, revisionOf) !== before) {
-      const same = new Set(review.decisions.filter((d) => state.review.decisions.some((x) => JSON.stringify(x) === JSON.stringify(d))).map((d) => d.workoutId));
+    const before = signature(state);
+    const next = await read();
+    if (!next) return;
+    if (signature(next) !== before) {
+      const now = (next.all ?? next.part).decisions.map((d) => JSON.stringify(d));
+      const same = new Set(review.value.decisions.filter((d) => now.includes(JSON.stringify(d))).map((d) => d.workoutId));
       const choices = Object.fromEntries(Object.entries(state.choices).filter(([id]) => same.has(id)));
-      Object.assign(state, { review, choices, recheck: true, phase: "review" });
+      Object.assign(state, { ...next, choices, recheck: true, phase: "review" });
       return;
     }
-    state.review = review;
+    Object.assign(state, { ...next, partOnly });
+    const problem = partOnly ? null : await writeToIntervals(request!.athleteId, next.part.fixes);
+    if (problem) return back(problem);
     await send(steps.value);
+  }
+
+  /** Non e' partito nulla: si torna all'elenco, riletto, con il motivo. */
+  async function back(message: string) {
+    const next = await read();
+    if (next) Object.assign(state, { ...next, partOnly: false, choices: {}, phase: "review", message });
   }
 
   /** Cio' che va scritto in PCoach prima di inviare; un messaggio se non si e' potuto. */
@@ -117,12 +140,7 @@ export function useSendReview() {
   async function send(list: Step[]) {
     Object.assign(state, { phase: "sending", recheck: false, outcomes: {}, total: list.length, message: "" });
     const problem = await prepare(list);
-    if (problem) {
-      // Non e' partito nulla: si torna all'elenco, riletto.
-      const review = await read();
-      if (review) Object.assign(state, { review, choices: {}, phase: "review", message: problem });
-      return;
-    }
+    if (problem) return back(problem);
     confirmed = Object.fromEntries(list.map((s) => [s.workoutId, revisionOf(s.workoutId)]));
     let inARow = 0;
     let stopped = "";
@@ -151,15 +169,16 @@ export function useSendReview() {
     if (state.phase !== "done" || !ids.length) return;
     request = { ...request!, only: ids, exact: true };
     state.phase = "checking";
-    const review = await read();
-    if (!review) return;
-    Object.assign(state, { review, choices: {} });
-    const changed = review.rows.some((r) => !(r.workoutId in confirmed) || confirmed[r.workoutId] !== revisionOf(r.workoutId));
-    if (changed || review.decisions.length || !review.rows.length) Object.assign(state, { phase: "review", outcomes: {}, message: "", recheck: changed });
+    const next = await read();
+    if (!next) return;
+    Object.assign(state, { ...next, choices: {} });
+    const { rows, decisions } = next.part;
+    const changed = rows.some((r) => !(r.workoutId in confirmed) || confirmed[r.workoutId] !== revisionOf(r.workoutId));
+    if (changed || next.all || decisions.length || !rows.length) Object.assign(state, { phase: "review", outcomes: {}, message: "", partOnly: false, recheck: changed });
     else await send(steps.value);
   }
 
   const reopen = () => (request ? open(request) : Promise.resolve());
-  return { state, steps, busy, done, failed, open, reopen, confirm, retry };
+  return { state, review, steps, partCount, busy, done, failed, open, reopen, confirm, retry };
 }
 export type SendReview = ReturnType<typeof useSendReview>;

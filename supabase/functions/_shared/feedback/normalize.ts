@@ -3,6 +3,7 @@
 // Strava): sono "non disponibili", non assenti.
 import type { ActivityDiscipline, NormalizedActivity, RawActivity, ZoneSeconds } from "./types.ts";
 import { readRpe } from "../workouts/activityRpe.ts";
+import { meterOf } from "./yardstick.ts";
 
 /** Tipo di attivita' di Intervals.icu → disciplina. I tipi non elencati sono "other". */
 export const ACTIVITY_TYPES: Record<string, ActivityDiscipline> = {
@@ -80,8 +81,7 @@ export function normalizeActivity(a: RawActivity): NormalizedActivity {
     session_rpe: num(a.session_rpe),
     sensors: { hr: !!a.has_heartrate || !!zones.hr, power: a.device_watts === true, pace: !!zones.pace },
     paired_event_id: num(a.paired_event_id),
-    ftp: num(a.icu_ftp),
-    lthr: num(a.lthr),
+    meter: meterOf(a),
     name: (a.name ?? "").replace(/\s+/g, " ").trim().slice(0, 120),
     status: unavailable ? "unavailable" : "ok"
   };

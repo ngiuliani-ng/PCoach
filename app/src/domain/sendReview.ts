@@ -2,6 +2,7 @@
 // decidere e cio' che non parte. Il coach conferma l'elenco, e parte solo quello. Funzioni pure.
 import { changedRemotely, classifySyncOp, type RemoteSnapshot, type SyncOp } from "@shared/workouts/sync.ts";
 import { buildIntervalsEvent, remoteEventHash } from "@shared/workouts/intervals.ts";
+import { alignedAfter, blockOf, fixesFor, type Alignment, type IcuDiff } from "@shared/workouts/icuDiff.ts";
 import { contentOf, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { weekStartISO } from "@shared/workouts/calendar.ts";
 import type { ApplyOp } from "../services/intervalsSync";
@@ -47,6 +48,8 @@ export interface Review {
   rows: ReviewRow[]; decisions: ReviewDecision[]; holds: ReviewHold[];
   /** Gia' sul calendario, uguali. */
   same: string[];
+  /** Valori da aggiornare su Intervals.icu perche' partano anche le sedute ferme per quelli (ADR 0096). */
+  fixes: IcuDiff[];
 }
 
 export interface ReviewInput {
@@ -56,8 +59,8 @@ export interface ReviewInput {
   remote: RemoteSnapshot;
   /** Versione inviata di ogni seduta, dalla cronologia. */
   sent: Record<string, WorkoutContent | undefined>;
-  blockReason: string | null;
-  sweetSpotReason: string | null;
+  /** Zone e soglie rispetto a Intervals.icu; null quando non si sono ancora lette. */
+  alignment: Alignment | null;
   from: string;
   to: string;
   today: string;
@@ -95,7 +98,7 @@ export function movedOnly(id: string, sent: WorkoutContent | undefined, sentHash
 
 export function buildReview(i: ReviewInput): Review {
   const byId = new Map(i.workouts.map((w) => [w.id, w]));
-  const out: Review = { rows: [], decisions: [], holds: [], same: [] };
+  const out: Review = { rows: [], decisions: [], holds: [], same: [], fixes: [] };
   const removals: SendableWorkout[] = [];
   const hold = (w: SendableWorkout, reason: ReviewHold["reason"], detail = "") => out.holds.push({ workoutId: w.id, reason, detail });
 
@@ -115,7 +118,7 @@ export function buildReview(i: ReviewInput): Review {
     if (w.status === "draft" && w.planned_date < i.today) continue;
     if (w.status === "draft" && !isApprovable(w)) { hold(w, w.needs_review ? "review" : "invalid", w.needs_review ?? ""); continue; }
     const approve = w.status === "draft";
-    const op: SyncOp | null = classifySyncOp(approve ? { ...w, status: "approved" } : w, row, i.remote, i.blockReason, i.sweetSpotReason, i.today);
+    const op: SyncOp | null = classifySyncOp(approve ? { ...w, status: "approved" } : w, row, i.remote, i.alignment, i.today);
     if (!op) continue;
     if (op.kind === "same") {
       if (row?.remote_event_id != null && row.state !== "unlinked" && !w.completed_at) out.same.push(w.id);
@@ -123,8 +126,11 @@ export function buildReview(i: ReviewInput): Review {
     }
     if (op.kind === "skip_past") {
       hold(w, "past");
-    } else if (op.kind === "blocked") hold(w, w.needs_review ? "review" : i.blockReason || i.sweetSpotReason ? "blocked" : "invalid", op.detail);
-    else if (op.kind === "delete") {
+    } else if (op.kind === "blocked") {
+      const stopped = !w.needs_review && op.detail === blockOf(w, i.alignment);
+      hold(w, w.needs_review ? "review" : stopped ? "blocked" : "invalid", op.detail);
+      if (stopped) out.fixes.push(...fixesFor(w, i.alignment).filter((d) => !out.fixes.includes(d)));
+    } else if (op.kind === "delete") {
       if (w.status === "approved") decide(w, "leftover", ["remove", "leave"]);
       else if (row && i.remote.missingIds.includes(row.remote_event_id!)) out.rows.push({ workoutId: w.id, kind: "removed", op: "delete", approve: false, before: null, after: null, why: null });
       else if (changedRemotely(row, event)) decide(w, "removal", ["remove", "leave"]);
@@ -151,6 +157,11 @@ export function buildReview(i: ReviewInput): Review {
   return out;
 }
 
+/** L'elenco con Intervals.icu aggiornato: comprende anche le sedute ferme per i valori di `fixes`. Null se non serve aggiornare. */
+export function reviewAfterFixes(i: ReviewInput, review: Review): Review | null {
+  return review.fixes.length ? buildReview({ ...i, alignment: alignedAfter(i.alignment!, review.fixes) }) : null;
+}
+
 /** Ordine d'invio: le tolte senza sostituta, dal giorno piu' vicino; poi nuove e cambiate; per ultime le sostituite. */
 export function inOrder<T extends Pick<ReviewRow, "workoutId" | "kind" | "after">>(rows: T[], dayOf: (id: string) => string): T[] {
   const rank = (r: T) => (r.kind !== "removed" ? 1 : r.after ? 2 : 0);
@@ -161,7 +172,8 @@ export function inOrder<T extends Pick<ReviewRow, "workoutId" | "kind" | "after"
 export function reviewSignature(r: Review, revisionOf: (id: string) => number | undefined): string {
   return JSON.stringify([
     r.rows.map((x) => [x.workoutId, x.op, x.approve, revisionOf(x.workoutId)]),
-    r.decisions.map((x) => [x.workoutId, x.kind, x.eventDate, x.eventHash, x.onlyDay, revisionOf(x.workoutId)])
+    r.decisions.map((x) => [x.workoutId, x.kind, x.eventDate, x.eventHash, x.onlyDay, revisionOf(x.workoutId)]),
+    r.fixes.map((x) => [x.discipline, x.value, x.pcoach, x.intervals])
   ]);
 }
 
@@ -171,7 +183,7 @@ export function reviewSignature(r: Review, revisionOf: (id: string) => number | 
  */
 export function pendingReview(workouts: SendableWorkout[], rows: Rows, from: string, to: string, today: string, only?: string[]): Review {
   const events = Object.values(rows).filter((r) => r?.remote_event_id != null).map((r) => ({ id: r!.remote_event_id!, updated: r!.remote_updated, hash: r!.remote_hash ?? null, date: r!.synced_date }));
-  return buildReview({ workouts, rows, remote: { events, missingIds: [] } as RemoteSnapshot, sent: {}, blockReason: null, sweetSpotReason: null, from, to, today, only });
+  return buildReview({ workouts, rows, remote: { events, missingIds: [] } as RemoteSnapshot, sent: {}, alignment: null, from, to, today, only });
 }
 
 /** Testo del pulsante; null se non c'e' nulla da inviare. */

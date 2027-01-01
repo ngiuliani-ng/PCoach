@@ -71,7 +71,7 @@ test("«+2» elenca tutto con le frasi intere; Esc chiude e torna al pulsante", 
   await more.click();
   await expect(more).toHaveAttribute("aria-expanded", "true");
   const menu = page.locator(".nx-pop:popover-open");
-  await expect(menu).toContainText("Bici, FTP: 230 W in PCoach, 244 W su Intervals.icu");
+  await expect(menu).toContainText("Corsa, passo di soglia: 4:46/km in PCoach, 4:35/km su Intervals.icu");
   await expect(menu).toContainText("Ferma una seduta da inviare.");
   await expect(menu.getByRole("link", { name: /^VO2max, mar 13 ott/ })).toBeVisible();
   await expect(menu.getByRole("link").first()).toBeFocused();

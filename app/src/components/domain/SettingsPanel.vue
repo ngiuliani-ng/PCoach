@@ -169,7 +169,8 @@ async function resetLoad() {
 }
 async function resetModels() {
   if (customModels.value && !(await confirmReset("Riportare tutti i modelli di zone ai predefiniti?", "Ripristina i predefiniti"))) return;
-  settings.settings.zone_models = defaultZoneModels();
+  // La percentuale dei rulli si legge e si cambia solo nella nuova interfaccia: qui non si tocca senza dirlo.
+  settings.settings.zone_models = { ...defaultZoneModels(), indoor_pct: settings.settings.zone_models.indoor_pct };
 }
 
 // Una sezione con un valore da correggere si apre da sola (poi si puo' richiudere).

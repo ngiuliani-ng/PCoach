@@ -1,9 +1,10 @@
 // Client della Edge Function "intervals-sync" (ADR 0017): anteprima della settimana e una
 // operazione per seduta. Stesso schema di autenticazione di claude.ts (token di sessione).
+import { ref } from "vue";
 import { supabase, supabaseUrl, supabaseAnonKey } from "./supabase";
 import type { RemoteSnapshot } from "@shared/workouts/sync.ts";
-import type { IcuSportSettings, ZoneModelKey } from "@shared/workouts/zoneModels.ts";
-import type { ZoneCount, ZoneDiscipline } from "@shared/workouts/zones.ts";
+import type { Alignment, IcuDiff } from "@shared/workouts/icuDiff.ts";
+import type { IcuSportSettings } from "@shared/workouts/zoneModels.ts";
 
 export type ApplyOp = "create" | "update" | "overwrite" | "recreate" | "delete";
 
@@ -31,7 +32,7 @@ async function call<T>(body: Record<string, unknown>, timeoutMs?: number): Promi
 }
 
 export function previewWeek(athleteId: string, weekStart: string) {
-  return call<{ remote: RemoteSnapshot; completed: number; blocked?: string | null; blocked_sweet_spot?: string | null }>({ action: "preview", athlete_id: athleteId, week_start: weekStart });
+  return call<{ remote: RemoteSnapshot; completed: number; alignment?: Alignment }>({ action: "preview", athlete_id: athleteId, week_start: weekStart });
 }
 
 /**
@@ -57,19 +58,25 @@ export function readZones(athleteId: string) {
   return call<{ settings: IcuSportSettings[] }>({ action: "zones_read", athlete_id: athleteId }, ZONES_TIMEOUT_MS);
 }
 
-/** Porta la soglia di uno sport su Intervals.icu al valore della scheda (ADR 0030). */
-export function applyThreshold(athleteId: string, discipline: ZoneDiscipline) {
-  return call<{ ok: boolean; error?: string; settings?: IcuSportSettings }>({ action: "threshold_apply", athlete_id: athleteId, discipline });
-}
+/** Cresce a ogni scrittura delle impostazioni, anche non riuscita: chi le aveva gia' lette le rilegge (useIcuAlignment.ts). */
+export const icuWrites = ref(0);
 
-/** Porta lo Sweet Spot della bici su Intervals.icu ai limiti di Impostazioni, senza toccare le zone (ADR 0063). */
-export function applySweetSpot(athleteId: string) {
-  return call<{ ok: boolean; error?: string; settings?: IcuSportSettings }>({ action: "sweet_spot_apply", athlete_id: athleteId });
-}
-
-/** Porta le zone di uno sport su Intervals.icu al modello di Impostazioni. */
-export function applyZones(athleteId: string, discipline: ZoneDiscipline, key: ZoneModelKey, zones: ZoneCount) {
-  return call<{ ok: boolean; error?: string; settings?: IcuSportSettings }>({ action: "zones_apply", athlete_id: athleteId, discipline, key, zones });
+/**
+ * Porta su Intervals.icu i valori indicati, sport per sport (ADR 0096): si scrive cio' che il coach ha letto, e se intanto
+ * e' cambiato non si scrive nulla. Il motivo se non e' riuscita, altrimenti null.
+ */
+export async function writeToIntervals(athleteId: string, diffs: IcuDiff[]): Promise<string | null> {
+  for (const discipline of new Set(diffs.map((d) => d.discipline))) {
+    const mine = diffs.filter((d) => d.discipline === discipline);
+    const res = await call<{ ok: boolean; error?: string }>({
+      action: "sport_apply", athlete_id: athleteId, discipline, values: mine.map((d) => d.value),
+      seen: Object.fromEntries(mine.map((d) => [d.value, { pcoach: d.pcoach, intervals: d.intervals }]))
+    });
+    icuWrites.value++;
+    if (!res.ok) return res.error;
+    if (!res.data.ok) return res.data.error ?? "Intervals.icu non si è aggiornato.";
+  }
+  return null;
 }
 
 /**

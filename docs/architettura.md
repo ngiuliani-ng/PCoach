@@ -62,7 +62,7 @@ supabase/
   functions/intervals-sync/   Edge Function: anteprima e invio delle sedute al calendario Intervals.icu, lettura e allineamento delle zone
   functions/weekly-feedback/  Edge Function del feedback settimanale: schedulata e azioni del coach
   functions/_shared/version.ts  Versione delle Edge Function, la stessa dell'app (ADR 0036)
-  functions/_shared/workouts/ Moduli puri condivisi con l'app (alias @shared): calendario, settimana di un piano, struttura della seduta, conversione per Intervals.icu, classificazione della sincronizzazione
+  functions/_shared/workouts/ Moduli puri condivisi con l'app (alias @shared): calendario, settimana di un piano, struttura della seduta, conversione per Intervals.icu, soglie e zone con le loro differenze da Intervals.icu, classificazione della sincronizzazione
   functions/_shared/feedback/ Moduli puri del feedback: parametri, periodo, normalizzazione, abbinamento, contratto, output di Claude, pipeline a stati
   functions/_shared/claude/   Modelli Claude ammessi e parametri comuni delle chiamate (app, claude-proxy, weekly-feedback)
   migrations/0001_enable_rls.sql  is_coach() + policy RLS su athletes/app_settings
@@ -163,7 +163,8 @@ App.vue
      │    │    ├─ domain/ProfileRows.vue (ciò che si legge), ProfileThresholdPart.vue, ProfileRacePart.vue,
      │    │    │    ProfileDaysPart.vue, ProfileMorePart.vue (ciò che si cambia; campi in ui/FormField.vue), PartGuide.vue
      │    │    └─ domain/NewAthletePage.vue  (/atleta/nuovo, in quattro passi)
-     │    └─ Anomalie: domain/AnomaliesTab.vue  (elenco da useAthleteAnomalies)
+     │    └─ Anomalie: domain/AnomaliesTab.vue  (elenco da useAthleteAnomalies; differenze con Intervals.icu da useIcuAlignment,
+     │         le stesse della Scheda: domain/WhichValue.vue)
      ├─ shell/HomePage.vue        (/: domain/TodoPage.vue, da stores/todo.ts e domain/todo.ts; con la nuova interfaccia
      │                             domain/SquadPage.vue, da stores/todo.ts e domain/squad.ts)
      └─ domain/SettingsView.vue   (/impostazioni: domain/SettingsPanel.vue; con la nuova interfaccia domain/SettingsPage.vue)

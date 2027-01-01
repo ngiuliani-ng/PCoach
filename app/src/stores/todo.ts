@@ -76,7 +76,7 @@ export const useTodoStore = defineStore("todo", {
       const end = addDaysISO(start, 6);
       const none = Promise.resolve({ data: null, error: null });
       const [w, s, r, c, p, approved, closed, rows, week, weekRows, judged, answered, asked] = await Promise.all([
-        supabase.from("workouts").select("id, athlete_id, planned_date, title, status, needs_review").in("status", ["draft", "approved"]).is("completed_at", null),
+        supabase.from("workouts").select("id, athlete_id, planned_date, title, status, needs_review, discipline, primary_target, structure").in("status", ["draft", "approved"]).is("completed_at", null),
         supabase.from("workout_sync").select("workout_id").eq("state", "error"),
         supabase.from("weekly_reviews").select("id, athlete_id, period_start, revision, status, error").gte("period_start", since),
         supabase.from("athlete_checks").select("athlete_id, checked_at, key_status, zone_problems, threshold_problems"),

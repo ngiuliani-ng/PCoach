@@ -444,7 +444,7 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
     <template v-if="nextUi && athletes.currentId">
       <FeedbackPage v-if="tab === 'feedback'" :key="`feedback-${athletes.currentId}`" :athlete-id="athletes.currentId" />
       <HistoryPage v-else-if="tab === 'panoramica' && history" :key="`storico-${athletes.currentId}`" :athlete-id="athletes.currentId" />
-      <ProfilePage v-else-if="tab === 'profilo'" :key="`scheda-${athletes.currentId}`" :anomalies="anomalies.anomalies.value" :busy="anomalies.busy.value" :key-text="intervalsSummary" :key-invalid="intervalsKeyStatus === 'invalid'"
+      <ProfilePage v-else-if="tab === 'profilo'" :key="`scheda-${athletes.currentId}`" :alignment="anomalies.alignment" :key-text="intervalsSummary" :key-invalid="intervalsKeyStatus === 'invalid'"
         :has-key="hasIntervalsKey" :discarded="!!discarded" @export="onExport" @remove="onDelete" @restore="onRestore" />
       <PathPage v-else-if="tab === 'panoramica'" :key="`percorso-${athletes.currentId}`" :athlete-id="athletes.currentId" @go-profile="goToSection" />
     </template>
@@ -521,7 +521,7 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
 
     <!-- ===================== Anomalie ===================== -->
     <div v-if="tab === 'anomalie'" id="panel-anomalie" :role="panelRole" :aria-labelledby="nextUi ? undefined : 'tab-anomalie'">
-      <AnomaliesTab :anomalies="anomalies.anomalies.value" :checking="anomalies.checking.value" :busy="anomalies.busy.value" :gaps="anomalies.gaps.value" />
+      <AnomaliesTab :anomalies="anomalies.anomalies.value" :alignment="anomalies.alignment" :checking="anomalies.checking.value" :busy="anomalies.busy.value" :gaps="anomalies.gaps.value" />
     </div>
 
     <!-- ===================== Profilo ===================== -->

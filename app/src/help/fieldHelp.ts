@@ -57,10 +57,10 @@ export const FIELD_HELP = {
   physiological_thresholds: {
     text: "Per ogni sport conta la rilevazione più recente, la sola che va a Claude.",
     points: [
-      "Watt e passi di una seduta vengono dalla rilevazione valida quel giorno.",
       "Le rilevazioni superate sono in sola lettura: si riaprono per un errore di scrittura, un nuovo test si aggiunge.",
-      "Corsa e nuoto hanno bisogno di passo di soglia e CSS: se mancano, feedback e invio delle sedute si fermano.",
-      "Una soglia diversa da Intervals.icu li ferma allo stesso modo: si corregge da Anomalie.",
+      "Watt e passi di una seduta vengono dalla rilevazione valida quel giorno: un campo vuoto vale «come prima».",
+      "Senza passo di soglia o CSS le sedute di quello sport non partono e non si giudicano.",
+      "Lo stesso se la soglia è diversa da Intervals.icu: si corregge da Anomalie.",
       "Senza un FTP la bici si pianifica in frequenza cardiaca."
     ],
     claude: "latest_thresholds"
@@ -69,7 +69,7 @@ export const FIELD_HELP = {
     text: "In quante zone si dividono le sedute: 5 o 7. Il nuoto ne ha sempre 7.",
     points: [
       "Claude e l'editor della seduta usano solo queste zone.",
-      "Il numero deve essere uguale a Intervals.icu: se è diverso, feedback e invio delle sedute si fermano.",
+      "Il numero deve essere uguale a Intervals.icu: se è diverso, le sedute con quelle zone non partono.",
       "Se lo cambi con un piano in corso, le sedute da svolgere tornano «Da verificare».",
       "I limiti di ogni zona sono nelle Impostazioni."
     ],
@@ -223,7 +223,8 @@ export const FIELD_HELP = {
     points: [
       "Valgono per tutti gli atleti.",
       "Danno i watt e i passi mostrati nelle sedute e la durata stimata degli step a distanza.",
-      "«Porta Intervals.icu a N zone», in Anomalie, li scrive sull'account dell'atleta."
+      "Se su Intervals.icu sono diversi, «Aggiorna Intervals.icu», in Anomalie, li scrive sull'account dell'atleta.",
+      "Cambiali dopo aver ricevuto i feedback: la qualità già fatta e non ancora giudicata resta senza giudizio."
     ]
   },
   "settings.intensity_domains": {
@@ -382,7 +383,7 @@ export const FIELD_HELP = {
     points: [
       "Con «Applica senza inviare» le nuove restano in bozza: approvale e inviale dal Piano, una settimana alla volta.",
       "Una seduta cambiata a mano su Intervals.icu resta com'è. Dal Piano, prima dell'invio, decidi tu se sovrascriverla.",
-      "Se zone o soglie sono diverse non parte nulla: allineale nella scheda, poi invia dal Piano."
+      "Le sedute che usano una soglia o una zona diversa da Intervals.icu non partono; le altre sì."
     ]
   },
   "plan.how.monday": {

@@ -348,14 +348,14 @@ test("sincronizza la settimana: anteprima, errore parziale e nuovo tentativo sol
   expect(state.applyCalls.some((c) => c.workout_id === draft.id)).toBe(false);
 });
 
-test("zone o soglie non allineate: «Sincronizza settimana» blocca creazioni e aggiornamenti, non le rimozioni", async ({ page }) => {
+test("soglia della corsa diversa: «Sincronizza settimana» ferma le corse, non le altre sedute né le rimozioni (ADR 0096)", async ({ page }) => {
   const state = createState();
-  state.previewBlocked = "Non si invia finché zone e soglie non sono allineate con Intervals.icu: soglie diverse (Corsa, passo di soglia: 4:00/km in PCoach, 4:10/km su Intervals.icu). Sistemale dalla tab Anomalie.";
+  state.icuSportSettings[1].threshold_pace = 1000 / 250;
   await openPlan(page, state);
   await page.getByRole("button", { name: "Sincronizza settimana" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Bloccate, da correggere" })).toBeVisible();
-  await expect(dialog.getByText(/Non si invia finché zone e soglie non sono allineate/).first()).toBeVisible();
+  await expect(dialog.getByText("Passo di soglia diverso: 4:46/km in PCoach, 4:10/km su Intervals.icu.").first()).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Da creare" })).toHaveCount(0);
   await expect(dialog.getByRole("heading", { name: "Da aggiornare" })).toHaveCount(0);
   await dialog.getByRole("button", { name: /Sincronizza 1 seduta/ }).click();
@@ -405,19 +405,20 @@ test("«Applica e invia»: approva, manda tutte le settimane e toglie la sostitu
   await expect(page.getByRole("button", { name: /Apri Corsa facile/ })).toBeVisible();
 });
 
-test("«Applica e invia»: con zone o soglie diverse il piano resta applicato e non parte nulla, nemmeno le rimozioni", async ({ page }) => {
+test("«Applica e invia»: con la soglia della corsa diversa le corse non partono e la sostituita resta; «Riprova» dopo la correzione (ADR 0096)", async ({ page }) => {
   const state = createState();
   state.claudeResponse = SEND_RESPONSE;
-  state.previewBlocked = "Non si invia finché zone e soglie non sono allineate con Intervals.icu: zone diverse. Sistemale dalla tab Anomalie.";
+  state.icuSportSettings[1].threshold_pace = 1000 / 250;
   await openPlan(page, state);
   const dialog = await proposeFrom15(page);
   await dialog.getByRole("button", { name: "Applica e invia" }).click();
-  await expect(dialog.getByText("Il piano è applicato, ma non è partito nulla.")).toBeVisible();
-  await expect(dialog.getByRole("alert")).toContainText("zone diverse");
-  expect(state.applyCalls).toEqual([]);
+  await expect(dialog.getByText("Il piano è applicato, l'invio non è completo.")).toBeVisible();
+  await expect(dialog.getByText("Passo di soglia diverso: 4:46/km in PCoach, 4:10/km su Intervals.icu.").first()).toBeVisible();
+  // La rimozione che non aspetta una corsa parte lo stesso.
+  expect(opsOf(state)).toEqual(["delete Forza massima"]);
   expect(state.tables.workouts.find((w) => w.title === "Corsa facile")!.status).toBe("approved");
   // Risolto il problema, «Riprova» riparte da lì.
-  state.previewBlocked = null;
+  state.icuSportSettings[1].threshold_pace = 3.5;
   await dialog.getByRole("button", { name: "Riprova" }).click();
   await expect(dialog.getByText("Fatto: Intervals.icu è allineato con il piano.")).toBeVisible();
   expect(state.applyCalls).toHaveLength(4);

@@ -4,9 +4,8 @@
 // A pari livello prima la data più vicina, poi ciò che non funziona, poi il nome. Funzioni pure, provate in squad.test.ts.
 import type { RouteLocationRaw } from "vue-router";
 import { addDaysISO, daysBetween, weekdayName, weekStartISO } from "@shared/workouts/calendar.ts";
-import { usesSweetSpot } from "@shared/workouts/structure.ts";
 import { neverHad, type SyncableWorkout } from "@shared/workouts/sync.ts";
-import { missingThresholds } from "@shared/workouts/thresholds.ts";
+import { disciplineOfProblem, MISSING_THRESHOLD, missingThresholdSports, usesZones } from "@shared/workouts/icuDiff.ts";
 import { formatDate } from "../constants";
 import { claudeErrorText } from "./claudeErrors";
 import { currentRequest, NO_ANSWER, type RequestRow } from "./planRequest";
@@ -14,8 +13,9 @@ import { latestLoad } from "./loadChart";
 import { raceEvents } from "./planWeeks";
 import { raceChanges, raceChangesFrom } from "./raceChanges";
 import { unsentOf, type Rows } from "./sendPlan";
-import { isSweetSpotProblem, TODO_DRAFT_DAYS, TODO_FEEDBACK_WEEKS, TODO_PLAN_DAYS, TODO_SEND_DAYS, type TodoInput, type TodoWorkout } from "./todo";
+import { isSweetSpotProblem, isZoneCountProblem, usingProblem, TODO_DRAFT_DAYS, TODO_FEEDBACK_WEEKS, TODO_PLAN_DAYS, TODO_SEND_DAYS, type TodoInput, type TodoWorkout } from "./todo";
 import { groupOf } from "./weekResult";
+import { isZoneChangeReason } from "./zoneChange";
 
 export const RANK = { soon: 1, feedback: 2, rest: 3, none: 9 } as const;
 /** Oltre questi giorni accanto alla forma c'è la data del dato. */
@@ -137,66 +137,79 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
   const removals = unsent.remove.map((id) => input.sync!.rows[id]!.synced_date!);
   // Solo la chiave ferma anche ciò che va tolto dal calendario: zone e soglie no.
   const waiting = [...failed.map((w) => w.planned_date), ...sending.map((w) => w.planned_date), ...(keyStops ? removals : [])];
-  const stopped = waiting.length ? `Ferma ${many(waiting.length, "una seduta", "sedute")} da inviare.` : undefined;
+  const stops = (n: number) => (n ? `Ferma ${many(n, "una seduta", "sedute")} da inviare.` : undefined);
 
-  // Una causa copre le sue conseguenze: con la chiave, o con zone e soglie diverse, le sedute non partono.
-  const zones = check?.key_status === "valid" ? check.zone_problems.filter((p) => !isSweetSpotProblem(p)) : [];
-  const sweetSpot = check?.key_status === "valid" ? check.zone_problems.filter(isSweetSpotProblem) : [];
-  const thresholds = check?.key_status === "valid" ? check.threshold_problems : [];
-  const missing = missingThresholds(a.profile);
-  const allStops = keyStops || zones.length > 0 || thresholds.length > 0 || missing.length > 0;
+  // Una causa copre le sue conseguenze: un valore diverso ferma le sedute che lo usano (ADR 0096), e si dice solo se ce n'e'.
+  // Dopo un passaggio fra 5 e 7 zone si aspettano le sedute da verificare: Intervals.icu cambia con il loro primo invio.
+  const waits = (text: string) => isZoneCountProblem(text) && workouts.some((w) => w.discipline === disciplineOfProblem(text) && isZoneChangeReason(w.needs_review));
+  const problems = (list: string[] | undefined) => (check?.key_status === "valid" ? list ?? [] : []).filter((text) => !waits(text)).map((text) => ({ text, using: usingProblem(text, workouts, a.profile) })).filter((p) => p.using.length);
+  const ofZones = problems(check?.zone_problems);
+  const zones = ofZones.filter((p) => !isSweetSpotProblem(p.text));
+  const sweetSpot = ofZones.filter((p) => isSweetSpotProblem(p.text));
+  const thresholds = problems(check?.threshold_problems);
+  const missing = missingThresholdSports(a.profile).map((sport) => ({ sport, using: workouts.filter((w) => w.discipline === sport && w.primary_target === "pace" && usesZones(w)) }));
+  const held = new Set([...ofZones, ...thresholds, ...missing].flatMap((p) => p.using.map((w) => w.id)));
+  const toGo = new Set([...failed, ...sending].map((w) => w.id));
+  /** Quante sedute da inviare ferma una causa, e la prima che la usa, anche se gia' inviata. */
+  const cause = (list: { using: TodoWorkout[] }[]) => {
+    const using = [...new Map(list.flatMap((p) => p.using).map((w) => [w.id, w])).values()];
+    return { stopped: stops(using.filter((w) => toGo.has(w.id)).length), date: earliest(using.map((w) => w.planned_date)) };
+  };
+  const differ = (list: { text: string; using: TodoWorkout[] }[]) => { const c = cause(list); return { detail: withStopped(`${list.map((p) => p.text).join("; ")}.`, c.stopped), date: c.date }; };
   const withStopped = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" ") || undefined;
 
   if (keyStops) {
     add({
       key: "icu-key", kind: "key", broken: true, short: noKey ? "Manca la chiave" : "Chiave non valida", text: noKey ? "Chiave Intervals.icu mancante" : "Chiave Intervals.icu non valida",
-      detail: withStopped("PCoach non legge carico, zone e attività.", stopped), verb: noKey ? "Aggiungi la chiave" : "Cambia la chiave", date: earliest(waiting),
+      detail: withStopped("PCoach non legge carico, zone e attività.", stops(waiting.length)), verb: noKey ? "Aggiungi la chiave" : "Cambia la chiave", date: earliest(waiting),
       to: page(a.id, "profilo", { sezione: "sec-intervals" })
     }, true);
   }
   if (zones.length) {
-    add({ key: "icu-zones", broken: true, short: "Zone diverse", text: "Zone diverse da Intervals.icu", detail: withStopped(`${zones.join("; ")}.`, stopped), verb: "Confronta le zone", date: earliest(waiting), to: page(a.id, "anomalie") }, true);
+    add({ key: "icu-zones", broken: true, short: "Zone diverse", text: "Zone diverse da Intervals.icu", ...differ(zones), verb: "Confronta le zone", to: page(a.id, "anomalie") }, true);
   }
   if (thresholds.length) {
     add({
       key: "icu-thresholds", broken: true, short: thresholds.length === 1 ? "Soglia diversa" : "Soglie diverse", text: `${thresholds.length === 1 ? "Soglia diversa" : "Soglie diverse"} da Intervals.icu`,
-      detail: withStopped(`${thresholds.join("; ")}.`, stopped), verb: thresholds.length === 1 ? "Confronta la soglia" : "Confronta le soglie", date: earliest(waiting), to: page(a.id, "anomalie")
+      ...differ(thresholds), verb: thresholds.length === 1 ? "Confronta la soglia" : "Confronta le soglie", to: page(a.id, "anomalie")
     }, true);
   }
   for (const m of missing) {
+    const { stopped, date } = cause([m]);
     add({
-      key: `missing-${m}`, broken: true, short: "Soglia mancante", text: `Manca ${m}`, detail: stopped, verb: "Aggiungi la soglia", date: earliest(waiting),
-      to: page(a.id, "profilo", { sezione: "sec-soglie", disciplina: m.includes("nuoto") ? "swimming" : "running" })
+      key: `missing-${m.sport}`, broken: true, short: "Soglia mancante", text: `Manca ${MISSING_THRESHOLD[m.sport]}`, detail: stopped, verb: "Aggiungi la soglia", date,
+      to: page(a.id, "profilo", { sezione: "sec-soglie", disciplina: m.sport })
     }, true);
   }
   if (sweetSpot.length) {
-    // Ferma solo le sedute che la usano (ADR 0063).
-    const using = sending.filter((w) => usesSweetSpot(w.structure)).map((w) => w.planned_date);
-    add({ key: "icu-sweet-spot", broken: true, short: "Sweet Spot diverso", text: "Sweet Spot diverso da Intervals.icu", detail: `${sweetSpot.join("; ")}.`, verb: "Confronta lo Sweet Spot", date: earliest(using), to: page(a.id, "anomalie") }, true);
+    add({ key: "icu-sweet-spot", broken: true, short: "Sweet Spot diverso", text: "Sweet Spot diverso da Intervals.icu", ...differ(sweetSpot), verb: "Confronta lo Sweet Spot", to: page(a.id, "anomalie") }, true);
   }
 
   const sessionLinks = (list: TodoWorkout[], why = false): SquadLink[] | undefined => list.length < 2 ? undefined : list.map((w) => ({
     text: `${w.title || "Seduta senza nome"}, ${dayText(w.planned_date)}`, detail: (why && w.needs_review) || undefined, to: page(a.id, "piano", { seduta: w.id })
   }));
-  if (failed.length && !allStops) {
+  // Un invio fallito per un valore diverso riparte sistemando quello.
+  const failures = keyStops ? [] : failed.filter((w) => !held.has(w.id));
+  if (failures.length) {
     add({
-      key: "sync-error", broken: true, short: many(failed.length, "Invio fallito", "invii falliti"), text: many(failed.length, "Un invio non riuscito", "invii non riusciti"),
-      detail: failed.length === 1 ? `${failed[0].title || "Seduta senza nome"}, ${dayText(failed[0].planned_date)}` : undefined,
-      verb: failed.length === 1 ? "Riprova l'invio" : "Riprova gli invii", date: failed[0].planned_date, links: sessionLinks(failed), to: page(a.id, "piano", { seduta: failed[0].id }),
-      act: page(a.id, "piano", { settimana: weekStartISO(failed[0].planned_date), dialogo: "sincronizza" })
+      key: "sync-error", broken: true, short: many(failures.length, "Invio fallito", "invii falliti"), text: many(failures.length, "Un invio non riuscito", "invii non riusciti"),
+      detail: failures.length === 1 ? `${failures[0].title || "Seduta senza nome"}, ${dayText(failures[0].planned_date)}` : undefined,
+      verb: failures.length === 1 ? "Riprova l'invio" : "Riprova gli invii", date: failures[0].planned_date, links: sessionLinks(failures), to: page(a.id, "piano", { seduta: failures[0].id }),
+      act: page(a.id, "piano", { settimana: weekStartISO(failures[0].planned_date), dialogo: "sincronizza" })
     }, true);
   }
-  const toSend = allStops ? [] : sending;
+  const toSend = keyStops ? [] : sending.filter((w) => !held.has(w.id));
   const unsentDates = [...toSend.map((w) => w.planned_date), ...(keyStops ? [] : removals)];
   if (unsentDates.length) {
     const weeks = [...new Set(unsentDates.map(weekStartISO))].sort();
     const n = unsentDates.length;
+    const fresh = unsent.create.filter((w) => !held.has(w.id));
     add({
       key: "unsent", short: `${n} da ${toSend.length ? "inviare" : "togliere"}`,
       text: toSend.length ? many(n, "Una seduta da inviare", "sedute da inviare") : many(n, "Una seduta da togliere dal calendario", "sedute da togliere dal calendario"),
       detail: toSend.length ? [
-        unsent.create.length ? `${unsent.create.length} mai ${unsent.create.length === 1 ? "inviata" : "inviate"}` : "",
-        unsent.update.length ? `${unsent.update.length} da aggiornare` : "",
+        fresh.length ? `${fresh.length} mai ${fresh.length === 1 ? "inviata" : "inviate"}` : "",
+        toSend.length > fresh.length ? `${toSend.length - fresh.length} da aggiornare` : "",
         removals.length ? `${removals.length} da togliere` : ""
       ].filter(Boolean).join(", ") : undefined,
       verb: `${toSend.length ? "Invia" : "Togli"} ${n === 1 ? "la seduta" : "le sedute"}`, date: earliest(unsentDates), to: page(a.id, "piano", { settimana: weeks[0] }), act: page(a.id, "piano", { settimana: weeks[0], dialogo: "sincronizza" }),

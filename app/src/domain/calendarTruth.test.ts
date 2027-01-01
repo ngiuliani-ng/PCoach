@@ -209,7 +209,7 @@ describe("evento rimasto in un giorno che deve venire", () => {
     create_uncertain: false, last_error: null, last_warning: null, synced_hash: intervalsPayloadHash(buildIntervalsEvent("w", base())), ...over
   });
   const remote = (date: string, paired?: boolean | null) => ({ events: [{ id: 100, updated: "t1", date, ...(paired === undefined ? {} : { paired }) }], missingIds: [] });
-  const op = (w: SyncableWorkout, date: string, paired?: boolean | null, r = row()) => classifySyncOp(w, r, remote(date, paired), null, null, TODAY);
+  const op = (w: SyncableWorkout, date: string, paired?: boolean | null, r = row()) => classifySyncOp(w, r, remote(date, paired), null, TODAY);
   const DONE = { completed_at: "2026-10-19T16:00:00Z" };
 
   it("già svolta: si propone di toglierla, mai se l'evento è abbinato all'attività o non si è potuto controllare", () => {
@@ -225,14 +225,14 @@ describe("evento rimasto in un giorno che deve venire", () => {
     expect(op(base(), "2026-10-23", true)?.kind).toBe("skip_past");
     expect(op(base(), "2026-10-23", null)?.kind).toBe("skip_past");
     expect(op(base(), "2026-10-23")?.kind).toBe("skip_past");
-    const gone = classifySyncOp(base(), row({ state: "removed", remote_event_id: null }), { events: [], missingIds: [] }, null, null, TODAY)!;
+    const gone = classifySyncOp(base(), row({ state: "removed", remote_event_id: null }), { events: [], missingIds: [] }, null, TODAY)!;
     expect(gone.kind).toBe("skip_past");
     expect(isRunnable(gone)).toBe(false);
   });
 
   it("un giorno passato non si invia più: mai inviata, modificata, sparita o cambiata a mano", () => {
     const none = { events: [], missingIds: [] };
-    const past = (r: SyncRow | null, snapshot: Parameters<typeof classifySyncOp>[2]) => classifySyncOp(base(), r, snapshot, null, null, TODAY)?.kind;
+    const past = (r: SyncRow | null, snapshot: Parameters<typeof classifySyncOp>[2]) => classifySyncOp(base(), r, snapshot, null, TODAY)?.kind;
     const there = row({ synced_date: "2026-10-19" });
     expect(past(null, none)).toBe("skip_past");
     expect(past(there, remote("2026-10-19"))).toBe("skip_past");
@@ -240,7 +240,7 @@ describe("evento rimasto in un giorno che deve venire", () => {
     expect(past(there, { events: [{ id: 100, updated: "t9", date: "2026-10-19" }], missingIds: [] })).toBe("skip_past");
     expect(past(row({ synced_date: "2026-10-19", synced_revision: 2 }), remote("2026-10-19"))).toBe("same");
     // Oggi e domani si inviano come sempre.
-    expect(classifySyncOp(base({ planned_date: TODAY }), null, none, null, null, TODAY)?.kind).toBe("create");
+    expect(classifySyncOp(base({ planned_date: TODAY }), null, none, null, TODAY)?.kind).toBe("create");
   });
 
   it("nei badge una passata non è più da aggiornare né da riprovare; se è rimasta più avanti è da togliere", () => {

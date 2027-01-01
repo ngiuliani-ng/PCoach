@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare cosa blocca l'invio delle sedute a Intervals.icu, o come la scheda segnala le anomalie fuori dalla tab «Anomalie».
 
-**Stato**: attiva. Supera la decisione 2 di [0031](0031-anomalie-dell-atleta-in-una-tab.md) (il richiamo sopra le tab) ed estende [0029](0029-zone-allineate-con-intervals.md) e [0030](0030-soglie-allineate-e-stima-della-durata.md) dal feedback all'invio.
+**Stato**: attiva. Il punto 2 è superato da [0096](0096-quale-valore-vale.md): si fermano solo le sedute che usano il valore diverso, e il feedback esce. Supera la decisione 2 di [0031](0031-anomalie-dell-atleta-in-una-tab.md) (il richiamo sopra le tab) ed estende [0029](0029-zone-allineate-con-intervals.md) e [0030](0030-soglie-allineate-e-stima-della-durata.md) dal feedback all'invio.
 
 ## Contesto
 

@@ -3,6 +3,7 @@
 // manda solo cio' che manca. Le regole sono in domain/sendPlan.ts.
 import { computed, reactive } from "vue";
 import type { RemoteSnapshot } from "@shared/workouts/sync.ts";
+import type { Alignment } from "@shared/workouts/icuDiff.ts";
 import { buildSend, isApprovable, weeksBetween, type SendHold, type SendStep } from "../domain/sendPlan";
 import { applyOperation, finishSend, previewWeek } from "../services/intervalsSync";
 import { useWorkoutsStore } from "../stores/workouts";
@@ -37,7 +38,8 @@ export function useSendPlan() {
   const sendId = crypto.randomUUID();
   const running = computed(() => state.phase !== "idle" && state.phase !== "done");
   const failed = computed(() => state.steps.filter((s) => state.outcomes[s.workoutId]?.state === "ko"));
-  const canRetry = computed(() => state.phase === "done" && (!!state.stopped || failed.value.length > 0));
+  /** Anche le sedute ferme per un valore diverso: una volta sistemato, «Riprova» le manda. */
+  const canRetry = computed(() => state.phase === "done" && (!!state.stopped || failed.value.length > 0 || state.holds.some((h) => h.reason === "blocked")));
 
   function stop(reason: string) {
     state.stopped = reason;
@@ -52,22 +54,21 @@ export function useSendPlan() {
     const approved = await store.approve(ids);
     if (!approved.ok) return stop(`Approvazione non riuscita: ${approved.message}`);
 
-    // Prima si leggono tutte le settimane: un blocco su zone o soglie si vede qui, quando non e' partito ancora nulla.
+    // Prima si leggono tutte le settimane: le sedute ferme per un valore diverso restano qui, con il motivo.
     state.phase = "reading";
     const remote: RemoteSnapshot = { events: [], missingIds: [] };
-    let sweetSpotReason: string | null = null;
+    let alignment: Alignment | null = null;
     for (const week of weeksBetween(r.from, r.to)) {
       const res = await previewWeek(r.athleteId, week);
       if (!res.ok) return stop(res.error);
-      if (res.data.blocked) return stop(res.data.blocked);
-      sweetSpotReason ??= res.data.blocked_sweet_spot ?? null;
+      alignment = res.data.alignment ?? alignment;
       remote.events.push(...res.data.remote.events);
       remote.missingIds.push(...res.data.remote.missingIds);
     }
     await store.reload(); // la lettura puo' aver registrato sedute svolte
     if (store.loadError) return stop(store.loadError);
 
-    const plan = buildSend({ workouts: store.workouts, rows: store.syncRows, remote, sweetSpotReason, from: r.from, to: r.to, today: todayISO(), removeNow: r.remove });
+    const plan = buildSend({ workouts: store.workouts, rows: store.syncRows, remote, alignment, from: r.from, to: r.to, today: todayISO(), removeNow: r.remove });
     state.steps = plan.steps;
     state.holds = plan.holds;
     state.phase = "sending";

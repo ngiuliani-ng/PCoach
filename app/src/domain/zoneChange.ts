@@ -34,6 +34,8 @@ export function zoneChangeReason(c: ZoneChange, date: string): string {
   return `Il sistema di zone della ${NAME[c.discipline]} è passato da ${c.from} a ${c.to} zone il ${d}/${m}/${y}: adatta le zone della seduta.`;
 }
 
+export const isZoneChangeReason = (reason: string | null | undefined) => !!reason?.startsWith("Il sistema di zone ");
+
 /** Avviso per la conferma: quante sedute tornano da verificare, per disciplina. Vuoto se nessuna. */
 export function zoneChangeWarning(affected: { change: ZoneChange; count: number }[]): string {
   const parts = affected.filter((a) => a.count > 0).map((a) =>

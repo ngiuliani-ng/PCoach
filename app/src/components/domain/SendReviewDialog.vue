@@ -15,13 +15,14 @@ import { useAthletesStore } from "../../stores/athletes";
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { useModalFocus } from "../../composables/useModalFocus";
 import { useSendReview } from "../../composables/useSendReview";
+import { diffName, UNREAD_SETTINGS } from "@shared/workouts/icuDiff.ts";
 import SessionShape from "./SessionShape.vue";
 
 const props = defineProps<{ athleteId: string; from: string; to: string; only?: string[] }>();
 const emit = defineEmits<{ (e: "close"): void }>();
 const store = useWorkoutsStore();
 const athletes = useAthletesStore();
-const { state, steps, busy, done, failed, open, reopen, confirm, retry } = useSendReview();
+const { state, review, steps, partCount, busy, done, failed, open, reopen, confirm, retry } = useSendReview();
 
 const root = ref<HTMLElement | null>(null);
 const heading = ref<HTMLElement | null>(null);
@@ -42,14 +43,14 @@ function w(id: string): WorkoutRecord {
   return now ?? known.get(id)!;
 }
 const minutes = (id: string) => minutesOf(w(id), pace.value);
-const scale = computed(() => weekScale([...state.review.rows, ...state.review.decisions].map((r) => minutes(r.workoutId))));
+const scale = computed(() => weekScale([...review.value.rows, ...review.value.decisions].map((r) => minutes(r.workoutId))));
 
 const title = computed(() => {
-  const { rows } = state.review;
+  const { rows } = review.value;
   if (state.phase === "done") return `${done.value === 1 ? "1 inviata" : `${done.value} inviate`}${failed.value.length ? `, ${failed.value.length === 1 ? "1 non partita" : `${failed.value.length} non partite`}` : ""}`;
   if (state.phase === "reading") return `Leggo il calendario di ${name.value}`;
   if (state.phase === "error") return "Calendario non letto";
-  if (!rows.length) return state.review.decisions.length ? `Da decidere per ${name.value}` : "Niente da inviare";
+  if (!rows.length) return review.value.decisions.length ? `Da decidere per ${name.value}` : "Niente da inviare";
   // Le stesse parole del pulsante che apre la finestra: «sedute» se ce n'e' di nuove, «modifiche» se no.
   const fresh = rows.filter((r) => r.kind === "new").length;
   if (rows.length === 1) return `${fresh ? "Una seduta nuova" : "Una modifica"} per ${name.value}`;
@@ -66,7 +67,7 @@ const issues = computed(() => {
 const issueOf = (r: ReviewRow) => (r.kind === "removed" ? undefined : issues.value.get(r.workoutId));
 
 const total = computed(() => {
-  const { rows } = state.review;
+  const { rows } = review.value;
   if (rows.length < 2 || rows.some((r) => r.kind === "new" || !r.before)) return null;
   const inside = (x: { planned_date: string }) => x.planned_date >= props.from && x.planned_date <= props.to;
   const after = store.workouts.filter((x) => isActiveStatus(x.status) && inside(x)).reduce((t, x) => t + minutesOf(x, pace.value), 0);
@@ -74,7 +75,7 @@ const total = computed(() => {
   const before = rows.reduce((t, r) => t + (inside(r.before!) ? minutesOf(r.before!, pace.value) : 0) - (r.kind !== "removed" && inside(w(r.workoutId)) ? minutes(r.workoutId) : 0), after);
   return Math.round(before) === Math.round(after) ? null : { before: hoursText(before), after: hoursText(after) };
 });
-const touchesToday = computed(() => state.review.rows.some((r) => w(r.workoutId).planned_date === today.value || r.before?.planned_date === today.value));
+const touchesToday = computed(() => review.value.rows.some((r) => w(r.workoutId).planned_date === today.value || r.before?.planned_date === today.value));
 
 const HELD: Record<ReviewHold["reason"], string> = {
   review: "da verificare", invalid: "da completare", blocked: "ferma", past: "il suo giorno è passato"
@@ -95,9 +96,9 @@ function answer(d: ReviewDecision, c: Choice): string {
 }
 const choicesOf = (d: ReviewDecision) => (d.onlyDay && d.choices.includes("day") ? d.choices.filter((c) => c !== "leave") : d.choices);
 /** Con l'invio partito, le scelte fatte sono righe con il loro esito, come le altre. */
-const decided = computed(() => (state.phase === "sending" || state.phase === "done" ? state.review.decisions.filter((d) => steps.value.some((s) => s.workoutId === d.workoutId)) : []));
+const decided = computed(() => (state.phase === "sending" || state.phase === "done" ? review.value.decisions.filter((d) => steps.value.some((s) => s.workoutId === d.workoutId)) : []));
 const lines = computed(() => [
-  ...state.review.rows.map((r) => ({ id: r.workoutId, gone: r.kind === "removed", row: r as ReviewRow | null, answer: "" })),
+  ...review.value.rows.map((r) => ({ id: r.workoutId, gone: r.kind === "removed", row: r as ReviewRow | null, answer: "" })),
   ...decided.value.map((d) => ({ id: d.workoutId, gone: state.choices[d.workoutId] === "remove", row: null as ReviewRow | null, answer: answer(d, state.choices[d.workoutId]!) }))
 ]);
 const WHY = { retry: "l'invio prima non è riuscito", uncertain: "l'invio prima non ha avuto risposta: controllo che non ci sia già", format: "uguale, ma scritta in modo più preciso per Intervals.icu" };
@@ -107,9 +108,17 @@ const icon = (id: string) => disciplineIcon(w(id).discipline);
 let settled = false;
 const settling = setTimeout(() => { settled = true; }, 350);
 onBeforeUnmount(() => clearTimeout(settling));
-function onConfirm() {
-  if (settled) void confirm();
+function onConfirm(partOnly = false) {
+  if (settled) void confirm(partOnly);
 }
+
+// ---------- Valori diversi su Intervals.icu (ADR 0096) ----------
+const fixing = computed(() => (state.phase === "review" && state.all ? state.part.fixes : []));
+/** Le sedute che partono solo aggiornando Intervals.icu. */
+const waits = computed(() => { const now = new Set(state.part.rows.map((r) => r.workoutId)); return new Set(fixing.value.length ? state.all!.rows.map((r) => r.workoutId).filter((id) => !now.has(id)) : []); });
+const unread = computed(() => state.phase === "review" && review.value.holds.some((h) => h.detail === UNREAD_SETTINGS));
+/** Lo sport di una seduta ferma perche' nella scheda manca la soglia. */
+const lacking = computed(() => { const h = review.value.holds.find((x) => x.reason === "blocked" && x.detail.startsWith("Manca")); return h ? w(h.workoutId).discipline : null; });
 </script>
 
 <template>
@@ -129,14 +138,19 @@ function onConfirm() {
         <p v-if="state.recheck" class="nx-recheck" role="alert"><CircleAlert :size="20" aria-hidden="true" />È cambiato qualcosa: ricontrolla. Non è partito nulla.</p>
         <p v-else-if="state.message" class="nx-recheck" role="alert"><CircleAlert :size="20" aria-hidden="true" />{{ state.message }}</p>
 
-        <section v-if="state.review.decisions.length && state.phase === 'review'" class="nx-decide">
+        <section v-if="review.decisions.length && state.phase === 'review'" class="nx-decide">
           <h3>Da decidere</h3>
-          <fieldset v-for="d in state.review.decisions" :key="d.workoutId">
+          <fieldset v-for="d in review.decisions" :key="d.workoutId">
             <legend><component :is="icon(d.workoutId)" :size="19" aria-hidden="true" /><b>{{ w(d.workoutId).title }}</b> <span>{{ question(d) }}</span></legend>
             <div class="nx-choices">
               <label v-for="c in choicesOf(d)" :key="c"><input v-model="state.choices[d.workoutId]" type="radio" :name="`scelta-${d.workoutId}`" :value="c" /><span>{{ answer(d, c) }}</span></label>
             </div>
           </fieldset>
+        </section>
+
+        <section v-if="fixing.length" class="nx-fixes">
+          <h3>Su Intervals.icu</h3>
+          <p v-for="d in fixing" :key="d.discipline + d.value" class="nx-total">{{ diffName(d) }} <s>{{ d.intervals ?? "nessun valore" }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ d.pcoach }}</b></p>
         </section>
 
         <ul v-if="lines.length" class="nx-lines">
@@ -153,6 +167,7 @@ function onConfirm() {
                 <template v-else><span class="whole"><b>{{ dayText(w(r.workoutId).planned_date) }}</b>, {{ hoursText(minutes(r.workoutId)) }}<template v-if="mainWork(w(r.workoutId), pace)">, {{ mainWork(w(r.workoutId), pace) }}</template></span><b v-if="r.kind === 'changed'">modificata</b></template>
               </p>
               <p v-if="r?.why" class="nx-note">Di nuovo: {{ WHY[r.why] }}.</p>
+              <p v-if="waits.has(id)" class="nx-note">Parte solo se aggiorni Intervals.icu.</p>
               <p v-if="r && issueOf(r)" class="nx-note">{{ issueOf(r) }}</p>
               <p v-if="state.outcomes[id]" class="nx-outcome" :class="state.outcomes[id].state">
                 <LoaderCircle v-if="state.outcomes[id].state === 'run'" class="spin" :size="18" aria-hidden="true" />
@@ -165,20 +180,23 @@ function onConfirm() {
         </ul>
         <p v-if="total" class="nx-total">Settimana <s>{{ total.before }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ total.after }}</b></p>
         <p v-if="touchesToday && state.phase !== 'done'" class="nx-note">Oggi: avvisa {{ name }}.</p>
-        <details v-if="state.review.holds.length" class="nx-held">
-          <summary>Non partono: {{ state.review.holds.length }}</summary>
-          <ul><li v-for="h in state.review.holds" :key="h.workoutId"><b>{{ w(h.workoutId).title }}</b>, {{ dayText(w(h.workoutId).planned_date) }}: {{ h.detail || HELD[h.reason] }}</li></ul>
+        <details v-if="review.holds.length" class="nx-held">
+          <summary>Non partono: {{ review.holds.length }}</summary>
+          <ul><li v-for="h in review.holds" :key="h.workoutId"><b>{{ w(h.workoutId).title }}</b>, {{ dayText(w(h.workoutId).planned_date) }}: {{ h.detail || HELD[h.reason] }}</li></ul>
+          <RouterLink v-if="lacking" class="nx-link" :to="{ name: 'athlete', params: { id: athleteId, tab: 'profilo' }, query: { sezione: 'sec-soglie', disciplina: lacking } }">Aggiungi la soglia</RouterLink>
+          <button v-if="unread" type="button" class="nx-link" @click="reopen">Riprova a leggerle</button>
         </details>
-        <details v-if="state.review.same.length && state.phase === 'review'" class="nx-held">
-          <summary>Già sul calendario, uguali: {{ state.review.same.length }}</summary>
-          <ul><li v-for="id in state.review.same" :key="id"><b>{{ w(id).title }}</b>, {{ dayText(w(id).planned_date) }}</li></ul>
+        <details v-if="review.same.length && state.phase === 'review'" class="nx-held">
+          <summary>Già sul calendario, uguali: {{ review.same.length }}</summary>
+          <ul><li v-for="id in review.same" :key="id"><b>{{ w(id).title }}</b>, {{ dayText(w(id).planned_date) }}</li></ul>
         </details>
       </template>
 
       <footer>
         <template v-if="state.phase === 'review'">
-          <button type="button" class="nx-button solid" :disabled="!steps.length" @click="onConfirm">Conferma e invia</button>
-          <button type="button" class="nx-button" @click="emit('close')">Annulla</button>
+          <button type="button" class="nx-button solid" :disabled="!steps.length" @click="onConfirm()">{{ fixing.length ? `Aggiorna Intervals.icu e invia${steps.length > 1 ? ` ${steps.length}` : ""}` : "Conferma e invia" }}</button>
+          <button v-if="fixing.length && partCount" type="button" class="nx-button" @click="onConfirm(true)">Invia solo {{ partCount }}</button>
+          <button v-else type="button" class="nx-button" @click="emit('close')">Annulla</button>
         </template>
         <button v-else-if="state.phase === 'checking'" type="button" class="nx-button solid" disabled>Ricontrollo</button>
         <p v-else-if="state.phase === 'sending'" class="nx-progress" role="status">Invio {{ Math.min(Object.keys(state.outcomes).length || 1, state.total) }} di {{ state.total }}</p>

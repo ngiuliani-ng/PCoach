@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare come lo Sweet Spot (SS) si salva, si mostra, si genera, si conta o si invia a Intervals.icu, o prima di aggiungere un altro target che non è una zona.
 
-**Stato**: attiva. Completa [0029](0029-zone-allineate-con-intervals.md) e [0033](0033-zone-e-soglie-bloccano-l-invio.md); usa la regola degli intervalli di zone di [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md).
+**Stato**: attiva. L'azione propria per la SS è superata da [0096](0096-quale-valore-vale.md): si scrive insieme agli altri valori della bici. Completa [0029](0029-zone-allineate-con-intervals.md) e [0033](0033-zone-e-soglie-bloccano-l-invio.md); usa la regola degli intervalli di zone di [0050](0050-solo-5-e-7-zone-e-intensita-dai-modelli.md).
 
 ## Contesto
 

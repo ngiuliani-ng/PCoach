@@ -63,7 +63,7 @@ export function squadState(): MockState {
   put(2, { planned_date: "2026-10-10", title: "Ripetute" }, { state: "error", remote_event_id: null, synced_revision: 0, last_error: "503" });
   put(2, { planned_date: "2026-10-14", title: "Lungo", needs_review: "Durata oltre il massimo del giorno: 90 min su 60." });
   // Alessandra: soglia diversa, due sedute da verificare e una bozza.
-  s.tables.athlete_checks[3] = check(3, { threshold_problems: ["Bici, FTP: 230 W in PCoach, 244 W su Intervals.icu"] });
+  s.tables.athlete_checks[3] = check(3, { threshold_problems: ["Corsa, passo di soglia: 4:46/km in PCoach, 4:35/km su Intervals.icu"] });
   put(3, { planned_date: "2026-10-11", title: "Soglia" }, null);
   put(3, { planned_date: "2026-10-13", title: "VO2max", needs_review: "Zone cambiate." });
   put(3, { planned_date: "2026-10-15", title: "Tempo", needs_review: "Zone cambiate." });

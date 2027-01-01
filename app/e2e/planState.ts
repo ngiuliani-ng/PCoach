@@ -30,6 +30,7 @@ export function planState(): MockState {
   const data = state.tables.athletes[0].data as { disciplines: Row[]; physiological_thresholds: { swimming: Row } };
   data.disciplines.push({ sport: "swimming", level: "intermedio", years_practice: 3 }, { sport: "strength", level: "intermedio", years_practice: 3 });
   data.physiological_thresholds.swimming = { thresholds_log: [{ date: "2026-09-01", source: "manual", css_pace_per_100m: "1:45" }] };
+  state.icuSportSettings.push({ id: 13, types: ["Swim"], ftp: null, lthr: null, max_hr: 190, threshold_pace: 100 / 105, power_zones: null, hr_zones: null, pace_zones: [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999] });
   state.claudeResponse = {
     plan_name: "Verso la Maratona dei Colli",
     weeks: [0, 7, 14, 21].map((n) => ({ week_start: add(PLAN_FROM, n), label: "", is_deload: n === 14 })),

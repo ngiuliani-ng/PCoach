@@ -2,15 +2,11 @@
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
 import { flattenSteps, peakZone } from "@shared/workouts/structure.ts";
+import { currentThresholds } from "@shared/workouts/thresholds.ts";
 import { zoneCountsOf, type ZoneDiscipline } from "@shared/workouts/zones.ts";
 
-/** true se l'ultima soglia di bici registrata ha un FTP: la bici si pianifica in potenza,
- * altrimenti in frequenza cardiaca (decisione del coach, ADR 0017). */
-export function hasFtp(profile: AthleteTrainingProfile | null | undefined): boolean {
-  const log = profile?.physiological_thresholds?.cycling?.thresholds_log ?? [];
-  const latest = [...log].sort((a, b) => (a.date || "").localeCompare(b.date || "")).at(-1) as { ftp_watts?: number | null } | undefined;
-  return typeof latest?.ftp_watts === "number" && latest.ftp_watts > 0;
-}
+/** true se c'e' un FTP: la bici si pianifica in potenza, altrimenti in frequenza cardiaca (decisione del coach, ADR 0017). */
+export const hasFtp = (profile: AthleteTrainingProfile | null | undefined): boolean => currentThresholds(profile?.physiological_thresholds).cyclingFtp !== null;
 
 export type { ZoneDiscipline } from "@shared/workouts/zones.ts";
 
