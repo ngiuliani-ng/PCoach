@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [2.0.0] — 2027-01-01
+
+C'è una sola interfaccia: quella di prima e il suo interruttore non ci sono più, e le funzioni che aveva solo lei sono nelle pagine di adesso.
+
 ### Aggiunto
 - Una seduta già svolta si può togliere, con conferma — si poteva solo nell'interfaccia di prima — docs: decisioni/0106.
 - Nella Settimana l'RPE accanto alle sedute svolte, e nella seduta «bloccata» e chi l'ha segnata — erano scritti solo nell'interfaccia di prima — docs: design-ui, decisioni/0106.
