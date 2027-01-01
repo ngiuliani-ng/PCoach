@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.49.0] — 2027-01-01
+
 Le sedute di bici e la corsa facile si possono seguire a battiti, con la FC di soglia nella Scheda e i battiti accanto alle zone.
 
 ### Aggiunto
