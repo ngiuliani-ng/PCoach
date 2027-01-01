@@ -11,9 +11,10 @@ type LoadMetricsEntry = NonNullable<
   NonNullable<AthleteTrainingProfile["training_status"]>["load_metrics_log"]
 >[number];
 
+/** `invalid`: chiave rifiutata; `busy`: Intervals.icu risponde con un errore suo; `offline`: la rete manca. */
 export type IntervalsSyncResult =
   | { ok: true; updatedCount: number; log: LoadMetricsEntry[] }
-  | { ok: false; error: string };
+  | { ok: false; reason: "invalid" | "busy" | "offline" };
 
 // Finestra di lettura e unione del log condivise con il controllo periodico del server (ADR 0037).
 export { RESYNC_DAYS, syncWindowStart };
@@ -32,12 +33,9 @@ export async function refreshFromIntervalsIcu(
       fetch(`https://intervals.icu/api/v1/athlete/0/activities?oldest=${oldest}&newest=${newest}`, { headers: { Authorization: auth } })
     ]);
 
-    if (wellnessRes.status === 401 || activitiesRes.status === 401) {
-      return { ok: false, error: "API key di Intervals.icu non valida." };
-    }
-    if (!wellnessRes.ok || !activitiesRes.ok) {
-      return { ok: false, error: `Errore Intervals.icu (wellness ${wellnessRes.status}, activities ${activitiesRes.status}).` };
-    }
+    // 403 come nel controllo del server: la chiave c'e' ma non apre questo atleta.
+    if ([wellnessRes, activitiesRes].some((r) => r.status === 401 || r.status === 403)) return { ok: false, reason: "invalid" };
+    if (!wellnessRes.ok || !activitiesRes.ok) return { ok: false, reason: "busy" };
 
     const wellness: Array<{ id: string; ctl?: number | null; atl?: number | null }> = await wellnessRes.json();
     const activities: Array<{ start_date_local?: string }> = await activitiesRes.json();
@@ -46,7 +44,7 @@ export async function refreshFromIntervalsIcu(
     if (!updatedCount) return { ok: true, updatedCount: 0, log: currentLog, upToDate: true };
     return { ok: true, updatedCount, log };
   } catch {
-    return { ok: false, error: "Impossibile contattare Intervals.icu (rete o CORS)." };
+    return { ok: false, reason: "offline" };
   }
 }
 

@@ -1,0 +1,88 @@
+<script setup lang="ts">
+// Scheda, una gara (ADR 0095). Le gare si vedono con qualunque obiettivo; una passata si legge, e si corregge se lo si chiede.
+import { computed, ref, watch } from "vue";
+import { Minus, Plus } from "lucide-vue-next";
+import { disciplineLabel, EVENT_DISCIPLINE_OPTIONS, formatDate } from "../../constants";
+import { useToday } from "../../composables/useToday";
+import { isPastEvent } from "../../domain/athlete";
+import { DEFAULT_TAPER_WEEKS } from "../../domain/planWeeks";
+import { setObjective } from "../../domain/profileView";
+import { useAthletesStore } from "../../stores/athletes";
+import { useSettingsStore } from "../../stores/settings";
+import FormField from "../ui/FormField.vue";
+import InfoTip from "../ui/InfoTip.vue";
+
+const props = defineProps<{ index: number; errors: Record<string, string> }>();
+const emit = defineEmits<{ removed: [] }>();
+const athletes = useAthletesStore();
+const settings = useSettingsStore();
+const today = useToday();
+const goals = computed(() => athletes.currentProfile!.goals);
+const race = computed(() => goals.value.target_events![props.index]);
+
+/** Passata secondo la scheda salvata, non mentre si scrive una data. */
+const locked = ref(false);
+watch(() => [props.index, athletes.baselineSnapshot], () => {
+  const r = race.value;
+  locked.value = !!r && isPastEvent(r, today.value) && (athletes.athletes[athletes.currentId ?? ""]?.goals.target_events ?? []).some((x) => x.date === r.date && x.name === r.name);
+}, { immediate: true });
+
+const standard = computed(() => DEFAULT_TAPER_WEEKS[race.value.priority ?? "C"] ?? 0);
+const taper = computed(() => race.value.taper_weeks ?? standard.value);
+function step(by: number) {
+  const n = taper.value + by;
+  if (n === standard.value) delete race.value.taper_weeks; else race.value.taper_weeks = n;
+}
+const weeks = (n: number) => (n === 1 ? "1 settimana" : `${n} settimane`);
+const facts = computed(() => [
+  ["Data", formatDate(race.value.date)], ["Sport", disciplineLabel(race.value.discipline)], ["Distanza o durata", race.value.distance_or_duration], ["Priorità", race.value.priority],
+  ["Obiettivo", race.value.target_result], ["Tapering", taper.value ? `${weeks(taper.value)}${race.value.taper_volume_decrease_pct ? `, −${race.value.taper_volume_decrease_pct}%` : ""}` : ""]
+].filter(([, v]) => v));
+const err = (k: string) => props.errors[`races.${props.index}.${k}`];
+/** Un errore lo apre; correggendolo resta aperto, o il campo sparirebbe alla prima cifra giusta. */
+const taperOpen = ref(false);
+watch(() => !!(err("taper_weeks") || err("taper_volume_decrease_pct")), (bad) => { if (bad) taperOpen.value = true; }, { immediate: true });
+function remove() { goals.value.target_events!.splice(props.index, 1); emit("removed"); }
+</script>
+
+<template>
+  <div class="nx-part">
+    <template v-if="locked">
+      <ul class="nx-older"><li v-for="[k, v] in facts" :key="k"><span>{{ k }}</span><b>{{ v }}</b></li></ul>
+      <p class="nx-command-row"><button type="button" class="nx-button" @click="locked = false">Correggi</button></p>
+    </template>
+    <template v-else>
+      <FormField label="Nome" path="race.name" :model-value="race.name" @update:model-value="race.name = $event" />
+      <div class="nx-fields">
+        <FormField label="Data" type="date" :model-value="race.date" @update:model-value="race.date = $event" />
+        <FormField label="Sport" type="select" :options="EVENT_DISCIPLINE_OPTIONS" :model-value="race.discipline" @update:model-value="race.discipline = $event" />
+      </div>
+      <p v-if="!race.date" class="nx-note">Senza data non conta per il piano.</p>
+      <fieldset class="nx-pick">
+        <legend>Priorità<InfoTip label="La priorità" text="A: la gara principale, il piano cala nei giorni prima e poi riparte. B: una tappa. C: un allenamento, il piano non cambia." /></legend>
+        <div class="nx-choices short"><label v-for="k in ['A', 'B', 'C'] as const" :key="k"><input v-model="race.priority" type="radio" name="gara-priorita" :value="k" /><span>{{ k }}</span></label></div>
+      </fieldset>
+      <div v-if="race.priority === 'A' && goals.primary_objective !== 'preparazione_gara'" class="nx-alert">
+        <b>L'obiettivo non è una gara</b><p>Claude riceve la gara, ma il piano non punta a un picco. <button type="button" class="nx-link" @click="setObjective(athletes.currentProfile!, 'preparazione_gara')">Scegli «Preparazione gara»</button></p>
+      </div>
+      <div class="nx-fields">
+        <FormField label="Distanza o durata" :model-value="race.distance_or_duration" @update:model-value="race.distance_or_duration = $event" />
+        <FormField label="Obiettivo" placeholder="per esempio 1:42:00" :model-value="race.target_result" @update:model-value="race.target_result = $event" />
+      </div>
+      <details class="nx-fold" :open="taperOpen" @toggle="taperOpen = ($event.target as HTMLDetailsElement).open">
+        <summary>Tapering<small>{{ taper ? `${weeks(taper)}, −${race.taper_volume_decrease_pct || settings.savedLoadRules.taper_pct}%` : "nessuno" }}</small></summary>
+        <div class="nx-part">
+          <div class="nx-stepper" role="group" aria-label="Settimane di tapering">
+            <span>Settimane<InfoTip label="Il tapering" text="Le settimane prima della gara in cui i minuti calano. Di partenza: una per una gara A, nessuna per B e C." /></span>
+            <button type="button" aria-label="Tapering, una settimana in meno" :disabled="taper <= 0" @click="step(-1)"><Minus :size="20" aria-hidden="true" /></button>
+            <output aria-live="polite">{{ taper }}</output>
+            <button type="button" aria-label="Tapering, una settimana in più" :disabled="taper >= 4" @click="step(1)"><Plus :size="20" aria-hidden="true" /></button>
+          </div>
+          <FormField label="Calo dei minuti" type="number" unit="%" :placeholder="String(settings.savedLoadRules.taper_pct)" :path="`races.${index}.taper_volume_decrease_pct`" :error="err('taper_volume_decrease_pct')"
+            :model-value="race.taper_volume_decrease_pct" @update:model-value="race.taper_volume_decrease_pct = $event" />
+        </div>
+      </details>
+      <p class="nx-command-row"><button type="button" class="nx-link" @click="remove">Togli la gara</button></p>
+    </template>
+  </div>
+</template>

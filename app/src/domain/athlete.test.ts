@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blankProfile } from "../constants";
-import { hasFtp, isPastEvent, sortTargetEvents, sortThresholdLogs } from "./athlete";
+import { dropEmptyNumbers, hasFtp, isPastEvent, practicingSince, sortTargetEvents, sortThresholdLogs, yearsOfPractice } from "./athlete";
 
 describe("gare degli obiettivi", () => {
   it("in ordine di data, stabile; quelle senza una data valida in fondo, nell'ordine in cui sono", () => {
@@ -44,5 +44,24 @@ describe("rilevazioni delle soglie (ADR 0068)", () => {
     expect(sorted.map((e) => e.ftp_watts)).toEqual([1, 230, 220, null]);
     expect(before).toBe(false); // a parità di data vale l'ultima inserita, prima e dopo l'ordinamento
     expect(hasFtp(p)).toBe(false);
+  });
+});
+
+describe("numeri e anni di pratica (ADR 0095)", () => {
+  it("un campo numerico svuotato si toglie, uno a zero resta", () => {
+    const p = blankProfile();
+    Object.assign(p.identity, { birth_year: "", weight_kg: null });
+    Object.assign(p.constraints.days_available[0], { max_duration_minutes: "" });
+    Object.assign(p.constraints, { sessions_per_week_target: 0 });
+    dropEmptyNumbers(p);
+    expect("birth_year" in p.identity || "weight_kg" in p.identity || "max_duration_minutes" in p.constraints.days_available[0]).toBe(false);
+    expect(p.constraints.sessions_per_week_target).toBe(0);
+  });
+  it("gli anni di pratica scritti a mano si contano dalla creazione della scheda, e crescono da soli", () => {
+    expect(practicingSince({ years_practice: 7 }, "2026-09-01", "2028-01-10")).toBe(2019);
+    expect(yearsOfPractice({ years_practice: 7 }, "2026-09-01", "2028-01-10")).toBe(9);
+    expect(yearsOfPractice({ practicing_since: 2020, years_practice: 1 }, "2026-09-01", "2026-10-10")).toBe(6);
+    expect(practicingSince({}, "2026-09-01", "2026-10-10")).toBeNull();
+    expect(yearsOfPractice({}, undefined, "2026-10-10")).toBeUndefined();
   });
 });

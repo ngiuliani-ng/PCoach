@@ -42,7 +42,7 @@ const hasViews = computed(() => isSquad.value && todo.loaded && todo.squad.lengt
 // Il Feedback non ha una voce sua: e' la settimana conclusa, e si apre dal pulsante o dalla sua settimana.
 const PAGES = [
   { tab: "piano", label: "Settimana", icon: CalendarDays }, { tab: "panoramica", label: "Percorso", icon: Flag },
-  { tab: "profilo", label: "Profilo", icon: UserRound }, { tab: "anomalie", label: "Anomalie", icon: TriangleAlert }
+  { tab: "profilo", label: "Scheda", icon: UserRound }, { tab: "anomalie", label: "Anomalie", icon: TriangleAlert }
 ];
 const page = computed(() => String(route.params.tab || "panoramica"));
 const pages = computed(() => (athleteName.value ? PAGES.map((p) => ({ ...p, on: page.value === p.tab || (p.tab === "piano" && page.value === "feedback"), count: p.tab === "anomalie" ? anomalyCount.value : 0 })) : []));

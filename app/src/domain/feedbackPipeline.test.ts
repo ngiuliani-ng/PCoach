@@ -338,7 +338,7 @@ describe("pipeline del feedback", () => {
     expect(store.rows[0].status).toBe("draft");
   });
 
-  it("soglia mancante per uno sport praticato: il feedback non parte finché non si aggiunge nel Profilo", async () => {
+  it("soglia mancante per uno sport praticato: il feedback non parte finché non si aggiunge nella scheda", async () => {
     const store = new MemoryStore();
     store.profile = { ...store.profile, disciplines: [{ sport: "running" }], physiological_thresholds: { running: { zone_system: "7-zone", thresholds_log: [] } } };
     store.icuSports = [{ id: 2, types: ["Run"], threshold_pace: 1000 / 240, pace_zones: [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999] }];
@@ -346,7 +346,7 @@ describe("pipeline del feedback", () => {
     await runScheduled(d);
     const row = store.rows[0];
     expect(row.status).toBe("analysis_failed");
-    expect(row.error).toBe("Soglia mancante nella scheda (il passo di soglia della corsa). Aggiungila nel Profilo, poi premi «Riprova».");
+    expect(row.error).toBe("Soglia mancante nella scheda (il passo di soglia della corsa). Aggiungila, poi premi «Riprova».");
     store.profile.physiological_thresholds.running.thresholds_log = [{ date: "2026-09-30", threshold_pace_per_km: "4:00" }];
     Object.assign(row, { status: "pending", attempts: 0, error: null });
     await processReview(d, row.id);

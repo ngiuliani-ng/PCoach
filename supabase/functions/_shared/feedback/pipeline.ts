@@ -17,6 +17,7 @@ import { type AnalysisInput, buildFeedbackInput, type FeedbackInput, filesToRead
 import { buildFeedbackPrompt, buildFeedbackSchema, DEFAULT_FEEDBACK_STYLE, type FeedbackOutput, type FeedbackSchema, validateFeedbackOutput } from "./output.ts";
 import { loadProgressionOf, resolveFeedbackParams } from "./params.ts";
 import { zoneCountsOf } from "../workouts/zones.ts";
+import { methodologyOf, resolveMethodology } from "../workouts/methodology.ts";
 import { type IcuSportSettings, resolveZoneModels } from "../workouts/zoneModels.ts";
 import { alignmentProblems, paceContextOf } from "../workouts/thresholds.ts";
 import { inScheduleWindow, localDayHour, reviewPeriod, safeTimeZone } from "./period.ts";
@@ -60,6 +61,8 @@ export interface FeedbackSettings {
   weekly_feedback_time: string;
   feedback_params: unknown;
   zone_models?: unknown;
+  /** «Minuti e carico»: qui serve la metodologia per tutti (ADR 0095). */
+  load_rules?: unknown;
 }
 
 // La scheda atleta e' un jsonb libero: si leggono solo i campi usati, con controlli.
@@ -177,7 +180,7 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
     return fail(`Zone non allineate con Intervals.icu (${problems.zones.join("; ")}). Allineale dalla scheda dell'atleta, poi premi «Riprova».`, true);
   }
   if (problems.missing.length) {
-    return fail(`Soglia mancante nella scheda (${problems.missing.join(", ")}). Aggiungila nel Profilo, poi premi «Riprova».`, true);
+    return fail(`Soglia mancante nella scheda (${problems.missing.join(", ")}). Aggiungila, poi premi «Riprova».`, true);
   }
   if (problems.thresholds.length) {
     return fail(`Soglie non allineate con Intervals.icu (${problems.thresholds.join("; ")}). Aggiorna Intervals.icu dalla scheda dell'atleta, poi premi «Riprova».`, true);
@@ -197,13 +200,14 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
     store.plans(row.athlete_id, prevStart, period.end)
   ]);
   const zoneModels = resolveZoneModels(settings.zone_models);
+  const method = methodologyOf(profile.methodology_preferences, resolveMethodology((settings.load_rules as { methodology?: unknown } | null)?.methodology));
   const analysis: AnalysisInput = {
     athlete: {
       id: row.athlete_id,
       display_name: (profile.identity?.nome ?? "").trim() || "atleta",
-      intensity_model: profile.methodology_preferences?.intensity_distribution_model ?? "",
-      load_pattern: profile.methodology_preferences?.load_deload_pattern ?? "",
-      progression: loadProgressionOf(profile.methodology_preferences),
+      intensity_model: method.intensity_distribution_model ?? "",
+      load_pattern: method.load_deload_pattern ?? "",
+      progression: loadProgressionOf(method),
       zone_counts: zoneCountsOf(profile.physiological_thresholds),
       ftp_watts: latest(profile.physiological_thresholds?.cycling?.thresholds_log)?.ftp_watts ?? null,
       lthr_bpm: latest(profile.physiological_thresholds?.running?.thresholds_log)?.lthr_bpm ?? null,

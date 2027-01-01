@@ -61,7 +61,8 @@
             "description": "Discipline di allenamento con volume proprio. Il triathlon non è qui: è nuoto+bici+corsa, già rappresentabili come tre righe separate."
           },
           "level": { "type": "string", "enum": ["principiante", "intermedio", "avanzato", "esperto_agonista"] },
-          "years_practice": { "type": "number" },
+          "years_practice": { "type": "number", "description": "Anni di pratica scritti a mano nelle schede senza practicing_since." },
+          "practicing_since": { "type": "integer", "description": "Anno in cui ha iniziato: a Claude vanno gli anni che ne derivano." },
           "current_weekly_volume": {
             "type": "object",
             "description": "Non più nella scheda né inviato a Claude, che riceve lo storico delle attività: resta nelle schede che lo hanno.",
@@ -269,6 +270,10 @@
           "minimum": 5,
           "maximum": 80,
           "description": "Calo del volume nella settimana di scarico rispetto all'ultima di carico, in %. Predefinito 33."
+        },
+        "custom": {
+          "type": "boolean",
+          "description": "true: l'atleta ha la sua metodologia; false: vale quella delle Impostazioni. Se manca, ha la sua solo se un valore è diverso da quelli di partenza."
         }
       }
     },

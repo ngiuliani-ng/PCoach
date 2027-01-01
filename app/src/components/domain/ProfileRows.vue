@@ -1,0 +1,130 @@
+<script setup lang="ts">
+// La Scheda da leggere (ADR 0095): quanto vale, per che cosa si prepara, quando puo' allenarsi e che cosa sapere. Ogni riga
+// apre la sua parte accanto.
+import { computed, ref } from "vue";
+import { Plus } from "lucide-vue-next";
+import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
+import { DISCIPLINE_ICONS, disciplineLabel, formatDate, INTENSITY_OPTIONS, LEVEL_OPTIONS, LIFESTYLE_FACTOR_OPTIONS, OBJECTIVE_OPTIONS } from "../../constants";
+import { useAthletesStore } from "../../stores/athletes";
+import { useWorkoutsStore } from "../../stores/workouts";
+import { useMethodology } from "../../composables/useMethodology";
+import { useToday } from "../../composables/useToday";
+import { isPastEvent } from "../../domain/athlete";
+import { changedRows, sportsWithThreshold, THRESHOLD_UNIT, thresholdCell, weekDays } from "../../domain/profileView";
+import { isActiveStatus } from "../../domain/regeneration";
+import { hoursText } from "../../domain/sessionText";
+import { workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
+import FactRow from "../ui/FactRow.vue";
+import InfoTip from "../ui/InfoTip.vue";
+import RaceBadge from "./RaceBadge.vue";
+import SessionShape from "./SessionShape.vue";
+
+const props = defineProps<{
+  /** Parte aperta accanto. */
+  open: string | null;
+  /** Differenze con Intervals.icu, per sport: «4:10 /km su Intervals.icu». */
+  differences: Partial<Record<string, string>>;
+  keyText: string;
+  keyStrong: boolean;
+  /** Righe con un valore da correggere. */
+  wrong: Set<string>;
+}>();
+const emit = defineEmits<{ open: [part: string]; race: [] }>();
+
+const athletes = useAthletesStore();
+const workouts = useWorkoutsStore();
+const today = useToday();
+const { own, known, values: method } = useMethodology();
+const p = computed(() => athletes.currentProfile!);
+const changed = computed(() => changedRows(p.value, athletes.athletes[athletes.currentId ?? ""]));
+const labelOf = (options: readonly (readonly [string, string])[], v: unknown) => options.find(([k]) => k === v)?.[1] ?? "";
+
+const cells = computed(() => sportsWithThreshold(p.value).map((s) => {
+  const cell = thresholdCell(p.value, s, today.value);
+  const other = athletes.isDirty ? undefined : props.differences[s];
+  return { ...cell, ...(other ? { note: other, strong: true } : {}) };
+}));
+
+// ---------- Gare ----------
+const showPast = ref(false);
+const races = computed(() => (p.value.goals.target_events ?? []).map((e, i) => ({ e, part: `gara-${i}`, past: isPastEvent(e, today.value) }))
+  .sort((a, b) => (a.e.date || "9").localeCompare(b.e.date || "9")));
+const past = computed(() => races.value.filter((r) => r.past));
+const shownRaces = computed(() => races.value.filter((r) => !r.past || showPast.value || r.part === props.open));
+
+// ---------- Settimana ----------
+const monday = computed(() => weekStartISO(today.value));
+const pace = computed(() => (athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));
+const minutes = (w: WorkoutContent) => Math.round(workoutTotals(w, pace.value).seconds / 60);
+const week = computed(() => workouts.workouts.filter((w) => isActiveStatus(w.status) && w.planned_date >= monday.value && w.planned_date <= addDaysISO(monday.value, 6)));
+const scale = computed(() => Math.max(60, ...week.value.map(minutes)));
+const days = computed(() => weekDays(p.value, monday.value).map((d) => ({ ...d, sessions: week.value.filter((w) => w.planned_date === d.date) })));
+const sessions = computed(() => p.value.constraints.sessions_per_week_target);
+
+const objective = computed(() => { const g = p.value.goals; return (g.primary_objective === "altro" && g.primary_objective_detail) || labelOf(OBJECTIVE_OPTIONS, g.primary_objective); });
+const second = computed(() => { const g = p.value.goals; return ((g.secondary_objective === "altro" && g.secondary_objective_detail) || labelOf(OBJECTIVE_OPTIONS, g.secondary_objective)).toLowerCase(); });
+const factors = computed(() => (p.value.training_status?.lifestyle_factors ?? []).map((f) => labelOf(LIFESTYLE_FACTOR_OPTIONS, f)).filter(Boolean).join(", ").toLowerCase().replace(/^./, (c) => c.toUpperCase()));
+const notes = computed(() => [p.value.training_status?.lifestyle_factors_note, p.value.notes_free_text].map((t) => t?.trim()).filter(Boolean));
+const levels = computed(() => [...new Set(p.value.disciplines.map((d) => labelOf(LEVEL_OPTIONS, d.level).toLowerCase()))].filter(Boolean));
+const person = computed(() => { const i = p.value.identity; return [typeof i.birth_year === "number" ? `${Number(today.value.slice(0, 4)) - i.birth_year} anni` : "", i.weight_kg ? `${String(i.weight_kg).replace(".", ",")} kg` : ""].filter(Boolean).join(", "); });
+const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
+</script>
+
+<template>
+  <div class="nx-facts">
+    <FactRow name="Soglie" tall :changed="changed.has('soglie')" :wrong="wrong.has('soglie')">
+      <template #info><InfoTip label="Le soglie" text="Vale la rilevazione più recente: da lì vengono i watt e i passi delle sedute." /></template>
+      <div v-if="cells.length" class="nx-values">
+        <button v-for="c in cells" :key="c.sport" type="button" class="nx-value" :aria-current="open === `soglia-${c.sport}` ? 'true' : undefined" :data-part="`soglia-${c.sport}`" @click="emit('open', `soglia-${c.sport}`)">
+          <span><component :is="DISCIPLINE_ICONS[c.sport]" :size="18" aria-hidden="true" />{{ disciplineLabel(c.sport) }}</span>
+          <b v-if="c.value">{{ c.value }} <small>{{ THRESHOLD_UNIT[c.sport] }}</small></b><b v-else class="none">{{ c.strong ? "manca" : "nessun FTP" }}</b>
+          <small v-if="c.note" :class="{ strong: c.strong }">{{ c.note }}</small>
+        </button>
+      </div>
+      <span v-else class="nx-gray">{{ p.disciplines.length ? "nessuna: solo palestra" : "nessuno sport: aggiungilo in Discipline" }}</span>
+    </FactRow>
+
+    <FactRow name="Gare" tall :changed="changed.has('gare')" :wrong="wrong.has('gare')">
+      <template #info><InfoTip label="Le gare" text="A: la gara principale, il piano cala nei giorni prima e poi riparte. B: una tappa. C: un allenamento, il piano non cambia." /></template>
+      <div class="nx-races">
+        <button v-for="r in shownRaces" :key="r.part" type="button" :aria-current="open === r.part ? 'true' : undefined" :data-part="r.part" @click="emit('open', r.part)">
+          <RaceBadge :priority="r.e.priority ?? 'C'" /><span>{{ r.e.name?.trim() || "Gara senza nome" }}<small v-if="r.e.distance_or_duration || r.e.target_result">{{ [r.e.distance_or_duration, r.e.target_result && `obiettivo ${r.e.target_result}`].filter(Boolean).join(", ") }}</small></span>
+          <span>{{ r.e.date ? formatDate(r.e.date, r.e.date.slice(0, 4) !== today.slice(0, 4)) : "senza data" }}</span>
+        </button>
+        <p class="nx-command-row">
+          <button type="button" class="nx-link" @click="emit('race')"><Plus :size="18" aria-hidden="true" />Aggiungi una gara</button>
+          <button v-if="past.length" type="button" class="nx-link" :aria-expanded="showPast" @click="showPast = !showPast">{{ showPast ? "Nascondi le passate" : past.length === 1 ? "1 passata" : `${past.length} passate` }}</button>
+        </p>
+      </div>
+    </FactRow>
+
+    <FactRow name="Obiettivo" part="obiettivo" :open="open === 'obiettivo'" :changed="changed.has('obiettivo')" :wrong="wrong.has('obiettivo')" @open="emit('open', $event)"><b>{{ objective }}</b><span v-if="second" class="nx-gray">poi {{ second }}</span></FactRow>
+
+    <FactRow name="Disponibilità" part="giorni" tall :open="open === 'giorni'" :changed="changed.has('giorni')" :wrong="wrong.has('giorni')" @open="emit('open', $event)">
+      <template #info><InfoTip label="La disponibilità" text="Sotto ogni giorno il tempo massimo, sopra le sedute di questa settimana. Una seduta che non ci sta più torna da verificare." /></template>
+      <ol class="nx-seven">
+        <li v-for="(d, i) in days" :key="d.day" :class="{ off: !d.limit?.active, now: d.date === today }">
+          <span>{{ d.date === today ? "oggi" : DAY[i] }}</span>
+          <span class="nx-seven-bars"><template v-for="w in d.sessions" :key="w.id"><span class="visually-hidden">{{ w.title }}, {{ hoursText(minutes(w)) }}. </span><SessionShape :workout="w" :scale="scale" :pace="pace" :height="26" fit /></template></span>
+          <small>{{ !d.limit?.active ? "no" : typeof d.limit.max_duration_minutes === "number" && d.limit.max_duration_minutes ? hoursText(d.limit.max_duration_minutes) : "libero" }}</small>
+        </li>
+      </ol>
+      <span class="nx-gray">{{ sessions ? `${sessions} ${sessions === 1 ? "seduta" : "sedute"} a settimana` : "sedute a settimana: le decide Claude" }}</span>
+    </FactRow>
+
+    <FactRow name="Da sapere" part="sapere" :tall="!!notes.length" :open="open === 'sapere'" :changed="changed.has('sapere')" :wrong="wrong.has('sapere')" @open="emit('open', $event)">
+      <template #info><InfoTip label="Che cosa legge Claude" text="Claude legge fattori e note ogni volta che genera un piano: niente motivi di salute." /></template>
+      <div v-if="factors || notes.length" class="nx-told"><b v-if="factors">{{ factors }}</b><p v-for="(t, i) in notes" :key="i">{{ t }}</p></div><span v-else class="nx-gray">niente</span>
+    </FactRow>
+    <FactRow name="Discipline" part="discipline" :open="open === 'discipline'" :changed="changed.has('discipline')" :wrong="wrong.has('discipline')" @open="emit('open', $event)">
+      <b>{{ p.disciplines.map((d) => disciplineLabel(d.sport).toLowerCase()).join(", ") || "nessuna" }}</b><span v-if="levels.length === 1" class="nx-gray">{{ levels[0] }}</span>
+    </FactRow>
+    <FactRow name="Metodologia" part="metodologia" :open="open === 'metodologia'" :changed="changed.has('metodologia')" :wrong="wrong.has('metodologia')" @open="emit('open', $event)">
+      <span v-if="!known" class="nx-gray">come tutti: Impostazioni non lette</span>
+      <template v-else><b>{{ labelOf(INTENSITY_OPTIONS, method.intensity_distribution_model) }}</b><span class="nx-gray">ciclo {{ method.load_deload_pattern || "da scegliere" }}, {{ own ? "solo sua" : "come tutti" }}</span></template>
+    </FactRow>
+    <FactRow name="Dati personali" part="dati" :open="open === 'dati'" :changed="changed.has('dati')" :wrong="wrong.has('dati')" @open="emit('open', $event)"><b v-if="person">{{ person }}</b><span v-else class="nx-gray">da completare</span></FactRow>
+    <FactRow name="Intervals.icu" part="intervals" :open="open === 'intervals'" :changed="changed.has('intervals')" :wrong="wrong.has('intervals')" @open="emit('open', $event)"><b v-if="keyStrong">{{ keyText }}</b><span v-else>{{ keyText }}</span></FactRow>
+    <FactRow name="Esporta, elimina" part="gestione" :open="open === 'gestione'" @open="emit('open', $event)" />
+  </div>
+</template>

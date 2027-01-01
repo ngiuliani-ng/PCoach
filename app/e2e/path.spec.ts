@@ -355,8 +355,8 @@ test("percorso di un atleta senza piano, senza gara e senza chiave", async ({ pa
   await expect(page.locator(".nx-path")).toHaveCount(0);
   await expect(page.locator(".nx-goal").getByRole("button", { name: "Genera il piano" })).toBeVisible();
   await expect(page.locator(".nx-now")).toHaveCount(0);
-  await page.getByRole("button", { name: "aggiungi la chiave nel Profilo" }).click();
-  await expect(page.locator("#sec-intervals .section-toggle")).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("button", { name: "aggiungi la chiave nella scheda" }).click();
+  await expect(page.getByLabel("Chiave dell'atleta")).toBeVisible();
 });
 
 test("il grafico del carico si legge anche da tastiera", async ({ page }) => {
@@ -441,12 +441,13 @@ test("storico lungo: le settimane più vecchie a richiesta", async ({ page }) =>
 test("le pagine dell'atleta stanno nella testata, e in basso sul telefono", async ({ page }) => {
   await open(page, "piano");
   const nav = pages(page);
-  await expect(nav.getByRole("link")).toHaveText([/Settimana/, /Percorso/, /Profilo/, /Anomalie/]);
+  await expect(nav.getByRole("link")).toHaveText([/Settimana/, /Percorso/, /Scheda/, /Anomalie/]);
   await expect(nav.getByRole("link", { name: "Settimana" })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("link", { name: "Percorso" }).click();
   await expect(page).toHaveTitle("Percorso – Giulia Ferri – PCoach");
-  await nav.getByRole("link", { name: "Profilo" }).click();
-  await expect(page.locator("#sec-identita")).toBeVisible();
+  await nav.getByRole("link", { name: "Scheda" }).click();
+  await expect(page).toHaveTitle("Scheda – Giulia Ferri – PCoach");
+  await expect(page.locator(".nx-facts")).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(0);
   // Il feedback e' della settimana: resta accesa «Settimana».
   await page.goto(`${A}/feedback`);

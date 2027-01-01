@@ -89,7 +89,7 @@ const hasKey = computed(() => !!profile.value?.integrations?.intervals_icu_api_k
       </h2>
       <LoadMetricsChart :log="log as never" :events="races">
         <template #empty>
-          <p v-if="!hasKey">Il carico arriva da Intervals.icu: <button type="button" class="nx-link" @click="emit('go-profile', 'sec-intervals')">aggiungi la chiave nel Profilo</button>.</p>
+          <p v-if="!hasKey">Il carico arriva da Intervals.icu: <button type="button" class="nx-link" @click="emit('go-profile', 'sec-intervals')">aggiungi la chiave nella scheda</button>.</p>
           <p v-else-if="sync.isSyncing(athleteId)">Leggo i dati da Intervals.icu…</p>
           <p v-else>Intervals.icu non ha ancora dati di carico per questo atleta.</p>
         </template>

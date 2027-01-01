@@ -159,10 +159,14 @@ App.vue
      │    │    ├─ domain/ProfileThresholds.vue  (disciplina in v-model; domain/MetricLogList.vue per le rilevazioni)
      │    │    ├─ domain/ProfileTrainingStatus.vue, ProfileGoals.vue, ProfileConstraints.vue, ProfileMethodology.vue
      │    │    └─ note libere ed esporta/elimina, direttamente nell'editor
+     │    ├─ con la nuova interfaccia, al posto del Profilo: domain/ProfilePage.vue (Scheda, da domain/profileView.ts)
+     │    │    ├─ domain/ProfileRows.vue (ciò che si legge), ProfileThresholdPart.vue, ProfileRacePart.vue,
+     │    │    │    ProfileDaysPart.vue, ProfileMorePart.vue (ciò che si cambia; campi in ui/FormField.vue), PartGuide.vue
+     │    │    └─ domain/NewAthletePage.vue  (/atleta/nuovo, in quattro passi)
      │    └─ Anomalie: domain/AnomaliesTab.vue  (elenco da useAthleteAnomalies)
      ├─ shell/HomePage.vue        (/: domain/TodoPage.vue, da stores/todo.ts e domain/todo.ts; con la nuova interfaccia
      │                             domain/SquadPage.vue, da stores/todo.ts e domain/squad.ts)
-     └─ domain/SettingsPanel.vue  (/impostazioni: Claude e generazione, feedback settimanale, Avanzate, Informazioni)
+     └─ domain/SettingsView.vue   (/impostazioni: domain/SettingsPanel.vue; con la nuova interfaccia domain/SettingsPage.vue)
   ui/ConfirmDialog.vue + ui/ToastHost.vue  (montati una volta in App.vue, pilotati da composables condivisi)
 ```
 
@@ -181,7 +185,7 @@ Il drawer della sidebar su mobile (backdrop cliccabile, Esc, scroll-lock, gestio
 | `#/atleta/nuovo` | bozza di un nuovo atleta |
 | `#/atleta/:id/:tab` | scheda, con `tab` fra `panoramica`, `piano`, `feedback`, `profilo` e `anomalie`; `panoramica?feedback=<id>`, dei link salvati prima, apre la tab Feedback. Con la nuova interfaccia `piano` è la Settimana, `panoramica` il Percorso e `panoramica?vista=storico` lo Storico (`settimana`, `sport`, `esito`, `piano`) |
 
-Il pannello della seduta, i dialoghi del piano e la guida sono parametri di query (`?seduta=<id>`, `?dialogo=genera|prosegui|ripianifica|sincronizza`, `?guida=<gruppo>`, composable `useQueryLayer`): «indietro» li chiude e un ricaricamento li riapre. Passare a un'altra seduta dal pannello (frecce della settimana, link a una seduta sostitutiva) sostituisce il parametro senza una nuova voce della cronologia. Altri parametri portano a un punto della pagina: `?feedback=<id>` (una settimana del feedback), `?sezione=<id>` (una sezione del Profilo o delle Impostazioni), `?settimana=<data>` (la settimana del Piano).
+Il pannello della seduta, i dialoghi del piano e la guida sono parametri di query (`?seduta=<id>`, `?dialogo=genera|prosegui|ripianifica|sincronizza`, `?guida=<gruppo>`, composable `useQueryLayer`): «indietro» li chiude e un ricaricamento li riapre. Passare a un'altra seduta dal pannello (frecce della settimana, link a una seduta sostitutiva) sostituisce il parametro senza una nuova voce della cronologia. Altri parametri portano a un punto della pagina: `?feedback=<id>` (una settimana del feedback), `?sezione=<id>` (una sezione del Profilo o delle Impostazioni), `?settimana=<data>` (la settimana del Piano). Con la nuova interfaccia Scheda e Impostazioni aprono una parte con `?parte=<nome>` (`soglia-<sport>`, `gara-<numero>`, `giorni`…); `?sezione=` porta alla parte corrispondente, e `?campo=` al campo da correggere.
 
 La guardia globale (`router.ts`) chiede «Salva e continua / Esci senza salvare / Resta» quando si lascia una scheda o le Impostazioni con modifiche non salvate; «Esci» fa la stessa domanda. Con «Resta» o con un salvataggio rifiutato la navigazione non avviene e la scheda, anche la bozza di un nuovo atleta, resta com'era: la bozza si chiude solo in `afterEach` di una navigazione completata (vue-router chiama `afterEach` anche per quelle annullate, con `failure`). La chiusura della pagina usa l'avviso del browser (`beforeunload` in `App.vue`). Il pannello della seduta e i dialoghi hanno guardie proprie: conferma per le modifiche della seduta, nessuna chiusura durante generazione, applicazione o sincronizzazione.
 

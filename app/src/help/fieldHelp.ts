@@ -58,9 +58,9 @@ export const FIELD_HELP = {
     text: "Per ogni sport conta la rilevazione più recente, la sola che va a Claude.",
     points: [
       "Watt e passi di una seduta vengono dalla rilevazione valida quel giorno.",
-      "Le rilevazioni superate sono in sola lettura: la matita le riapre per un errore di scrittura, un nuovo test si aggiunge.",
+      "Le rilevazioni superate sono in sola lettura: si riaprono per un errore di scrittura, un nuovo test si aggiunge.",
       "Corsa e nuoto hanno bisogno di passo di soglia e CSS: se mancano, feedback e invio delle sedute si fermano.",
-      "Una soglia diversa da Intervals.icu li ferma allo stesso modo: si corregge dalla tab Anomalie.",
+      "Una soglia diversa da Intervals.icu li ferma allo stesso modo: si corregge da Anomalie.",
       "Senza un FTP la bici si pianifica in frequenza cardiaca."
     ],
     claude: "latest_thresholds"
@@ -71,14 +71,14 @@ export const FIELD_HELP = {
       "Claude e l'editor della seduta usano solo queste zone.",
       "Il numero deve essere uguale a Intervals.icu: se è diverso, feedback e invio delle sedute si fermano.",
       "Se lo cambi con un piano in corso, le sedute da svolgere tornano «Da verificare».",
-      "I limiti di ogni zona sono in Impostazioni › Modelli di zone."
+      "I limiti di ogni zona sono nelle Impostazioni."
     ],
     claude: "zone_per_disciplina.running"
   },
   "training_status.lifestyle_factors": {
     text: "Condizioni che chiedono più prudenza con i carichi.",
     points: [
-      "Una pausa o un calo si vedono già dallo storico: il motivo, se serve, scrivilo nelle indicazioni.",
+      "Una pausa o un calo si vedono già dallo storico: il motivo non serve.",
       "Claude le riceve insieme alla nota e le usa per dosare il carico."
     ],
     claude: "training_status.lifestyle_factors"
@@ -96,7 +96,7 @@ export const FIELD_HELP = {
     points: [
       "Se lasci vuote le settimane di tapering: 1 per una gara A, nessuna per una B o una C.",
       "Dopo una gara A il ciclo riparte da «carico 1»; una C è un allenamento e non lo ferma.",
-      "Se non indichi il calo del volume, lo decide Claude.",
+      "Il calo dei minuti, se non lo indichi, è quello delle Impostazioni: a Claude arrivano già ridotti.",
       "Un evento senza una data valida non conta per il piano.",
       "Le gare passate restano in sola lettura."
     ],
@@ -156,7 +156,7 @@ export const FIELD_HELP = {
     text: "La chiave del tuo account Claude: serve a generare i piani e a scrivere i feedback.",
     points: [
       "Una chiave salvata non si rivede: lascia vuoto il campo per tenerla.",
-      "Senza chiave puoi usare «Copia il prompt» quando generi: lo incolli in Claude e riporti la risposta nello stesso dialogo.",
+      "Senza chiave i piani si fanno a mano: copi la richiesta, la incolli in Claude e riporti la risposta in PCoach.",
       "Fra i modelli compaiono solo quelli verificati con PCoach."
     ]
   },
@@ -171,7 +171,7 @@ export const FIELD_HELP = {
   "settings.weekly_feedback_schedule": {
     text: "Ogni lunedì, da quest'ora, PCoach prepara il feedback della settimana appena finita.",
     points: [
-      "Lo trovi in «Da fare» e nella tab Feedback dell'atleta.",
+      "Lo trovi in «Da fare» e nei Feedback dell'atleta.",
       "Il fuso orario decide quando inizia il lunedì."
     ]
   },
@@ -185,10 +185,10 @@ export const FIELD_HELP = {
   "settings.load_rules": {
     text: "Quanto calano i minuti attorno a una gara e quanto crescono in un rientro.",
     points: [
-      "I cali sono rispetto all'ultima settimana di carico, lungo compreso.",
+      "I cali sono sull'ultima settimana di carico, lungo compreso; in quella di una gara A la gara non conta.",
       "Se una gara ha la sua percentuale di tapering, vale quella.",
       "La settimana ridotta vale dopo una gara A e all'inizio di un rientro, senza qualità.",
-      "Crescita e scarico normali stanno nella scheda di ogni atleta, in Metodologia.",
+      "Crescita e scarico normali stanno in Metodologia.",
       "Cambiano la tabella dei minuti, non i piani già generati."
     ]
   },
@@ -206,16 +206,16 @@ export const FIELD_HELP = {
     points: [
       "Con i valori predefiniti, una seduta da 60 minuti è svolta fra 48 e 72, svolta in parte fra 30 e 48.",
       "Le sedute si misurano sulla durata prevista, gli scostamenti sul volume settimanale di ogni disciplina.",
-      "Una qualità è riuscita da «Svolta da» a «Qualità riuscita fino a» del previsto; una facile, fino all'RPE scelto.",
-      "Valgono per tutti gli atleti, nel feedback e nel Piano.",
-      "Sono regole pratiche, non valori fisiologici."
+      "Una qualità riesce da «Svolta da» in su, ed è troppa oltre la percentuale e i minuti scelti. Una facile, fino all'RPE scelto.",
+      "Le ripetute di corsa, e in bici con la potenza, si giudicano sulla media di ognuna.",
+      "Valgono per tutti, nel feedback e nel Piano: sono regole pratiche, non valori fisiologici."
     ]
   },
   "settings.data_quality": {
     text: "Quanti dati servono perché il feedback parli di un argomento.",
     points: [
       "Con troppe sedute non valutabili non dà l'aderenza.",
-      "Con pochi RPE, giorni di benessere o minuti in zona non commenta quel dato."
+      "Di RPE e giorni di benessere ne basta uno; con pochi minuti in zona non commenta l'intensità."
     ]
   },
   "settings.zone_models": {
@@ -223,7 +223,7 @@ export const FIELD_HELP = {
     points: [
       "Valgono per tutti gli atleti.",
       "Danno i watt e i passi mostrati nelle sedute e la durata stimata degli step a distanza.",
-      "«Porta Intervals.icu a N zone», nella tab Anomalie, li scrive sull'account dell'atleta."
+      "«Porta Intervals.icu a N zone», in Anomalie, li scrive sull'account dell'atleta."
     ]
   },
   "settings.intensity_domains": {

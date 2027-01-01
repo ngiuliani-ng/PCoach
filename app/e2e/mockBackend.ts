@@ -236,7 +236,8 @@ function matches(row: Row, key: string, raw: string): boolean {
   const v = key.split("->").reduce<unknown>((x, k) => (x as Record<string, unknown> | null | undefined)?.[k], row);
   let ok: boolean;
   switch (op) {
-    case "eq": ok = String(v) === val; break;
+    // Un istante e' lo stesso con «Z» o con «+00:00», come in Postgres.
+    case "eq": ok = String(v).replace(/Z$/, "+00:00") === val.replace(/Z$/, "+00:00"); break;
     case "neq": ok = String(v) !== val; break;
     case "gte": ok = String(v) >= val; break;
     case "lte": ok = String(v) <= val; break;

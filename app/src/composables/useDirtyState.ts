@@ -4,9 +4,13 @@
 // non li ha scritti lui — non devono quindi far comparire il chip "Modifiche non salvate"
 // ne' bloccare il rilevamento di "dati aggiornati disponibili".
 import type { AthleteTrainingProfile } from "../schema/types.generated";
+import { dropEmptyNumbers } from "../domain/athlete";
+import { stableText } from "../domain/stableText";
 
 export function snapshotForCompare(profile: AthleteTrainingProfile): string {
   const clone = JSON.parse(JSON.stringify(profile));
+  // Un numero cancellato vale «nessun valore»: rimesso com'era, non c'e' nulla da salvare.
+  dropEmptyNumbers(clone);
   delete clone.meta.updated_at;
   delete clone.meta.created_at;
   delete clone.meta.athlete_id;
@@ -15,7 +19,8 @@ export function snapshotForCompare(profile: AthleteTrainingProfile): string {
       (entry: { source?: string }) => entry.source !== "intervals_icu_sync"
     );
   }
-  return JSON.stringify(clone);
+  // Un valore tolto e rimesso cambia posto fra le chiavi: non e' una modifica.
+  return stableText(clone);
 }
 
 // Rileva se il server ha una versione della scheda aperta più recente di quella caricata

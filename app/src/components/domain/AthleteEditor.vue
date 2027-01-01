@@ -15,6 +15,7 @@ import { useReviewsStore } from "../../stores/reviews";
 import { disciplineLabel, fullName, formatDate, formatSigned, todayISO } from "../../constants";
 import { parseLoadPattern, raceEvents } from "../../domain/planWeeks";
 import { formatMinutes, miniBarScaleSeconds, tallyDetail } from "../../domain/workoutState";
+import { partOfError } from "../../domain/profileView";
 import { isActiveStatus } from "../../domain/regeneration";
 import { latestLoad } from "../../domain/loadChart";
 import { weekProgress } from "../../domain/weekSummary";
@@ -29,10 +30,14 @@ import FeedbackTab from "./FeedbackTab.vue";
 import FeedbackPage from "./FeedbackPage.vue";
 import HistoryPage from "./HistoryPage.vue";
 import PathPage from "./PathPage.vue";
+import ProfilePage from "./ProfilePage.vue";
+import NewAthletePage from "./NewAthletePage.vue";
 import AthleteNow from "./AthleteNow.vue";
 import type { AthleteTab } from "../../router";
 import AnomaliesTab from "./AnomaliesTab.vue";
 import { useAthleteAnomalies } from "../../composables/useAthleteAnomalies";
+import { afterLeaving } from "../../composables/useLeaving";
+import { useMethodology } from "../../composables/useMethodology";
 import { useZoneChange } from "../../composables/useZoneChange";
 import PageSection from "../ui/PageSection.vue";
 import SectionNav from "../ui/SectionNav.vue";
@@ -142,7 +147,12 @@ const PROFILE_SECTIONS = [
 const sections = useSections();
 const { isOpen, toggle, reveal } = sections;
 watch(() => route.params.id ?? route.name, () => sections.closeAll());
-async function goToSection(sectionId: string) {
+async function goToSection(sectionId: string, sport?: ThresholdSport) {
+  // Nella nuova interfaccia ogni sezione e' una parte della Scheda, e la apre l'indirizzo (ADR 0095).
+  if (nextUi.value) {
+    if (routeId.value) void router.push({ name: "athlete", params: { id: routeId.value, tab: "profilo" }, query: { sezione: sectionId, ...(sport ? { disciplina: sport } : {}) } });
+    return;
+  }
   // Dal Profilo già aperto l'indirizzo resta com'è: con ?sezione= il pulsante della testata sa che si è già qui.
   if (tab.value !== "profilo") tab.value = "profilo";
   await scrollToSection(sectionId, reveal, nextTick);
@@ -153,7 +163,7 @@ const thresholdSport = ref<ThresholdSport>("running");
 watch(
   [ready, () => route.query.sezione, () => route.query.disciplina, () => route.params.id],
   async ([ok, id]) => {
-    if (!ok || typeof id !== "string" || !PROFILE_SECTIONS.some((s) => s.id === id)) return;
+    if (nextUi.value || !ok || typeof id !== "string" || !PROFILE_SECTIONS.some((s) => s.id === id)) return;
     // «Manca la CSS» apre le soglie del nuoto, non quelle della corsa.
     const sport = route.query.disciplina;
     if (sport === "running" || sport === "cycling" || sport === "swimming") thresholdSport.value = sport;
@@ -185,7 +195,8 @@ const nextEvent = computed(() => {
 });
 
 // Schema di carico e scarico non riconosciuto: la sezione Metodologia lo segnala e si apre da sola.
-const loadPatternInvalid = computed(() => !parseLoadPattern(profile.value.methodology_preferences.load_deload_pattern));
+const { known: methodKnown, values: method } = useMethodology();
+const loadPatternInvalid = computed(() => !parseLoadPattern(method.value.load_deload_pattern));
 
 // ---------- Intervals.icu ----------
 // Sincronizzazione automatica (§7.2/§7.4): la chiave attiva/aggiorna da sola in base ai
@@ -200,6 +211,7 @@ const intervalsStatusText = computed(() => {
   if (status === "valid") return "Chiave valida.";
   if (status === "invalid") return "Chiave non valida: copiala di nuovo da Intervals.icu.";
   if (status === "offline") return "Non verificabile ora: rete non disponibile.";
+  if (status === "busy") return "Non verificabile ora: Intervals.icu non risponde.";
   return "";
 });
 
@@ -212,9 +224,10 @@ watch(
   (apiKey) => intervalsSync.syncDebounced(athletes.currentId, apiKey)
 );
 
+// All'apertura, e quando si salva una chiave nuova: il carico si tiene solo con la chiave della scheda salvata.
 watch(
-  () => athletes.currentId,
-  (id) => intervalsSync.syncNow(id, athletes.athletes[id ?? ""]?.integrations?.intervals_icu_api_key),
+  () => [athletes.currentId, athletes.athletes[athletes.currentId ?? ""]?.integrations?.intervals_icu_api_key] as const,
+  ([id, key]) => void intervalsSync.syncNow(id, key),
   { immediate: true }
 );
 
@@ -264,7 +277,13 @@ const weekNow = computed(() => {
 const todayScale = computed(() => miniBarScaleSeconds(todayWorkouts.value, athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));
 
 // ---------- Azioni sulla scheda ----------
-const { saveProfile } = useZoneChange();
+const { saveProfile, retryMarks, unmarked } = useZoneChange();
+/** Scheda salvata, ma le sedute da verificare non sono state segnate. */
+const missedMarks = computed(() => !!athletes.currentId && !!unmarked.value[athletes.currentId]);
+async function onRetryMarks() {
+  const result = athletes.currentId ? await retryMarks(athletes.currentId) : null;
+  if (result) showResultToast(result);
+}
 async function onSave() {
   const wasNew = athletes.currentId === null;
   const result = await saveProfile();
@@ -278,7 +297,7 @@ async function onSave() {
 async function onDelete() {
   if (!athletes.currentId) return;
   const confirmed = await confirmDialog(
-    `Eliminare la scheda di "${fullName(profile.value.identity)}"? L'operazione non è reversibile.`,
+    `Eliminare ${fullName(profile.value.identity)}? Si perdono scheda, piano, sedute e feedback, e non si torna indietro. Le sedute già inviate restano sul suo calendario Intervals.icu.`,
     { confirmLabel: "Elimina scheda" }
   );
   if (!confirmed) return;
@@ -290,14 +309,36 @@ async function onDelete() {
 function openWorkout(id: string) {
   void router.push({ name: "athlete", params: { id: routeId.value, tab: "piano" }, query: { seduta: id } });
 }
+/** «Annulla» nella nuova interfaccia: le modifiche si possono rimettere finche' non se ne fanno altre. */
+const discarded = ref<{ id: string; profile: typeof athletes.currentProfile; version: string | null } | null>(null);
+function onDiscard() {
+  discarded.value = { id: athletes.currentId!, profile: JSON.parse(JSON.stringify(athletes.currentProfile)), version: athletes.currentBaseVersion };
+  athletes.discardChanges();
+}
+function onRestore() {
+  if (discarded.value && discarded.value.id === athletes.currentId) {
+    athletes.currentProfile = discarded.value.profile;
+    // Erano modifiche a quella versione: se nel frattempo la scheda e' cambiata altrove, torna l'avviso e non si sovrascrive.
+    athletes.currentBaseVersion = discarded.value.version;
+  }
+  discarded.value = null;
+}
+watch(() => [athletes.currentId, athletes.isDirty], ([id, dirty]) => { if (dirty || id !== discarded.value?.id) discarded.value = null; });
 function onExport() {
   athletes.exportCurrent();
 }
 
+/** Nuova interfaccia: salvando da un'altra pagina si apre la parte della Scheda da correggere. Nella Scheda ci pensa lei. */
+function showWrong(path: string) {
+  if (!nextUi.value || isNewRoute.value || tab.value === "profilo") return;
+  afterLeaving(() => void router.push({ name: "athlete", params: { id: routeId.value, tab: "profilo" }, query: { parte: partOfError(path), campo: path } }));
+}
+watch(() => athletes.rejected.attempts, () => { if (athletes.rejected.path) showWrong(athletes.rejected.path); });
 // Salvataggio rifiutato per il nome mancante, da qualunque pulsante: Identita' si apre e il focus va sul
 // campo, che porta l'errore (audit A-06).
 watch(() => athletes.nameRequiredAttempts, async (n) => {
-  if (!n) return;
+  if (n && nextUi.value) showWrong("identity.nome");
+  if (!n || nextUi.value) return;
   // Uscita annullata dal drawer su telefono: si chiude, perche' sotto il campo non e' raggiungibile.
   closeMobileSidebarFor();
   await goToSection("sec-identita");
@@ -311,7 +352,7 @@ watch(() => intervalsKeyStatus.value === "invalid", (bad) => bad && reveal("sec-
 const anomalies = useAthleteAnomalies({
   openThresholds: (discipline) => {
     thresholdSport.value = discipline;
-    void goToSection("sec-soglie");
+    void goToSection("sec-soglie", discipline);
   },
   openIntervalsKey: () => void goToSection("sec-intervals"),
   openFeedback: (reviewId) => void router.push({ name: "athlete", params: { id: routeId.value, tab: "feedback" }, query: { feedback: reviewId } }),
@@ -342,8 +383,9 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
     <!-- Nuova interfaccia (ADR 0091): nome e azioni stanno nella testata comune. -->
     <template v-if="nextUi">
       <Teleport defer to="#shell-status"><SaveStatus :state="saveStatus.state" :text="saveStatus.text" /></Teleport>
-      <Teleport v-if="athletes.isDirty" defer to="#shell-actions">
-        <button type="button" class="primary" :aria-label="tab === 'profilo' ? undefined : 'Salva il profilo'" @click="onSave">Salva</button>
+      <Teleport v-if="athletes.isDirty && !isNewRoute" defer to="#shell-actions">
+        <button type="button" class="nx-button solid" :aria-label="tab === 'profilo' ? undefined : 'Salva la scheda'" @click="onSave">Salva</button>
+        <button type="button" class="nx-button second" :aria-label="tab === 'profilo' ? undefined : 'Annulla le modifiche della scheda'" @click="onDiscard">Annulla</button>
       </Teleport>
     </template>
     <header v-else class="page-header">
@@ -366,9 +408,13 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
       Questa scheda è stata modificata altrove.
       <button type="button" class="link-btn" @click="onReloadRemote">Ricarica i dati più recenti</button>
     </p>
+    <p v-if="missedMarks" class="update-banner" role="status">
+      La scheda è salvata, ma le sedute da verificare non sono state segnate.
+      <button type="button" class="link-btn" @click="onRetryMarks">Riprova</button>
+    </p>
     <!-- Su telefono niente riga: le tab restano in alto (audit UX-05), le discipline sono nella sidebar. Nella nuova
-         interfaccia la sidebar non c'e', e la riga resta. -->
-    <p v-if="disciplinesText" class="page-sub" :class="{ 'wide-only': !nextUi }">{{ disciplinesText }}</p>
+         interfaccia stanno nella Scheda. -->
+    <p v-if="disciplinesText && !nextUi" class="page-sub wide-only">{{ disciplinesText }}</p>
 
     <AthleteNow v-if="showsNow" :key="`come-sta-${athletes.currentId}`" :athlete-id="athletes.currentId!" />
 
@@ -398,8 +444,12 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
     <template v-if="nextUi && athletes.currentId">
       <FeedbackPage v-if="tab === 'feedback'" :key="`feedback-${athletes.currentId}`" :athlete-id="athletes.currentId" />
       <HistoryPage v-else-if="tab === 'panoramica' && history" :key="`storico-${athletes.currentId}`" :athlete-id="athletes.currentId" />
+      <ProfilePage v-else-if="tab === 'profilo'" :key="`scheda-${athletes.currentId}`" :anomalies="anomalies.anomalies.value" :busy="anomalies.busy.value" :key-text="intervalsSummary" :key-invalid="intervalsKeyStatus === 'invalid'"
+        :has-key="hasIntervalsKey" :discarded="!!discarded" @export="onExport" @remove="onDelete" @restore="onRestore" />
       <PathPage v-else-if="tab === 'panoramica'" :key="`percorso-${athletes.currentId}`" :athlete-id="athletes.currentId" @go-profile="goToSection" />
     </template>
+
+    <NewAthletePage v-if="nextUi && isNewRoute" />
 
     <!-- ===================== Panoramica ===================== -->
     <div v-if="!nextUi" v-show="tab === 'panoramica'" id="panel-panoramica" role="tabpanel" aria-labelledby="tab-panoramica">
@@ -471,12 +521,12 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
 
     <!-- ===================== Anomalie ===================== -->
     <div v-if="tab === 'anomalie'" id="panel-anomalie" :role="panelRole" :aria-labelledby="nextUi ? undefined : 'tab-anomalie'">
-      <AnomaliesTab :anomalies="anomalies.anomalies.value" :checking="anomalies.checking.value" :busy="anomalies.busy.value" />
+      <AnomaliesTab :anomalies="anomalies.anomalies.value" :checking="anomalies.checking.value" :busy="anomalies.busy.value" :gaps="anomalies.gaps.value" />
     </div>
 
     <!-- ===================== Profilo ===================== -->
     <!-- Sezioni comprimibili con riepilogo e guida per gruppo (decisioni del coach D-02, D-04). -->
-    <div v-show="tab === 'profilo'" id="panel-profilo" :role="panelRole" :aria-labelledby="nextUi ? undefined : 'tab-profilo'">
+    <div v-if="!nextUi" v-show="tab === 'profilo'" id="panel-profilo" role="tabpanel" aria-labelledby="tab-profilo">
       <SectionNav :sections="PROFILE_SECTIONS" @go="goToSection" />
 
       <PageSection id="sec-identita" title="Identità" :open="isOpen('sec-identita')" :summary="identitySummary(profile)"
@@ -514,7 +564,7 @@ const feedbackCount = computed(() => reviewsStore.athleteId !== athletes.current
         <ProfileConstraints />
       </PageSection>
 
-      <PageSection id="sec-metodologia" title="Metodologia" :open="isOpen('sec-metodologia')" :summary="methodologySummary(profile)"
+      <PageSection id="sec-metodologia" title="Metodologia" :open="isOpen('sec-metodologia')" :summary="methodKnown ? methodologySummary(method) : 'Impostazioni non lette'"
         :attention="loadPatternInvalid" guide @toggle="toggle('sec-metodologia')" @guide="openGuide('profilo-metodologia')">
         <ProfileMethodology />
       </PageSection>

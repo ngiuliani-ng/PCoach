@@ -46,6 +46,38 @@ export function sortThresholdLogs(profile: AthleteTrainingProfile): void {
   }
 }
 
+/** Un campo numerico svuotato diventa "" o null: si toglie, perche' vuol dire «nessun valore». Modifica la scheda sul posto. */
+export function dropEmptyNumbers(profile: AthleteTrainingProfile): void {
+  const clean = (o: object | null | undefined, ...keys: string[]) => {
+    for (const k of keys) {
+      const v = (o as Record<string, unknown> | null | undefined)?.[k];
+      if (v === "" || v === null) delete (o as Record<string, unknown>)[k];
+    }
+  };
+  clean(profile.identity, "birth_year", "weight_kg");
+  clean(profile.constraints, "sessions_per_week_target");
+  clean(profile.methodology_preferences, "load_increase_min_pct", "load_increase_max_pct", "deload_decrease_pct");
+  for (const d of profile.disciplines ?? []) clean(d, "years_practice", "practicing_since");
+  for (const d of profile.constraints?.days_available ?? []) clean(d, "max_duration_minutes");
+  for (const e of profile.goals?.target_events ?? []) clean(e, "taper_weeks", "taper_volume_decrease_pct");
+}
+
+/**
+ * Anno in cui ha iniziato uno sport. Le schede di prima hanno gli anni di pratica scritti a mano: si contano dalla
+ * creazione della scheda, perche' un numero fisso invecchia.
+ */
+export function practicingSince(d: { practicing_since?: number; years_practice?: number }, createdAt: string | undefined, today: string): number | null {
+  if (typeof d.practicing_since === "number") return d.practicing_since;
+  if (typeof d.years_practice !== "number") return null;
+  return Number((createdAt && ISO_DATE.test(createdAt) ? createdAt : today).slice(0, 4)) - Math.round(d.years_practice);
+}
+
+/** Anni di pratica di oggi, per Claude e per la scheda. */
+export function yearsOfPractice(d: { practicing_since?: number; years_practice?: number }, createdAt: string | undefined, today: string): number | undefined {
+  const since = practicingSince(d, createdAt, today);
+  return since === null ? undefined : Math.max(0, Number(today.slice(0, 4)) - since);
+}
+
 /** Gare e rilevazioni in ordine di data: all'apertura della scheda e al salvataggio, non mentre si scrive. */
 export function sortDatedLists(profile: AthleteTrainingProfile): void {
   sortTargetEvents(profile);

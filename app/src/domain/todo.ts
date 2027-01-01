@@ -134,7 +134,7 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
     const check = input.checks?.find((c) => c.athlete_id === a.id);
     if (check?.key_status === "invalid") {
       items.push({ key: "icu-key", tone: "err", title: "Chiave Intervals.icu non valida", detail: "PCoach non invia le sedute e non legge carico, zone e attività.",
-        links: [{ text: "Cambia la chiave nel Profilo", to: athleteRoute(a.id, "profilo", { sezione: "sec-intervals" }) }] });
+        links: [{ text: "Cambia la chiave nella scheda", to: athleteRoute(a.id, "profilo", { sezione: "sec-intervals" }) }] });
     } else if (check?.key_status === "valid") {
       if (check.zone_problems.length) {
         items.push({ key: "icu-zones", tone: "warn", title: check.zone_problems.every(isSweetSpotProblem) ? "Sweet Spot diverso da Intervals.icu" : "Zone diverse da Intervals.icu", detail: check.zone_problems.join("; "),
@@ -148,7 +148,7 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
 
     // Scheda: soglie mancanti.
     for (const m of missingThresholds(a.profile)) {
-      items.push({ key: `missing-${m}`, tone: "warn", title: `Manca ${m}`, links: [{ text: "Aggiungila nel Profilo", to: athleteRoute(a.id, "profilo", { sezione: "sec-soglie", disciplina: m.includes("nuoto") ? "swimming" : "running" }) }] });
+      items.push({ key: `missing-${m}`, tone: "warn", title: `Manca ${m}`, links: [{ text: "Aggiungila nella scheda", to: athleteRoute(a.id, "profilo", { sezione: "sec-soglie", disciplina: m.includes("nuoto") ? "swimming" : "running" }) }] });
     }
 
     // Piano da fare e gare cambiate (ADR 0076): aprono il dialogo giusto, non generano nulla.

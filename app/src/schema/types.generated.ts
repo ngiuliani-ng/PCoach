@@ -65,7 +65,14 @@ export interface AthleteTrainingProfile {
      */
     sport: "running" | "cycling" | "swimming" | "strength";
     level: "principiante" | "intermedio" | "avanzato" | "esperto_agonista";
+    /**
+     * Anni di pratica scritti a mano nelle schede senza practicing_since.
+     */
     years_practice?: number;
+    /**
+     * Anno in cui ha iniziato: a Claude vanno gli anni che ne derivano.
+     */
+    practicing_since?: number;
     /**
      * Non più nella scheda né inviato a Claude, che riceve lo storico delle attività: resta nelle schede che lo hanno.
      */
@@ -275,6 +282,10 @@ export interface AthleteTrainingProfile {
      * Calo del volume nella settimana di scarico rispetto all'ultima di carico, in %. Predefinito 33.
      */
     deload_decrease_pct?: number;
+    /**
+     * true: l'atleta ha la sua metodologia; false: vale quella delle Impostazioni. Se manca, ha la sua solo se un valore è diverso da quelli di partenza.
+     */
+    custom?: boolean;
     [k: string]: unknown;
   };
   /**

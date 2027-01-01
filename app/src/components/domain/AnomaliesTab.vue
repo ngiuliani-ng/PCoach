@@ -2,19 +2,21 @@
 // Tab «Anomalie» della scheda (ADR 0031, 0033, 0034): un solo elenco, prima cio' che e' gia' fallito e
 // poi cio' che va sistemato. Ogni voce dice cosa ferma e porta l'azione per sistemarla. L'elenco lo
 // calcola useAthleteAnomalies, che da' anche il numero nell'etichetta della tab.
-import { ANOMALY_STOPS, type Anomaly } from "../../composables/useAthleteAnomalies";
+import { ANOMALY_STOPS, type Anomaly, type AnomalyGap } from "../../composables/useAthleteAnomalies";
+import { nextUi } from "../../composables/useNextUi";
 import { CircleAlert, TriangleAlert } from "lucide-vue-next";
 
-defineProps<{ anomalies: Anomaly[]; checking: boolean; busy: boolean }>();
+defineProps<{ anomalies: Anomaly[]; checking: boolean; busy: boolean; /** Controlli che non si sono potuti fare. */ gaps: AnomalyGap[] }>();
 </script>
 
 <template>
   <div class="anomalies">
     <p v-if="checking" class="helper-text" role="status">Controllo zone e soglie su Intervals.icu…</p>
-    <section v-if="!anomalies.length && !checking" class="block">
+    <template v-else><p v-for="g in gaps" :key="g.text" class="helper-text anomaly-unread" role="status">{{ g.text }} <button type="button" class="link-btn" @click="g.run()">{{ g.label }}</button></p></template>
+    <section v-if="!anomalies.length && !checking && !gaps.length" class="block">
       <h2>Nessuna anomalia</h2>
       <p class="helper-text">
-        Qui compaiono zone o soglie diverse da Intervals.icu, soglie o email mancanti, sedute da verificare, invii non riusciti e
+        Qui compaiono zone o soglie diverse da Intervals.icu, soglie mancanti, sedute da verificare, invii non riusciti e
         feedback fermi, con l'azione per sistemarli.
       </p>
     </section>
@@ -33,7 +35,7 @@ defineProps<{ anomalies: Anomaly[]; checking: boolean; busy: boolean }>();
           </ul>
           <div v-if="a.actions.length" class="anomaly-actions">
             <template v-for="act in a.actions" :key="act.label">
-              <button v-if="act.kind === 'write'" type="button" class="secondary" :disabled="busy" @click="act.run">{{ act.label }}</button>
+              <button v-if="act.kind === 'write'" type="button" :class="nextUi ? 'nx-button' : 'secondary'" :disabled="busy" @click="act.run">{{ act.label }}</button>
               <button v-else type="button" class="link-btn" @click="act.run">{{ act.label }}</button>
             </template>
           </div>

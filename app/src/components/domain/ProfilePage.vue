@@ -1,0 +1,149 @@
+<script setup lang="ts">
+// La Scheda nella nuova interfaccia (ADR 0095): a sinistra si legge l'atleta, a destra si apre una parte sola. «Salva» e
+// «Annulla» stanno nella testata e compaiono con le modifiche (AthleteEditor). La parte aperta sta nell'indirizzo (?parte=).
+import { computed, nextTick, onMounted, ref, toRaw, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { ChevronLeft } from "lucide-vue-next";
+import { disciplineIcon, disciplineLabel } from "../../constants";
+import type { Anomaly } from "../../composables/useAthleteAnomalies";
+import { afterLeaving } from "../../composables/useLeaving";
+import { useMethodology } from "../../composables/useMethodology";
+import { usePhone } from "../../composables/usePhone";
+import { useQueryLayer } from "../../composables/useQueryLayer";
+import { useToday } from "../../composables/useToday";
+import { parseLoadPattern } from "../../domain/planWeeks";
+import { profileErrors } from "../../domain/profileErrors";
+import type { GuideKey } from "../../help/guide";
+import { isNamedPart, PART_TITLES, partOfError, partOfSection, raceOfPart, rowOfPart, sportOfPart, sportsWithThreshold, thresholdCell, type NamedPart } from "../../domain/profileView";
+import { useAthletesStore } from "../../stores/athletes";
+import PartGuide from "./PartGuide.vue";
+import ProfileDaysPart from "./ProfileDaysPart.vue";
+import ProfileMorePart from "./ProfileMorePart.vue";
+import ProfileRacePart from "./ProfileRacePart.vue";
+import ProfileRows from "./ProfileRows.vue";
+import ProfileThresholdPart from "./ProfileThresholdPart.vue";
+
+const props = defineProps<{ anomalies: Anomaly[]; busy: boolean; keyText: string; keyInvalid: boolean; hasKey: boolean; /** Modifiche appena annullate: si possono rimettere. */ discarded: boolean }>();
+const emit = defineEmits<{ export: []; remove: []; restore: [] }>();
+const athletes = useAthletesStore();
+const route = useRoute();
+const router = useRouter();
+const phone = usePhone();
+const today = useToday();
+const { values: method } = useMethodology();
+const layer = useQueryLayer("parte", ["sezione", "disciplina", "campo"]);
+const p = computed(() => athletes.currentProfile!);
+
+// ---------- Parte aperta ----------
+const exists = (x: string | null) => isNamedPart(x) || !!sportOfPart(x) || (raceOfPart(x) !== null && !!p.value.goals.target_events?.[raceOfPart(x)!]);
+const asked = computed(() => {
+  const x = layer.value.value ?? partOfSection(route.query.sezione, route.query.disciplina, sportsWithThreshold(p.value));
+  return exists(x) ? x : null;
+});
+/** Sul computer una parte e' sempre aperta: cio' che e' fermo, altrimenti la prima soglia. Scelta all'arrivo, poi sta ferma: «indietro» torna li'. */
+function firstPart(): string {
+  if (props.keyInvalid) return "intervals";
+  const sports = sportsWithThreshold(p.value);
+  const stuck = sports.find((s) => { const c = thresholdCell(p.value, s, today.value); return !c.value && c.strong; }) ?? sports.find((s) => difference.value[s]);
+  if (stuck) return `soglia-${stuck}`;
+  if (!parseLoadPattern(method.value.load_deload_pattern)) return "metodologia";
+  return sports[0] ? `soglia-${sports[0]}` : "discipline";
+}
+const OF_SPORT = (key: string) => ["running", "cycling", "swimming"].find((s) => key === `zones-${s}` || key === `threshold-${s}`) ?? (key === "sweet-spot" ? "cycling" : null);
+const difference = computed(() => {
+  const out: Partial<Record<string, string>> = {};
+  for (const a of props.anomalies) { const s = OF_SPORT(a.key); if (s && a.short) out[s] ??= a.short; }
+  return out;
+});
+/** Mai una gara: toglierla lascerebbe aperta una parte che non c'e' piu'. */
+const first = ref(firstPart());
+const part = computed(() => asked.value ?? (phone.value ? null : first.value));
+const sport = computed(() => sportOfPart(part.value));
+const race = computed(() => raceOfPart(part.value));
+const title = computed(() => (sport.value ? disciplineLabel(sport.value) : race.value !== null ? p.value.goals.target_events![race.value].name?.trim() || "Gara nuova" : isNamedPart(part.value) ? PART_TITLES[part.value] : ""));
+
+const heading = ref<HTMLElement | null>(null);
+async function open(x: string) {
+  const again = part.value === x;
+  if (asked.value !== x) layer.open(x);
+  await nextTick();
+  if (phone.value && !again) window.scrollTo({ top: 0 });
+  heading.value?.focus({ preventScroll: true });
+}
+// Il router cambia l'indirizzo un attimo dopo: la parte nuova prende il fuoco quando c'e'.
+watch(part, async (now) => { if (now && asked.value) { await nextTick(); if (!document.activeElement?.closest(".nx-week-side input, .nx-week-side select, .nx-week-side textarea")) heading.value?.focus({ preventScroll: true }); } });
+// Sul telefono, chiusa una parte, si riparte dalla riga che l'aveva aperta.
+watch(part, async (now, before) => { if (now || !before) return; await nextTick(); document.querySelector<HTMLElement>(`.nx-week-list [data-part="${before}"]`)?.focus({ preventScroll: true }); });
+const GUIDE: Record<NamedPart, GuideKey[]> = {
+  obiettivo: ["profilo-obiettivi"], giorni: ["profilo-vincoli"], sapere: ["profilo-stato", "profilo-note"], discipline: ["profilo-discipline"],
+  metodologia: ["profilo-metodologia"], dati: ["profilo-identita"], intervals: ["profilo-intervals"], gestione: []
+};
+const guides = computed<GuideKey[]>(() => (sport.value ? ["profilo-soglie"] : race.value !== null ? ["profilo-obiettivi"] : isNamedPart(part.value) ? GUIDE[part.value] : []));
+
+function addRace() {
+  const list = (p.value.goals.target_events ??= []);
+  const sports = p.value.disciplines.map((d) => d.sport);
+  const main = list.some((e) => e.priority === "A" && (e.date ?? "") >= today.value);
+  list.push({ name: "", date: "", discipline: sports.includes("swimming") && sports.length > 1 ? "triathlon" : sports[0] === "cycling" ? "cycling" : "running", distance_or_duration: "", priority: main ? "B" : "A", target_result: "" } as never);
+  void open(`gara-${list.length - 1}`).then(() => focusField("race.name"));
+}
+const onRemovedRace = () => { if (layer.value.value) layer.close(); first.value = firstPart(); };
+
+// ---------- Salvataggio ----------
+// Salvando le gare si riordinano per data: quella aperta resta aperta, al suo posto nuovo.
+const openRace = computed(() => (race.value === null ? null : toRaw(p.value.goals.target_events?.[race.value]) ?? null));
+watch(() => athletes.baselineSnapshot, () => {
+  const kept = lastRace;
+  if (!kept) return;
+  const i = (p.value.goals.target_events ?? []).findIndex((e) => toRaw(e) === kept);
+  if (i >= 0 && i !== race.value) afterLeaving(() => void router.replace({ query: { parte: `gara-${i}` } }));
+});
+let lastRace: object | null = null;
+watch([p, part, () => p.value.goals.target_events?.length], () => { lastRace = openRace.value; }, { immediate: true });
+
+/** Gli errori si vedono dopo un salvataggio rifiutato, e spariscono appena il valore torna giusto. */
+const tried = ref(false);
+const errors = computed<Record<string, string>>(() => (tried.value ? Object.fromEntries(profileErrors(p.value, athletes.athletes[athletes.currentId ?? ""], today.value).map((e) => [e.path, e.text])) : {}));
+const wrong = computed(() => new Set([...Object.keys(errors.value).map((path) => rowOfPart(partOfError(path))), ...(nameMissing.value ? ["dati"] : [])]));
+const nameMissing = computed(() => athletes.nameRequiredAttempts > 0 && !p.value.identity.nome?.trim());
+watch(() => [athletes.currentId, athletes.baselineSnapshot], () => { tried.value = false; });
+function focusField(path: string) {
+  let tries = 0;
+  const go = () => {
+    const el = [...document.querySelectorAll<HTMLElement>(`[data-path="${path}"]`)].find((x) => x.offsetParent);
+    if (el) { el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); } else if (tries++ < 20) requestAnimationFrame(go);
+  };
+  requestAnimationFrame(go);
+}
+const showWrong = (path: string) => afterLeaving(() => { tried.value = true; void open(partOfError(path)).then(() => focusField(path)); });
+watch(() => athletes.rejected.attempts, () => { if (athletes.rejected.path) showWrong(athletes.rejected.path); });
+watch(() => athletes.nameRequiredAttempts, (n) => { if (n) showWrong("identity.nome"); });
+// Arrivando da un'altra pagina: dove si e' provato a salvare (?campo=), o da un link a una parte.
+onMounted(() => {
+  const field = route.query.campo;
+  if (typeof field === "string") { tried.value = true; focusField(field); } else if (route.query.sezione) heading.value?.focus({ preventScroll: true });
+});
+const sportAnomalies = computed(() => props.anomalies.filter((a) => OF_SPORT(a.key) === sport.value));
+</script>
+
+<template>
+  <section class="nx-week nx-profile" :class="{ chosen: phone && asked }">
+    <div class="nx-week-list">
+      <h2 class="visually-hidden">Scheda</h2>
+      <p v-if="discarded" class="nx-note" role="status">Modifiche annullate. <button type="button" class="nx-link" @click="emit('restore')">Rimetti</button></p>
+      <ProfileRows :open="part" :differences="difference" :key-text="keyText" :key-strong="keyInvalid || !hasKey" :wrong="wrong" @open="open" @race="addRace" />
+    </div>
+    <div class="nx-week-side">
+      <template v-if="part">
+        <button type="button" class="nx-back" @click="layer.close()"><ChevronLeft :size="20" aria-hidden="true" />Scheda</button>
+        <p v-if="discarded && phone" class="nx-note" role="status">Modifiche annullate. <button type="button" class="nx-link" @click="emit('restore')">Rimetti</button></p>
+        <h2 ref="heading" class="nx-side-title" tabindex="-1"><component :is="disciplineIcon(sport)" v-if="sport" :size="24" aria-hidden="true" />{{ title }}</h2>
+        <ProfileThresholdPart v-if="sport" :key="`${athletes.currentId}-${sport}`" :sport="sport" :errors="errors" :anomalies="sportAnomalies" :busy="busy" @open="open" />
+        <ProfileRacePart v-else-if="race !== null" :key="`gara-${race}`" :index="race" :errors="errors" @removed="onRemovedRace" />
+        <ProfileDaysPart v-else-if="part === 'giorni'" :errors="errors" />
+        <ProfileMorePart v-else-if="isNamedPart(part)" :part="part as Exclude<NamedPart, 'giorni'>" :errors="errors" :key-text="keyText" :key-invalid="keyInvalid" :name-missing="nameMissing" @export="emit('export')" @remove="emit('remove')" />
+        <PartGuide v-if="guides.length" :key="part" :guides="guides" />
+      </template>
+    </div>
+  </section>
+</template>

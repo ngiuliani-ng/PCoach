@@ -136,7 +136,7 @@ test("sport praticato senza soglia: l'anomalia porta alle soglie nel Profilo", a
   await expect(page.getByText("Manca il passo di soglia della corsa")).toBeVisible();
   // Senza la soglia della scheda non c'e' nulla da confrontare: nessuna soglia diversa.
   await expect(page.getByText("Soglia della corsa diversa da Intervals.icu")).toHaveCount(0);
-  await page.getByRole("button", { name: "Aggiungila nel Profilo" }).click();
+  await page.getByRole("button", { name: "Aggiungila nella scheda" }).click();
   await expect(page.getByRole("tab", { name: "Profilo" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: /^Soglie e zone/ })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("button", { name: /^Soglie e zone/ })).toBeInViewport();

@@ -25,6 +25,12 @@ const A = `./#/atleta/${ATHLETE_ID}`;
 const lived = (s: MockState) => { Object.assign(s, livedWeek()); };
 const season = (s: MockState) => { Object.assign(s, seasonState()); };
 const plan = (s: MockState) => { Object.assign(s, planState()); };
+/** Nuovo atleta, tre sport, arrivato al passo dopo `steps` «Avanti». */
+const newAthlete = async (p: Page, steps: number) => {
+  await p.getByLabel("Nome", { exact: true }).fill("Marta");
+  for (const sport of ["Corsa", "Bici", "Nuoto"]) await p.getByLabel(sport, { exact: true }).check();
+  for (let i = 0; i < steps; i++) await p.getByRole("button", { name: "Avanti" }).click();
+};
 const REPLAN = () => `${A}/piano?dialogo=ripianifica`;
 /** Chiede la proposta e la apre sulla prima settimana (ADR 0094). */
 const propose = async (p: Page) => {
@@ -155,7 +161,7 @@ export const SCREENS: Screen[] = [
     state: (s) => { s.tables.workouts = []; s.tables.training_plans = []; s.tables.workout_sync = []; },
     prep: async (p) => { await expect(p.getByText("Nessun piano.")).toBeVisible(); await p.getByRole("button", { name: "Piano", exact: true }).click(); }
   },
-  { name: "Conferma di eliminazione", url: () => `${A}/profilo?sezione=sec-gestione`, prep: async (p) => { await p.getByRole("button", { name: "Elimina scheda" }).click(); } },
+  { name: "Conferma di eliminazione", url: () => `${A}/profilo?sezione=sec-gestione`, prep: async (p) => { await p.getByRole("button", { name: /^Elimina (scheda|l'atleta)$/ }).click(); } },
   { name: "Accesso", url: () => "./", noSession: true }
 ];
 
@@ -222,6 +228,15 @@ export const ALL_SCREENS: Screen[] = [
     state: (s) => { plan(s); s.claudeResponse = QUALITY_RESPONSE; s.failOnceIds.add(String(s.tables.workouts.find((w) => w.planned_date === "2026-10-20")!.id)); },
     prep: async (p) => { await p.getByRole("radio", { name: "Solo la qualità" }).check({ force: true }); await p.getByRole("button", { name: "Genera la proposta" }).click(); await p.getByRole("button", { name: "Applica e invia" }).click(); await p.getByRole("button", { name: "Conferma e invia" }).click(); await expect(p.getByText("l'invio non è completo")).toBeVisible(); }
   },
+  // Scheda, nuovo atleta e Impostazioni (ADR 0095): una parte alla volta, con gli errori.
+  ...["soglia-running", "gara-1", "gara-0", "giorni", "obiettivo", "sapere", "discipline", "metodologia", "intervals", "gestione"].map((part) => ({ name: `Scheda, ${part}`, url: () => `${A}/profilo?parte=${part}`, state: season, monday: true, next: true, prep: openAllSections })),
+  { name: "Scheda, da leggere", url: () => `${A}/profilo`, state: season, monday: true, next: true },
+  { name: "Scheda, rilevazione sbagliata", url: () => `${A}/profilo?parte=soglia-running`, next: true, prep: async (p) => { await p.getByRole("button", { name: "Nuova rilevazione" }).click(); await p.getByLabel("Passo di soglia").fill("405"); await p.getByRole("button", { name: "Salva", exact: true }).click(); await openAllSections(p); await expect(p.locator('[aria-invalid="true"]')).toBeVisible(); } },
+  { name: "Nuovo atleta, quanto vale", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 1); } },
+  { name: "Nuovo atleta, per che cosa", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 2); await p.getByRole("radio", { name: "Sì" }).check({ force: true }); } },
+  { name: "Nuovo atleta, quando", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 3); } },
+  ...["feedback", "metodologia", "minuti", "conti", "zone", "guida", "versione"].map((part) => ({ name: `Impostazioni, ${part}`, url: () => `./#/impostazioni?parte=${part}`, next: true, prep: openAllSections })),
+  { name: "Impostazioni, valori cambiati e sbagliati", url: () => "./#/impostazioni?parte=minuti", next: true, prep: async (p) => { await p.getByLabel("Calo nel tapering").fill("50"); await p.getByLabel("Corsa, minimo").fill("900"); await expect(p.locator('[aria-invalid="true"]').first()).toBeVisible(); } },
   { name: "Menu degli atleti", url: () => `${A}/panoramica`, state: squad, next: true, prep: async (p) => { await p.locator(".nx-person-button").click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
   ...SCREENS.filter((s) => !s.noSession && !s.old && s.name !== "Da fare").map((s) => ({ ...s, name: `${s.name} (nuova interfaccia)`, next: true }))
 ];

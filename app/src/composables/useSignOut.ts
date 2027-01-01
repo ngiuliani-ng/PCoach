@@ -15,7 +15,7 @@ export async function signOut() {
   if (!(await confirmLeaveProfile()) || !(await confirmLeaveSettings())) return;
   await useAuthStore().signOut();
   await nextTick();
-  for (const store of [useAthletesStore(), useTodoStore()]) store.forget();
+  for (const store of [useAthletesStore(), useTodoStore(), useSettingsStore()]) store.forget();
   forgetChoices();
-  for (const store of [useWorkoutsStore(), useReviewsStore(), useSettingsStore(), usePlanRequestsStore()]) store.$reset();
+  for (const store of [useWorkoutsStore(), useReviewsStore(), usePlanRequestsStore()]) store.$reset();
 }

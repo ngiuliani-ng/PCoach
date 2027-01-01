@@ -5,6 +5,7 @@
 // scheda, sul profilo salvato (ADR 0029, 0030).
 import { claudeErrorText } from "../domain/claudeErrors";
 import { computed, ref, watch } from "vue";
+import { stableText } from "../domain/stableText";
 import { useAthletesStore } from "../stores/athletes";
 import { useSettingsStore } from "../stores/settings";
 import { useWorkoutsStore } from "../stores/workouts";
@@ -58,8 +59,17 @@ export interface Anomaly {
   tone: "warn" | "err";
   title: string;
   detail: string;
+  /** Il valore di Intervals.icu in poche parole, per la riga della soglia nella Scheda. */
+  short?: string;
   items?: AnomalyItem[];
   actions: AnomalyAction[];
+}
+
+/** Un controllo che non si e' potuto fare, con il modo di farlo. */
+export interface AnomalyGap {
+  text: string;
+  label: string;
+  run: () => unknown;
 }
 
 export interface AnomalyNavigation {
@@ -85,6 +95,8 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
   // ---------- Zone e soglie su Intervals.icu ----------
   const icu = ref<IcuSportSettings[] | null>(null);
   const checking = ref(false);
+  /** Zone e soglie non lette. */
+  const unread = ref(false);
   const busy = ref(false);
   let request = 0;
 
@@ -96,21 +108,22 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
     const mine = ++request;
     icu.value = null;
     checking.value = false;
+    unread.value = false;
     if (!id || !apiKey.value) return;
     checking.value = true;
     const res = await readZones(id);
     if (mine !== request) return;
     checking.value = false;
-    // Una lettura non riuscita non aggiunge anomalie: la chiave non valida ha la sua.
+    // Una lettura non riuscita non aggiunge anomalie, ma si vede: la chiave non valida ha la sua.
     if (res.ok) icu.value = res.data.settings;
+    else unread.value = true;
     // Il server ha appena rifatto il controllo salvato: «Da fare» lo rilegge.
     void todo.refresh();
   }
   watch([() => athletes.currentId, apiKey], load, { immediate: true });
   // Soglie o zone corrette nella scheda: il controllo si rifa' subito, senza aspettare quello ogni 30 minuti.
   // Il database rimette le chiavi nel suo ordine: si confrontano ordinate, o una rilettura sembrerebbe una correzione.
-  const sorted = (_: string, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v);
-  watch(() => [athletes.currentId, JSON.stringify(saved.value?.physiological_thresholds ?? null, sorted)], ([id, now], [before, old]) => {
+  watch(() => [athletes.currentId, stableText(saved.value?.physiological_thresholds)], ([id, now], [before, old]) => {
     if (id && id === before && now !== old) void load();
   });
 
@@ -127,6 +140,21 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
     const c = sweetSpotCheck(saved.value, hasFtp(saved.value), icu.value, settings.savedZoneModels.sweet_spot);
     return c && !c.aligned ? c : null;
   });
+
+  /** La chiave salvata, non quella che si sta scrivendo. */
+  const keyInvalid = computed(() => intervalsSync.savedStatusFor(athletes.currentId) === "invalid");
+  /** Cio' che non si e' potuto controllare: l'elenco puo' essere incompleto, e non si dice «Nessuna anomalia». */
+  const gaps = computed<AnomalyGap[]>(() => {
+    const id = athletes.currentId;
+    if (!id) return [];
+    const out: AnomalyGap[] = [];
+    if (!apiKey.value) out.push({ text: "Senza la chiave di Intervals.icu zone e soglie non si controllano.", label: "Aggiungila nella scheda", run: nav.openIntervalsKey });
+    else if (unread.value && !keyInvalid.value) out.push({ text: "Zone e soglie non controllate.", label: "Riprova", run: load });
+    if (workouts.loadError) out.push({ text: "Sedute non lette.", label: "Riprova", run: () => workouts.reload() });
+    if (reviews.loadError) out.push({ text: "Feedback non letti.", label: "Riprova", run: () => reviews.load(id) });
+    return out;
+  });
+  const reading = computed(() => checking.value || (!!athletes.currentId && !workouts.isLoadedFor(athletes.currentId) && !workouts.loadError));
 
   const disciplineWord = (c: ZoneCheck) => c.label.split(" (")[0].toLowerCase();
 
@@ -231,6 +259,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
         key: `zones-${c.discipline}`, group: "both", tone: "warn",
         title: `Zone ${DISCIPLINE_OF[c.discipline]} diverse da Intervals.icu`,
         // Solo la differenza (ADR 0060): cosa scrive il pulsante lo dice la sua conferma.
+        short: `${c.intervals === null ? "zone mancanti" : `${c.intervals} zone`} su Intervals.icu`,
         detail: `${c.pcoach} zone in PCoach, ${c.intervals === null ? "nessuna" : c.intervals} su Intervals.icu.${c.intervalsBlocked ? ` ${c.intervalsBlocked}` : ""}`,
         actions
       });
@@ -240,6 +269,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
       out.push({
         key: "sweet-spot", group: "sweet_spot", tone: "warn",
         title: "SS della bici diversa da Intervals.icu",
+        short: "Sweet Spot diverso su Intervals.icu",
         detail: `${sweetSpotText(ss.pcoach)} dell'FTP in PCoach, ${ss.intervals ? sweetSpotText(ss.intervals) : "nessuna"} su Intervals.icu.`,
         actions: [{ label: "Aggiorna la SS su Intervals.icu", kind: "write", run: writeSweetSpot }]
       });
@@ -249,6 +279,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
       out.push({
         key: `threshold-${c.discipline}`, group: "both", tone: "warn",
         title: `Soglia ${DISCIPLINE_OF[c.discipline]} diversa da Intervals.icu`,
+        short: `${c.intervals === null ? "nessuna" : c.format(c.intervals)} su Intervals.icu`,
         detail: `${what.charAt(0).toUpperCase()}${what.slice(1)} ${c.format(c.pcoach!)} in PCoach, ${c.intervals === null ? "nessun valore" : c.format(c.intervals)} su Intervals.icu.`,
         actions: [{ label: "Aggiorna Intervals.icu", kind: "write", run: () => writeThreshold(c) }]
       });
@@ -259,15 +290,15 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
         key: `missing-${discipline}`, group: "both", tone: "warn",
         title: `Manca ${m}`,
         detail: "Serve a stimare la durata degli step a distanza e al feedback settimanale.",
-        actions: [{ label: "Aggiungila nel Profilo", kind: "go", run: () => nav.openThresholds(discipline) }]
+        actions: [{ label: "Aggiungila nella scheda", kind: "go", run: () => nav.openThresholds(discipline) }]
       });
     }
-    if (intervalsSync.statusFor(athletes.currentId) === "invalid") {
+    if (keyInvalid.value) {
       out.push({
         key: "key", group: "both", tone: "err",
         title: "Chiave Intervals.icu non valida",
         detail: "Senza una chiave valida PCoach non invia le sedute e non legge carico, zone e attività.",
-        actions: [{ label: "Cambia la chiave nel Profilo", kind: "go", run: nav.openIntervalsKey }]
+        actions: [{ label: "Cambia la chiave nella scheda", kind: "go", run: nav.openIntervalsKey }]
       });
     }
 
@@ -302,7 +333,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
       out.push({
         key: "sync-error", group: "sync", tone: "err",
         title: failed.length === 1 ? "Un invio a Intervals.icu non riuscito" : `${failed.length} invii a Intervals.icu non riusciti`,
-        detail: "Riprova dal Piano, dopo aver letto il motivo.",
+        detail: "Leggi il motivo, poi invia di nuovo la settimana.",
         items: failed.map((w) => ({ id: w.id, text: workoutText(w), reason: workouts.syncRows[w.id]?.last_error ?? null, open: () => nav.openWorkout(w.id) })),
         actions: []
       });
@@ -314,5 +345,5 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
   /** Numero nell'etichetta della tab: le sedute raggruppate contano una per una. */
   const count = computed(() => anomalies.value.reduce((n, a) => n + (a.items?.length ?? 1), 0));
 
-  return { anomalies, count, checking, busy };
+  return { anomalies, count, checking: reading, busy, gaps };
 }

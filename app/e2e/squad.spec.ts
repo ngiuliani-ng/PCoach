@@ -149,7 +149,7 @@ test("dal Piano già aperto il pulsante porta alla settimana giusta", async ({ p
   await expect(week).toHaveText("12–18 ottobre");
 });
 
-test("da un atleta all'altro la sezione del Profilo si apre anche se il link è lo stesso", async ({ page }) => {
+test("da un atleta all'altro la parte della Scheda si apre anche se il link è lo stesso", async ({ page }) => {
   const state = squadState();
   state.tables.weekly_reviews = [];
   state.tables.workouts = [];
@@ -160,16 +160,16 @@ test("da un atleta all'altro la sezione del Profilo si apre anche se il link è 
   Object.assign(state.tables.athletes[2].data as object, { disciplines: [{ sport: "running", level: "intermedio" }, { sport: "swimming", level: "intermedio" }], physiological_thresholds: { running: { thresholds_log: [] }, cycling: { thresholds_log: [] }, swimming: { thresholds_log: [] } } });
   await open(page, state, `./#/atleta/${athleteId(1)}/panoramica`);
   await page.getByRole("link", { name: "Aggiungi la chiave" }).click();
-  await expect(page.locator("#sec-intervals .section-toggle")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("heading", { level: 2, name: "Intervals.icu" })).toBeVisible();
   // Lo stesso indirizzo di sezione, con un altro atleta.
   await page.evaluate((id) => { location.hash = `#/atleta/${id}/profilo?sezione=sec-intervals`; }, athleteId(0));
   await expect(page.locator(".nx-person")).toContainText("Giulia Ferri");
-  await expect(page.locator("#sec-intervals .section-toggle")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByLabel("Chiave dell'atleta")).toBeVisible();
   // La stessa sezione, con un'altra disciplina.
   await page.evaluate((id) => { location.hash = `#/atleta/${id}/profilo?sezione=sec-soglie&disciplina=running`; }, athleteId(2));
-  await expect(page.locator("#sec-soglie").getByRole("button", { name: "Corsa", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { level: 2, name: "Corsa" })).toBeVisible();
   await page.getByRole("link", { name: "Aggiungi la soglia" }).click();
-  await expect(page.locator("#sec-soglie").getByRole("button", { name: "Nuoto", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { level: 2, name: "Nuoto" })).toBeVisible();
 });
 
 test("il primo feedback arrivato a scheda aperta si apre dal link", async ({ page }) => {

@@ -241,7 +241,7 @@ Nell'anteprima del piano intero e della sola qualità `HardWeeks.vue` mostra i m
   - titolo;
   - la riga «Ferma: …» in grassetto: feedback settimanale e invio a Intervals.icu, feedback settimanale, invio a Intervals.icu, invio delle sole sedute con la SS;
   - dettaglio in `--text-muted`, breve: solo la differenza («5 zone in PCoach, 7 su Intervals.icu.»); cosa fa un'azione lo dice la sua conferma;
-  - azioni. Quelle che scrivono (su Intervals.icu o nella scheda) sono pulsanti `secondary` con conferma; quelle che portano dove si sistema («Aggiungila nel Profilo», «Apri il feedback») sono link. «Apri il feedback» porta alla settimana indicata.
+  - azioni. Quelle che scrivono (su Intervals.icu o nella scheda) sono pulsanti `secondary` con conferma; quelle che portano dove si sistema («Aggiungila nella scheda», «Apri il feedback») sono link. «Apri il feedback» porta alla settimana indicata.
 - **Anomalie**:
   - zone, SS della bici o soglie diverse da Intervals.icu, soglia mancante, chiave non valida;
   - feedback non preparato (ultime 4 settimane);
@@ -368,20 +368,20 @@ Tab «Feedback» della scheda (`WeeklyReviews.vue`, con una settimana per `Feedb
 - **«Nuova interfaccia»**, in cima, prima delle sezioni: una casella che vale subito e solo su questo dispositivo ([decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md)). Con l'interruttore acceso «Esci» è in fondo alla pagina.
 - **Informazioni**: versione, build e data, versione del server; nessun pulsante e nessuna nota di rilascio ([decisioni/0036](decisioni/0036-versione-dell-app-e-rilasci.md)).
 
-Nel Profilo, la sezione Metodologia ha lo schema di carico e scarico come due selettori («Settimane di carico» 1-8, «Settimane di scarico» 1-4; un valore salvato non riconosciuto è segnalato) e i tre campi della progressione del carico.
+Nel Profilo, la sezione Metodologia ha lo schema di carico e scarico come due selettori («Settimane di carico» 1-8, «Settimane di scarico» 1-4; un valore salvato non riconosciuto è segnalato) e i tre campi della progressione del carico. Mostra i valori che valgono: quelli delle Impostazioni, finché l'atleta non ne ha di suoi ([decisioni/0095](decisioni/0095-scheda-e-impostazioni-da-leggere.md)). Quelli per tutti si cambiano dalla nuova interfaccia.
 
 ## Nuova interfaccia
 
-Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui` sulla pagina; stile in `app/src/styles/next.css`, decisione in [decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md). Sono rifatte la cornice, la pagina iniziale e, di un atleta, la Settimana con la seduta e il riepilogo prima di ogni invio, il Feedback, il Percorso, lo Storico e il piano da chiedere a Claude. Le altre pagine conservano la loro struttura e prendono colori e caratteri nuovi, perché i nomi di `tokens.css` puntano a quelli di `next.css`.
+Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui` sulla pagina; stile in `app/src/styles/next.css`, decisione in [decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md). Sono rifatte la cornice, la pagina iniziale e, di un atleta, la Settimana con la seduta e il riepilogo prima di ogni invio, il Feedback, il Percorso, lo Storico, il piano da chiedere a Claude, la Scheda, «Nuovo atleta», le Anomalie e le Impostazioni. «Riduci la settimana» e le conferme conservano la loro struttura e prendono colori e caratteri nuovi, perché i nomi di `tokens.css` puntano a quelli di `next.css`.
 
 **Colori.** Inchiostro (`--ink`), grigio (`--gray`), due fondi (`--paper`, `--panel`), filetti (`--line`) e bordi dei controlli (`--edge`). `--red` solo per ciò che non funziona, sempre con `TriangleAlert` e il testo. Le zone sono l'unico altro colore. Tema chiaro e scuro come in [Design token](#design-token).
 
 **Caratteri.** Sofia Sans per il testo (`--font-text`), Sofia Sans Semi Condensed per titoli, nomi e numeri grandi (`--font-title`), dai pacchetti `@fontsource-variable` e serviti dall'app. Cinque misure: 14, 15, 17, 20 e 28 px. Zona da toccare di almeno 44 px, raggio 4 px.
 
 **Cornice** (`AppShell.vue`):
-- testata di 80 px: il segno e «Squadra» nella pagina iniziale, «‹ Squadra» e il nome altrove. Il nome apre il menu degli atleti, in ordine alfabetico e senza numeri, con «Nuovo atleta» e «Impostazioni»; cambiando atleta si resta sulla stessa vista, che riparte dall'inizio. Le discipline restano sotto la testata anche sul telefono;
+- testata di 80 px: il segno e «Squadra» nella pagina iniziale, «‹ Squadra» e il nome altrove. Il nome apre il menu degli atleti, in ordine alfabetico e senza numeri, con «Nuovo atleta» e «Impostazioni»; cambiando atleta si resta sulla stessa vista, che riparte dall'inizio;
 - a destra un solo pulsante principale, pieno in Squadra e contornato sulle pagine di un atleta. Con modifiche da salvare c'è «Salva» al suo posto. Porta dove si agisce e non esegue nulla. Una proposta in preparazione non ci compare. Salta la cosa già aperta: per questo nel Piano la settimana scelta a mano resta nell'indirizzo;
-- accanto al nome le quattro pagine dell'atleta: Settimana, Percorso, Profilo, Anomalie (con il numero, se ce ne sono). Sono link; il Feedback tiene accesa «Settimana»;
+- accanto al nome le quattro pagine dell'atleta: Settimana, Percorso, Scheda, Anomalie (con il numero, se ce ne sono). Sono link; il Feedback tiene accesa «Settimana»;
 - sotto i 1001 px le viste «Tutti» e «Da fare», o le pagine dell'atleta con la loro icona, sono una barra in basso; sotto i 760 px anche il pulsante è in basso, sopra la barra, e la testata scorre via con la pagina;
 - senza rete, o se il server non risponde, una riga sotto la testata lo dice e restano gli ultimi dati letti.
 
@@ -417,6 +417,25 @@ Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui`
 - **Una settimana** (`PlanProposalWeek.vue`): minuti per sport con − e +, o scritti toccando «2 sedute», prima e dopo, e i minuti da Z4 in su. Dalla stessa finestra si cambiano sedute, giorno del lungo e settimana di carico, senza una richiesta nuova.
 - **Claude a mano** (`PlanManualDialog.vue`): «Copia la richiesta», che si può anche leggere, e il riquadro per la risposta, che si ritrova tornando sulla pagina. Annullando dopo aver copiato o incollato chiede conferma.
 - **Pulsanti.** «Genera la proposta»; poi «Applica e invia», che apre il riepilogo, e «Applica senza inviare», che porta alla prima settimana. Senza chiave c'è solo il secondo.
+
+**Scheda** (`ProfilePage.vue`, [decisioni/0095](decisioni/0095-scheda-e-impostazioni-da-leggere.md)): a sinistra si legge l'atleta (`ProfileRows.vue`), a destra si cambia una parte sola, nell'indirizzo con `?parte=`. Sul telefono una vista alla volta.
+- Una riga per cosa (`FactRow.vue`), tutta da toccare, con «da salvare» dove qualcosa è cambiato. Le soglie in cifre grandi, con da quando valgono e com'erano, oppure «di 6 mesi fa», «manca» o il valore di Intervals.icu se è diverso. Le gare in ordine di data, con le passate chiuse. La disponibilità sono i sette giorni, con il tempo massimo sotto e i disegni delle sedute di questa settimana sopra.
+- «Salva» e «Annulla» stanno nella testata e compaiono con le modifiche; dopo «Annulla» c'è «Rimetti», anche dentro la parte aperta sul telefono. Fuori dalla Scheda «Salva» c'è lo stesso. Un errore apre la sua parte da qualunque pagina, mette il fuoco sul campo e la riga dice «da correggere»; sparisce appena il valore torna giusto. Un riquadro aperto non si chiude mentre si scrive.
+- In fondo a ogni parte «Come funziona» (`PartGuide.vue`), chiuso, con i testi della guida di prima (`help/guide.ts`). Chiusa una parte sul telefono, si torna alla sua riga.
+- **Soglia** (`ProfileThresholdPart.vue`): il valore, «Nuova rilevazione» con la data di oggi, «Correggi»; 5 o 7 zone e la scala in watt o passo (`ZoneScale.vue`); sotto «Prima» le rilevazioni precedenti. Le differenze con Intervals.icu stanno in cima, con il pulsante per sistemarle.
+- **Gara** (`ProfileRacePart.vue`): si vede con qualunque obiettivo. Una passata si legge, con «Correggi». Il tapering è chiuso, con quante settimane.
+- **Disponibilità** (`ProfileDaysPart.vue`): per ogni giorno se può, quanto al massimo e che cosa fa di solito; un riquadro dice le sedute che non ci stanno più.
+- Le altre parti sono in `ProfileMorePart.vue`. I campi sono tutti `FormField.vue`: nome sopra, unità dentro, errore sotto, spiegazione nella (i) (`InfoTip.vue`).
+
+**Nuovo atleta** (`NewAthletePage.vue`): quattro passi, `?passo=`, con «Avanti» nella testata. Accanto, «Per il primo piano»: ogni dato, o che cosa comporta se manca. Alla fine «Genera il piano» e «Solo salva».
+
+**Impostazioni** (`SettingsPage.vue`): la stessa forma della Scheda, con `?parte=`.
+- Righe: Claude, Feedback, Metodologia; sotto «Avanzate» Minuti e carico, Svolta o no, Limiti delle zone, che dicono «predefiniti» o quanti valori sono cambiati; sotto «PCoach» la guida «Come si fa un piano» (`PlanGuide.vue`), la versione e l'interruttore. In fondo «Esci».
+- Sotto un valore cambiato c'è «predefinito 45»; «Rimetti i predefiniti» compare solo se serve, e chiede conferma solo se in quella parte ci sono modifiche non salvate. Salvare limiti di zona diversi chiede conferma, come prima.
+- «Svolta o no» ha in cima una seduta da un'ora con i minuti in cui diventa in parte e svolta.
+- Se le Impostazioni non si leggono restano la guida, la versione, l'interruttore ed «Esci», con l'avviso e «Riprova».
+
+**Anomalie** (`AnomaliesTab.vue`): lo stesso elenco di prima, una riga per cosa, senza riquadri. Ciò che non si è potuto controllare lo dice in cima, con il modo di rimediare: zone e soglie non lette entro 20 secondi, sedute o feedback non letti, chiave di Intervals.icu che manca. In quei casi non scrive «Nessuna anomalia».
 
 **Feedback** (`FeedbackPage.vue`, [decisioni/0093](decisioni/0093-feedback-percorso-storico.md)): una settimana alla volta, con le frecce; a sinistra com'è andata, a destra il messaggio. Sul telefono il messaggio sta sotto.
 - In cima «4 di 7 svolte, 2 in parte» e le ore. Poi solo le sedute diverse dal previsto (`SessionRows.vue`), con la parola, il numero che la spiega e, dove serve, «Aggiungi RPE» o «Segna come svolta»; un tocco sulla riga apre la seduta. Le attività in più sono in elenco nel loro giorno. «5 come previsto» si apre.

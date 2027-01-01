@@ -6,12 +6,13 @@
 import { createRouter, createWebHashHistory, type RouteLocationNormalized, type Router } from "vue-router";
 import HomePage from "./components/shell/HomePage.vue";
 import AthleteEditor from "./components/domain/AthleteEditor.vue";
-import SettingsPanel from "./components/domain/SettingsPanel.vue";
+import SettingsView from "./components/domain/SettingsView.vue";
 import { useAthletesStore } from "./stores/athletes";
 import { useSettingsStore } from "./stores/settings";
 import { useReviewsStore } from "./stores/reviews";
 import { choiceDialog } from "./composables/useConfirmDialog";
 import { showResultToast } from "./composables/useToast";
+import { endLeaving, startLeaving } from "./composables/useLeaving";
 import { useZoneChange } from "./composables/useZoneChange";
 import { saveSettings } from "./composables/useSettingsSave";
 import { nextUi } from "./composables/useNextUi";
@@ -21,28 +22,28 @@ export type AthleteTab = "panoramica" | "piano" | "feedback" | "profilo" | "anom
 
 export const router = createRouter({
   history: createWebHashHistory(),
-  // Nuova interfaccia: una pagina nuova si apre dall'inizio, «indietro» torna dov'era. I link a una sezione portano da
-  // soli al loro punto.
+  // Nuova interfaccia: una pagina nuova si apre dall'inizio, «indietro» torna dov'era. In quella di prima i link a una
+  // sezione portano da soli al loro punto.
   scrollBehavior(to, from, saved) {
-    if (!nextUi.value || to.query.sezione) return false;
+    if (!nextUi.value) return false;
     const samePage = to.name === from.name && to.params.id === from.params.id && (to.params.tab || "panoramica") === (from.params.tab || "panoramica");
     if (samePage && !opensOver(to, from)) return false;
     return saved ?? { top: 0 };
   },
   routes: [
     { path: "/", name: "home", component: HomePage },
-    { path: "/impostazioni", name: "settings", component: SettingsPanel },
+    { path: "/impostazioni", name: "settings", component: SettingsView },
     { path: "/atleta/nuovo", name: "new-athlete", component: AthleteEditor },
     { path: "/atleta/:id/:tab(panoramica|piano|feedback|profilo|anomalie)?", name: "athlete", component: AthleteEditor },
     { path: "/:pathMatch(.*)*", redirect: "/" }
   ]
 });
 
-/** Nella stessa pagina: un'altra vista o un altro feedback; sul telefono anche una seduta o una settimana, che la coprono. */
+/** Nella stessa pagina: un'altra vista o un altro feedback; sul telefono anche una seduta, una settimana o una parte, che la coprono. */
 function opensOver(to: RouteLocationNormalized, from: RouteLocationNormalized): boolean {
   const changed = (key: string) => to.query[key] !== from.query[key];
   if (changed("vista") || changed("feedback") || changed("modifica")) return true;
-  return window.matchMedia("(max-width: 759px)").matches && (changed("seduta") || changed("voce") || (to.query.vista === "storico" && changed("settimana")));
+  return window.matchMedia("(max-width: 759px)").matches && (changed("seduta") || changed("voce") || changed("parte") || (to.query.vista === "storico" && changed("settimana")));
 }
 
 /** Scheda (atleta o bozza) mostrata da una rotta, o null se la rotta non mostra una scheda. */
@@ -133,11 +134,18 @@ export function installNavigationGuards(r: Router) {
     // Prima navigazione (apertura o ricaricamento): niente da proteggere.
     if (!from.matched.length) return true;
     const fromKey = profileKey(from);
-    if (fromKey && fromKey !== profileKey(to) && !(await confirmLeaveProfile())) return false;
-    if (from.name === "settings" && to.name !== "settings" && !(await confirmLeaveSettings())) return false;
+    if (fromKey && fromKey !== profileKey(to)) {
+      startLeaving();
+      if (!(await confirmLeaveProfile())) return false;
+    }
+    if (from.name === "settings" && to.name !== "settings") {
+      startLeaving();
+      if (!(await confirmLeaveSettings())) return false;
+    }
     return true;
   });
   r.afterEach((to, _from, failure) => {
+    endLeaving(!!failure);
     // vue-router chiama afterEach anche per le navigazioni non avvenute (annullate dalla guardia con
     // «Resta» o con un salvataggio rifiutato, superate da un'altra, duplicate): la rotta resta quella di
     // prima e la bozza non va chiusa (audit A-28).

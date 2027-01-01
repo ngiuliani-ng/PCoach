@@ -113,7 +113,7 @@ async function logEvent(db: SupabaseClient, w: WorkoutRow, type: string, note: s
 // ---------- preview ----------
 async function preview(db: SupabaseClient, athleteId: string, weekStart: string, timezone: string, feedbackParams: unknown, zoneModels: unknown) {
   const apiKey = await athleteKey(db, athleteId);
-  if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu: aggiungila nel Profilo." }, 400);
+  if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu: aggiungila nella scheda." }, 400);
   const weekEnd = addDaysISO(weekStart, 6);
   const today = todayISO(timezone);
 

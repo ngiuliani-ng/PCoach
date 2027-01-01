@@ -13,6 +13,7 @@ import { addDaysISO, formatDate, todayISO } from "../../constants";
 import { findItem, planCounts, planView, readingOrder, toCheck, updatesView, type PlanWeekView } from "../../domain/planView";
 import type { DiscardReason } from "../../domain/planRequest";
 import { hoursText } from "../../domain/sessionText";
+import { useSettingsStore } from "../../stores/settings";
 import { useWorkoutsStore, type GenerationKind } from "../../stores/workouts";
 import LoadError from "../ui/LoadError.vue";
 import PopMenu from "../ui/PopMenu.vue";
@@ -37,6 +38,7 @@ const m = reactive(usePlanMaker({ kind: props.kind, from: props.from, next: true
 
 const TITLES: Record<GenerationKind, string> = { initial: "Genera il piano", continue: "Prosegui il piano", regenerate: "Ripianifica" };
 const period = computed(() => (m.fromDate ? `${m.weeks} ${m.weeks === 1 ? "settimana" : "settimane"}, ${formatDate(m.fromDate, false)} – ${formatDate(m.endDate, false)}` : ""));
+const settings = useSettingsStore();
 const ready = computed(() => m.initialized && m.dataReady);
 /** «Claude a mano» si apre sopra le scelte. */
 const choosing = computed(() => m.step === "params" || m.step === "paste");
@@ -176,6 +178,7 @@ useShellAction(hasAction);
 
     <!-- Caricamento, attesa e invio: una colonna sola. -->
     <LoadError v-if="store.loadError && m.step !== 'sending'" :text="store.loadError" :busy="store.loading" @retry="store.reload()" />
+    <LoadError v-else-if="!settings.ready && settings.loadError && m.step !== 'sending'" :text="settings.loadError" :busy="settings.loading" @retry="settings.load()" />
     <p v-else-if="!ready && m.step !== 'sending'" class="nx-wait" role="status"><LoaderCircle class="spin" :size="20" aria-hidden="true" />Leggo il piano</p>
     <div v-else-if="m.step === 'generating'" class="nx-plan-wait">
       <h2 ref="top" tabindex="-1">In preparazione</h2>

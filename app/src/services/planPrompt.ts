@@ -2,7 +2,7 @@
 // codice, preferenze metodologiche del coach, dati dell'atleta e calendario calcolati da PCoach.
 import { addDaysISO, todayISO, TRAINING_PLAN_JSON_SHAPE } from "../constants";
 import { weekStartISO } from "@shared/workouts/calendar.ts";
-import { hasFtp, zoneLimits, type ZoneDiscipline } from "../domain/athlete";
+import { hasFtp, yearsOfPractice, zoneLimits, type ZoneDiscipline } from "../domain/athlete";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { defaultTargetMetric, workoutTotals, zoneLabel, flattenSteps } from "@shared/workouts/structure.ts";
 import { domainsText, intensityBands, modelKeyForMetric } from "@shared/workouts/intensity.ts";
@@ -182,7 +182,8 @@ export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, re
   return {
     identity: promptIdentity(profile),
     // Volume, picco e calo non si scrivono piu' a mano: li dice lo storico (ADR 0074).
-    disciplines: (profile.disciplines ?? []).map(({ sport, level, years_practice }) => ({ sport, level, years_practice })),
+    // Gli anni di pratica si contano dall'anno in cui ha iniziato (ADR 0095).
+    disciplines: (profile.disciplines ?? []).map((d) => ({ sport: d.sport, level: d.level, years_practice: yearsOfPractice(d, profile.meta?.created_at, todayISO()) })),
     storico_allenamento: historyForPrompt(history),
     // Sistema di zone dell'atleta (D-UX-3): le sedute restano entro queste zone.
     zone_per_disciplina: zoneLimits(profile),

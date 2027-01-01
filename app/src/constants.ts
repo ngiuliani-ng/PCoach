@@ -3,6 +3,7 @@
 import type { Component } from "vue";
 import { Activity, Bike, Dumbbell, Footprints, Waves } from "lucide-vue-next";
 import type { AthleteTrainingProfile } from "./schema/types.generated";
+import { DEFAULT_METHODOLOGY } from "@shared/workouts/methodology.ts";
 
 export type DayKey = AthleteTrainingProfile["constraints"]["days_available"][number]["day"];
 
@@ -252,10 +253,8 @@ export function blankProfile(): AthleteTrainingProfile {
       days_available: DAY_LABELS.map(([day]) => ({ day, active: true, fixed_activity: "", max_duration_minutes: undefined })),
       sessions_per_week_target: undefined
     },
-    methodology_preferences: {
-      intensity_distribution_model: "polarizzato_80_20", load_deload_pattern: "3:1",
-      load_increase_min_pct: 5, load_increase_max_pct: 10, deload_decrease_pct: 33
-    },
+    // Con i valori di partenza segue la metodologia delle Impostazioni (ADR 0095).
+    methodology_preferences: { ...DEFAULT_METHODOLOGY },
     notes_free_text: "",
     integrations: { intervals_icu_api_key: "" }
   };

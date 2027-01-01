@@ -87,7 +87,7 @@ async function apply(andSend: boolean) {
           <UpdatePreview v-if="plan.changes.length" :changes="plan.changes" structure />
           <p v-else>Nessuna seduta si può accorciare: sono già a 20 minuti o fatte solo di lavoro intenso.</p>
           <p class="helper-text">Palestra, sedute svolte e bloccate restano come sono. Le settimane dopo non cambiano.</p>
-          <p v-if="!hasKey" class="helper-text">Per inviare le sedute serve la chiave Intervals.icu dell'atleta, nel Profilo.</p>
+          <p v-if="!hasKey" class="helper-text">Per inviare le sedute serve la chiave Intervals.icu dell'atleta, nella scheda.</p>
         </template>
       </div>
       <footer class="dialog-foot">

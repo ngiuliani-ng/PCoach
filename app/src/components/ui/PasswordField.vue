@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Campo password riutilizzabile con pulsante mostra/nascondi (usato per chiavi API).
+// Campo password riutilizzabile con pulsante mostra/nascondi (usato per chiavi API). «new-password»: il browser non ci
+// scrive da solo la password di accesso.
 // Va etichettato con <label :for="inputId">, non avvolto in una <label>: il pulsante
 // interno finirebbe nel nome accessibile del campo.
 import { ref } from "vue";
@@ -18,6 +19,7 @@ const visible = ref(false);
       :type="visible ? 'text' : 'password'"
       class="mono-input"
       :placeholder="placeholder"
+      autocomplete="new-password"
       :aria-describedby="describedBy"
       :value="modelValue"
       @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)"

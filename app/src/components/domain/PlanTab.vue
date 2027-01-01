@@ -305,7 +305,7 @@ function rangeText(ws: string) {
         </DisclosureMenu>
       </template>
       <template v-if="!hasKey" #note>
-        <p class="nx-note">Per inviare serve la chiave Intervals.icu dell'atleta: <button type="button" class="nx-link" @click="emit('go-profile', 'sec-intervals')">aggiungila nel Profilo</button>.</p>
+        <p class="nx-note">Per inviare serve la chiave Intervals.icu dell'atleta: <button type="button" class="nx-link" @click="emit('go-profile', 'sec-intervals')">aggiungila nella scheda</button>.</p>
       </template>
     </WeekPage>
 

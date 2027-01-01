@@ -85,12 +85,14 @@ Chiave, zone e soglie rispetto a Intervals.icu arrivano dall'ultimo controllo, o
 
 Finché è dietro l'interruttore ([decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md)):
 - si accende su ogni dispositivo, e con la memoria del browser non disponibile vale fino alla chiusura della pagina;
-- sono nuove la cornice, la pagina iniziale, la Settimana con la seduta e l'invio, il Feedback, il Percorso, lo Storico e il piano da chiedere a Claude: «Riduci la settimana», il Profilo, le Anomalie, «Nuovo atleta» e le Impostazioni hanno ancora la struttura di prima;
+- sono nuove la cornice, la pagina iniziale, la Settimana con la seduta e l'invio, il Feedback, il Percorso, lo Storico, il piano da chiedere a Claude, la Scheda, «Nuovo atleta», le Anomalie e le Impostazioni: «Riduci la settimana» e le conferme hanno ancora la struttura di prima;
+- la metodologia per tutti si cambia solo da qui; l'interfaccia di prima mostra i valori che valgono, salva quelli dell'atleta e permette di tornare a quelli di tutti ([decisioni/0095](decisioni/0095-scheda-e-impostazioni-da-leggere.md));
 - il Percorso mostra al massimo quaranta settimane: una gara più lontana si legge solo in testa;
 - un feedback resta diverso dalle sedute di adesso finché il coach non rigenera: la pagina lo dice, il messaggio no ([decisioni/0093](decisioni/0093-feedback-percorso-storico.md));
 - con «Lascia la sua» PCoach non tiene la versione dell'atleta: il riepilogo la chiede di nuovo la volta dopo ([decisioni/0092](decisioni/0092-settimana-seduta-e-riepilogo.md));
 - annullando una richiesta di piano Claude finisce lo stesso di scriverla, e si paga ([decisioni/0094](decisioni/0094-il-piano-a-pagina-intera.md));
 - una seduta della proposta si ritocca solo in giorno, durata e nota: ripetute e zone si cambiano dopo averla applicata;
+- cambiando la metodologia per tutti, le sedute già scritte restano come sono;
 - con la proposta aperta su due dispositivi vale l'ultimo ritocco salvato;
 - le cose da fare hanno due insiemi di regole, uno per pagina iniziale.
 

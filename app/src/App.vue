@@ -59,7 +59,7 @@ watch(
 // Titolo del documento (scheda del browser, cronologia, annuncio del cambio pagina): dice dove si è
 // (audit A-11). Formato «Pagina – Atleta – PCoach».
 const TAB_TITLES: Record<string, string> = { panoramica: "Panoramica", piano: "Piano", feedback: "Feedback", profilo: "Profilo", anomalie: "Anomalie" };
-const NEXT_TITLES: Record<string, string> = { ...TAB_TITLES, panoramica: "Percorso", piano: "Settimana" };
+const NEXT_TITLES: Record<string, string> = { ...TAB_TITLES, panoramica: "Percorso", piano: "Settimana", profilo: "Scheda" };
 const PLAN_PAGES = new Set(["genera", "prosegui", "ripianifica"]);
 const pageTitle = (tab: string) => (!nextUi.value ? TAB_TITLES[tab] : tab === "piano" && PLAN_PAGES.has(String(route.query.dialogo)) ? "Piano" : tab === "panoramica" && route.query.vista === "storico" ? "Storico" : NEXT_TITLES[tab]);
 watchEffect(() => {

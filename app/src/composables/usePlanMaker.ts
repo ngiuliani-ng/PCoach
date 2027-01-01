@@ -8,6 +8,7 @@ import { DAY_KEYS, dayKey, daysBetween, weekStartISO } from "@shared/workouts/ca
 import type { Discipline } from "@shared/workouts/structure.ts";
 import { PLAN_MAX_TOKENS } from "@shared/claude/request.ts";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
+import { withMethodology } from "@shared/workouts/methodology.ts";
 import { currentThresholds } from "@shared/workouts/thresholds.ts";
 import { addDaysISO, DEFAULT_PLAN_PREFERENCES, formatDate, todayISO } from "../constants";
 import { hasFtp, zoneLimits } from "../domain/athlete";
@@ -77,7 +78,8 @@ export function usePlanMaker(input: PlanMakerInput) {
   const id = athletes.currentId!;
   const athleteId = computed(() => id);
   // La scheda salvata, non quella in modifica (decisione D-UX-4): Claude riceve cio' che resta tracciato.
-  const profile = computed(() => athletes.athletes[id]);
+  // Con la metodologia che vale per lui: la sua, o quella di tutti (ADR 0095).
+  const profile = computed(() => (athletes.athletes[id] ? withMethodology(athletes.athletes[id], settings.savedMethodology) : athletes.athletes[id]));
   // Una proposta in sospeso riapre nel modo in cui era stata chiesta.
   const kind = ref<GenerationKind>(input.kind);
   const replan = computed(() => kind.value === "regenerate");
@@ -191,7 +193,8 @@ export function usePlanMaker(input: PlanMakerInput) {
   // attivo: solo quando sono caricati senza errori (audit A-01). Aperto da un ricaricamento o da un link,
   // si arriva prima dei dati: calcolarli subito darebbe «domani» come partenza di «Prosegui» e
   // nessuna seduta bloccata da mantenere.
-  const dataReady = computed(() => store.isLoadedFor(id));
+  // Anche le Impostazioni: senza, minuti, zone e metodologia sarebbero quelli di partenza e non quelli scelti.
+  const dataReady = computed(() => store.isLoadedFor(id) && settings.ready);
   const initialized = ref(false);
   let initializing = false;
   const onReady = async (ok: boolean) => {

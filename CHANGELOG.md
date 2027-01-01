@@ -12,6 +12,33 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Nella nuova interfaccia il Profilo diventa la Scheda: a sinistra si legge tutto l'atleta, a destra si cambia una parte sola — per sapere quanto vale e quando può allenarsi si aprivano quattro sezioni — docs: design-ui, architettura, decisioni/0095.
+- «Nuovo atleta» in quattro passi, con che cosa comporta ogni dato che manca, e alla fine «Genera il piano» — il modulo intero non diceva che cosa serve per il primo piano — docs: design-ui, decisioni/0095.
+- Impostazioni nella nuova interfaccia con la stessa forma, e il valore predefinito scritto sotto quelli cambiati — non si vedeva che cosa fosse diverso — docs: design-ui, decisioni/0095.
+- Una metodologia per tutti nelle Impostazioni, con «Solo sua» nella scheda — andava scelta atleta per atleta, quasi sempre uguale — docs: modello-dati, backend, integrazioni, decisioni/0095.
+- «Annulla» e «Rimetti» per le modifiche non salvate di Scheda e Impostazioni — si poteva solo uscire senza salvare — docs: design-ui.
+- Riducendo il tempo di un giorno la Scheda dice prima di salvare quali sedute non ci stanno più — si scopriva dopo — docs: design-ui, decisioni/0095.
+- Una gara passata si può correggere, e con una gara A e un altro obiettivo la Scheda lo dice — la gara restava senza picco nel piano, senza un avviso — docs: design-ui, decisioni/0095.
+
+### Modificato
+- «Pratica dal», un anno, al posto degli anni di pratica: a Claude arrivano contati ogni volta — un numero scritto una volta invecchia — docs: modello-dati, decisioni/0095.
+- Un messaggio che rimandava al Profilo ora dice «nella scheda» — la pagina ha un nome nuovo — docs: design-ui.
+
+### Corretto
+- Un valore scritto male non si salva più, e si apre il suo campo: un passo come «405», un peso impossibile, una data nel futuro — le zone sparivano senza un motivo visibile — docs: design-ui, decisioni/0095.
+- Due «Salva» di fila, o qualcosa scritto durante un salvataggio: niente si perde — il secondo diceva «modificata altrove» — docs: decisioni/0095.
+- Aggiornare il carico non fa più risultare la scheda «modificata altrove» su un altro dispositivo — l'avviso compariva senza una modifica — docs: decisioni/0095.
+- Un numero cancellato vuol dire «nessun valore» — restava un testo vuoto — docs: decisioni/0095.
+- Una chiave Intervals.icu provata ma non salvata non scrive più il carico; una tolta non resta «non valida»; un servizio fermo non si chiama più «rete» — docs: integrazioni.
+- Anomalie: se zone, soglie, sedute o feedback non si leggono, o manca la chiave di Intervals.icu, lo dice — scriveva «Nessuna anomalia», o aspettava senza fine — docs: design-ui, decisioni/0095.
+- Se la scheda si salva ma le sedute da verificare non si segnano, un avviso lo dice e si può riprovare — restavano approvate con zone o durate vecchie — docs: decisioni/0095.
+- Impostazioni non lette: nella nuova interfaccia un avviso con «Riprova», e il piano non si chiede con i valori di partenza — sembravano quelli scelti — docs: design-ui, decisioni/0095.
+- Salvando le Impostazioni si scrive solo ciò che è cambiato — una finestra rimasta aperta rimetteva i valori vecchi del resto — docs: decisioni/0095.
+
+### Interno
+- La metodologia che vale è calcolata in un modulo solo, comune ad app e server — due conti avrebbero potuto dare percentuali diverse — docs: modello-dati.
+
 ## [1.40.0] — 2027-01-01
 
 Il piano a pagina intera nella nuova interfaccia (interruttore spento all'inizio).

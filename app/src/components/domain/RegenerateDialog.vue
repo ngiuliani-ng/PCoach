@@ -123,6 +123,10 @@ async function discard() {
             <div class="drawer-note error" role="alert">{{ store.loadError }} Finché le sedute non sono lette, la proposta non si prepara né si applica.</div>
             <button type="button" class="secondary" :disabled="store.loading" @click="store.reload()"><RotateCcw :size="16" aria-hidden="true" />Riprova</button>
           </template>
+          <template v-else-if="!settings.ready && settings.loadError">
+            <div class="drawer-note error" role="alert">{{ settings.loadError }}</div>
+            <button type="button" class="secondary" :disabled="settings.loading" @click="settings.load()"><RotateCcw :size="16" aria-hidden="true" />Riprova</button>
+          </template>
           <p v-else class="progress-line" role="status"><LoaderCircle :size="18" class="spin" aria-hidden="true" />Carico le sedute dell'atleta…</p>
         </template>
 

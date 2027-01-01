@@ -9,14 +9,16 @@ export type ApplyOp = "create" | "update" | "overwrite" | "recreate" | "delete";
 
 type Response<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
 
-async function call<T>(body: Record<string, unknown>): Promise<Response<T>> {
+/** `timeoutMs`: solo per le letture, che si possono rifare; un'operazione gia' partita va aspettata. */
+async function call<T>(body: Record<string, unknown>, timeoutMs?: number): Promise<Response<T>> {
   const sessionToken = (await supabase?.auth.getSession())?.data.session?.access_token;
   if (!sessionToken) return { ok: false, error: "Sessione non valida: effettua di nuovo l'accesso." };
   try {
     const res = await fetch(supabaseUrl.replace(/\/$/, "") + "/functions/v1/intervals-sync", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + sessionToken, apikey: supabaseAnonKey },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {})
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data || data.error) {
@@ -47,9 +49,12 @@ export function finishSend(athleteId: string, sendId: string) {
   return call<{ ok: boolean }>({ action: "send_done", athlete_id: athleteId, send_id: sendId });
 }
 
+/** Oltre, il controllo delle zone risulta non riuscito e si puo' rifare. */
+const ZONES_TIMEOUT_MS = 20_000;
+
 /** Zone dell'atleta su Intervals.icu (sola lettura, ADR 0029). */
 export function readZones(athleteId: string) {
-  return call<{ settings: IcuSportSettings[] }>({ action: "zones_read", athlete_id: athleteId });
+  return call<{ settings: IcuSportSettings[] }>({ action: "zones_read", athlete_id: athleteId }, ZONES_TIMEOUT_MS);
 }
 
 /** Porta la soglia di uno sport su Intervals.icu al valore della scheda (ADR 0030). */

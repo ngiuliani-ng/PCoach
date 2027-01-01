@@ -6,6 +6,7 @@ import {
   disciplineLabel, formatDate, fullName, todayISO
 } from "../constants";
 import { parseLoadPattern } from "./planWeeks";
+import type { Methodology } from "@shared/workouts/methodology.ts";
 
 const labelOf = (options: [string, string][], value: string | undefined | null) => options.find(([v]) => v === value)?.[1] ?? "";
 const zones = (system: string | undefined) => `${(system ?? "7-zone").split("-")[0]} zone`;
@@ -66,8 +67,8 @@ export function constraintsSummary(p: AthleteTrainingProfile): string {
   return parts.join("; ");
 }
 
-export function methodologySummary(p: AthleteTrainingProfile): string {
-  const m = p.methodology_preferences;
+/** Dalla metodologia che vale per l'atleta: la sua o quella di tutti. */
+export function methodologySummary(m: Pick<Methodology, "intensity_distribution_model" | "load_deload_pattern">): string {
   const pattern = parseLoadPattern(m.load_deload_pattern);
   return [
     labelOf(INTENSITY_OPTIONS, m.intensity_distribution_model) || "Distribuzione non indicata",

@@ -1,0 +1,422 @@
+// Scheda, nuovo atleta, Impostazioni e Anomalie nella nuova interfaccia (ADR 0095): si legge a sinistra, si cambia una parte sola.
+import { expect, test, type Page } from "@playwright/test";
+import { ATHLETE_ID, createState, installMockBackend, SUPABASE_URL, type MockState } from "./mockBackend";
+import { withNextUi } from "./squadState";
+
+test.describe.configure({ mode: "parallel" });
+type Any = Record<string, any>;
+const P = `./#/atleta/${ATHLETE_ID}/profilo`;
+const S = "./#/impostazioni";
+const data = (s: MockState) => s.tables.athletes[0].data as Any;
+const settings = (s: MockState) => s.tables.app_settings[0] as Any;
+async function start(page: Page, url: string, change?: (s: MockState) => void) {
+  const s = createState();
+  change?.(s);
+  await installMockBackend(page, s);
+  await withNextUi(page);
+  await page.goto(url);
+  return s;
+}
+const save = (page: Page) => page.getByRole("button", { name: "Salva", exact: true });
+const side = (page: Page) => page.locator(".nx-week-side");
+const title = (page: Page, name: string) => side(page).getByRole("heading", { level: 2, name });
+
+test("una nuova soglia: si aggiunge, quella di prima resta, e vale da oggi", async ({ page }) => {
+  const s = await start(page, P);
+  await page.getByRole("button", { name: /^Corsa 4:46/ }).click();
+  await expect(title(page, "Corsa")).toBeFocused();
+  await expect(save(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Nuova rilevazione" }).click();
+  const field = page.getByLabel("Passo di soglia");
+  await expect(field).toBeFocused();
+  await field.fill("4:30");
+  await save(page).click();
+  await expect(page.locator(".toast").getByText("Scheda salvata.")).toBeVisible();
+  await expect(save(page)).toHaveCount(0);
+  const log = data(s).physiological_thresholds.running.thresholds_log;
+  expect(log.map((r: Any) => [r.date, r.threshold_pace_per_km])).toEqual([["2026-09-01", "4:46"], ["2026-10-10", "4:30"]]);
+  await expect(side(page).getByText("4:30", { exact: false }).first()).toBeVisible();
+  await expect(side(page).getByRole("button", { name: "Correggi la rilevazione del 1 set 2026" })).toBeVisible();
+});
+
+test("un valore sbagliato: niente si salva, si apre la sua parte con il campo pronto", async ({ page }) => {
+  const s = await start(page, `${P}?parte=dati`);
+  await page.getByLabel("Peso").fill("12");
+  await page.evaluate((url) => { location.hash = url; }, `${P.slice(3)}?parte=obiettivo`);
+  await expect(title(page, "Obiettivo")).toBeVisible();
+  await save(page).click();
+  await expect(title(page, "Dati personali")).toBeVisible();
+  await expect(page.getByLabel("Peso")).toBeFocused();
+  await expect(side(page).getByText("Da 25 a 200.")).toBeVisible();
+  expect(data(s).identity.weight_kg).toBe(58);
+  await page.getByLabel("Peso").fill("57,5");
+  await expect(side(page).getByText("Da 25 a 200.")).toHaveCount(0);
+  await save(page).click();
+  await expect(page.locator(".toast").getByText("Scheda salvata.")).toBeVisible();
+  expect(data(s).identity.weight_kg).toBe(57.5);
+});
+
+test("«Annulla» rimette tutto com'era, e «Rimetti» ridà le modifiche", async ({ page }) => {
+  await start(page, `${P}?parte=sapere`);
+  const notes = page.getByLabel("Note libere");
+  await notes.fill("Preferisce correre al mattino.");
+  await page.getByRole("button", { name: "Annulla", exact: true }).click();
+  await expect(save(page)).toHaveCount(0);
+  await expect(notes).toHaveValue("");
+  if (test.info().project.name === "mobile") await page.locator(".nx-back").click();
+  await page.getByRole("button", { name: "Rimetti" }).click();
+  await expect(save(page)).toBeVisible();
+  await expect(page.locator(".nx-week-list").getByText("Preferisce correre al mattino.")).toBeVisible();
+});
+
+test("una gara: con un altro obiettivo lo dice, e l'obiettivo lo cambia il coach", async ({ page }) => {
+  const s = await start(page, P, (x) => { data(x).goals.target_events = [{ name: "Maratona", date: "2027-04-11", discipline: "running", priority: "B" }]; });
+  await page.getByRole("button", { name: "Aggiungi una gara" }).click();
+  await expect(page.getByLabel("Nome", { exact: true })).toBeFocused();
+  await page.getByLabel("Nome", { exact: true }).fill("Mezza dei Colli");
+  await page.getByLabel("Data", { exact: true }).fill("2026-11-15");
+  await expect(side(page).getByText("L'obiettivo non è una gara")).toBeVisible();
+  await page.getByRole("button", { name: "Scegli «Preparazione gara»" }).click();
+  await save(page).click();
+  await expect(page.locator(".toast").getByText("Scheda salvata.")).toBeVisible();
+  // In ordine di data: quella aperta resta aperta, al suo posto nuovo.
+  expect(data(s).goals.target_events.map((e: Any) => [e.name, e.priority])).toEqual([["Mezza dei Colli", "A"], ["Maratona", "B"]]);
+  expect(data(s).goals.primary_objective).toBe("preparazione_gara");
+  await expect(title(page, "Mezza dei Colli")).toBeVisible();
+});
+
+test("una gara passata si legge, e si corregge solo se lo si chiede", async ({ page }) => {
+  await start(page, P, (x) => { data(x).goals.target_events = [{ name: "Cross", date: "2026-03-01", discipline: "running", priority: "C", target_result: "19:30" }]; });
+  await page.getByRole("button", { name: "1 passata" }).click();
+  await page.getByRole("button", { name: /Cross/ }).click();
+  await expect(side(page).getByText("19:30")).toBeVisible();
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveCount(0);
+  await side(page).getByRole("button", { name: "Correggi" }).click();
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Cross");
+});
+
+test("meno tempo in un giorno: la seduta che non ci sta si vede prima, e dopo è da verificare", async ({ page }) => {
+  const s = await start(page, `${P}?parte=giorni`);
+  await page.getByLabel("Martedì, minuti al massimo").fill("30");
+  await expect(side(page).getByText("Una seduta non ci sta più")).toBeVisible();
+  await expect(side(page).getByText("VO2max 5 × 4'")).toBeVisible();
+  await save(page).click();
+  await expect.poll(() => s.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!.needs_review).toBeTruthy();
+});
+
+test("metodologia: come tutti, o solo sua", async ({ page }) => {
+  const s = await start(page, `${P}?parte=metodologia`, (x) => { settings(x).load_rules = { methodology: { intensity_distribution_model: "piramidale", load_deload_pattern: "2:1", load_increase_min_pct: 5, load_increase_max_pct: 10, deload_decrease_pct: 40 } }; });
+  await expect(page.getByRole("combobox", { name: "Distribuzione dell'intensità" })).toHaveValue("piramidale");
+  await page.getByLabel("Calo nello scarico").fill("30");
+  await expect(page.getByRole("radio", { name: "Solo sua" })).toBeChecked();
+  await save(page).click();
+  await expect(page.locator(".toast").getByText("Scheda salvata.")).toBeVisible();
+  expect(data(s).methodology_preferences).toMatchObject({ custom: true, intensity_distribution_model: "piramidale", load_deload_pattern: "2:1", deload_decrease_pct: 30 });
+  await page.getByRole("radio", { name: "Come tutti" }).check({ force: true });
+  await expect(page.getByLabel("Calo nello scarico")).toHaveValue("40");
+});
+
+test("i link di prima aprono la parte giusta", async ({ page }) => {
+  await start(page, `${P}?sezione=sec-intervals`);
+  await expect(title(page, "Intervals.icu")).toBeVisible();
+  await page.goto(`${P}?sezione=sec-soglie&disciplina=cycling`);
+  await expect(title(page, "Bici")).toBeVisible();
+});
+
+test("due «Salva» di fila: il secondo aspetta, e scrive ciò che si è aggiunto nel frattempo", async ({ page }) => {
+  const s = createState();
+  await installMockBackend(page, s);
+  let writes = 0;
+  let free = () => {};
+  const gate = new Promise<void>((r) => { free = r; });
+  await page.route(`${SUPABASE_URL}/rest/v1/athletes*`, async (route) => {
+    if (route.request().method() === "PATCH" && !(route.request().postData() ?? "").includes("load_metrics_log\":[{")) { writes++; await gate; }
+    return route.fallback();
+  });
+  await withNextUi(page);
+  await page.goto(`${P}?parte=dati`);
+  await page.getByLabel("Cognome").fill("Ferri Conti");
+  await save(page).click();
+  await save(page).click();
+  await page.getByLabel("Anno di nascita").fill("1991");
+  free();
+  await expect.poll(() => data(s).identity.birth_year).toBe(1991);
+  expect(data(s).identity.cognome).toBe("Ferri Conti");
+  await expect(page.getByLabel("Anno di nascita")).toHaveValue("1991");
+  await expect(save(page)).toHaveCount(0);
+  expect(writes).toBe(2);
+});
+
+test("eliminare dice che cosa si perde e chiede conferma", async ({ page }) => {
+  const s = await start(page, `${P}?parte=gestione`);
+  await page.getByRole("button", { name: "Elimina l'atleta" }).click();
+  const dialog = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+  await expect(dialog).toContainText("Giulia Ferri");
+  await dialog.getByRole("button", { name: "Annulla" }).click();
+  expect(s.tables.athletes).toHaveLength(1);
+});
+
+test("nuovo atleta: quattro passi, e alla fine si genera il piano", async ({ page }) => {
+  const s = await start(page, "./#/atleta/nuovo");
+  const next = page.getByRole("button", { name: "Avanti" });
+  await next.click();
+  await expect(page.getByText("Serve il nome.")).toBeVisible();
+  await page.getByLabel("Nome", { exact: true }).fill("Marta");
+  await page.getByLabel("Corsa").check();
+  await next.click();
+  await page.getByLabel("Corsa, passo di soglia").fill("430");
+  await next.click();
+  await expect(page.getByLabel("Corsa, passo di soglia")).toBeFocused();
+  await page.getByLabel("Corsa, passo di soglia").fill("4:30");
+  await next.click();
+  await page.getByRole("radio", { name: "Sì" }).check({ force: true });
+  await page.getByLabel("Nome della gara").fill("Mezza di primavera");
+  await page.getByLabel("Data", { exact: true }).fill("2027-03-14");
+  await next.click();
+  await page.getByLabel("Lun–ven, fino a").fill("60");
+  await page.getByRole("button", { name: "Genera il piano" }).click();
+  await expect(page).toHaveURL(/\/piano\?.*dialogo=genera/);
+  expect(s.tables.athletes).toHaveLength(2);
+  const made = s.tables.athletes[1].data as Any;
+  expect(made.identity.nome).toBe("Marta");
+  expect(made.goals).toMatchObject({ primary_objective: "preparazione_gara", periodization_model: "race_peak_taper" });
+  expect(made.goals.target_events[0]).toMatchObject({ name: "Mezza di primavera", priority: "A" });
+  expect(made.physiological_thresholds.running.thresholds_log).toHaveLength(1);
+  expect(made.constraints.days_available.map((d: Any) => d.max_duration_minutes)).toEqual([60, 60, 60, 60, 60, undefined, undefined]);
+});
+
+test("nuovo atleta: «Solo salva» porta alla sua Scheda", async ({ page }) => {
+  const s = await start(page, "./#/atleta/nuovo");
+  await page.getByLabel("Nome", { exact: true }).fill("Marta");
+  await page.getByLabel("Bici").check();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Avanti" }).click();
+  await page.getByRole("button", { name: "Solo salva" }).click();
+  await expect(page).toHaveURL(/\/atleta\/[A-Z0-9]{8}\/profilo/);
+  expect(s.tables.athletes).toHaveLength(2);
+});
+
+test("Impostazioni: un valore cambiato lo dice, si salva e si rimette", async ({ page }) => {
+  const s = await start(page, `${S}?parte=minuti`);
+  await page.getByLabel("Calo nel tapering").fill("50");
+  await expect(side(page).getByText("predefinito 45")).toBeVisible();
+  await save(page).click();
+  await expect.poll(() => settings(s).load_rules?.taper_pct).toBe(50);
+  await expect(save(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Rimetti i predefiniti" }).click();
+  await expect(page.getByLabel("Calo nel tapering")).toHaveValue("45");
+  await page.getByRole("button", { name: "Annulla", exact: true }).click();
+  await expect(page.getByLabel("Calo nel tapering")).toHaveValue("50");
+});
+
+test("Impostazioni: un errore apre la sua parte, qualunque sia quella aperta", async ({ page }) => {
+  const s = await start(page, `${S}?parte=zone`);
+  await page.getByText("Cambia i limiti").click();
+  await page.getByLabel("Z2 fino a").fill("40");
+  await page.evaluate((url) => { location.hash = url; }, `${S.slice(3)}?parte=versione`);
+  await expect(side(page).getByText("1.", { exact: false }).first()).toBeVisible();
+  await save(page).click();
+  await expect(title(page, "Limiti delle zone")).toBeVisible();
+  await expect(side(page).locator('[aria-invalid="true"]').first()).toBeVisible();
+  expect(settings(s).zone_models ?? null).toBeNull();
+});
+
+test("Impostazioni: la metodologia per tutti arriva agli atleti che non ne hanno una loro", async ({ page }) => {
+  const s = await start(page, `${S}?parte=metodologia`);
+  await page.getByRole("combobox", { name: "Distribuzione dell'intensità" }).selectOption("piramidale");
+  await save(page).click();
+  await expect.poll(() => settings(s).load_rules?.methodology?.intensity_distribution_model).toBe("piramidale");
+  await page.goto(P);
+  await expect(page.locator(".nx-week-list").getByText("Piramidale")).toBeVisible();
+});
+
+test("Impostazioni non lette: lo dice, e si riprova", async ({ page }) => {
+  const s = createState();
+  await installMockBackend(page, s);
+  let broken = true;
+  await page.route(`${SUPABASE_URL}/rest/v1/app_settings*`, (route) => (broken && route.request().method() === "GET" ? route.fulfill({ status: 503, body: "{}" }) : route.fallback()));
+  await withNextUi(page);
+  await page.goto(S);
+  const retry = page.getByRole("button", { name: "Riprova" }).first();
+  // La libreria riprova da sola per qualche secondo prima di arrendersi.
+  await expect(retry).toBeVisible({ timeout: 20000 });
+  await expect(save(page)).toHaveCount(0);
+  broken = false;
+  await retry.click();
+  await expect(page.locator(".nx-facts").first()).toBeVisible();
+});
+
+test("Impostazioni: la nuova interfaccia si spegne da qui, e le impostazioni di prima la riaccendono", async ({ page }) => {
+  await start(page, S);
+  await page.getByLabel("Nuova interfaccia").uncheck();
+  await expect(page.locator("html")).not.toHaveClass(/next-ui/);
+  await page.getByLabel("Nuova interfaccia").check();
+  await expect(page.locator(".nx-facts").first()).toBeVisible();
+});
+
+test("Anomalie: se Intervals.icu non si legge non dice «Nessuna anomalia»", async ({ page }) => {
+  const s = createState();
+  await installMockBackend(page, s);
+  let broken = true;
+  await page.route(`${SUPABASE_URL}/functions/v1/intervals-sync`, (route) => (broken && (route.request().postData() ?? "").includes("zones_read") ? route.fulfill({ status: 502, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify({ error: "fermo" }) }) : route.fallback()));
+  await withNextUi(page);
+  await page.goto(`./#/atleta/${ATHLETE_ID}/anomalie`);
+  await expect(page.getByText("Zone e soglie non controllate.")).toBeVisible();
+  await expect(page.getByText("Nessuna anomalia")).toHaveCount(0);
+  broken = false;
+  await page.getByRole("button", { name: "Riprova" }).click();
+  await expect(page.getByText("Zone e soglie non controllate.")).toHaveCount(0);
+});
+
+test("sul computer «indietro», la voce «Scheda» e una gara tolta tornano alla prima parte", async ({ page }, info) => {
+  test.skip(info.project.name === "mobile", "sul telefono si torna all'elenco");
+  await start(page, P);
+  await expect(title(page, "Corsa")).toBeVisible();
+  await page.getByRole("button", { name: "Dati personali", exact: true }).click();
+  await expect(title(page, "Dati personali")).toBeVisible();
+  await page.goBack();
+  await expect(title(page, "Corsa")).toBeVisible();
+  await page.getByRole("button", { name: "Obiettivo", exact: true }).click();
+  await expect(title(page, "Obiettivo")).toBeVisible();
+  await page.getByRole("link", { name: "Scheda", exact: true }).click();
+  await expect(title(page, "Corsa")).toBeVisible();
+  await page.getByRole("button", { name: "Aggiungi una gara" }).click();
+  await expect(title(page, "Gara nuova")).toBeVisible();
+  await page.getByRole("button", { name: "Togli la gara" }).click();
+  await expect(title(page, "Corsa")).toBeVisible();
+  await page.getByRole("button", { name: "Aggiungi una gara" }).click();
+  await page.getByRole("button", { name: "Annulla", exact: true }).click();
+  await expect(title(page, "Corsa")).toBeVisible();
+  // La pagina risponde ancora.
+  await page.getByRole("button", { name: "Discipline", exact: true }).click();
+  await expect(title(page, "Discipline")).toBeVisible();
+});
+
+test("sul telefono, chiusa una parte, si riparte dalla sua riga", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "sul computer la parte sta accanto");
+  await start(page, P);
+  const row = page.getByRole("button", { name: "Metodologia", exact: true });
+  await row.click();
+  await expect(title(page, "Metodologia")).toBeFocused();
+  await side(page).getByRole("button", { name: "Scheda" }).click();
+  await expect(row).toBeFocused();
+  await expect(row).toBeInViewport();
+});
+
+test("si salva da un'altra pagina con un valore sbagliato: si apre la sua parte, pronta", async ({ page }) => {
+  const s = await start(page, `${P}?parte=dati`);
+  await page.getByLabel("Peso").fill("5");
+  await page.getByRole("link", { name: "Settimana", exact: true }).click();
+  await page.getByRole("button", { name: "Salva la scheda" }).click();
+  await expect(title(page, "Dati personali")).toBeVisible();
+  await expect(page.getByLabel("Peso")).toBeFocused();
+  await expect(side(page).getByText("Da 25 a 200.")).toBeVisible();
+  expect(data(s).identity.weight_kg).not.toBe(5);
+});
+
+test("«Salva e continua» uscendo con un valore sbagliato: si resta sul campo, e «indietro» funziona ancora", async ({ page }) => {
+  await start(page, "./#/");
+  await page.locator(".nx-squad").getByRole("link", { name: "Giulia Ferri" }).first().click();
+  await page.getByRole("link", { name: "Scheda", exact: true }).click();
+  await page.getByRole("button", { name: "Dati personali", exact: true }).click();
+  await page.getByLabel("Peso").fill("5");
+  // Fino a uscire dalle pagine dell'atleta: la parte, la Scheda, la Settimana.
+  const keep = page.getByRole("button", { name: "Salva e continua" });
+  await page.goBack();
+  await expect(page.getByLabel("Peso")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.locator(".nx-facts")).toHaveCount(0);
+  await page.goBack();
+  await keep.click();
+  await expect(page.getByLabel("Peso")).toBeFocused();
+  await page.getByLabel("Peso").fill("60");
+  await save(page).click();
+  await expect(page.locator(".toast").getByText("Scheda salvata.").first()).toBeVisible();
+  const before = page.url();
+  await page.goBack();
+  await expect.poll(() => page.url()).not.toBe(before);
+  await expect(page.getByLabel("Peso")).toHaveCount(0);
+});
+
+test("«Salva e continua» con una gara fuori posto porta dove si voleva", async ({ page }) => {
+  const s = await start(page, P);
+  await page.getByRole("button", { name: "Aggiungi una gara" }).click();
+  await page.getByRole("textbox", { name: "Nome" }).fill("Campestre");
+  await page.getByLabel("Data").fill("2026-10-20");
+  await page.locator(".nx-home").click();
+  await page.getByRole("button", { name: "Salva e continua" }).click();
+  await expect(page.getByRole("heading", { name: "Squadra" }).first()).toBeVisible();
+  expect(data(s).goals.target_events.map((e: Any) => e.name)).toContain("Campestre");
+});
+
+test("i riquadri che si aprono non si chiudono mentre si scrive", async ({ page }) => {
+  await start(page, P);
+  await page.getByRole("button", { name: "Aggiungi una gara" }).click();
+  await side(page).locator("summary", { hasText: "Tapering" }).click();
+  const drop = page.getByLabel("Calo dei minuti");
+  await drop.fill("90");
+  await save(page).click();
+  await expect(side(page).getByText("Da 0 a 80.")).toBeVisible();
+  await drop.fill("5");
+  await drop.press("End");
+  await page.keyboard.type("0");
+  await expect(drop).toHaveValue("50");
+  await expect(drop).toBeVisible();
+  await page.goto(`${S}?parte=conti`);
+  await page.getByRole("button", { name: "Esci senza salvare" }).click();
+  await side(page).getByText("Quanti dati servono al feedback").click();
+  const minutes = page.getByLabel("Minuti in zona, almeno");
+  await minutes.fill("");
+  await page.keyboard.type("60");
+  await expect(minutes).toHaveValue("60");
+  await expect(minutes).toBeVisible();
+});
+
+test("ogni parte ha la sua spiegazione per intero", async ({ page }) => {
+  await start(page, `${P}?parte=metodologia`);
+  await side(page).getByText("Come funziona").click();
+  await expect(side(page).getByText("Il ciclo prosegue da dove era arrivato il piano precedente.")).toBeVisible();
+  await page.goto(`${S}?parte=zone`);
+  await side(page).getByText("Come funziona").click();
+  await expect(side(page).getByText("L'ultima non ha limite.", { exact: false })).toBeVisible();
+});
+
+test("Impostazioni: il limite sbagliato è quello segnato, e rimettere i predefiniti chiede se ci sono modifiche", async ({ page }) => {
+  const s = await start(page, `${S}?parte=zone`);
+  await side(page).getByText("Cambia i limiti").click();
+  await page.getByLabel("Z5 fino a").fill("50");
+  await expect(page.getByLabel("Z5 fino a")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("Z1 fino a")).toHaveAttribute("aria-invalid", "false");
+  await page.getByRole("button", { name: /^Rimetti i predefiniti/ }).click();
+  await page.getByRole("button", { name: "Resta" }).click();
+  await expect(page.getByLabel("Z5 fino a")).toHaveValue("50");
+  await page.getByRole("button", { name: /^Rimetti i predefiniti/ }).click();
+  await page.getByRole("button", { name: "Rimetti i predefiniti", exact: true }).click();
+  await expect(save(page)).toHaveCount(0);
+  expect(settings(s).zone_models).toBeUndefined();
+});
+
+test("Anomalie: senza la chiave lo dice, e porta dove si aggiunge", async ({ page }) => {
+  await start(page, `./#/atleta/${ATHLETE_ID}/anomalie`, (s) => { delete data(s).integrations.intervals_icu_api_key; });
+  await expect(page.getByText("Senza la chiave di Intervals.icu zone e soglie non si controllano.")).toBeVisible();
+  await expect(page.getByText("Nessuna anomalia")).toHaveCount(0);
+  await page.getByRole("button", { name: "Aggiungila nella scheda" }).click();
+  await expect(title(page, "Intervals.icu")).toBeVisible();
+});
+
+test("«Rimetti» dopo una modifica fatta altrove: torna l'avviso, e non si scrive sopra", async ({ page }) => {
+  const s = await start(page, `${P}?parte=dati`);
+  await page.getByLabel("Cognome").fill("Ferri Conti");
+  data(s).identity.weight_kg = 61;
+  s.tables.athletes[0].updated_at = "2026-10-12T10:00:00+00:00";
+  const elsewhere = page.getByText("Questa scheda è stata modificata altrove.");
+  // L'elenco si rilegge ogni 15 secondi.
+  await expect(elsewhere).toBeVisible({ timeout: 25000 });
+  await page.getByRole("button", { name: "Annulla", exact: true }).click();
+  await expect(elsewhere).toHaveCount(0);
+  await expect(page.getByLabel("Peso")).toHaveValue("61");
+  await page.getByRole("button", { name: "Rimetti", exact: true }).locator("visible=true").click();
+  await expect(elsewhere).toBeVisible();
+  await save(page).click();
+  await expect(page.locator(".toast").getByText("è stata modificata altrove", { exact: false }).first()).toBeVisible();
+  expect(data(s).identity.weight_kg).toBe(61);
+});
