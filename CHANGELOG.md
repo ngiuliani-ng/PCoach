@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.48.0] — 2027-01-01
+
 L'atleta tiene i suoi dati e propone giorni e gare; il coach conferma dalla Scheda. E l'atleta riceve le notifiche.
 
 ### Aggiunto
