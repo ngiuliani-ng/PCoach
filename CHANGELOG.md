@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.41.0] — 2027-01-01
+
+Scheda e Impostazioni nella nuova interfaccia (interruttore spento all'inizio), e una metodologia per tutti.
+
 ### Aggiunto
 - Nella nuova interfaccia il Profilo diventa la Scheda: a sinistra si legge tutto l'atleta, a destra si cambia una parte sola — per sapere quanto vale e quando può allenarsi si aprivano quattro sezioni — docs: design-ui, architettura, decisioni/0095.
 - «Nuovo atleta» in quattro passi, con che cosa comporta ogni dato che manca, e alla fine «Genera il piano» — il modulo intero non diceva che cosa serve per il primo piano — docs: design-ui, decisioni/0095.
