@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.40.0] — 2027-01-01
+
+Il piano a pagina intera nella nuova interfaccia (interruttore spento all'inizio).
+
 ### Aggiunto
 - Nella nuova interfaccia «Genera», «Prosegui» e «Ripianifica» sono una pagina: le settimane a sinistra, le scelte o la seduta a destra — nel dialogo la proposta era un elenco lungo, scomodo dal telefono — docs: design-ui, architettura, decisioni/0094.
 - Una proposta si ritocca prima di applicarla: giorno, durata e nota di una seduta, «Tieni quella di ora», «Escludi», e i minuti di una settimana — per una seduta sbagliata si scartava tutto — docs: design-ui, integrazioni, modello-dati, decisioni/0094.
