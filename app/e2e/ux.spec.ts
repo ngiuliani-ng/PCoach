@@ -177,6 +177,17 @@ test("modifica della seduta: «Più zone» aggiunge la zona dopo, e toglierlo to
 });
 
 // ---------- Messaggi a comparsa ----------
+test("sul tablet un messaggio non copre le voci in basso", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1100 });
+  await start(page, `${A}/profilo?parte=dati`);
+  await page.getByLabel("Peso").fill("57");
+  await save(page).click();
+  await expect(page.locator(".toast")).toHaveClass(/show/);
+  await page.waitForTimeout(400);
+  const [message, nav] = [(await page.locator(".toast").boundingBox())!, (await page.locator(".nx-nav").boundingBox())!];
+  expect(message.y + message.height).toBeLessThan(nav.y);
+});
+
 test("un messaggio resta finché ci si sta sopra, con il puntatore o con il fuoco, e si chiude da tastiera", async ({ page }) => {
   test.setTimeout(60_000);
   await start(page, `${A}/profilo?parte=dati`);

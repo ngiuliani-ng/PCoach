@@ -252,14 +252,14 @@ useShellAction(computed(() => !!main.value));
         <button v-if="state === 'approved'" type="button" class="nx-button" @click="copy"><Copy :size="18" aria-hidden="true" />Copia</button>
         <button type="button" class="nx-link" data-rewrite :disabled="blocked" @click="asking = true">Rigenera</button>
         <button v-if="before !== null" type="button" class="nx-link" :disabled="blocked" @click="swap">{{ usesBefore ? "Torna al testo nuovo" : "Riprendi il testo di prima" }}</button>
-        <template v-if="next?.state === 'ok'">
+        <span v-if="next?.state === 'ok'" class="nx-with-info">
           <button type="button" class="nx-link" @click="layer.open('riduci')">Riduci la settimana che inizia</button>
           <PopMenu kind="info" trigger-class="nx-info" label="Che cosa fa «Riduci»">
             <template #trigger><Info :size="16" aria-hidden="true" /></template>
             <p>Accorcia le sedute da oggi a domenica, della quota nelle Impostazioni. La qualità diventa facile, se non scegli di tenerla.</p>
             <p>Prima di applicare vedi ogni seduta. Le settimane dopo non cambiano.</p>
           </PopMenu>
-        </template>
+        </span>
         <button v-if="next && mostlyMissed && next.active.length" type="button" class="nx-link" @click="replan">Ripianifica</button>
       </div>
       <p v-if="lightText" class="nx-note">{{ lightText }}</p>

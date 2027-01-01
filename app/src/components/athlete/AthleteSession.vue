@@ -53,7 +53,7 @@ const tick = (zone: number | null) => ({ height: `${zone === null ? TICK * 0.44 
         <div v-for="(x, j) in p.steps" :key="j" class="nx-own-step">
           <i :style="tick(x.zone)" aria-hidden="true"></i>
           <p class="nx-own-big"><b>{{ x.long.number }}</b>{{ ` ${x.long.unit}` }}</p>
-          <p class="nx-own-big"><template v-if="x.value">{{ `${x.value.before} ` }}<b>{{ x.value.number }}</b>{{ ` ${x.value.unit}` }}</template></p>
+          <p class="nx-own-big"><template v-if="x.value">{{ `${x.value.before} ` }}<b>{{ x.value.number }}</b>{{ " " }}<span>{{ x.value.unit }}</span></template></p>
           <p v-if="x.how" class="nx-own-how">{{ x.how }}</p>
         </div>
       </li>

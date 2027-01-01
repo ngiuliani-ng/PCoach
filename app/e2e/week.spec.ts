@@ -566,12 +566,30 @@ test("sul telefono «Piano» resta intero accanto alla settimana, anche con «Fe
   }
 });
 
+test("sul tablet «Piano» sta sulla riga della settimana", async ({ page }) => {
+  await open(page);
+  await expect(page.locator(".nx-week-menu")).toBeVisible();
+  for (const width of [768, 820, 1000, 1100]) {
+    await page.setViewportSize({ width, height: 1100 });
+    const [title, plan] = [(await page.locator(".nx-week-head h2").first().boundingBox())!, (await page.locator(".nx-week-menu").getByRole("button", { name: "Piano" }).boundingBox())!];
+    expect(Math.abs(title.y + title.height / 2 - plan.y - plan.height / 2), `a ${width}px`).toBeLessThan(6);
+  }
+});
+
 test("sul computer la metà destra è grigia fino al bordo, barra di scorrimento compresa", async ({ page, isMobile }) => {
   test.skip(isMobile, "sul telefono non ci sono due metà");
   await open(page);
-  const [root, panel] = await page.evaluate(() => {
-    const probe = document.body.appendChild(Object.assign(document.createElement("i"), { style: "background: var(--panel)" }));
+  const colors = (token: string) => page.evaluate((name) => {
+    const probe = document.body.appendChild(Object.assign(document.createElement("i"), { style: `background: var(${name})` }));
     return [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(probe).backgroundColor];
-  });
+  }, token);
+  const [root, panel] = await colors("--panel");
   expect(root).toBe(panel);
+  // Con una finestra aperta si scurisce anche lei.
+  await page.locator(".nx-week-menu").getByRole("button", { name: "Piano" }).click();
+  await page.getByRole("button", { name: "Come si fa un piano" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const [under, veiled] = await colors("--panel-veiled");
+  expect(under).toBe(veiled);
+  expect(under).not.toBe(panel);
 });

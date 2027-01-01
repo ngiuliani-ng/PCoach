@@ -88,7 +88,7 @@ async function goOn() { await router.replace({ name: "home" }); await nextTick()
           <h2 id="chi-sei" class="nx-own-sub">Chi sei<InfoTip label="A che cosa servono" text="Servono a preparare le sedute, e li cambi quando vuoi. Cognome ed email li vede solo il coach." /></h2>
           <div class="nx-facts">
             <FactRow name="Nome" part="name" @open="ask"><b>{{ who || "da scrivere" }}</b></FactRow>
-            <FactRow name="Email" part="email" @open="ask"><template v-if="otherEmail" #info><small class="note">entri ancora con {{ otherEmail }}</small></template><b>{{ me.identity.email || "da scrivere" }}</b></FactRow>
+            <FactRow name="Email" part="email" @open="ask"><template v-if="otherEmail" #info><small class="note">entri ancora con {{ otherEmail }}</small></template><b v-if="me.identity.email">{{ me.identity.email.split("@")[0] }}<wbr />@{{ me.identity.email.split("@").slice(1).join("@") }}</b><b v-else>da scrivere</b></FactRow>
             <FactRow name="Età e sesso" part="age" @open="ask"><b>{{ age || "da scrivere" }}</b></FactRow>
             <FactRow name="Peso" part="weight" @open="ask"><b>{{ weight || "da scrivere" }}</b></FactRow>
           </div>

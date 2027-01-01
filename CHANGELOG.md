@@ -12,6 +12,19 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+Correzioni trovate ricontrollando ogni pagina nel tema scuro, sul tablet, su uno schermo grande e su un telefono stretto.
+
+### Corretto
+- Nella Disponibilità i titoli delle due colonne non si sovrappongono più, su tablet e telefoni stretti — non si leggevano — docs: nessuno.
+- Sul tablet «Piano» sta sulla riga della settimana — finiva da solo a capo — docs: nessuno.
+- Sul tablet un messaggio sta sopra le voci in basso — le copriva — docs: nessuno.
+- Nelle pagine dell'atleta «Quanto è durata» tiene insieme «−» e «+», l'email va a capo prima della chiocciola e «ai 100 m» non si spezza — succedeva su schermi stretti — docs: nessuno.
+- Una (i) va a capo insieme al suo comando, nel Feedback e nella modifica di una seduta — restava sola su una riga — docs: nessuno.
+- Sul computer, con una finestra aperta, si scurisce anche la fascia della barra di scorrimento — restava una striscia chiara — docs: design-ui.
+
+### Interno
+- Le prove delle larghezze controllano anche che nessun testo finisca su un altro, su tutte le schermate — la sovrapposizione nella Disponibilità era sfuggita — docs: sviluppo-deploy.
+
 ## [2.2.0] — 2027-01-02
 
 Ciò che non va arriva in cima alle pagine dell'atleta, le pagine sono in due metà e con meno linee, e la struttura è quella del prototipo.

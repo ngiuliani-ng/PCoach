@@ -66,7 +66,7 @@ Playwright (`playwright.config.ts`, cartella `app/e2e/`) avvia Vite sulla porta 
 
 Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata al 10 ottobre 2026 con `page.clock`.
 
-813 test, ognuno su un progetto desktop e uno mobile (1626 in tutto al 2 gennaio 2027), in ventisette file:
+815 test, ognuno su un progetto desktop e uno mobile (1630 in tutto al 2 gennaio 2027), in ventisette file:
 - `plan.spec.ts`: che cosa fa il piano: una sostituta che non parte, minuti, qualità e fasi che arrivano a Claude e si salvano, sedute bloccate o cambiate dopo la richiesta, dati non letti; e nella seduta watt, passo, svolta a mano, RPE e attività scelte;
 - `navigation.spec.ts`: salvataggi non riusciti, uscite con modifiche da salvare, bozza di un nuovo atleta, messaggi e cursore dell'ingresso, indirizzi di prima;
 - `trust.spec.ts`: stati veri e lavoro che non si perde ([decisioni/0088](decisioni/0088-stati-veri-e-niente-lavoro-perso.md)): seduta cambiata dall'atleta durante l'invio, messaggio fermo mentre Claude riscrive, scelte di «Ripianifica» che si ritrovano, letture fallite;
@@ -91,7 +91,7 @@ Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata 
 - `proposals.spec.ts`: le richieste dal lato del coach: da Squadra alla Scheda, messe, annullate, rimesse, rifiutate e salvate, ritirate mentre il coach decide, e l'atleta che cambia il peso mentre il coach scrive;
 - `reports.spec.ts`: che cosa dice l'atleta e come risponde il coach ([decisioni/0103](decisioni/0103-l-atleta-risponde.md)): «Come stai?», «Non riesco», «L'ho fatta», senza rete, e da Squadra alla seduta spostata, lasciata o tolta con un'assenza, anche con la segnalazione che arriva a seduta aperta (`reportState.ts`);
 - `a11y.spec.ts`: controllo automatico di accessibilità (vedi sotto) su tutte le schermate di `e2e/screens.ts`, nei due temi, più un controllo che axe sia attivo;
-- `widths.spec.ts`: nessuno scorrimento orizzontale, della pagina o di una sua parte, a dieci larghezze da 280 a 1440px, sulle stesse schermate dell'accessibilità ([decisioni/0071](decisioni/0071-nessuno-scorrimento-orizzontale.md));
+- `widths.spec.ts`: nessuno scorrimento orizzontale, della pagina o di una sua parte, e nessun testo sopra un altro, a dieci larghezze da 280 a 1440px, sulle stesse schermate dell'accessibilità ([decisioni/0071](decisioni/0071-nessuno-scorrimento-orizzontale.md));
 - `ux.spec.ts`: ciò che vale in ogni pagina: titoli senza salti di livello e titolo della finestra, fuoco da tastiera mai sotto la testata o i pulsanti fissi, messaggi in basso, grafico del carico, valori fuori posto nelle Impostazioni.
 
 `e2e/screens.ts` elenca le schermate controllate da `a11y.spec.ts` e `widths.spec.ts`: una schermata nuova si aggiunge lì. `e2e/squadState.ts` ha dieci atleti finti per «Squadra»; `e2e/weekState.ts` ha una settimana già vissuta, con ogni esito; `e2e/seasonState.ts` ha otto settimane passate, il piano fino a una gara A e tre feedback, visti da lunedì 12 ottobre (`onMonday`); `e2e/planState.ts` aggiunge nuoto e palestra e la risposta di Claude per quattro settimane.

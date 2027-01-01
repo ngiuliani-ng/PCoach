@@ -422,12 +422,14 @@ function onTitle(e: Event) {
         </div>
         <div class="nx-command-row">
           <button type="button" class="nx-button" @click="act((s, k) => addBlock(s, 'step', k))"><Plus :size="18" aria-hidden="true" />Blocco</button>
-          <button type="button" class="nx-button" @click="act((s, k) => addBlock(s, 'repeat', k))"><Repeat :size="18" aria-hidden="true" />Ripetuta</button>
-          <PopMenu kind="info" trigger-class="nx-info" label="Come si modifica il disegno">
-            <template #trigger><Info :size="16" aria-hidden="true" /></template>
-            <p>Tocca un blocco per cambiarlo. Più è alto più è intenso, più è largo più dura.</p>
-            <p>Da tastiera, su un blocco: ← → passa a un altro, Alt con ← → lo sposta, 1–7 cambia la zona, + e − la durata, Canc lo toglie.</p>
-          </PopMenu>
+          <span class="nx-with-info">
+            <button type="button" class="nx-button" @click="act((s, k) => addBlock(s, 'repeat', k))"><Repeat :size="18" aria-hidden="true" />Ripetuta</button>
+            <PopMenu kind="info" trigger-class="nx-info" label="Come si modifica il disegno">
+              <template #trigger><Info :size="16" aria-hidden="true" /></template>
+              <p>Tocca un blocco per cambiarlo. Più è alto più è intenso, più è largo più dura.</p>
+              <p>Da tastiera, su un blocco: ← → passa a un altro, Alt con ← → lo sposta, 1–7 cambia la zona, + e − la durata, Canc lo toglie.</p>
+            </PopMenu>
+          </span>
         </div>
       </template>
       <SessionDrawing v-else :athlete-id="w.athlete_id" :workout="draft" :scale="Math.max(minutes, 1)" :pace="pace" />

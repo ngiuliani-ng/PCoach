@@ -28,7 +28,7 @@ Colori, caratteri e misure sono in `app/src/styles/tokens.css`; `base.css` ha le
 | `--red` | Solo ciò che non funziona, sempre con un'icona e il testo |
 | `--planned`, `--neutral` | Previsto e svolto nei grafici, accanto all'inchiostro |
 | `--zone-1`…`--zone-7`, `--zone-unknown` | Zone di allenamento, da Z1 (recupero) a Z7 (massimale), con una serie per tema: vedi [§ Zone e discipline](#zone-e-discipline) |
-| `--veil` | Velo dietro una finestra |
+| `--veil`, `--paper-veiled`, `--panel-veiled` | Velo dietro una finestra, e i due fondi sotto il velo per la fascia della barra di scorrimento |
 | `--font-text`, `--font-title` | Sofia Sans per il testo / Sofia Sans Semi Condensed per titoli, nomi e numeri grandi |
 | `--t-axis`, `--t-small`, `--t-text`, `--t-medium`, `--t-title` | 14, 15, 17, 20 e 28 px (25 sul telefono). `--t-far`, 32 px, solo nelle pagine dell'atleta |
 | `--round`, `--touch` | Raggio di 4 px / zona da toccare, almeno 44 px |

@@ -104,6 +104,12 @@ test.describe("l'atleta", () => {
     await pick(page, /^7,/);
     await expect(dialog(page).locator(".nx-effort-word")).toContainText("Molto difficile");
     await dialog(page).getByLabel("L'ho fatta senza orologio").check({ force: true });
+    // Anche sul telefono più stretto «Meno» e «Più» stanno sulla stessa riga.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: size.height });
+    const [less, more] = await Promise.all(["Meno", "Più"].map(async (name) => (await dialog(page).getByRole("button", { name, exact: true }).boundingBox())!.y));
+    expect(less).toBe(more);
+    await page.setViewportSize(size);
     await dialog(page).getByRole("button", { name: "Meno" }).click();
     await expect(dialog(page).locator("output")).toHaveText("1 h");
     await send(page);
