@@ -408,7 +408,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     const apiKey = profile.value.integrations?.intervals_icu_api_key?.trim();
     // Le sedute mai arrivate all'atleta non sono sedute saltate (ADR 0090).
     const had = store.workouts.filter((w) => !store.neverSent(w));
-    const res = apiKey ? await fetchActivities(apiKey, historyStart(today), today) : null;
+    const res = apiKey ? await fetchActivities(id, apiKey, historyStart(today), today) : null;
     if (res?.ok) { history.value = trainingHistory("intervals", activitiesFromIntervals(res.activities, today), had, today); return; }
     const reviews = await useReviewsStore().analysesBefore(id, today, HISTORY_WEEKS);
     history.value = trainingHistory("feedback", activitiesFromReviews(reviews, today), had, today);

@@ -7,7 +7,7 @@ import { CircleAlert } from "lucide-vue-next";
 const props = withDefaults(defineProps<{
   label: string;
   modelValue: unknown;
-  type?: "text" | "number" | "date" | "email" | "select" | "area";
+  type?: "text" | "number" | "date" | "email" | "password" | "select" | "area";
   options?: readonly (readonly [string, string])[];
   unit?: string;
   placeholder?: string;
@@ -21,7 +21,10 @@ const props = withDefaults(defineProps<{
   /** Il nome si legge gia' accanto: qui resta per i lettori di schermo. */
   bare?: boolean;
   disabled?: boolean;
-}>(), { type: "text", rows: 3 });
+  readonly?: boolean;
+  /** Che cosa puo' scriverci il browser. */
+  autocomplete?: string;
+}>(), { type: "text", rows: 3, autocomplete: "off" });
 const emit = defineEmits<{ "update:modelValue": [value: never] }>();
 
 const id = useId();
@@ -46,10 +49,10 @@ const described = computed(() => (props.error ? `${id}-errore` : undefined));
   <div class="nx-field" :class="{ 'has-unit': unit }">
     <span class="nx-field-name" :class="{ 'visually-hidden': bare }"><label :for="id">{{ label }}<span v-if="unit" class="visually-hidden">, {{ unit }}</span></label><slot /></span>
     <select v-if="type === 'select'" :id="id" :value="text" :data-path="path" :disabled="disabled" @change="onInput"><option v-for="[v, l] in options" :key="v" :value="v">{{ l }}</option></select>
-    <textarea v-else-if="type === 'area'" :id="id" :value="text" :rows="rows" :data-path="path" :placeholder="placeholder" :aria-invalid="!!error" :aria-describedby="described" @input="onInput"></textarea>
+    <textarea v-else-if="type === 'area'" :id="id" :value="text" :rows="rows" :readonly="readonly" :data-path="path" :placeholder="placeholder" :aria-invalid="!!error" :aria-describedby="described" @input="onInput"></textarea>
     <span v-else class="nx-field-in">
       <input :id="id" :type="type === 'number' ? 'text' : type" :inputmode="type === 'number' ? 'decimal' : undefined" :value="text" :min="min" :max="max" :maxlength="maxlength" :data-path="path" :placeholder="placeholder"
-        :disabled="disabled" autocomplete="off" :aria-invalid="!!error" :aria-describedby="described" @input="onInput" />
+        :disabled="disabled" :readonly="readonly" :autocomplete="autocomplete" :aria-invalid="!!error" :aria-describedby="described" @input="onInput" />
       <small v-if="unit" aria-hidden="true">{{ unit }}</small>
     </span>
     <p v-if="error" :id="`${id}-errore`" class="nx-wrong"><CircleAlert :size="18" aria-hidden="true" />{{ error }}</p>

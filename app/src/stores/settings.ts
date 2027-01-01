@@ -31,6 +31,9 @@ export interface AppSettings {
   load_rules: LoadRules;
   /** Metodologia per tutti (ADR 0095): nel database sta dentro `load_rules`, qui e' un campo suo. */
   methodology: Methodology;
+  /** Chi tratta i dati e come contattarlo: l'atleta lo legge prima di accettare (ADR 0101). */
+  privacy_name: string;
+  privacy_contact: string;
 }
 
 /** Attesa prima di rileggere le Impostazioni dopo un errore. */
@@ -42,7 +45,7 @@ let retry: ReturnType<typeof setTimeout> | undefined;
 /** Salvataggio in corso: un secondo «Salva» lo aspetta. */
 let saving: Promise<{ ok: boolean; message: string }> | null = null;
 
-const COLUMNS = "claude_model, plan_generation_prompt_template, weekly_feedback_prompt_template, weekly_feedback_day, weekly_feedback_time, weekly_feedback_timezone, feedback_params, zone_models, load_rules";
+const COLUMNS = "claude_model, plan_generation_prompt_template, weekly_feedback_prompt_template, weekly_feedback_day, weekly_feedback_time, weekly_feedback_timezone, feedback_params, zone_models, load_rules, privacy_name, privacy_contact";
 
 function defaults(): AppSettings {
   return {
@@ -56,7 +59,9 @@ function defaults(): AppSettings {
     feedback_params: { ...DEFAULT_FEEDBACK_PARAMS },
     zone_models: defaultZoneModels(),
     load_rules: { ...DEFAULT_LOAD_RULES },
-    methodology: { ...DEFAULT_METHODOLOGY }
+    methodology: { ...DEFAULT_METHODOLOGY },
+    privacy_name: "",
+    privacy_contact: ""
   };
 }
 
@@ -92,6 +97,8 @@ export const useSettingsStore = defineStore("settings", {
     savedLoadRules: (s): LoadRules => resolveLoadRules((JSON.parse(s.baseline) as Partial<AppSettings>).load_rules),
     /** Metodologia per tutti salvata, non le modifiche in corso. */
     savedMethodology: (s): Methodology => resolveMethodology((JSON.parse(s.baseline) as Partial<AppSettings>).methodology),
+    /** Nome e contatto salvati: senza, un atleta non si puo' invitare. */
+    privacyReady: (s): boolean => { const b = JSON.parse(s.baseline) as Partial<AppSettings>; return !!b.privacy_name?.trim() && !!b.privacy_contact?.trim(); },
     /** Primo motivo per cui le impostazioni in modifica non si possono salvare, o "" se sono valide. */
     validationError: (s): string => {
       if (Object.keys(validateFeedbackParams(s.settings.feedback_params)).length) return "Correggi le soglie del feedback prima di salvare.";
@@ -151,7 +158,9 @@ export const useSettingsStore = defineStore("settings", {
         feedback_params: resolveFeedbackParams(row.feedback_params),
         zone_models: resolveZoneModels(row.zone_models),
         load_rules: resolveLoadRules(row.load_rules),
-        methodology: resolveMethodology((row.load_rules as { methodology?: unknown } | null)?.methodology)
+        methodology: resolveMethodology((row.load_rules as { methodology?: unknown } | null)?.methodology),
+        privacy_name: row.privacy_name ?? "",
+        privacy_contact: row.privacy_contact ?? ""
       };
       this.hasClaudeKey = key.data === true;
       this.hasRow = !!data;
@@ -187,7 +196,9 @@ export const useSettingsStore = defineStore("settings", {
         // Il giorno non si sceglie piu' (decisione D-11): resta il lunedi' anche nel database.
         weekly_feedback_day: "lunedi",
         plan_generation_prompt_template: unlessDefault(rest.plan_generation_prompt_template, DEFAULT_PLAN_PREFERENCES),
-        weekly_feedback_prompt_template: unlessDefault(rest.weekly_feedback_prompt_template, DEFAULT_FEEDBACK_PROMPT)
+        weekly_feedback_prompt_template: unlessDefault(rest.weekly_feedback_prompt_template, DEFAULT_FEEDBACK_PROMPT),
+        privacy_name: rest.privacy_name.trim() || null,
+        privacy_contact: rest.privacy_contact.trim() || null
       };
       // Solo cio' che e' cambiato: un'altra finestra puo' aver salvato il resto.
       const was = JSON.parse(this.baseline) as AppSettings;

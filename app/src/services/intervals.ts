@@ -11,20 +11,29 @@ type LoadMetricsEntry = NonNullable<
   NonNullable<AthleteTrainingProfile["training_status"]>["load_metrics_log"]
 >[number];
 
-/** `invalid`: chiave rifiutata; `busy`: Intervals.icu risponde con un errore suo; `offline`: la rete manca. */
+/** `invalid`: chiave rifiutata; `busy`: Intervals.icu risponde con un errore suo; `offline`: la rete manca; `stopped`: l'atleta ha ritirato il consenso; `unread`: non si sa se l'ha ritirato. */
 export type IntervalsSyncResult =
   | { ok: true; updatedCount: number; log: LoadMetricsEntry[] }
-  | { ok: false; reason: "invalid" | "busy" | "offline" };
+  | { ok: false; reason: "invalid" | "busy" | "offline" | "stopped" | "unread" };
+
+/** «unread»: non si sa se l'atleta ha ritirato il consenso, quindi non si legge. */
+export type ReadAnswer = "yes" | "stopped" | "unread";
+let mayRead: (athleteId: string) => Promise<ReadAnswer> = async () => "yes";
+/** Chi ha ritirato il consenso non si legge neanche dal browser (ADR 0101): lo dice lo store dell'accesso. */
+export const setReadGuard = (guard: typeof mayRead) => { mayRead = guard; };
 
 // Finestra di lettura e unione del log condivise con il controllo periodico del server (ADR 0037).
 export { RESYNC_DAYS, syncWindowStart };
 
 export async function refreshFromIntervalsIcu(
+  athleteId: string,
   apiKey: string,
   currentLog: LoadMetricsEntry[]
 ): Promise<IntervalsSyncResult | { ok: true; updatedCount: 0; log: LoadMetricsEntry[]; upToDate: true }> {
   const newest = todayISO();
   const oldest = syncWindowStart(currentLog, newest);
+  const allowed = await mayRead(athleteId);
+  if (allowed !== "yes") return { ok: false, reason: allowed };
 
   try {
     const auth = "Basic " + btoa("API_KEY:" + apiKey);
@@ -49,7 +58,8 @@ export async function refreshFromIntervalsIcu(
 }
 
 /** Attivita' svolte fra due date (incluse), per registrare le sedute svolte all'apertura della scheda. */
-export async function fetchActivities(apiKey: string, oldest: string, newest: string): Promise<{ ok: true; activities: RawActivity[] } | { ok: false }> {
+export async function fetchActivities(athleteId: string, apiKey: string, oldest: string, newest: string): Promise<{ ok: true; activities: RawActivity[] } | { ok: false }> {
+  if ((await mayRead(athleteId)) !== "yes") return { ok: false };
   try {
     const res = await fetch(`https://intervals.icu/api/v1/athlete/0/activities?oldest=${oldest}&newest=${newest}`, {
       headers: { Authorization: "Basic " + btoa("API_KEY:" + apiKey) },

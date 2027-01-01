@@ -1,7 +1,7 @@
 // Audit UI/UX completo di ottobre 2026 (docs/audit/2026-10-ux-ui-completo): comportamenti verificati
 // dopo le correzioni.
 import { expect, test } from "@playwright/test";
-import { ATHLETE_ID, TODAY, createState, installMockBackend, onCalendar } from "./mockBackend";
+import { ATHLETE_ID, TODAY, appReady, createState, installMockBackend, onCalendar } from "./mockBackend";
 import { openSection } from "./helpers";
 
 test("a 320 px la scheda non scorre in orizzontale, anche con il numero delle anomalie (UX-03)", async ({ page }) => {
@@ -198,6 +198,7 @@ test("pagina «Da fare»: feedback e bozze di tutti gli atleti, con il numero in
   await expect(athlete).toContainText("Una seduta in bozza da approvare");
   // Un solo contatore globale, nessun numero accanto agli atleti; grigio: ci sono solo cose da approvare.
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await expect(page.getByRole("button", { name: /^Da fare, 2 in tutto, solo da approvare$/ })).toBeVisible();
   await expect(page.locator(".athlete-list .name .todo-count")).toHaveCount(0);
@@ -239,6 +240,7 @@ test("la versione non è nella barra laterale: sta in Impostazioni › Informazi
   await installMockBackend(page, createState());
   await page.goto("./");
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await expect(page.locator(".sidebar")).not.toContainText("Versione");
   await page.getByRole("button", { name: "Impostazioni" }).click();
@@ -261,6 +263,7 @@ test("«Da fare» nella barra laterale riporta alla home; le sezioni del Profilo
   await expect(toggles.first()).toBeVisible();
   for (const state of await toggles.evaluateAll((els) => els.map((e) => e.getAttribute("aria-expanded")))) expect(state).toBe("false");
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await page.getByRole("button", { name: /^Da fare/ }).click();
   await expect(page.getByRole("heading", { name: "Da fare", level: 1 })).toBeVisible();
@@ -274,6 +277,7 @@ test("il contatore «Da fare» diventa giallo con almeno un'anomalia, in qualunq
   await installMockBackend(page, state);
   await page.goto("./");
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   const counter = page.locator(".todo-item .todo-count");
   await expect(counter).toHaveText("4");
@@ -288,6 +292,7 @@ test("il contatore «Da fare» è un quadrato della stessa misura, grigio o gial
     await installMockBackend(page, state);
     await page.goto("./");
     const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+    await appReady(page);
     if (await menu.isVisible().catch(() => false)) await menu.click();
     const counter = page.locator(".todo-item .todo-count");
     await expect(counter).toHaveClass(withAnomaly ? /has-anomaly/ : /^todo-count$/);
@@ -320,6 +325,7 @@ test("la home mostra l'esito dell'ultimo controllo su Intervals.icu: zone divers
   await athlete.getByRole("link", { name: "Sistemale nelle Anomalie" }).click();
   await expect(page.getByRole("tab", { name: /Anomalie/ })).toHaveAttribute("aria-selected", "true");
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await expect(page.locator(".todo-item .todo-count")).toHaveClass(/has-anomaly/);
 });
@@ -468,6 +474,7 @@ test("Panoramica: in cima la forma, le sedute e il tempo svolti nella settimana 
   expect((await figures.boundingBox())!.y).toBeLessThan(chart.y);
   // La sidebar usa la stessa forma.
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await expect(page.locator(".athlete-list")).toContainText("TSB −4");
 });
@@ -582,7 +589,9 @@ test("il focus da tastiera non finisce sotto l'intestazione fissa (A-03, WCAG 2.
   for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 640, height: 400 }]) {
     await page.setViewportSize(size);
     await page.goto(`./#/atleta/${ATHLETE_ID}/profilo`);
+    await page.locator(".section-toggle").first().waitFor();
     await page.evaluate(() => document.querySelectorAll<HTMLButtonElement>(".section-toggle[aria-expanded=false]").forEach((b) => b.click()));
+    await expect(page.locator(".section-toggle[aria-expanded=false]")).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.locator("textarea[aria-label='Note libere']").focus();
     const covered: string[] = [];

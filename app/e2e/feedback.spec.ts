@@ -1,7 +1,7 @@
 // Feedback settimanale (ADR 0019), su backend finto: il coach rivede la bozza con gli esiti
 // calcolati da PCoach, modifica il testo e lo approva.
 import { expect, test } from "@playwright/test";
-import { ATHLETE_ID, createState, installMockBackend } from "./mockBackend";
+import { ATHLETE_ID, appReady, createState, installMockBackend } from "./mockBackend";
 import { withoutRpe } from "./screens";
 
 test("rivede una bozza di feedback, modifica il testo e la approva", async ({ page }) => {
@@ -9,6 +9,7 @@ test("rivede una bozza di feedback, modifica il testo e la approva", async ({ pa
   await installMockBackend(page, state);
   await page.goto("./");
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await page.getByRole("button", { name: /Giulia Ferri/ }).first().click();
   // Il feedback ha una tab sua, con il numero dei feedback da gestire (ADR 0046).

@@ -10,6 +10,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useAthletesStore } from "../../stores/athletes";
 import { useAbsencesStore } from "../../stores/absences";
+import { useAccessStore } from "../../stores/access";
 import { useRacesStore } from "../../stores/races";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useSettingsStore } from "../../stores/settings";
@@ -216,6 +217,8 @@ const intervalsStatusText = computed(() => {
   if (status === "invalid") return "Chiave non valida: copiala di nuovo da Intervals.icu.";
   if (status === "offline") return "Non verificabile ora: rete non disponibile.";
   if (status === "busy") return "Non verificabile ora: Intervals.icu non risponde.";
+  if (status === "unread") return "Non verificabile ora: il server di PCoach non risponde.";
+  if (status === "stopped") return "Ferma: l'atleta ha ritirato il consenso.";
   return "";
 });
 
@@ -312,7 +315,7 @@ async function onSave() {
 async function onDelete() {
   if (!athletes.currentId) return;
   const confirmed = await confirmDialog(
-    `Eliminare ${fullName(profile.value.identity)}? Si perdono scheda, piano, sedute e feedback, e non si torna indietro. Le sedute già inviate restano sul suo calendario Intervals.icu.`,
+    `Eliminare ${fullName(profile.value.identity)}? Si perdono scheda, piano, sedute e feedback, e non si torna indietro.${useAccessStore().rowOf(athletes.currentId)?.entered_at ? " Non entra più in PCoach." : ""} Le sedute già inviate restano sul suo calendario Intervals.icu.`,
     { confirmLabel: "Elimina scheda" }
   );
   if (!confirmed) return;

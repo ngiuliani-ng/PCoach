@@ -1,7 +1,7 @@
 // Flussi principali della tab Piano (ADR 0017), su backend finto: modifica e approvazione,
 // rigenerazione con anteprima, sincronizzazione con errore parziale e nuovo tentativo.
 import { expect, test, type Page } from "@playwright/test";
-import { ATHLETE_ID, createState, installMockBackend, onCalendar, type MockState } from "./mockBackend";
+import { ATHLETE_ID, appReady, createState, installMockBackend, onCalendar, type MockState } from "./mockBackend";
 import { openPeriod, planAction } from "./helpers";
 import { QUALITY_RESPONSE, withoutRpe } from "./screens";
 
@@ -9,6 +9,7 @@ async function openPlan(page: Page, state: MockState) {
   await installMockBackend(page, state);
   await page.goto("./");
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await page.getByRole("button", { name: /Giulia Ferri/ }).first().click();
   await page.getByRole("tab", { name: "Piano" }).click();

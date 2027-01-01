@@ -143,6 +143,27 @@ Le gare stanno nella scheda (`goals.target_events`). `race_events` (migrazione `
 | `remote_event_id`, `remote_hash`, `sync_state`, `last_error` | L'evento, che cosa è stato inviato e l'esito. Con `error` e senza evento non si sa se è nato: `remote_hash` ha i giorni in cui cercarlo (`triedDays`). |
 | `adopted` | L'evento l'ha creato l'atleta: PCoach ne cambia solo giorno e priorità, e non lo toglie. La riga nasce salvando la scheda, senza scrivere sul calendario. |
 
+## Accesso degli atleti
+
+Migrazione `0030`, decisione in [decisioni/0101](decisioni/0101-accesso-degli-atleti.md). Si cancellano con l'atleta, e con loro l'utente con cui entrava.
+
+**`athlete_access`**: una riga per atleta invitato.
+
+| Campo | Significato |
+|---|---|
+| `athlete_id`, `user_id` | L'atleta e il suo utente, che nasce al primo ingresso. |
+| `email` | Quella con cui entra: era nella scheda al momento dell'invito, e può essere diversa da quella di adesso. |
+| `invite_hash`, `invite_expires_at`, `invited_at` | L'impronta del codice, la scadenza e quando è stato creato. L'impronta si svuota quando il codice è usato o annullato. |
+| `entered_at`, `closed_at` | Primo ingresso; accesso tolto. Un ingresso con un invito nuovo riapre. |
+| `consent_at`, `consent_version`, `consent_withdrawn_at` | Il consenso che vale, la versione del testo e il ritiro. |
+| `guardian_ok_at` | Il coach ha segnato il consenso di un genitore. |
+
+A che punto è l'ingresso lo dice `accessState` in `_shared/access/invite.ts`, una sola per tutti.
+
+**`athlete_consents`**: ogni sì e ogni ritiro, con `kind` (`given`, `withdrawn`), `version` e `at`.
+
+In `app_settings`, `privacy_name` e `privacy_contact`: chi tratta i dati e come scrivergli.
+
 ## Controlli su Intervals.icu
 
 `athlete_checks` (migrazione `0013`, [decisioni/0037](decisioni/0037-controllo-periodico-degli-atleti.md)): una riga per atleta, cancellata con l'atleta.

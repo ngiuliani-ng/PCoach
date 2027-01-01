@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Gate di accesso minimale (Fase 9): un solo utente coach, nessuna sign-up qui.
+// Ingresso, uguale per il coach e per gli atleti (ADR 0101): chi e' entrato lo dice il database. Nessuna registrazione, nessuna email.
 import { nextTick, ref } from "vue";
 import { useAuthStore } from "../../stores/auth";
 
@@ -27,7 +27,7 @@ async function onSubmit() {
   <div class="login-wrap">
     <form class="login-card" @submit.prevent="onSubmit">
       <h1>PCoach</h1>
-      <p class="helper-text">Accedi con le credenziali del coach.</p>
+      <p class="helper-text">Entra con email e password.</p>
       <label class="field">
         <span class="field-label">Email</span>
         <input type="email" v-model="email" autocomplete="username" required />
@@ -38,6 +38,7 @@ async function onSubmit() {
       </label>
       <p v-if="auth.error" id="login-error" class="login-error" role="alert">{{ auth.error }}</p>
       <button type="submit" class="primary" :disabled="submitting">{{ submitting ? "Accesso in corso…" : "Accedi" }}</button>
+      <p class="login-help">Ti alleni con un coach e non ricordi la password? Chiedigli un nuovo collegamento.</p>
     </form>
   </div>
 </template>
@@ -63,6 +64,7 @@ async function onSubmit() {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
+.login-help { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); }
 .login-card .helper-text { margin: calc(-1 * var(--sp-2)) 0 0; }
 .login-error {
   color: var(--danger);

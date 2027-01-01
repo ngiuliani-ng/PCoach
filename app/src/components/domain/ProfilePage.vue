@@ -19,6 +19,7 @@ import { useAthletesStore } from "../../stores/athletes";
 import PartGuide from "./PartGuide.vue";
 import AbsenceFlow from "./AbsenceFlow.vue";
 import ProfileAbsencesPart from "./ProfileAbsencesPart.vue";
+import ProfileAccessPart from "./ProfileAccessPart.vue";
 import ProfileFoundRaces from "./ProfileFoundRaces.vue";
 import RaceFlow from "./RaceFlow.vue";
 import ProfileDaysPart from "./ProfileDaysPart.vue";
@@ -39,7 +40,7 @@ const layer = useQueryLayer("parte", ["sezione", "disciplina", "campo"]);
 const p = computed(() => athletes.currentProfile!);
 
 // ---------- Parte aperta ----------
-const exists = (x: string | null) => isNamedPart(x) || !!sportOfPart(x) || (raceOfPart(x) !== null && !!p.value.goals.target_events?.[raceOfPart(x)!]);
+const exists = (x: string | null) => (isNamedPart(x) && (x !== "accesso" || !!athletes.currentId)) || !!sportOfPart(x) || (raceOfPart(x) !== null && !!p.value.goals.target_events?.[raceOfPart(x)!]);
 const asked = computed(() => {
   const x = layer.value.value ?? partOfSection(route.query.sezione, route.query.disciplina, sportsWithThreshold(p.value));
   return exists(x) ? x : null;
@@ -79,7 +80,7 @@ watch(part, async (now) => { if (now && asked.value) { await nextTick(); if (!do
 watch(part, async (now, before) => { if (now || !before) return; await nextTick(); document.querySelector<HTMLElement>(`.nx-week-list [data-part="${before}"]`)?.focus({ preventScroll: true }); });
 const GUIDE: Record<NamedPart, GuideKey[]> = {
   obiettivo: ["profilo-obiettivi"], calendario: [], giorni: ["profilo-vincoli"], assenze: [], sapere: ["profilo-stato", "profilo-note"], discipline: ["profilo-discipline"],
-  metodologia: ["profilo-metodologia"], dati: ["profilo-identita"], intervals: ["profilo-intervals"], gestione: []
+  metodologia: ["profilo-metodologia"], dati: ["profilo-identita"], intervals: ["profilo-intervals"], accesso: [], gestione: []
 };
 const guides = computed<GuideKey[]>(() => (sport.value ? ["profilo-soglie"] : race.value !== null ? ["profilo-obiettivi"] : isNamedPart(part.value) ? GUIDE[part.value] : []));
 
@@ -145,7 +146,8 @@ onMounted(() => {
         <ProfileFoundRaces v-else-if="part === 'calendario'" @open="open" />
         <ProfileDaysPart v-else-if="part === 'giorni'" :errors="errors" />
         <ProfileAbsencesPart v-else-if="part === 'assenze'" :athlete-id="athletes.currentId!" :has-key="hasKey" />
-        <ProfileMorePart v-else-if="isNamedPart(part)" :part="part as Exclude<NamedPart, 'giorni' | 'assenze' | 'calendario'>" :errors="errors" :key-text="keyText" :key-invalid="keyInvalid" :name-missing="nameMissing" @export="emit('export')" @remove="emit('remove')" />
+        <ProfileAccessPart v-else-if="part === 'accesso'" :athlete-id="athletes.currentId!" @open="(x, field) => void open(x).then(() => field && focusField(field))" />
+        <ProfileMorePart v-else-if="isNamedPart(part)" :part="part as Exclude<NamedPart, 'giorni' | 'assenze' | 'calendario' | 'accesso'>" :errors="errors" :key-text="keyText" :key-invalid="keyInvalid" :name-missing="nameMissing" @export="emit('export')" @remove="emit('remove')" />
         <PartGuide v-if="guides.length" :key="part" :guides="guides" />
       </template>
     </div>

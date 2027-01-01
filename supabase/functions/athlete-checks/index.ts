@@ -181,11 +181,17 @@ Deno.serve(async (req: Request) => {
     // Il tipo serve al rientro: 90 giorni dopo la fine dell'assenza si cancella, le date restano (ADR 0097).
     // Prima degli atleti: cosi' non salta se il giro si interrompe.
     await db.from("athlete_absences").update({ kind: null }).lt("end_date", addDaysISO(today, -KEEP_KIND_DAYS)).not("kind", "is", null);
-    const { data: rows, error } = await db.from("athletes").select("id, data, updated_at");
-    if (error) return jsonResponse({ error: "Lettura degli atleti non riuscita." }, 500);
-    const summary: Summary = { athletes: rows?.length ?? 0, checked: 0, invalidKeys: 0, unreachable: 0, loadUpdated: 0, loadSkipped: 0 };
+    const [{ data: all, error }, { data: withdrawn, error: accessError }] = await Promise.all([
+      db.from("athletes").select("id, data, updated_at"),
+      db.from("athlete_access").select("athlete_id").not("consent_withdrawn_at", "is", null),
+    ]);
+    // Chi ha ritirato il consenso non si legge piu' (ADR 0101); se non si sa chi e', non si legge nessuno.
+    const out = new Set((withdrawn ?? []).map((x: { athlete_id: string }) => x.athlete_id));
+    const rows = (all ?? []).filter((x: { id: string }) => !out.has(x.id));
+    if (error || accessError) return jsonResponse({ error: "Lettura degli atleti non riuscita." }, 500);
+    const summary: Summary = { athletes: rows.length, checked: 0, invalidKeys: 0, unreachable: 0, loadUpdated: 0, loadSkipped: 0 };
     // Un atleta alla volta: pochi atleti, e Intervals.icu non riceve raffiche dalla stessa origine.
-    for (const row of (rows ?? []) as { id: string; data: Profile; updated_at: string }[]) {
+    for (const row of rows as { id: string; data: Profile; updated_at: string }[]) {
       try {
         await checkAthlete(db, row, today, summary, models);
       } catch (err) {

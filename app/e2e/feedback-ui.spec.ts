@@ -1,7 +1,7 @@
 // Verifica UI/UX del feedback settimanale (docs/audit/2026-10-feedback-settimanale-ui, ADR 0038):
 // testo salvato in automatico, niente correzioni perse, settimane chiuse, preparazione di una settimana.
 import { expect, test, type Page } from "@playwright/test";
-import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
+import { ATHLETE_ID, appReady, createState, installMockBackend, type MockState } from "./mockBackend";
 
 const LONG = Array.from({ length: 6 }, (_, i) => `Paragrafo ${i + 1}: la settimana è andata bene e il carico è in linea con il piano, continua così senza forzare.`).join("\n\n");
 
@@ -60,6 +60,7 @@ test("un salvataggio non riuscito: errore, nuvola rossa e domanda uscendo dalla 
   await expect(cloud(page)).toHaveClass(/unsaved/);
   await page.getByRole("button", { name: "Chiudi messaggio" }).click();
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await page.getByRole("button", { name: "Impostazioni" }).click();
   const dialog = page.getByRole("alertdialog");
@@ -69,6 +70,7 @@ test("un salvataggio non riuscito: errore, nuvola rossa e domanda uscendo dalla 
   // La rete torna: uscendo, il testo si salva e non si chiede nulla.
   fail = false;
   if (await page.locator(".sidebar.open").count()) await page.keyboard.press("Escape");
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await page.getByRole("button", { name: "Impostazioni" }).click();
   await expect(page.getByRole("heading", { name: "Impostazioni", level: 1 })).toBeVisible();

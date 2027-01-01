@@ -21,6 +21,7 @@
 // per eventi creati dalla stessa applicazione OAuth; con le chiavi API personali PCoach memorizza
 // l'id dell'evento e opera per id. external_id resta valorizzato per la riconciliazione.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import { consentStop } from "../_shared/access/withdrawn.ts";
 import { absenceHash, type AbsenceRow, absenceToSend, attemptHash, removeAbsence, sendAbsence } from "../_shared/workouts/absenceEvent.ts";
 import { type FoundRace, type Race, raceHash, raceId, type RaceRow, raceTasks, removeRace, sendRace, triedHash } from "../_shared/workouts/raceEvent.ts";
 import { addDaysISO, isISODate, todayISO } from "../_shared/workouts/calendar.ts";
@@ -606,9 +607,12 @@ Deno.serve(async (req: Request) => {
 
   const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const db = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: `Bearer ${jwt}` } }, auth: { persistSession: false } });
-  // La sola anon key non basta: serve la sessione del coach.
+  // La sola anon key non basta: serve una sessione, e deve essere quella del coach.
   const { data: userData, error: userError } = await db.auth.getUser(jwt);
   if (userError || !userData.user) return jsonResponse({ error: "Non autenticato." }, 401);
+  // Solo il coach legge app_settings (RLS): un atleta che entra in PCoach non ottiene la riga (ADR 0101).
+  const { data: own } = await db.from("app_settings").select("id").eq("id", 1).maybeSingle();
+  if (!own) return jsonResponse({ error: "Non autorizzato." }, 403);
 
   let body: Record<string, unknown>;
   try {
@@ -620,6 +624,8 @@ Deno.serve(async (req: Request) => {
   if (!athleteId) return jsonResponse({ error: "Atleta mancante." }, 400);
 
   try {
+    const stop = body.action === "send_done" ? null : await consentStop(db, athleteId);
+    if (stop) return jsonResponse({ error: stop.error, code: stop.code }, stop.status);
     if (body.action === "preview") {
       if (!isISODate(body.week_start)) return jsonResponse({ error: "Settimana non valida." }, 400);
       const { data: settings } = await db.from("app_settings").select("weekly_feedback_timezone, feedback_params, zone_models").eq("id", 1).maybeSingle();

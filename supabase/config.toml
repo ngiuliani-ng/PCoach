@@ -1,0 +1,6 @@
+# Impostazioni lette da `supabase functions deploy` (docs/sviluppo-deploy.md). Cio' che non e' scritto qui resta com'e' di base.
+project_id = "pcoach"
+
+# Chi apre un invito non ha ancora una sessione: la funzione controlla da se' il codice, il coach e l'atleta (ADR 0101).
+[functions.athlete-access]
+verify_jwt = false

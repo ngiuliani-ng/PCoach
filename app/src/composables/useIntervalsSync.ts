@@ -9,8 +9,8 @@ import { refreshFromIntervalsIcu } from "../services/intervals";
 
 const DEBOUNCE_MS = 1500;
 
-/** `offline`: la rete manca. `busy`: Intervals.icu risponde con un errore suo, la chiave non c'entra. */
-export type IntervalsKeyStatus = "valid" | "invalid" | "offline" | "busy";
+/** `offline`: la rete manca. `busy`: Intervals.icu risponde con un errore suo, la chiave non c'entra. `stopped`: consenso ritirato. `unread`: non si sa se ritirato. */
+export type IntervalsKeyStatus = "valid" | "invalid" | "offline" | "busy" | "stopped" | "unread";
 
 const syncingIds = ref(new Set<string>());
 /** Esito di ogni chiave provata, per atleta: cambiata o tolta, non vale piu'. */
@@ -40,7 +40,7 @@ export function useIntervalsSync() {
   async function runSync(athleteId: string, key: string): Promise<void> {
     syncingIds.value.add(athleteId);
     try {
-      const result = await refreshFromIntervalsIcu(key, athletes.athletes[athleteId]?.training_status?.load_metrics_log || []);
+      const result = await refreshFromIntervalsIcu(athleteId, key, athletes.athletes[athleteId]?.training_status?.load_metrics_log || []);
       keyStatus.set(entry(athleteId, key), result.ok ? "valid" : result.reason);
       if (result.ok && !("upToDate" in result) && athletes.currentId === athleteId && savedKey(athleteId) === key) await athletes.syncLoadMetrics(result.log);
     } finally {

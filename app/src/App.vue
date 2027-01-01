@@ -1,16 +1,19 @@
 <script setup lang="ts">
 // Shell principale: sidebar + area di lavoro, scelta dalla rotta (vedi router.ts).
-import { onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
 import { useRoute } from "vue-router";
 import { useAthletesStore } from "./stores/athletes";
 import { useSettingsStore } from "./stores/settings";
 import { useReviewsStore } from "./stores/reviews";
 import { useAuthStore } from "./stores/auth";
 import { useTodoStore } from "./stores/todo";
+import { useAccessStore } from "./stores/access";
+import { setReadGuard } from "./services/intervals";
 import { useMobileSidebar } from "./composables/useMobileSidebar";
-import { nextUi } from "./composables/useNextUi";
+import { forceNextStyle, nextUi } from "./composables/useNextUi";
 import { readPush } from "./composables/usePush";
 import AppShell from "./components/shell/AppShell.vue";
+import AthleteApp from "./components/athlete/AthleteApp.vue";
 import AthleteSidebar from "./components/domain/AthleteSidebar.vue";
 import LoginView from "./components/domain/LoginView.vue";
 import ToastHost from "./components/ui/ToastHost.vue";
@@ -45,8 +48,14 @@ onMounted(() => {
 });
 onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload));
 
+// Chi e' entrato (ADR 0101): gli store del coach si caricano solo per il coach.
+setReadGuard((id) => useAccessStore().mayRead(id));
+const inviting = computed(() => route.name === "invite");
+const waiting = computed(() => auth.loading || (auth.isAuthenticated && !auth.role && !auth.roleError));
+const notCoach = computed(() => auth.isAuthenticated && !waiting.value && !auth.isCoach);
+watchEffect(() => forceNextStyle(inviting.value || notCoach.value));
 watch(
-  () => auth.isAuthenticated,
+  () => auth.isCoach,
   (ok) => {
     if (ok) {
       athletes.init();
@@ -66,7 +75,9 @@ const PLAN_PAGES = new Set(["genera", "prosegui", "ripianifica"]);
 const pageTitle = (tab: string) => (!nextUi.value ? TAB_TITLES[tab] : tab === "piano" && PLAN_PAGES.has(String(route.query.dialogo)) ? "Piano" : tab === "panoramica" && route.query.vista === "storico" ? "Storico" : NEXT_TITLES[tab]);
 watchEffect(() => {
   const parts: string[] = [];
-  if (!auth.loading && !auth.isAuthenticated) parts.push("Accesso");
+  if (inviting.value) parts.push("Invito");
+  else if (!auth.loading && !auth.isAuthenticated) parts.push("Accesso");
+  else if (notCoach.value) parts.push(auth.role === "athlete" ? "I tuoi dati" : "Accesso");
   else if (route.name === "home") parts.push(nextUi.value ? "Squadra" : "Da fare");
   else if (route.name === "settings") parts.push("Impostazioni");
   else if (route.name === "new-athlete") parts.push("Nuovo atleta");
@@ -82,14 +93,14 @@ watchEffect(() => {
 // coach ha sistemato sparisce dalla home e dal numero accanto all'atleta (D-01).
 watch(() => route.path, () => {
   closeMobileSidebar();
-  if (auth.isAuthenticated) void todo.refresh();
+  if (auth.isCoach) void todo.refresh();
 });
 // «Da fare» lasciata aperta (la PWA dalla domenica al lunedi') si rilegge tornando sulla finestra, al massimo una
 // volta ogni 30 secondi (ADR 0088).
 let lastTodo = 0;
 let readingTodo = false;
 async function refreshTodo() {
-  if (readingTodo || document.visibilityState !== "visible" || !auth.isAuthenticated || Date.now() - lastTodo < 30_000) return;
+  if (readingTodo || document.visibilityState !== "visible" || !auth.isCoach || Date.now() - lastTodo < 30_000) return;
   readingTodo = true;
   try {
     await todo.refresh();
@@ -110,10 +121,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="auth.loading" class="app-loading">
+  <div v-if="waiting" class="app-loading">
     <p>Caricamento…</p>
   </div>
+  <RouterView v-else-if="inviting" />
   <LoginView v-else-if="!auth.isAuthenticated" />
+  <template v-else-if="notCoach">
+    <AthleteApp />
+    <ToastHost />
+    <ConfirmDialog />
+  </template>
   <template v-else-if="nextUi">
     <AppShell><RouterView /></AppShell>
     <ToastHost />

@@ -94,6 +94,8 @@ export interface SquadInput extends TodoInput {
   off?: { absences: AbsenceRow[]; found: Record<string, FoundAbsence[]>; limits?: (Limit & { athlete_id: string })[] };
   /** Che cosa c'e' sui calendari per le gare delle schede, e le gare scritte dagli atleti (ADR 0099). */
   races?: { rows: RaceRow[]; found: Record<string, FoundRace[]> };
+  /** Chi ha ritirato il consenso (ADR 0101). */
+  withdrawn?: Set<string>;
   /** Adesso, in millisecondi: dice se una richiesta aspetta ancora. */
   now?: number;
 }
@@ -174,6 +176,13 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
   const differ = (list: { text: string; using: TodoWorkout[] }[]) => { const c = cause(list); return { detail: withStopped(`${list.map((p) => p.text).join("; ")}.`, c.stopped), date: c.date }; };
   const withStopped = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" ") || undefined;
 
+  if (input.withdrawn?.has(a.id)) {
+    add({
+      key: "consent", broken: true, short: "Consenso ritirato", text: "Ha ritirato il consenso", detail: "PCoach non legge più i suoi dati e non li manda a Claude.",
+      // Con la data di oggi passa davanti a tutto: da adesso non si va avanti.
+      verb: "Apri l'accesso", date: today, to: page(a.id, "profilo", { parte: "accesso" })
+    }, true);
+  }
   if (keyStops) {
     add({
       key: "icu-key", kind: "key", broken: true, short: noKey ? "Manca la chiave" : "Chiave non valida", text: noKey ? "Chiave Intervals.icu mancante" : "Chiave Intervals.icu non valida",

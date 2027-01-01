@@ -4,6 +4,7 @@
 // Cronologia con hash: GitHub Pages non riscrive i percorsi, un ricaricamento su /PCoach/atleta/...
 // darebbe 404.
 import { createRouter, createWebHashHistory, type RouteLocationNormalized, type Router } from "vue-router";
+import InvitePage from "./components/athlete/InvitePage.vue";
 import HomePage from "./components/shell/HomePage.vue";
 import AthleteEditor from "./components/domain/AthleteEditor.vue";
 import SettingsView from "./components/domain/SettingsView.vue";
@@ -35,6 +36,8 @@ export const router = createRouter({
     { path: "/impostazioni", name: "settings", component: SettingsView },
     { path: "/atleta/nuovo", name: "new-athlete", component: AthleteEditor },
     { path: "/atleta/:id/:tab(panoramica|piano|feedback|profilo|anomalie)?", name: "athlete", component: AthleteEditor },
+    // Si apre anche senza essere entrati (App.vue): il codice vale una volta sola, e si consuma scegliendo la password (ADR 0101).
+    { path: "/invito/:token", name: "invite", component: InvitePage },
     { path: "/:pathMatch(.*)*", redirect: "/" }
   ]
 });

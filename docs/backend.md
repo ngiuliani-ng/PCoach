@@ -32,7 +32,8 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - `0026`: funzione `restore_weekly_review`, che rimette il feedback di prima se «Rigenera» non riesce ([decisioni/0089](decisioni/0089-una-sola-creazione-e-messaggio-che-resta.md));
 - `0027`: tabella `send_locks` e funzione `take_send_lock`, un invio alla volta per atleta; evento `activities_corrected` nella cronologia ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md));
 - `0028`: tabelle `athlete_absences` e `athlete_limits`, colonne `workouts.absence_id`, `athlete_checks.absences_found` e `absences_ignored`, funzione `save_absence` ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md));
-- `0029`: tabelle `push_keys`, `push_subscriptions` e `push_sent` e job `notify-30min` ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)); tabella `race_events` e colonne `athlete_checks.races_found`, `races_ignored`, `watch`, `watch_ok` e `push_problems` ([decisioni/0099](decisioni/0099-gare-orologio-vasca.md)).
+- `0029`: tabelle `push_keys`, `push_subscriptions` e `push_sent` e job `notify-30min` ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)); tabella `race_events` e colonne `athlete_checks.races_found`, `races_ignored`, `watch`, `watch_ok` e `push_problems` ([decisioni/0099](decisioni/0099-gare-orologio-vasca.md));
+- `0030`: tabelle `athlete_access` e `athlete_consents`, colonne `app_settings.privacy_name` e `privacy_contact`, funzioni `my_role` e `my_profile` ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)).
 
 - **`athletes`**: `id` (text, chiave primaria: l'identificativo di 8 caratteri generato dall'app), `data` (jsonb, l'intero `AthleteTrainingProfile` — vedi [modello-dati.md](modello-dati.md)), `updated_at` (timestamptz, usato per il controllo di concorrenza ottimistico).
 - **`app_settings`**: riga singola (`id = 1`), contiene configurazione globale del coach: `claude_api_key` (scritta dall'app solo quando il coach ne inserisce una nuova, mai riletta: l'app sa solo se c'è, con `claude_key_configured()`), `claude_model` (uno dei modelli ammessi), preferenze del piano e tono del feedback (vuoti = predefiniti nel codice), `weekly_feedback_*` (timezone, giorno, ora), `load_rules` (regole di «Minuti e carico» e, in `methodology`, la metodologia per tutti gli atleti che non ne hanno una loro, [decisioni/0095](decisioni/0095-scheda-e-impostazioni-da-leggere.md); jsonb; i valori assenti o non validi prendono il predefinito), `feedback_params` (soglie dell'analisi del feedback, jsonb; i valori assenti prendono i predefiniti di `_shared/feedback/params.ts`, le chiavi sconosciute si ignorano), `zone_models` (modelli di zone a 5 e 7 zone per allineare Intervals.icu a PCoach, da cui vengono anche i domini d'intensità, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md); jsonb; i valori assenti o non validi prendono i predefiniti di `_shared/workouts/zoneModels.ts`; la chiave `sweet_spot`, `{min, max}` in % intere dell'FTP, sono i limiti dello Sweet Spot, [decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md); `indoor_pct`, da 0 a 30, è quanto vale in meno l'FTP sui rulli per tutti, 5 se manca, [decisioni/0096](decisioni/0096-quale-valore-vale.md)).
@@ -41,6 +42,7 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - **`athlete_checks`**: l'ultimo controllo di ogni atleta su Intervals.icu. Colonne in [modello-dati.md § Controlli su Intervals.icu](modello-dati.md#controlli-su-intervalsicu).
 - **`athlete_absences`, `athlete_limits`**: assenze e limiti. Colonne e regole in [modello-dati.md § Assenze e limiti](modello-dati.md#assenze-e-limiti).
 - **`race_events`**: che cosa c'è sul calendario per ogni gara. Colonne in [modello-dati.md § Gare sul calendario](modello-dati.md#gare-sul-calendario).
+- **`athlete_access`, `athlete_consents`**: chi può entrare e lo storico dei consensi. Colonne in [modello-dati.md § Accesso degli atleti](modello-dati.md#accesso-degli-atleti).
 - **`push_keys`** (una riga sola: le chiavi con cui il server firma), **`push_subscriptions`** (un dispositivo per riga: indirizzo, chiavi per cifrare, ultimo invio) e **`push_sent`** (ciò che è già stato detto): vedi [`notify`](#notify-edge-function).
 
 ## Funzioni SQL del feedback
@@ -102,14 +104,15 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 
   Rifiuta tutto se una seduta è svolta, sostituita, di un altro atleta, a un'altra revisione o in un altro stato (`stale_workouts`), se ciò che si cambia non c'è più o è già da togliere (`absence_not_found`, `limit_not_found`) o se ce n'è un'altra con le stesse date (`athlete_absences_once`). Togliendo un'assenza già sul calendario, o che potrebbe esserci, la riga resta con `pending_delete`. Un'assenza dell'atleta aggiunta esce da `absences_found`; tolta, entra in `absences_ignored`.
 - **`claude_key_configured()`**: `true` se la chiave di Claude è salvata, senza restituirla.
+- **`my_role()`**: chi è entrato, `coach`, `athlete` (con nome, email, consenso e contatto del coach) o `none`. **`my_profile()`**: i dati dell'atleta entrato, solo dopo il consenso. In `public` sono un passaggio con i permessi di chi chiama; il lavoro è nelle funzioni omonime di `private`, con i campi scritti uno per uno.
 
 ## Autenticazione e RLS
 
-Supabase Auth a singolo utente coach (vedi [sicurezza.md](sicurezza.md) per setup). `supabase/migrations/0001_enable_rls.sql` e `supabase/migrations/0002_move_is_coach_private.sql` (da eseguire in quest'ordine) definiscono:
+Supabase Auth con un utente coach e un utente per ogni atleta invitato (vedi [sicurezza.md](sicurezza.md)). Le regole qui sotto valgono per il coach; un atleta non ne ha nessuna e legge solo da `my_role()` e `my_profile()`. `supabase/migrations/0001_enable_rls.sql` e `supabase/migrations/0002_move_is_coach_private.sql` (da eseguire in quest'ordine) definiscono:
 
 - `private.is_coach()`: funzione SQL `security definer` con `search_path` vuoto, che confronta `auth.uid()` con l'UUID letterale dell'utente coach (incollato in `0001` al posto del placeholder `INCOLLA-QUI-UUID-UTENTE-COACH`). Vive nello schema `private`, che non è esposto da PostgREST: non esiste un endpoint `/rest/v1/rpc/is_coach` e nessun client può chiamarla direttamente. `EXECUTE` è revocato a `public` e `anon` e concesso solo ad `authenticated` (con `USAGE` sullo schema `private`), perché le policy RLS sono valutate con i privilegi del chiamante. Motivazione in [decisioni/0012-is-coach-schema-privato.md](decisioni/0012-is-coach-schema-privato.md).
 - RLS abilitata su `athletes` e `app_settings`, con 4 policy ciascuna (select/insert/update/delete, tutte `to authenticated using/with check (private.is_coach())`).
-- RLS abilitata anche sulle tabelle delle sedute e su `weekly_reviews`. `training_plans`, `plan_generations`, `workouts`, `workout_sync`, `weekly_reviews`, `athlete_checks`, `send_locks`, `athlete_absences`, `athlete_limits` e `race_events` hanno una policy `for all` con `private.is_coach()`; `push_subscriptions` chiede anche che la riga sia dell'utente. `push_keys` e `push_sent` non hanno policy né permessi: le legge solo `notify`, con la service-role key. `workout_events` ha solo select e insert: la cronologia non si modifica né si cancella, se non a cascata con la seduta. Nessuna policy per il ruolo `anon`: con RLS abilitata, Postgres nega di default ogni richiesta priva di policy applicabile.
+- RLS abilitata anche sulle tabelle delle sedute e su `weekly_reviews`. `training_plans`, `plan_generations`, `workouts`, `workout_sync`, `weekly_reviews`, `athlete_checks`, `send_locks`, `athlete_absences`, `athlete_limits` e `race_events` hanno una policy `for all` con `private.is_coach()`; `push_subscriptions` chiede anche che la riga sia dell'utente. `athlete_access` e `athlete_consents` si possono solo leggere, e di `athlete_access` non si legge `invite_hash` (quindi niente `select=*`): le scrive solo `athlete-access`. `push_keys` e `push_sent` non hanno policy né permessi: le legge solo `notify`, con la service-role key. `workout_events` ha solo select e insert: la cronologia non si modifica né si cancella, se non a cascata con la seduta. Nessuna policy per il ruolo `anon`: con RLS abilitata, Postgres nega di default ogni richiesta priva di policy applicabile.
 - Il JWT del coach autenticato è allegato automaticamente dal client `supabase-js`: nessuna modifica è stata necessaria alle query esistenti per abilitare RLS (vedi [decisioni/0010-autenticazione-coach-rls-reale.md](decisioni/0010-autenticazione-coach-rls-reale.md)).
 
 ## Concorrenza ottimistica: `syncLoadMetrics`
@@ -127,7 +130,8 @@ Scrittura mirata usata per aggiornare `training_status.load_metrics_log` senza r
 Proxy verso `api.anthropic.com` per la generazione delle sedute, necessario perché Anthropic rifiuta le chiamate dirette dal browser (CORS) e perché la Claude API key non deve mai raggiungere il client.
 
 - **Autenticazione del chiamante**: JWT di sessione valido, verificato con `auth.getUser()`, e lettura di `app_settings` con quel JWT: solo il coach ottiene la riga (RLS), altrimenti 403. La sola anon key non basta.
-- **Richiesta**: `POST { prompt, system?, max_tokens?, model?, effort?, generation_id? }`: `prompt` è il messaggio, `system` le istruzioni.
+- **Richiesta**: `POST { prompt, system?, max_tokens?, model?, effort?, generation_id }`: `prompt` è il messaggio, `system` le istruzioni.
+- **Consenso ritirato**: `generation_id` è obbligatorio, perché dice di quale atleta è la richiesta; senza la sua riga risponde 400. Se l'atleta ha ritirato il consenso risponde 403 con `code: "withdrawn"`, segna la richiesta come fallita e non chiama Claude.
 - **`generation_id`** ([decisioni/0094](decisioni/0094-il-piano-a-pagina-intera.md)): con l'id di una riga di `plan_generations` la funzione vi scrive anche la risposta (`raw_response`, `response_model`, `response_id`, `stop_reason`, `usage`) o, se la chiamata non riesce o Claude rifiuta, `status: failed` ed `error` (`_shared/claude/planAnswer.ts`). Scrive solo se la riga è ancora `proposed`, con la service-role key, dopo aver verificato che chi chiama è il coach. Il lavoro continua anche se chi ha chiamato se n'è andato (`EdgeRuntime.waitUntil`).
 - **Risposta**: `{ text, stop_reason, model, usage, id }` in caso di successo; `{ error }` (stringa) con status 4xx/5xx in ogni caso di fallimento (JSON non valido, prompt mancante, non autenticato o non coach, chiave Claude non configurata, errore Anthropic, rete).
 - `max_tokens`: quello del client (generazione: vedi [integrazioni.md](integrazioni.md#claude-generazione-delle-sedute)), 4096 se assente, mai oltre 19 000.
@@ -139,7 +143,7 @@ Proxy verso `api.anthropic.com` per la generazione delle sedute, necessario perc
 
 Scrive le sedute sul calendario Intervals.icu dell'atleta, registra come attività quelle segnate come svolte a mano, e legge e allinea le zone dell'atleta. Regole di sincronizzazione e formato in [integrazioni.md](integrazioni.md#intervalsicu-sincronizzazione-delle-sedute), zone in [integrazioni.md](integrazioni.md#intervalsicu-zone-dellatleta).
 
-- **Autenticazione del chiamante**: JWT di sessione del coach, verificato con `auth.getUser()`; la sola anon key non basta. Il database è letto e scritto con lo stesso JWT (la chiave pubblica inviata dal client nell'header `apikey`, perché la anon key legacy del progetto è disattivata, più il JWT del coach), quindi vale la RLS.
+- **Autenticazione del chiamante**: JWT di sessione, verificato con `auth.getUser()`, e lettura di `app_settings`: chi non è il coach riceve 403. Con un atleta che ha ritirato il consenso risponde `{ code: "withdrawn" }` a ogni azione tranne `send_done`. Il database è letto e scritto con lo stesso JWT (la chiave pubblica inviata dal client nell'header `apikey`, perché la anon key legacy del progetto è disattivata, più il JWT del coach), quindi vale la RLS.
 - **Richiesta `{ action: "preview", athlete_id, week_start }`**:
   - legge gli eventi `WORKOUT` della settimana e, uno per uno, quelli memorizzati che non compaiono (404 = spariti);
   - registra come svolte, con esito e dati dell'attività, le sedute approvate abbinate con certezza a un'attività e corregge quelle riconosciute da sole con un'altra attività (regola unica `matchedIn` in `_shared/feedback/completion.ts`, [integrazioni.md](integrazioni.md#sedute-svolte)). Se la versione inviata di una seduta modificata non si legge, non registra nulla;
@@ -228,6 +232,21 @@ Per ogni atleta, uno alla volta:
 Prima degli atleti toglie il tipo dalle assenze finite da più di 90 giorni.
 
 Risponde con un riepilogo (atleti, controllati, chiavi non valide, non raggiungibili, carichi aggiornati o saltati), che resta in `net._http_response`. Un errore su un atleta non ferma gli altri. Anche `intervals-sync` (`zones_read`) salva lo stesso esito in `athlete_checks`, con RLS del coach, quando la scheda controlla zone e soglie.
+
+## `athlete-access` (Edge Function)
+
+L'accesso degli atleti ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)). Solo lei scrive `athlete_access` e `athlete_consents`, e crea gli utenti. Le azioni, per chi chiama:
+
+| Chi | Azione | Che cosa fa |
+|---|---|---|
+| chi ha il codice | `look` | a chi è intestato e se ha già una password; non consuma il codice |
+| chi ha il codice | `enter` | consuma il codice e salva la password: crea l'utente, o lo aggiorna e lo sblocca. Se qualcosa non riesce il codice torna valido, a meno che il coach abbia tolto l'accesso intanto. Un utente rimasto da un ingresso interrotto si riprende |
+| l'atleta | `consent`, `withdraw` | accetta, oppure ritira o rifiuta: scrive prima lo storico, poi la riga. `consent` vale solo per la versione di testo che il server conosce |
+| il coach | `invite` | crea il codice e lo restituisce, una volta sola. Rifiuta senza email o anno di nascita, senza nome e contatto del coach, se può essere minorenne e manca il consenso di un genitore, se l'email è già usata |
+| il coach | `close` | toglie l'accesso o annulla l'invito |
+| il coach | `email` | porta l'email per entrare a quella della scheda, senza mandare email |
+
+Un rifiuto previsto è una risposta 200 con `{ ok: false, code, error }`; gli errori veri hanno uno stato 4xx o 5xx.
 
 ## `notify` (Edge Function)
 

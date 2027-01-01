@@ -23,14 +23,14 @@ describe("perche' il carico non si legge (ADR 0095)", () => {
 
   it("una chiave rifiutata non e' un servizio fermo", async () => {
     answer(401);
-    expect(await refreshFromIntervalsIcu("x", [])).toEqual({ ok: false, reason: "invalid" });
+    expect(await refreshFromIntervalsIcu("A", "x", [])).toEqual({ ok: false, reason: "invalid" });
     answer(403);
-    expect(await refreshFromIntervalsIcu("x", [])).toEqual({ ok: false, reason: "invalid" });
+    expect(await refreshFromIntervalsIcu("A", "x", [])).toEqual({ ok: false, reason: "invalid" });
     answer(503);
-    expect(await refreshFromIntervalsIcu("x", [])).toEqual({ ok: false, reason: "busy" });
+    expect(await refreshFromIntervalsIcu("A", "x", [])).toEqual({ ok: false, reason: "busy" });
   });
   it("senza rete", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("rete"); }));
-    expect(await refreshFromIntervalsIcu("x", [])).toEqual({ ok: false, reason: "offline" });
+    expect(await refreshFromIntervalsIcu("A", "x", [])).toEqual({ ok: false, reason: "offline" });
   });
 });

@@ -48,6 +48,9 @@ describe("Squadra: ordine (ADR 0091)", () => {
 });
 
 describe("Squadra: voci", () => {
+  it("chi ha ritirato il consenso sta davanti a tutti, e si apre il suo accesso (ADR 0101)", () => {
+    expect(itemsOf({ withdrawn: new Set(["A"]), reviews: [review("r", "A", "2026-09-28")] })[0]).toMatchObject({ key: "consent", broken: true, short: "Consenso ritirato", act: { params: { id: "A", tab: "profilo" }, query: { parte: "accesso" } } });
+  });
   it("una bozza mai approvata non è più da fare quando arriva il feedback della settimana dopo (ADR 0093)", () => {
     const old = review("r1", "A", "2026-09-21");
     expect(shorts(itemsOf({ reviews: [old] }))).toEqual(["Feedback"]);

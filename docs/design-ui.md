@@ -440,6 +440,7 @@ Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui`
 - **Gara** (`ProfileRacePart.vue`): si vede con qualunque obiettivo. Una passata si legge, con «Correggi». Il tapering è chiuso, con quante settimane.
 - **Assenze e limiti** (`ProfileAbsencesPart.vue`): quelli che valgono, quelli scritti solo sul calendario dell'atleta con «Aggiungi» e «Ignora», i passati chiusi. Si salvano da soli, non con «Salva».
 - **Sul suo calendario** (`ProfileFoundRaces.vue`): una gara per riquadro. Di quelle scritte solo dall'atleta «Aggiungi» e «Ignora», oppure «Sì, è la stessa» se ce n'è una vicina; di una spostata il giorno di prima e quello nuovo, con «Usa dom 6 dic» e «Rimetti dom 29 nov»; di una tolta «Togli la gara», «Rimettila» e «Ignora». Ci si arriva da «1 solo sul suo calendario» o «1 cambiata sul suo calendario», che ci sono solo se c'è da decidere.
+- **Accesso** (`ProfileAccessPart.vue`, [decisioni/0101](decisioni/0101-accesso-degli-atleti.md)): una frase dice a che punto è («nessun invito», «invito di oggi, non ancora usato», «entra dal 5 ott», «consenso ritirato»). «Copia l'invito» copia un messaggio già scritto e lo mostra, con «Manda» dove il dispositivo lo permette. Se manca qualcosa per invitare si dice una cosa alla volta, con dove scriverla. Poi «Copia un nuovo collegamento» e «Togli l'accesso». In Squadra «Consenso ritirato» sta davanti a tutto.
 - **Vasca**, nella soglia del nuoto: «25 m», «50 m», «Tutte e due». Cambiandola si legge quante sedute diventano da verificare.
 - **All'orologio**, in Intervals.icu: «acceso, Garmin», «non si sa» con il perché nella (i), o «invio spento» con chi lo accende e «Va bene così».
 - **Disponibilità** (`ProfileDaysPart.vue`): per ogni giorno se può, quanto al massimo e che cosa fa di solito; un riquadro dice le sedute che non ci stanno più.
@@ -452,7 +453,13 @@ Vale con l'interruttore acceso nelle Impostazioni, che mette la classe `next-ui`
 - Sotto un valore cambiato c'è «predefinito 45»; «Rimetti i predefiniti» compare solo se serve, e chiede conferma solo se in quella parte ci sono modifiche non salvate. Salvando zone o rulli diversi un avviso dice a quali atleti cambiano i valori e quante sedute, con «Salva e aggiorna Intervals.icu», «Salva solo in PCoach» e «Non salvare».
 - «Svolta o no» ha in cima una seduta da un'ora con i minuti in cui diventa in parte e svolta.
 - **Notifiche** ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)): una casella che vale subito e per questo dispositivo, «Manda una prova», e un esempio di ciò che arriva subito e di ciò che arriva alle 7. Se il dispositivo non può riceverle, al posto della casella c'è che cosa fare. Le parole di una notifica dicono chi, che cosa e quando: «Giulia: seduta di domani non partita».
+- **Privacy** ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)): nome e contatto del coach, e sotto «Che cosa legge l'atleta», che cambia mentre si scrive.
 - Se le Impostazioni non si leggono restano la guida, la versione, l'interruttore ed «Esci», con l'avviso e «Riprova».
+
+**Pagine dell'atleta** (`components/athlete/`, [decisioni/0101](decisioni/0101-accesso-degli-atleti.md)): una colonna, con lo stile della nuova interfaccia anche se l'interruttore è spento.
+- **Invito** (`InvitePage.vue`): «Ciao Giulia», l'email con cui entra, la password con «Mostra la password», un pulsante. Un collegamento che non vale più dice che cosa fare; aperto dove è entrato il coach lo dice e non si consuma.
+- **Informativa** (`AthleteConsent.vue`, `PrivacyText.vue`): sette voci brevi, una casella mai già spuntata, «Accetto» e «Non accetto».
+- **I tuoi dati** (`AthleteData.vue`): una riga per cosa e il contatto del coach; chiusi in fondo «Cambia la password» e «Che cosa vede il tuo coach», con «Scarica i tuoi dati» e «Ritira il consenso».
 
 **Anomalie** (`AnomaliesTab.vue`): lo stesso elenco di prima, una riga per cosa, senza riquadri. I valori diversi da Intervals.icu sono una voce per sport, con [«Quale vale?»](#quale-vale), e ci sono solo se una seduta da oggi in poi li usa: gli altri si leggono nella Scheda. Ciò che non si è potuto controllare lo dice in cima, con il modo di rimediare: zone e soglie non lette entro 20 secondi, sedute o feedback non letti, chiave di Intervals.icu che manca. In quei casi non scrive «Nessuna anomalia».
 

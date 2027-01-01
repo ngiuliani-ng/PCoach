@@ -9,6 +9,7 @@
 // - Con `generation_id` la risposta, o l'errore, si scrive anche nella sua riga di plan_generations (ADR 0094): la chiamata
 //   finisce anche se il coach chiude la pagina, e la proposta si ritrova.
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { consentStop } from "../_shared/access/withdrawn.ts";
 import { resolveModel } from "../_shared/claude/models.ts";
 import { ANTHROPIC_MESSAGES_URL, anthropicHeaders, COMMON_BODY, effortOf, PLAN_MAX_TOKENS, PLAN_THINKING, responseText } from "../_shared/claude/request.ts";
 import { answerPatch, failurePatch, generationIdOf, type ClaudeAnswer } from "../_shared/claude/planAnswer.ts";
@@ -88,6 +89,16 @@ Deno.serve(async (req: Request) => {
   const { data: own } = await userClient.from("app_settings").select("id").eq("id", 1).maybeSingle();
   if (!own) {
     return jsonResponse({ error: "Non autorizzato." }, 403);
+  }
+
+  // Di chi e' la richiesta lo dice la sua riga: senza, non si sa se l'atleta ha ritirato il consenso (ADR 0101).
+  const { data: gen, error: genError } = generationId ? await userClient.from("plan_generations").select("athlete_id").eq("id", generationId).maybeSingle() : { data: null, error: null };
+  if (genError) return jsonResponse({ error: "Non riesco a leggere la richiesta: riprova." }, 500);
+  if (!gen) return jsonResponse({ error: "Richiesta del piano non trovata: ricarica la pagina e riprova." }, 400);
+  const stop = await consentStop(userClient, (gen as { athlete_id: string }).athlete_id);
+  if (stop) {
+    await userClient.from("plan_generations").update(failurePatch(stop.error)).eq("id", generationId).eq("status", "proposed");
+    return jsonResponse({ error: stop.error, code: stop.code }, stop.status);
   }
 
   let claudeApiKey: string | undefined;

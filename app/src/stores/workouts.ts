@@ -239,7 +239,7 @@ export const useWorkoutsStore = defineStore("workouts", {
       if (!athleteId || !apiKey?.trim() || !supabase) return 0;
       const today = todayISO();
       const window = recentWindow(today);
-      const res = await fetchActivities(apiKey.trim(), window.start, today);
+      const res = await fetchActivities(athleteId, apiKey.trim(), window.start, today);
       if (!res.ok || this.athleteId !== athleteId) return 0;
       const approved = await this.assignedWorkouts(window);
       if (!approved || this.athleteId !== athleteId) return 0;
@@ -485,7 +485,7 @@ export const useWorkoutsStore = defineStore("workouts", {
       if (!w || !apiKey) return { ok: false, message: "Questo atleta non ha una chiave Intervals.icu." };
       const today = todayISO();
       const last = addDaysISO(w.planned_date, CHOICE_DAYS);
-      const res = await fetchActivities(apiKey, addDaysISO(w.planned_date, -CHOICE_DAYS), last < today ? last : today);
+      const res = await fetchActivities(w.athlete_id, apiKey, addDaysISO(w.planned_date, -CHOICE_DAYS), last < today ? last : today);
       return res.ok ? { ok: true, value: res.activities } : { ok: false, message: "Non riesco a leggere le attività da Intervals.icu: riprova." };
     },
 

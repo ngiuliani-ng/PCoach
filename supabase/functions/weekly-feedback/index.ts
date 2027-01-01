@@ -18,6 +18,7 @@ import { type Absent, type AbsentSession, NOT_ABSENT } from "../_shared/feedback
 import type { Absence, Limit, TimeOff } from "../_shared/workouts/absences.ts";
 import { addDaysISO } from "../_shared/workouts/calendar.ts";
 import type { IcuSportSettings } from "../_shared/workouts/zoneModels.ts";
+import { consentStop } from "../_shared/access/withdrawn.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
 import { ANTHROPIC_MESSAGES_URL, anthropicHeaders, COMMON_BODY, EFFORT, NO_THINKING, responseText } from "../_shared/claude/request.ts";
 
@@ -51,8 +52,15 @@ class SupabaseStore implements FeedbackStore {
     const { data: ws } = await this.db.from("workouts").select("athlete_id").eq("status", "approved").gte("planned_date", period.start).lte("planned_date", period.end);
     const ids = [...new Set((ws ?? []).map((w: { athlete_id: string }) => w.athlete_id))];
     if (!ids.length) return [];
-    const { data: rows } = await this.db.from("athletes").select("id, data").in("id", ids);
+    const [{ data: rows }, { data: withdrawn, error }] = await Promise.all([
+      this.db.from("athletes").select("id, data").in("id", ids),
+      this.db.from("athlete_access").select("athlete_id").not("consent_withdrawn_at", "is", null),
+    ]);
+    // Chi ha ritirato il consenso non si valuta (ADR 0101); se non si sa chi e', si aspetta il giro dopo.
+    if (error) return [];
+    const out = new Set((withdrawn ?? []).map((x: { athlete_id: string }) => x.athlete_id));
     return (rows ?? [])
+      .filter((r: { id: string }) => !out.has(r.id))
       .filter((r: { data: Profile }) => String(r.data?.integrations?.intervals_icu_api_key ?? "").trim())
       .map((r: { id: string }) => r.id);
   }
@@ -104,12 +112,16 @@ class SupabaseStore implements FeedbackStore {
   }
 
   async workQueue(limit: number): Promise<ReviewRow[]> {
+    // Una valutazione rimasta a meta' prima del ritiro del consenso non si riprende. Se non si sa, non si riprende niente.
+    const { data: withdrawn, error } = await this.db.from("athlete_access").select("athlete_id").not("consent_withdrawn_at", "is", null);
+    if (error) return [];
+    const out = new Set((withdrawn ?? []).map((x: { athlete_id: string }) => x.athlete_id));
     const { data } = await this.db.from("weekly_reviews").select(REVIEW_COLUMNS)
       .in("status", ["pending", "analyzed"]).lt("attempts", MAX_ATTEMPTS)
       .order("created_at").limit(limit * 2);
     const now = Date.now();
     return ((data ?? []) as (ReviewRow & { locked_until: string | null })[])
-      .filter((r) => !r.locked_until || Date.parse(r.locked_until) < now)
+      .filter((r) => !out.has(r.athlete_id) && (!r.locked_until || Date.parse(r.locked_until) < now))
       .slice(0, limit);
   }
 
@@ -280,6 +292,9 @@ async function coachAction(db: SupabaseClient, body: Record<string, unknown>) {
   if (!reviewId) return jsonResponse({ error: "Valutazione mancante." }, 400);
   const row = await store.get(reviewId);
   if (!row) return jsonResponse({ error: "Valutazione non trovata." }, 404);
+  // Approvare un testo gia' scritto non legge e non manda niente.
+  const stop = body.action === "approve" ? null : await consentStop(db, row.athlete_id);
+  if (stop) return jsonResponse({ error: stop.error, code: stop.code }, stop.status);
 
   if (body.action === "regenerate") {
     const note = typeof body.note === "string" ? body.note : "";

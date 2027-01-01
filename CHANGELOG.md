@@ -12,6 +12,23 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- L'atleta può entrare in PCoach con un invito che il coach copia e manda da sé, legge come si usano i suoi dati, accetta e vede i suoi; può scaricarli, cambiare la password e ritirare il consenso. Per ora le sedute restano su Intervals.icu — serve prima delle pagine per gli atleti, e nessuno sapeva che cosa c'è in PCoach su di sé — docs: sicurezza, backend, modello-dati, design-ui, architettura, limiti-roadmap, sviluppo-deploy, decisioni/0101.
+- «Accesso» nella Scheda e «Privacy» nelle Impostazioni, nella nuova interfaccia — da lì si invita, si toglie l'accesso e si scrive chi tratta i dati — docs: design-ui, decisioni/0101.
+- Se un atleta ritira il consenso PCoach non legge più il suo Intervals.icu e non manda più niente a Claude, e in Squadra compare «Consenso ritirato» — andare avanti non sarebbe lecito — docs: sicurezza, backend, decisioni/0101.
+
+### Modificato
+- La pagina d'ingresso vale per il coach e per gli atleti, e dice che cosa fare se non si ricorda la password — prima era solo del coach — docs: sicurezza.
+- Eliminando una scheda sparisce anche l'accesso dell'atleta — non deve restare un utente senza dati — docs: modello-dati.
+
+### Sicurezza
+- `intervals-sync` risponde solo al coach — prima bastava una sessione valida, e ora le sessioni non sono più solo sue — docs: sicurezza, backend.
+- `claude-proxy` chiede sempre di quale piano è la richiesta — senza, non saprebbe se l'atleta ha ritirato il consenso — docs: backend.
+- Se un atleta entra su un telefono usato prima dal coach, lì le notifiche del coach si spengono — contengono i nomi degli altri atleti — docs: sicurezza, decisioni/0101.
+
+### Interno
+- Le prove nel browser aspettano che l'app sappia chi è entrato prima di toccare la pagina — partivano mentre c'era ancora «Caricamento…», e alcune fallivano o controllavano sezioni chiuse — docs: nessuno.
+
 ## [1.44.0] — 2027-01-01
 
 Notifiche al coach, gare sul calendario dell'atleta, orologio e vasca; icona nuova.

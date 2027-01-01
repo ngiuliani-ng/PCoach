@@ -6,10 +6,10 @@
 
 PCoach è uno strumento di lavoro per un singolo coach (allenatore) che segue più atleti. Permette di tenere una scheda per ciascun atleta (identità, discipline praticate, soglie, stato di allenamento, obiettivi, vincoli, note), di generare le sedute con l'assistenza di Claude, di rivederle, approvarle e ripianificarle senza perdere lo storico, di inviarle al calendario Intervals.icu dell'atleta, di sincronizzare i carichi di allenamento da Intervals.icu e di ricevere un confronto automatico tra piano e reale ogni settimana.
 
-Applicazione mono-coach, pensata per uso personale con un link non condiviso pubblicamente. Non è un prodotto multi-tenant.
+Applicazione con un solo coach, in beta, con un link non condiviso pubblicamente. Un atleta può entrare solo se il coach lo invita, e vede solo i suoi dati ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)). Non è un prodotto multi-tenant.
 
 **Cosa NON è**:
-- Non è una piattaforma multi-coach o multi-organizzazione: l'autenticazione identifica un singolo utente coach, senza separazione di permessi tra utenti diversi.
+- Non è una piattaforma multi-coach o multi-organizzazione: c'è un solo utente coach, e gli atleti non vedono nulla degli altri.
 - Non è un sistema di allenamento in tempo reale: i carichi arrivano da Intervals.icu con la cadenza della sincronizzazione.
 - Non è un sostituto del giudizio del coach: piano e feedback generati da Claude sono una bozza da rivedere, non un output automatico definitivo.
 
@@ -41,12 +41,13 @@ app/
     components/
       ui/        Componenti generici riutilizzabili (toast, dialog di conferma, IconButton, sezioni comprimibili, indice, guida, stato del salvataggio, ...)
       domain/    Componenti specifici del dominio PCoach (scheda atleta, sidebar, grafico carico, ...)
+      athlete/   Pagine di chi entra con un invito: invito, informativa, «I tuoi dati»
       shell/     Cornice della nuova interfaccia (AppShell.vue) e scelta della pagina iniziale (HomePage.vue)
     composables/ Logica riutilizzabile con stato reattivo (toast, dialog di conferma, stato mobile sidebar, invio del piano, livelli nella query dell'URL, ...)
     constants.ts Opzioni condivise tra componenti (discipline, obiettivi, ...), prompt predefiniti e helper di presentazione (formatDate, formatSigned, icone ed etichette delle discipline)
     domain/      Funzioni pure delle sedute (e test dei moduli condivisi del feedback): calendario e vincoli di disponibilità, settimane e ciclo di carico, minuti di ogni settimana e riallineamento delle sedute, storico di allenamento, avvisi sul piano, invio di un periodo a Intervals.icu, lettura della proposta di Claude e differenze di una rigenerazione, stati derivati
     stores/      Pinia: athletes.ts (schede atleti, CRUD, polling), workouts.ts (sedute, piani e stato di sincronizzazione dell'atleta aperto), reviews.ts (valutazioni settimanali dell'atleta aperto), todo.ts (cosa c'è da fare per tutti gli atleti), absences.ts (assenze e limiti di tutti gli atleti), settings.ts (impostazioni globali del coach), auth.ts (sessione del coach)
-    services/    Accesso a sistemi esterni: supabase.ts, intervals.ts (lettura del carico), intervalsSync.ts (Edge Function intervals-sync), feedback.ts (azioni del coach sulla Edge Function weekly-feedback), claude.ts, planPrompt.ts, notify.ts (Edge Function notify)
+    services/    Accesso a sistemi esterni: supabase.ts, intervals.ts (lettura del carico), intervalsSync.ts (Edge Function intervals-sync), feedback.ts (azioni del coach sulla Edge Function weekly-feedback), claude.ts, planPrompt.ts, notify.ts (Edge Function notify), access.ts (Edge Function athlete-access e dati dell'atleta entrato), download.ts (file scaricati dal browser)
     help/        fieldHelp.ts: testi d'aiuto dei campi, con cosa va a Claude; guide.ts: la guida di ogni gruppo di dati e «Come si fa un piano» (verificati da fieldHelp.test.ts)
     version.ts   Versione, commit e data della build (iniettati da vite.config.ts, ADR 0036)
     schema/      athlete_profile.schema.json (sorgente di verità, vedi modello-dati.md), types.generated.ts (generato, non modificare a mano)
@@ -63,9 +64,11 @@ supabase/
   functions/intervals-sync/   Edge Function: anteprima e invio delle sedute al calendario Intervals.icu, lettura e allineamento delle zone
   functions/weekly-feedback/  Edge Function del feedback settimanale: schedulata e azioni del coach
   functions/athlete-checks/   Edge Function: controllo degli atleti su Intervals.icu, ogni 30 minuti
+  functions/athlete-access/   Edge Function: inviti, password e consenso degli atleti
   functions/notify/           Edge Function: notifiche sui dispositivi del coach, ogni 30 minuti
   functions/_shared/version.ts  Versione delle Edge Function, la stessa dell'app (ADR 0036)
   functions/_shared/workouts/ Moduli puri condivisi con l'app (alias @shared): calendario, settimana di un piano, struttura della seduta, conversione per Intervals.icu, soglie e zone con le loro differenze da Intervals.icu, classificazione della sincronizzazione
+  functions/_shared/access/   Codice dell'invito, regole della password, a che punto è l'ingresso, blocco per consenso ritirato
   functions/_shared/push/     Moduli puri delle notifiche: che cosa dire e quando (notices.ts), cifratura e firma (webpush.ts)
   functions/_shared/feedback/ Moduli puri del feedback: parametri, periodo, normalizzazione, abbinamento, contratto, output di Claude, pipeline a stati
   functions/_shared/claude/   Modelli Claude ammessi e parametri comuni delle chiamate (app, claude-proxy, weekly-feedback)
@@ -98,6 +101,8 @@ supabase/
   migrations/0027_un_invio_alla_volta.sql  send_locks e take_send_lock: un invio alla volta per atleta; attività corretta nella cronologia
   migrations/0028_assenze_e_limiti.sql  athlete_absences, athlete_limits e save_absence: assenze e limiti salvati insieme alle loro sedute
   migrations/0029_notifiche_e_gare.sql  chiavi, dispositivi e cose già dette delle notifiche, race_events, orologio e gare trovate in athlete_checks
+  migrations/0030_accesso_atleti.sql  athlete_access e athlete_consents, my_role e my_profile, nome e contatto dell'informativa
+  config.toml                 Impostazioni delle Edge Function lette dal CLI
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```
 
@@ -107,12 +112,14 @@ Nessuna chiamata di rete viene fatta direttamente nei componenti `.vue`: ogni ac
 
 ```
 App.vue
+  ├─ athlete/InvitePage.vue     (rotta `#/invito/:codice`, si apre anche senza essere entrati)
   ├─ LoginView.vue              (form email+password, mostrato se non autenticato)
-  ├─ (autenticato, «Nuova interfaccia» accesa: composables/useNextUi.ts)
+  ├─ (entrato, ma non il coach) athlete/AthleteApp.vue  (informativa o «I tuoi dati»; nessuno store del coach)
+  ├─ (coach, «Nuova interfaccia» accesa: composables/useNextUi.ts)
   │  └─ shell/AppShell.vue        (testata con il menu degli atleti, pulsante principale, viste di Squadra o pagine dell'atleta, avviso di rete;
   │       │                        riceve «Salva» e lo stato del salvataggio in #shell-actions e #shell-status)
   │       └─ <RouterView>         (le stesse pagine di sotto; la rotta «/» mostra domain/SquadPage.vue)
-  └─ (autenticato)
+  └─ (coach)
      ├─ domain/AthleteSidebar.vue
      │    ├─ «Da fare» con il contatore globale, "Nuovo atleta" + lista atleti (nome, discipline e ultimo TSB)
      │    ├─ pallino di stato connessione (useConnectionStatus)
@@ -191,6 +198,7 @@ Il drawer della sidebar su mobile (backdrop cliccabile, Esc, scroll-lock, gestio
 |---|---|
 | `#/` | «Da fare» per tutti gli atleti; con la nuova interfaccia «Squadra», con `?filtro=da-fare` per vedere solo chi ha qualcosa da fare |
 | `#/impostazioni` | Impostazioni |
+| `#/invito/:codice` | la pagina di un invito, l'unica che si apre senza essere entrati |
 | `#/atleta/nuovo` | bozza di un nuovo atleta |
 | `#/atleta/:id/:tab` | scheda, con `tab` fra `panoramica`, `piano`, `feedback`, `profilo` e `anomalie`; `panoramica?feedback=<id>`, dei link salvati prima, apre la tab Feedback. Con la nuova interfaccia `piano` è la Settimana, `panoramica` il Percorso e `panoramica?vista=storico` lo Storico (`settimana`, `sport`, `esito`, `piano`) |
 

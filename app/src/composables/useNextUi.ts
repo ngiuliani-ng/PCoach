@@ -14,13 +14,22 @@ function stored(): boolean {
 
 const on = ref(stored());
 export const nextUi = readonly(on);
+/** L'invito e le pagine dell'atleta hanno solo lo stile nuovo (ADR 0101): l'interruttore e' del coach. */
+let forced = false;
 
 /** Classe sulla pagina, colore della barra del telefono e chi rimette lo scorrimento con «indietro». */
 export function applyNextUi() {
   // Con `scrollBehavior` il router lo toglie al browser: a interruttore spento torna al browser, come prima.
   history.scrollRestoration = on.value ? "manual" : "auto";
-  document.documentElement.classList.toggle("next-ui", on.value);
-  document.querySelector('meta[name="theme-color"][media*="dark"]')?.setAttribute("content", on.value ? "#16181B" : "#1C2025");
+  const style = on.value || forced;
+  document.documentElement.classList.toggle("next-ui", style);
+  document.querySelector('meta[name="theme-color"][media*="dark"]')?.setAttribute("content", style ? "#16181B" : "#1C2025");
+}
+
+export function forceNextStyle(value: boolean) {
+  if (forced === value) return;
+  forced = value;
+  applyNextUi();
 }
 
 export function setNextUi(value: boolean) {

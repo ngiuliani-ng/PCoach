@@ -17,6 +17,7 @@ export const ATHLETE_ID = "ATL00001";
 export const TODAY = "2026-10-10"; // sabato
 
 type Row = Record<string, unknown>;
+const COACH = { id: "coach-e2e", email: "coach@example.com" };
 
 /** Impronta del contenuto inviato, calcolata come in intervals-sync (ADR 0032). */
 function hashOf(w: Row): string {
@@ -82,6 +83,17 @@ export interface MockState {
   regenerateFails: string | null;
   /** «Che cosa correggere» di ogni «Rigenera» (ADR 0093); "" se il coach non ha scritto niente. */
   regenerateNotes: string[];
+  /** Chi e' entrato (ADR 0101): il coach, un atleta (il suo id) o nessuno, cioe' senza sessione all'apertura. */
+  who: "coach" | "none" | "signed-out" | { athlete: string };
+  /** `my_role` risponde con un errore. */
+  roleDown: boolean;
+  /** Password scelte, per email: con altre non si entra. */
+  passwords: Record<string, string>;
+  /** Codici degli inviti che valgono ancora, con il loro atleta. */
+  invites: Record<string, string>;
+  /** Chiamate ad athlete-access, nell'ordine; `accessError`: rifiuto della prossima. */
+  accessCalls: Row[];
+  accessError: { code?: string; error: string } | null;
 }
 
 let seq = 1;
@@ -200,6 +212,12 @@ export function createState(): MockState {
         }
       }]
     },
+    who: "coach",
+    roleDown: false,
+    passwords: {},
+    invites: {},
+    accessCalls: [],
+    accessError: null,
     activities: [],
     claudeResponse: null,
     claudeGate: null,
@@ -456,6 +474,75 @@ function applyGeneration(state: MockState, p: Row): string {
   return planId;
 }
 
+const accessRow = (state: MockState, id: unknown) => (state.tables.athlete_access ?? []).find((x) => x.athlete_id === id);
+const identityOf = (state: MockState, id: unknown) => (state.tables.athletes.find((a) => a.id === id)?.data as { identity: Row }).identity;
+const sessionOf = (user: { id: string; email: string }) => ({
+  access_token: "e2e-token", refresh_token: "e2e-refresh", token_type: "bearer", expires_in: 3600, expires_at: 1924992000,
+  user: { ...user, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" }
+});
+const userOf = (state: MockState) => (typeof state.who === "object" ? { id: `user-${state.who.athlete}`, email: String(accessRow(state, state.who.athlete)?.email ?? "") } : COACH);
+
+/** Come `my_role` e `my_profile` (migrazione 0030). */
+function roleOf(state: MockState): Row {
+  if (state.who === "coach") return { role: "coach" };
+  const row = typeof state.who === "object" ? accessRow(state, state.who.athlete) : undefined;
+  if (!row || row.closed_at) return { role: "none" };
+  const cfg = state.tables.app_settings[0];
+  return { role: "athlete", name: identityOf(state, row.athlete_id).nome, email: row.email, consent_at: row.consent_at ?? null, consent_version: row.consent_version ?? null, consent_withdrawn_at: row.consent_withdrawn_at ?? null, privacy_name: cfg.privacy_name, privacy_contact: cfg.privacy_contact };
+}
+function profileOf(state: MockState): Row | null {
+  const row = typeof state.who === "object" ? accessRow(state, state.who.athlete) : undefined;
+  if (!row || row.closed_at || !row.consent_at) return null;
+  const p = state.tables.athletes.find((a) => a.id === row.athlete_id)!.data as { identity: Row; disciplines: Row[]; goals: { target_events: Row[] }; constraints: { days_available: Row[] } };
+  return { identity: { ...p.identity, email: row.email }, sports: p.disciplines.map((d) => d.sport), races: p.goals.target_events, days: p.constraints.days_available };
+}
+
+/** Come la funzione `athlete-access` (ADR 0101), senza i controlli gia' provati sulla funzione vera. */
+function athleteAccess(state: MockState, body: Row): { body: Row; status?: number } {
+  state.accessCalls.push(body);
+  if (state.accessError) {
+    const error = state.accessError;
+    state.accessError = null;
+    return { body: { ok: false, ...error } };
+  }
+  const rows = (state.tables.athlete_access ??= []);
+  const now = new Date(`${TODAY}T10:00:00+02:00`);
+  const expired = { body: { ok: false, code: "expired", error: "Questo collegamento non vale più." } };
+  if (body.action === "look" || body.action === "enter") {
+    const id = state.invites[String(body.token)];
+    const row = id && accessRow(state, id);
+    if (!row) return expired;
+    if (body.action === "look") return { body: { ok: true, name: identityOf(state, id).nome, email: row.email, again: !!row.entered_at } };
+    delete state.invites[String(body.token)];
+    Object.assign(row, { entered_at: row.entered_at ?? now.toISOString(), closed_at: null, invite_expires_at: null });
+    state.passwords[String(row.email)] = String(body.password);
+    return { body: { ok: true, email: row.email } };
+  }
+  if (body.action === "consent" || body.action === "withdraw") {
+    const row = typeof state.who === "object" ? accessRow(state, state.who.athlete) : undefined;
+    if (!row) return { body: { error: "Non autorizzato." }, status: 403 };
+    Object.assign(row, body.action === "consent" ? { consent_at: now.toISOString(), consent_version: body.version, consent_withdrawn_at: null } : { consent_at: null, consent_withdrawn_at: now.toISOString() });
+    return { body: { ok: true } };
+  }
+  if (state.who !== "coach") return { body: { error: "Non autorizzato." }, status: 403 };
+  let row = accessRow(state, body.athlete_id);
+  if (body.action === "invite") {
+    if (!row) rows.push(row = { athlete_id: body.athlete_id, entered_at: null, closed_at: null, consent_at: null, consent_withdrawn_at: null, guardian_ok_at: null });
+    const token = String(state.accessCalls.length).padStart(43, "e");
+    for (const [t, id] of Object.entries(state.invites)) if (id === body.athlete_id) delete state.invites[t];
+    state.invites[token] = String(body.athlete_id);
+    const expires = new Date(now.getTime() + 86_400_000).toISOString();
+    Object.assign(row, { email: identityOf(state, body.athlete_id).email, invited_at: now.toISOString(), invite_expires_at: expires, ...(body.guardian ? { guardian_ok_at: now.toISOString() } : {}) });
+    return { body: { ok: true, token, expires_at: expires } };
+  }
+  if (body.action === "close") Object.assign(row!, { closed_at: now.toISOString(), invite_expires_at: null });
+  if (body.action === "email") row!.email = identityOf(state, body.athlete_id).email;
+  return { body: { ok: true } };
+}
+
+/** L'app e' pronta quando sa chi e' entrato (my_role): prima c'e' solo «Caricamento…», senza barra laterale ne' pagina. */
+export const appReady = (page: Page) => page.locator("#athlete-sidebar").waitFor({ state: "attached" });
+
 export async function installMockBackend(page: Page, state: MockState) {
   // Le righe gia' inviate hanno l'impronta del contenuto attuale, come dopo un invio reale.
   for (const s of state.tables.workout_sync) {
@@ -463,13 +550,12 @@ export async function installMockBackend(page: Page, state: MockState) {
     if (w && s.state === "synced" && s.synced_hash === undefined) s.synced_hash = hashOf(w);
   }
   await page.clock.setFixedTime(new Date(`${TODAY}T10:00:00+02:00`));
-  await page.addInitScript(([key]) => {
-    const session = {
-      access_token: "e2e-token", refresh_token: "e2e-refresh", token_type: "bearer", expires_in: 3600,
-      expires_at: 1924992000, user: { id: "coach-e2e", aud: "authenticated", role: "authenticated", email: "coach@example.com", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" }
-    };
-    window.localStorage.setItem(key, JSON.stringify(session));
-  }, ["sb-e2e-auth-token"]);
+  if (state.who !== "signed-out") await page.addInitScript(([key, session]) => {
+    // Una volta sola: ricaricando dopo «Esci» non si rientra.
+    if (window.sessionStorage.getItem("e2e-entrato")) return;
+    window.sessionStorage.setItem("e2e-entrato", "1");
+    window.localStorage.setItem(key, session);
+  }, ["sb-e2e-auth-token", JSON.stringify(sessionOf(userOf(state)))]);
 
   // La sincronizzazione del carico parte dal browser: nessuna richiesta reale a Intervals.icu.
   await page.route("https://intervals.icu/**", (route) => {
@@ -488,10 +574,24 @@ export async function installMockBackend(page: Page, state: MockState) {
     }
     const url = new URL(req.url());
     const path = url.pathname;
-    if (path.startsWith("/auth/v1/")) return fulfillJson(route, { id: "coach-e2e", aud: "authenticated", role: "authenticated", email: "coach@example.com" });
+    if (path === "/auth/v1/token" && url.searchParams.get("grant_type") === "password") {
+      const { email, password } = req.postDataJSON() as { email: string; password: string };
+      const row = (state.tables.athlete_access ?? []).find((x) => x.email === email);
+      if (email !== COACH.email && (!row || state.passwords[email] !== password)) return fulfillJson(route, { error_code: "invalid_credentials", msg: "Invalid login credentials" }, 400);
+      state.who = row ? { athlete: String(row.athlete_id) } : "coach";
+      return fulfillJson(route, sessionOf(userOf(state)));
+    }
+    if (path === "/auth/v1/user" && req.method() === "PUT") {
+      const { password } = req.postDataJSON() as { password: string };
+      if (state.passwords[userOf(state).email] === password) return fulfillJson(route, { error_code: "same_password", msg: "same" }, 422);
+      state.passwords[userOf(state).email] = password;
+    }
+    if (path.startsWith("/auth/v1/")) return fulfillJson(route, sessionOf(userOf(state)).user);
     if (path.startsWith("/rest/v1/rpc/")) {
       const name = path.split("/").pop()!;
       const body = req.postDataJSON() as { p: Row };
+      if (name === "my_role") return state.roleDown ? fulfillJson(route, { message: "giu'" }, 500) : fulfillJson(route, roleOf(state));
+      if (name === "my_profile") return fulfillJson(route, profileOf(state));
       state.rpcCalls.push({ name, body });
       // Come la funzione SQL: nessuna seduta attiva dalla data in poi puo' restare non classificata.
       if (name === "apply_plan_generation") {
@@ -548,6 +648,10 @@ export async function installMockBackend(page: Page, state: MockState) {
         return fulfillJson(route, { id: next.id, status: "draft" });
       }
       return fulfillJson(route, { error: "Azione non gestita dal backend finto." }, 400);
+    }
+    if (path === "/functions/v1/athlete-access") {
+      const answer = athleteAccess(state, req.postDataJSON() as Row);
+      return fulfillJson(route, answer.body, answer.status ?? 200);
     }
     if (path === "/functions/v1/notify") {
       const body = req.postDataJSON() as Row;

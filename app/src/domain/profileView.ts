@@ -19,7 +19,7 @@ export const THRESHOLD_EXAMPLE = { running: "4:05", cycling: "250", swimming: "1
 /** Titoli delle parti che si aprono a destra; soglie e gare hanno il loro nome. */
 export const PART_TITLES = {
   obiettivo: "Obiettivo", calendario: "Sul suo calendario", giorni: "Disponibilità", assenze: "Assenze e limiti", sapere: "Da sapere", discipline: "Discipline", metodologia: "Metodologia",
-  dati: "Dati personali", intervals: "Intervals.icu", gestione: "Esporta, elimina"
+  dati: "Dati personali", intervals: "Intervals.icu", accesso: "Accesso", gestione: "Esporta, elimina"
 } as const;
 export type NamedPart = keyof typeof PART_TITLES;
 export const isNamedPart = (p: string | null): p is NamedPart => !!p && p in PART_TITLES;

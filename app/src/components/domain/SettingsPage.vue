@@ -28,6 +28,7 @@ import type { GuideKey } from "../../help/guide";
 import { supabaseUrl } from "../../services/supabase";
 import { useSettingsStore } from "../../stores/settings";
 import { APP_BUILD_DATE, APP_COMMIT, APP_ENVIRONMENT, APP_VERSION } from "../../version";
+import PrivacyText from "../athlete/PrivacyText.vue";
 import FactRow from "../ui/FactRow.vue";
 import FormField from "../ui/FormField.vue";
 import InfoTip from "../ui/InfoTip.vue";
@@ -46,7 +47,7 @@ const s = computed(() => settings.settings);
 const before = computed(() => JSON.parse(settings.baseline || "{}") as Partial<typeof settings.settings>);
 
 // ---------- Parti ----------
-const TITLES = { claude: "Claude", feedback: "Feedback", metodologia: "Metodologia", notifiche: "Notifiche", minuti: "Minuti e carico", conti: "Svolta o no", zone: "Zone e rulli", guida: "Come si fa un piano", versione: "Versione" } as const;
+const TITLES = { claude: "Claude", feedback: "Feedback", metodologia: "Metodologia", notifiche: "Notifiche", privacy: "Privacy", minuti: "Minuti e carico", conti: "Svolta o no", zone: "Zone e rulli", guida: "Come si fa un piano", versione: "Versione" } as const;
 type Part = keyof typeof TITLES;
 const SECTIONS: Record<string, Part> = { "imp-claude": "claude", "imp-feedback": "feedback", "imp-minuti": "minuti", "imp-classificazione": "conti", "imp-modelli": "zone", "imp-info": "versione" };
 const layer = useQueryLayer("parte", ["sezione"]);
@@ -249,6 +250,7 @@ async function onSwitch(on: boolean) {
           <FactRow name="Feedback" part="feedback" :open="part === 'feedback'" :changed="changed('weekly_feedback_time', 'weekly_feedback_timezone', 'weekly_feedback_prompt_template')" :wrong="wrongParts.includes('feedback')" @open="open"><b>lunedì alle {{ Number(s.weekly_feedback_time.slice(0, 2)) }}</b><span class="nx-gray">ora di {{ place }}</span></FactRow>
           <FactRow name="Metodologia" part="metodologia" :open="part === 'metodologia'" :changed="changed('methodology')" :wrong="wrongParts.includes('metodologia')" @open="open"><b>{{ INTENSITY_OPTIONS.find(([v]) => v === s.methodology.intensity_distribution_model)?.[1] }}</b><span class="nx-gray">ciclo {{ s.methodology.load_deload_pattern }}</span></FactRow>
           <FactRow name="Notifiche" part="notifiche" :open="part === 'notifiche'" @open="open"><span :class="{ 'nx-gray': pushState !== 'on' }">{{ PUSH_WORD[pushState] }}</span></FactRow>
+          <FactRow name="Privacy" part="privacy" :open="part === 'privacy'" :changed="changed('privacy_name', 'privacy_contact')" @open="open"><b v-if="s.privacy_name.trim() && s.privacy_contact.trim()">{{ s.privacy_name }}</b><span v-else class="nx-gray">da scrivere prima di invitare</span></FactRow>
         </div>
         <h2 class="nx-facts-title">Avanzate<InfoTip label="Le impostazioni avanzate" text="Cambiano i calcoli per tutti gli atleti. Di solito i valori predefiniti vanno bene." /></h2>
         <div class="nx-facts">
@@ -306,6 +308,13 @@ async function onSwitch(on: boolean) {
               <section class="nx-set"><h3>Subito<InfoTip label="Che cosa arriva subito" text="Solo una seduta di oggi o domani che sul calendario dell'atleta non c'è, o è diversa." /></h3><p class="nx-push">Giulia: seduta di domani non partita</p></section>
               <section class="nx-set"><h3>Alle 7, una sola<InfoTip label="Che cosa arriva alle 7" text="Feedback pronti, piani che finiscono, chiavi non valide. Se non c'è niente non arriva. Il lunedì aspetta che i feedback siano pronti." /></h3><p class="nx-push">5 feedback da leggere</p></section>
               <p class="nx-gray">Dalle 21 alle 7 non suona niente.</p>
+            </template>
+
+            <template v-else-if="part === 'privacy'">
+              <p class="nx-note">Gli atleti che inviti lo leggono prima di accettare. Senza, non si può invitare.</p>
+              <FormField label="Nome e cognome" :maxlength="120" :model-value="s.privacy_name" @update:model-value="s.privacy_name = $event" />
+              <FormField label="Email o telefono" :maxlength="200" :model-value="s.privacy_contact" @update:model-value="s.privacy_contact = $event"><InfoTip label="Il contatto" text="Dove un atleta può chiederti di vedere, correggere o cancellare i suoi dati." /></FormField>
+              <details class="nx-fold"><summary>Che cosa legge l'atleta</summary><PrivacyText :name="s.privacy_name.trim() || '(il tuo nome)'" :contact="s.privacy_contact.trim() || '(il tuo contatto)'" /></details>
             </template>
 
             <template v-else-if="part === 'minuti'">

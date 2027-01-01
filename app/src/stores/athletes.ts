@@ -4,6 +4,7 @@
 // per rilevare dati più recenti sul server sia come controllo di concorrenza al salvataggio.
 import { defineStore } from "pinia";
 import { supabase, configured } from "../services/supabase";
+import { downloadJson } from "../services/download";
 import { blankProfile, fullName, todayISO } from "../constants";
 import { hasNewerRemoteVersion, snapshotForCompare } from "../composables/useDirtyState";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
@@ -334,13 +335,7 @@ export const useAthletesStore = defineStore("athletes", {
       const filename = (profile.meta.athlete_id || "nuovo-atleta") + ".json";
       // La chiave Intervals.icu apre l'account dell'atleta: non esce mai in un file (ADR 0090).
       const { intervals_icu_api_key: _key, ...integrations } = profile.integrations ?? {};
-      const blob = new Blob([JSON.stringify({ ...profile, integrations }, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadJson(filename, { ...profile, integrations });
     }
   }
 });

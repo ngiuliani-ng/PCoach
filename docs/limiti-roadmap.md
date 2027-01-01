@@ -2,13 +2,13 @@
 
 **Quando leggerlo**: prima di proporre una modifica che tocchi autenticazione, sicurezza delle chiavi, modello dati, o per capire se un comportamento "strano" osservato è un limite già noto.
 
-## Autenticazione mono-utente
+## Un solo coach
 
-Un solo utente coach, creato manualmente da dashboard Supabase — vedi [sicurezza.md](sicurezza.md). Nessuna gestione di più coach, ruoli, o permessi differenziati: `is_coach()` è un confronto diretto con un unico UUID letterale. Estendere a più coach richiederebbe ripensare RLS da "singolo UUID" a "tabella di utenti autorizzati".
+<a id="autenticazione-mono-utente"></a>Un solo utente coach, creato manualmente da dashboard Supabase — vedi [sicurezza.md](sicurezza.md). Nessuna gestione di più coach o di permessi diversi fra coach: `is_coach()` è un confronto diretto con un unico UUID letterale. Estendere a più coach richiederebbe ripensare RLS da "singolo UUID" a "tabella di utenti autorizzati".
 
 ## Nessuna cifratura applicativa delle chiavi API
 
-`intervals_icu_api_key` e `claude_api_key` sono in chiaro nel database (cifrate solo a livello di infrastruttura Supabase). Compromesso accettato per un'app mono-utente — dettagli e motivazione in [sicurezza.md](sicurezza.md).
+`intervals_icu_api_key` e `claude_api_key` sono in chiaro nel database (cifrate solo a livello di infrastruttura Supabase). Compromesso accettato per un'app con un solo coach — dettagli e motivazione in [sicurezza.md](sicurezza.md).
 
 ## `ERR_ABORTED` su richieste HEAD (Chromium)
 
@@ -100,7 +100,19 @@ Limiti noti ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)):
 - **Una seduta di oggi o domani** si dice da un'ora dopo l'ultima modifica, al primo giro utile: fra una e una e mezza.
 - **Riepilogo perso**: se alle 7 e alle 7:30 il server o il servizio del browser non risponde, ciò che c'era da dire arriva il giorno dopo.
 - **Giro non riuscito**: una notifica immediata che non parte si riprova al giro dopo, senza avvisare.
-- **Solo per il coach**: l'atleta non ha ancora un accesso.
+- **Solo per il coach**: l'atleta non ne riceve.
+
+## Accesso degli atleti
+
+Limiti noti ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)):
+- **Che cosa vede l'atleta**: solo i suoi dati. Sedute, messaggi e «Come stai?» non ci sono ancora.
+- **Informativa non controllata da un legale**: va fatta controllare prima di uscire dalla beta.
+- **Atleti mai invitati**: PCoach non sa se hanno dato il consenso. Il coach lo chiede fuori da PCoach.
+- **Consenso ritirato**: ciò che c'è già resta finché il coach non elimina la scheda, e le sedute già inviate restano sul calendario dell'atleta.
+- **Copia dei dati**: «Scarica i tuoi dati» contiene ciò che l'atleta vede. Il resto, sedute e feedback compresi, si chiede al coach.
+- **Tentativi di accesso**: li limita solo Supabase.
+- **Ciò che scrive il coach**: una nota, o il motivo di un piano, va a Claude com'è. Se ci scrive una malattia, Claude la legge.
+- **Interfaccia di prima**: inviti e privacy si gestiscono solo dalla nuova; il consenso ritirato vale in tutte e due.
 
 ## Gare, orologio e vasca
 

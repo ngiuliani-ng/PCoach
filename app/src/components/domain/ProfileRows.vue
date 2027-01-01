@@ -7,7 +7,9 @@ import { Plus } from "lucide-vue-next";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { DISCIPLINE_ICONS, disciplineLabel, formatDate, INTENSITY_OPTIONS, LEVEL_OPTIONS, LIFESTYLE_FACTOR_OPTIONS, OBJECTIVE_OPTIONS } from "../../constants";
 import { daysSpan, limitText, limitWhen } from "../../domain/absenceChanges";
+import { accessLine } from "../../domain/access";
 import { useAbsencesStore } from "../../stores/absences";
+import { useAccessStore } from "../../stores/access";
 import { useAthletesStore } from "../../stores/athletes";
 import { useRacesStore } from "../../stores/races";
 import { useWorkoutsStore } from "../../stores/workouts";
@@ -89,6 +91,9 @@ const off = computed(() => { const o = store.offOf(athletes.currentId); return [
   ...o.limits.filter((l) => l.end_date >= today.value).map((l) => ({ key: l.id, text: limitText(l), note: limitWhen(l, today.value) }))
 ]; });
 const foundCount = computed(() => store.found[athletes.currentId ?? ""]?.length ?? 0);
+// ---------- Accesso ----------
+const access = useAccessStore();
+const entry = computed(() => (access.loaded ? accessLine(access.rowOf(athletes.currentId), new Date().toISOString()) : { text: "", strong: false }));
 const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
 </script>
 
@@ -155,6 +160,10 @@ const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
     </FactRow>
     <FactRow name="Dati personali" part="dati" :open="open === 'dati'" :changed="changed.has('dati')" :wrong="wrong.has('dati')" @open="emit('open', $event)"><b v-if="person">{{ person }}</b><span v-else class="nx-gray">da completare</span></FactRow>
     <FactRow name="Intervals.icu" part="intervals" :open="open === 'intervals'" :changed="changed.has('intervals')" :wrong="wrong.has('intervals')" @open="emit('open', $event)"><b v-if="keyStrong">{{ keyText }}</b><span v-else>{{ keyText }}</span><span v-if="watch && !keyStrong" class="nx-gray">{{ watch }}</span></FactRow>
+    <FactRow v-if="athletes.currentId" name="Accesso" part="accesso" :open="open === 'accesso'" @open="emit('open', $event)">
+      <template #info><InfoTip label="L'accesso dell'atleta" text="Per far entrare l'atleta in PCoach copi un collegamento e lo mandi tu: PCoach non manda email." /></template>
+      <b v-if="entry.strong">{{ entry.text }}</b><span v-else class="nx-gray">{{ entry.text }}</span>
+    </FactRow>
     <FactRow name="Esporta, elimina" part="gestione" :open="open === 'gestione'" @open="emit('open', $event)" />
   </div>
 </template>

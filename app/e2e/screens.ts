@@ -38,6 +38,17 @@ const races = (s: MockState) => {
     races_found: [{ id: 77, name: "Gara sociale", date: "2026-10-17", priority: "C", discipline: "running", distance: "" }, { id: 78, name: "Gran fondo d'autunno", date: "2026-11-08", priority: "B", discipline: "cycling", distance: "" }]
   }];
 };
+/** Accesso degli atleti (ADR 0101): una riga di `athlete_access`, con email, nome e contatto gia' scritti. */
+const entry = (over: Record<string, unknown> = {}, who: MockState["who"] = "coach") => (s: MockState) => {
+  (s.tables.athletes[0].data as { identity: Record<string, unknown> }).identity.email = "giulia.ferri@example.com";
+  (s.tables.athletes[0].data as { goals: { target_events: unknown[] } }).goals.target_events = [{ id: "g1", name: "Dieci chilometri della città vecchia", date: "2026-10-16", discipline: "running", priority: "B" }, { id: "g2", name: "Maratona dei Colli", date: "2026-11-29", discipline: "running", priority: "A" }];
+  Object.assign(s.tables.app_settings[0], { privacy_name: "Marco Testa", privacy_contact: "marco.testa@example.com" });
+  s.tables.athlete_access = [{ athlete_id: ATHLETE_ID, email: "giulia.ferri@example.com", invited_at: null, invite_expires_at: null, entered_at: null, closed_at: null, consent_at: null, consent_version: null, consent_withdrawn_at: null, guardian_ok_at: null, ...over }];
+  s.invites["t".repeat(43)] = ATHLETE_ID;
+  s.who = who;
+};
+const INSIDE = { entered_at: "2026-10-05T09:00:00Z", consent_at: "2026-10-05T09:05:00Z", consent_version: "2027-01" };
+const ME = { athlete: ATHLETE_ID };
 /** Nuovo atleta, tre sport, arrivato al passo dopo `steps` «Avanti». */
 const newAthlete = async (p: Page, steps: number) => {
   await p.getByLabel("Nome", { exact: true }).fill("Marta");
@@ -248,8 +259,19 @@ export const ALL_SCREENS: Screen[] = [
   { name: "Nuovo atleta, quanto vale", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 1); } },
   { name: "Nuovo atleta, per che cosa", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 2); await p.getByRole("radio", { name: "Sì" }).check({ force: true }); } },
   { name: "Nuovo atleta, quando", url: () => "./#/atleta/nuovo", next: true, prep: async (p) => { await newAthlete(p, 3); } },
-  ...["feedback", "notifiche", "metodologia", "minuti", "conti", "zone", "guida", "versione"].map((part) => ({ name: `Impostazioni, ${part}`, url: () => `./#/impostazioni?parte=${part}`, next: true, prep: openAllSections })),
+  ...["feedback", "notifiche", "privacy", "metodologia", "minuti", "conti", "zone", "guida", "versione"].map((part) => ({ name: `Impostazioni, ${part}`, url: () => `./#/impostazioni?parte=${part}`, next: true, prep: openAllSections })),
   { name: "Impostazioni, valori cambiati e sbagliati", url: () => "./#/impostazioni?parte=minuti", next: true, prep: async (p) => { await p.getByLabel("Calo nel tapering").fill("50"); await p.getByLabel("Corsa, minimo").fill("900"); await expect(p.locator('[aria-invalid="true"]').first()).toBeVisible(); } },
+  // Accesso degli atleti (ADR 0101): la parte del coach, l'invito, l'informativa e i dati dell'atleta.
+  { name: "Scheda, accesso da invitare", url: () => `${A}/profilo?parte=accesso`, state: (s) => { entry()(s); (s.tables.athletes[0].data as { identity: Record<string, unknown> }).identity.birth_year = 2010; }, next: true },
+  { name: "Scheda, accesso con il messaggio", url: () => `${A}/profilo?parte=accesso`, state: entry(), next: true, prep: async (p) => { await p.getByRole("button", { name: "Copia l'invito" }).click(); await expect(p.getByLabel("Messaggio da mandare")).toBeVisible(); } },
+  { name: "Scheda, accesso aperto", url: () => `${A}/profilo?parte=accesso`, state: entry({ ...INSIDE, email: "giulia.vecchia.casella@example.com" }), next: true },
+  { name: "Scheda, consenso ritirato", url: () => `${A}/profilo?parte=accesso`, state: entry({ ...INSIDE, consent_at: null, consent_withdrawn_at: "2026-10-09T08:00:00Z" }), next: true },
+  { name: "Invito", url: () => `./#/invito/${"t".repeat(43)}`, state: entry({}, "signed-out"), next: true, prep: async (p) => { await p.getByRole("button", { name: "Continua" }).click(); await expect(p.getByText("Almeno 8 caratteri.")).toBeVisible(); } },
+  { name: "Invito scaduto", url: () => `./#/invito/${"x".repeat(43)}`, state: entry({}, "signed-out"), next: true },
+  { name: "Invito aperto dal coach", url: () => `./#/invito/${"t".repeat(43)}`, state: entry(), next: true },
+  { name: "Atleta, che cosa vede il coach", url: () => "./#/", state: entry({ ...INSIDE, consent_at: null }, ME), next: true, prep: async (p) => { await p.getByRole("button", { name: "Accetto", exact: true }).click(); } },
+  { name: "Atleta, i tuoi dati", url: () => "./#/", state: entry(INSIDE, ME), next: true, prep: async (p) => { await expect(p.getByText("Giulia Ferri")).toBeVisible(); } },
+  { name: "Atleta, tutto aperto", url: () => "./#/", state: entry(INSIDE, ME), next: true, prep: async (p) => { await expect(p.getByText("Giulia Ferri")).toBeVisible(); await openAllSections(p); } },
   // Gare sul calendario, orologio e vasca (ADR 0099).
   { name: "Scheda, gare sul suo calendario", url: () => `${A}/profilo?parte=calendario`, state: races, next: true, prep: async (p) => { await expect(p.getByText(/È la stessa di/)).toBeVisible(); } },
   {

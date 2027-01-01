@@ -1,7 +1,7 @@
 // Navigazione e protezione delle modifiche (audit UX di ottobre 2026, fase 1): conferma all'uscita da
 // una scheda o dalle Impostazioni modificate, salvataggi falliti segnalati come tali, stato nell'URL.
 import { expect, test, type Page } from "@playwright/test";
-import { ATHLETE_ID, createState, installMockBackend, type MockState } from "./mockBackend";
+import { ATHLETE_ID, appReady, createState, installMockBackend, type MockState } from "./mockBackend";
 import { openSection } from "./helpers";
 
 const SECOND_ID = "ATL00002";
@@ -18,6 +18,7 @@ function twoAthletes(): MockState {
 /** Su mobile l'elenco degli atleti va aperto prima di sceglierne uno. */
 async function sidebar(page: Page) {
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
 }
 
@@ -208,6 +209,7 @@ test("nuovo atleta senza nome: «Salva e continua» resta sulla scheda e porta a
   await openSection(page, "Note libere");
   await page.locator("textarea[aria-label='Note libere']").fill("prima nota");
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await page.getByRole("button", { name: /^Da fare/ }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Salva e continua" }).click();
@@ -247,6 +249,7 @@ async function draftWithSurname(page: Page) {
   await installMockBackend(page, createState());
   await page.goto("./");
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await page.getByRole("button", { name: "Nuovo atleta" }).click();
   await openSection(page, "Identità");
@@ -254,6 +257,7 @@ async function draftWithSurname(page: Page) {
 }
 async function leaveToHome(page: Page) {
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await page.getByRole("button", { name: /^Da fare/ }).click();
 }
@@ -297,6 +301,7 @@ test("bozza di nuovo atleta, uscita confermata: la bozza si chiude e la successi
   await expect(page.locator(".draft-card")).toHaveCount(0);
 
   const menu = page.getByRole("button", { name: "Apri la barra laterale" });
+  await appReady(page);
   if (await menu.isVisible().catch(() => false)) await menu.click();
   await page.getByRole("button", { name: "Nuovo atleta" }).click();
   await openSection(page, "Identità");

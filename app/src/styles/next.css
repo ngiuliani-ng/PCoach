@@ -1124,3 +1124,30 @@ div.nx-row.check .nx-shape { opacity: 0.45; }
 .nx-off-found { display: block; font-weight: 600; }
 .nx-return-pause { padding-top: 14px; }
 .nx-gone { display: block; color: var(--gray); font-weight: 400; font-size: var(--t-small); }
+
+/* ---------- Invito, informativa e pagine dell'atleta (ADR 0101): una colonna sola, uguale su telefono e computer ---------- */
+.nx-own { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: calc(600px + 2 * var(--edge-space)); margin: 0 auto; padding: 24px var(--edge-space) 56px; font: 400 var(--t-text)/1.45 var(--font-text); }
+.nx-own.entry { max-width: calc(440px + 2 * var(--edge-space)); padding-top: clamp(24px, 10vh, 96px); }
+.nx-own :is(h1, p) { margin: 0; overflow-wrap: anywhere; }
+.nx-own h1 { font: 700 var(--t-title)/1.15 var(--font-title); }
+.nx-own svg, .nx-own-top svg { flex: none; }
+.nx-own-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.nx-own .nx-button.solid { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 700; text-decoration: none; }
+.nx-own .nx-button.solid:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
+.nx-own a.nx-button { text-decoration: none; }
+.nx-own-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box; max-width: calc(600px + 2 * var(--edge-space)); margin: 0 auto; padding: 12px var(--edge-space) 0; }
+.nx-own-top p { margin: 0; }
+:is(.nx-own, .nx-own-top) .nx-home { font-size: var(--t-medium); }
+:is(.nx-own, .nx-own-top) .nx-mark { display: block; }
+.nx-own-top .nx-button { min-height: var(--touch); }
+.nx-own .nx-alert { display: grid; gap: 4px; }
+.nx-privacy { display: grid; margin: 0; border-bottom: 1px solid var(--line); }
+.nx-privacy > div { display: grid; gap: 2px; padding: 12px 0; border-top: 1px solid var(--line); }
+.nx-privacy dt { font-weight: 600; }
+.nx-privacy dd { margin: 0; max-width: 62ch; overflow-wrap: anywhere; }
+.nx-agree { align-items: flex-start; padding-block: 10px; }
+.nx-part .nx-button.solid { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 700; }
+.nx-part .nx-button.solid:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
+.nx-invite textarea { resize: vertical; }
+/* Un'email lunga va a capo anche senza spazi. */
+.nx-part :is(p, .nx-button) { min-width: 0; overflow-wrap: anywhere; }
