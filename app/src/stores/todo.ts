@@ -4,6 +4,7 @@
 import { defineStore } from "pinia";
 import { supabase } from "../services/supabase";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
+import { readProblem } from "@shared/workouts/icuDiff.ts";
 import { todayISO, fullName } from "../constants";
 import type { SyncRow } from "@shared/workouts/sync.ts";
 import type { SessionResult } from "@shared/feedback/types.ts";
@@ -118,7 +119,7 @@ export const useTodoStore = defineStore("todo", {
       this.workouts = (w.data ?? []) as TodoWorkout[];
       this.syncErrors = new Set((s.data ?? []).map((x) => (x as { workout_id: string }).workout_id));
       this.reviews = (r.data ?? []) as TodoReview[];
-      this.checks = (c.data ?? []) as TodoCheck[];
+      this.checks = ((c.data ?? []) as TodoCheck[]).map((x) => ({ ...x, zone_problems: (x.zone_problems ?? []).map(readProblem), threshold_problems: (x.threshold_problems ?? []).map(readProblem) }));
       this.plans = (p.data ?? []) as TodoPlan[];
       this.sync = {
         approved: (approved.data ?? []).map((x) => ({ ...x, duration_min: x.duration_min == null ? null : Number(x.duration_min) })) as TodoSync["approved"],

@@ -163,12 +163,13 @@ export function ownWeeks(plans: PlanWithWeeks[], races: OwnRace[], today: string
 }
 
 // ---------- Soglie ----------
-/** Solo i valori da cui nascono watt e passi: niente note, test o altro. */
+/** Solo i valori da cui nascono watt, passi e battiti: niente note, test o altro. */
 export function ownThresholds(t: ThresholdsLike | null | undefined): ThresholdsLike {
-  const log = (list: LogEntry[] | null | undefined, key: string) => (list ?? []).filter((e) => e[key] != null && e[key] !== "").map((e) => ({ date: e.date ?? null, [key]: e[key] }));
+  const log = (list: LogEntry[] | null | undefined, ...keys: string[]) => (list ?? []).map((e) => [e, keys.filter((k) => e[k] != null && e[k] !== "")] as const)
+    .filter(([, has]) => has.length).map(([e, has]) => ({ date: e.date ?? null, ...Object.fromEntries(has.map((k) => [k, e[k]])) }));
   return {
-    running: { zone_system: t?.running?.zone_system ?? null, thresholds_log: log(t?.running?.thresholds_log, "threshold_pace_per_km") },
-    cycling: { zone_system: t?.cycling?.zone_system ?? null, thresholds_log: log(t?.cycling?.thresholds_log, "ftp_watts") },
+    running: { zone_system: t?.running?.zone_system ?? null, measure: t?.running?.measure ?? null, thresholds_log: log(t?.running?.thresholds_log, "threshold_pace_per_km", "lthr_bpm") },
+    cycling: { zone_system: t?.cycling?.zone_system ?? null, measure: t?.cycling?.measure ?? null, thresholds_log: log(t?.cycling?.thresholds_log, "ftp_watts", "lthr_bpm") },
     swimming: { thresholds_log: log(t?.swimming?.thresholds_log, "css_pace_per_100m") }
   };
 }

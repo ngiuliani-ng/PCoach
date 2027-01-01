@@ -9,18 +9,19 @@
 // Il numero di zone e' la lunghezza della lista. Lo Sweet Spot (SS) non e' una zona della lista: ha due
 // campi suoi, sweet_spot_min e sweet_spot_max, in % intere dell'FTP (specifica OpenAPI, ADR 0063).
 import { ZONE_COUNTS, type ZoneCount, type ZoneDiscipline } from "./zones.ts";
-import { DEFAULT_INDOOR_PCT, indoorPctError } from "./thresholds.ts";
+import { DEFAULT_INDOOR_PCT, indoorPctError, type Heart } from "./thresholds.ts";
 
 /** Zone confrontate per ogni disciplina: quelle con cui PCoach prescrive le sedute (ADR 0017). */
-export type ZoneModelKey = "cycling_power" | "cycling_hr" | "running_pace" | "swimming_pace";
+export type ZoneModelKey = "cycling_power" | "cycling_hr" | "running_pace" | "running_hr" | "swimming_pace";
 export type ZoneField = "power_zones" | "hr_zones" | "pace_zones";
 
-export const ZONE_MODEL_KEYS: ZoneModelKey[] = ["cycling_power", "cycling_hr", "running_pace", "swimming_pace"];
+export const ZONE_MODEL_KEYS: ZoneModelKey[] = ["cycling_power", "cycling_hr", "running_pace", "running_hr", "swimming_pace"];
 
 export const ZONE_MODEL_INFO: Record<ZoneModelKey, { label: string; unit: string; field: ZoneField; counts: readonly ZoneCount[]; range: [number, number] }> = {
   cycling_power: { label: "Bici, potenza", unit: "% dell'FTP", field: "power_zones", counts: ZONE_COUNTS, range: [1, 400] },
   cycling_hr: { label: "Bici, frequenza cardiaca", unit: "% della FC di soglia", field: "hr_zones", counts: ZONE_COUNTS, range: [40, 130] },
   running_pace: { label: "Corsa, passo", unit: "% della velocità di soglia", field: "pace_zones", counts: ZONE_COUNTS, range: [30, 200] },
+  running_hr: { label: "Corsa, frequenza cardiaca", unit: "% della FC di soglia", field: "hr_zones", counts: ZONE_COUNTS, range: [40, 130] },
   swimming_pace: { label: "Nuoto, passo", unit: "% della velocità di soglia (CSS)", field: "pace_zones", counts: [7], range: [30, 200] }
 };
 
@@ -59,6 +60,12 @@ export const ZONE_PRESETS: Record<ZoneModelKey, ZonePreset[]> = {
       names: ["Zona 1", "Zona 2", "Zona 3", "Zona 4", "Zona 5a", "Zona 5b", "Zona 5c"] },
     { id: "friel5", label: "Friel, 5 zone", source: `${FRIEL}, corsa: le zone 5a, 5b e 5c diventano una zona.`, zones: 5, bounds: [77.5, 87.7, 94.3, 100],
       names: ["Zona 1", "Zona 2", "Zona 3", "Zona 4", "Zona 5"] }
+  ],
+  running_hr: [
+    { id: "friel7", label: "Friel, 7 zone", source: `${FRIEL}, corsa (zone 1-4, 5a, 5b, 5c).`, zones: 7, bounds: [85, 89, 94, 99, 102, 106],
+      names: ["Recupero", "Aerobica", "Tempo", "Sotto soglia", "Sopra soglia", "Capacità aerobica", "Anaerobica"] },
+    { id: "friel5", label: "Friel, 5 zone", source: `${FRIEL}, corsa: le zone 5a, 5b e 5c diventano una zona.`, zones: 5, bounds: [85, 89, 94, 99],
+      names: ["Recupero", "Aerobica", "Tempo", "Sotto soglia", "Sopra soglia"] }
   ],
   swimming_pace: [
     { id: "icu7", label: "Intervals.icu, 7 zone", source: "Modello predefinito di Intervals.icu per il nuoto, sulla velocità di soglia (CSS).", zones: 7, bounds: [77.5, 87.7, 94.3, 100, 103.4, 111.5],
@@ -182,12 +189,6 @@ export function sportSettingsFor(list: IcuSportSettings[], discipline: ZoneDisci
   return list.find((s) => Array.isArray(s.types) && s.types.includes(ICU_TYPE[discipline]));
 }
 
-/** Zone con cui PCoach prescrive la disciplina: bici in potenza con l'FTP, altrimenti in FC; corsa e nuoto a passo. */
-export function zoneModelKeyFor(discipline: ZoneDiscipline, hasFtp: boolean): ZoneModelKey {
-  if (discipline === "cycling") return hasFtp ? "cycling_power" : "cycling_hr";
-  return discipline === "running" ? "running_pace" : "swimming_pace";
-}
-
 export function icuZoneCount(s: IcuSportSettings, key: ZoneModelKey): number | null {
   const zones = s[ZONE_MODEL_INFO[key].field];
   return Array.isArray(zones) && zones.length ? zones.length : null;
@@ -200,9 +201,12 @@ export function icuSweetSpotBody(s: SweetSpot): { sweet_spot_min: number; sweet_
   return { sweet_spot_min: s.min, sweet_spot_max: s.max };
 }
 
-/** Campi da inviare a Intervals.icu per portare la misura al modello scelto, oppure l'errore. */
+/**
+ * Campi da inviare a Intervals.icu per portare la misura al modello scelto, oppure l'errore. Le zone di frequenza la' sono
+ * battiti: vengono dalla FC di soglia della scheda, e l'ultima finisce alla FC massima. La FC di soglia che nella scheda manca e' quella di la'.
+ */
 export function icuZonesUpdate(
-  key: ZoneModelKey, zones: ZoneCount, models: ZoneModels, s: IcuSportSettings
+  key: ZoneModelKey, zones: ZoneCount, models: ZoneModels, s: IcuSportSettings, heart?: Heart | null
 ): { ok: true; body: Record<string, unknown>; bounds: number[] } | { ok: false; error: string } {
   const model = models[key][zones];
   if (!model) return { ok: false, error: `Nessun modello a ${zones} zone per ${ZONE_MODEL_INFO[key].label.toLowerCase()}.` };
@@ -215,12 +219,12 @@ export function icuZonesUpdate(
     const values = [...model.bounds, 999];
     return { ok: true, body: { [field]: values, [field.replace("_zones", "_zone_names")]: names }, bounds: values };
   }
-  const lthr = s.lthr ?? 0;
-  const maxHr = s.max_hr ?? 0;
-  if (!(lthr > 0 && maxHr > 0)) return { ok: false, error: "Su Intervals.icu mancano la FC di soglia o la FC massima." };
-  const bpm = [...model.bounds.map((p) => Math.round((lthr * p) / 100)), maxHr];
-  if (bpm.some((v, i) => i > 0 && v <= bpm[i - 1])) {
-    return { ok: false, error: `Con FC di soglia ${lthr} e FC massima ${maxHr} le zone non sono crescenti: controlla i valori su Intervals.icu.` };
-  }
+  const lthr = heart?.lthr ?? s.lthr ?? 0;
+  if (!(lthr > 0)) return { ok: false, error: "Serve la FC di soglia." };
+  const limits = model.bounds.map((p) => Math.round((lthr * p) / 100));
+  // La piu' alta fra le due: una massima vecchia nella scheda non abbassa quella che Intervals.icu ha visto.
+  const maxHr = Math.max(heart?.max ?? 0, s.max_hr ?? 0);
+  const bpm = [...limits, maxHr];
+  if (bpm.some((v, i) => i > 0 && v <= bpm[i - 1])) return { ok: false, error: `Serve la FC massima, sopra ${limits.at(-1)}.` };
   return { ok: true, body: { hr_zones: bpm, hr_zone_names: names, lthr, max_hr: maxHr }, bounds: bpm };
 }

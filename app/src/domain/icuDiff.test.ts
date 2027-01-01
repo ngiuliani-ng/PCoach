@@ -1,6 +1,7 @@
 // Differenze fra scheda e Intervals.icu (ADR 0096): confronto, sedute ferme, che cosa si aggiorna e con quali campi.
 import { describe, expect, it } from "vitest";
-import { alignedAfter, alignmentOf, blockOf, diffTitle, disciplineOfProblem, fixesFor, icuDiffs, problemText, sportUpdate, UNREAD_SETTINGS, usesDiff, usesZones, type IcuDiff } from "@shared/workouts/icuDiff.ts";
+import { alignedAfter, alignmentOf, blockOf, diffTitle, disciplineOfProblem, fixesFor, icuDiffs, isHeartProblem, missingValues, problemText, readProblem, savedProblem, sportUpdate, UNREAD_SETTINGS, usesDiff, usesZones, type IcuDiff } from "@shared/workouts/icuDiff.ts";
+import { measuresOf } from "@shared/workouts/measures.ts";
 import { sweetSpotTarget, type WorkoutContent, type ZoneTarget } from "@shared/workouts/structure.ts";
 import { defaultZoneModels, type IcuSportSettings } from "@shared/workouts/zoneModels.ts";
 
@@ -10,12 +11,12 @@ const RUN: IcuSportSettings = { id: 2, types: ["Run"], threshold_pace: 1000 / 24
 const RIDE: IcuSportSettings = { id: 1, types: ["Ride"], ftp: 250, indoor_ftp: 238, lthr: 170, max_hr: 190, power_zones: [55, 75, 90, 105, 120, 150, 999], sweet_spot_min: 84, sweet_spot_max: 97 };
 const SWIM: IcuSportSettings = { id: 3, types: ["Swim"], threshold_pace: 100 / 120, pace_zones: PACE7 };
 
-interface Over { run?: string | null; css?: string | null; ftp?: number | null; runZones?: string; bikeZones?: string; pct?: number }
-const profile = (sports: string[], { run = "4:00", css = "2:00", ftp = 250, runZones = "7-zone", bikeZones = "7-zone", pct }: Over = {}) => ({
+interface Over { run?: string | null; css?: string | null; ftp?: number | null; runZones?: string; bikeZones?: string; pct?: number; runHr?: number; bikeHr?: number; maxHr?: number; measure?: "hr" }
+const profile = (sports: string[], { run = "4:00", css = "2:00", ftp = 250, runZones = "7-zone", bikeZones = "7-zone", pct, runHr, bikeHr, maxHr, measure }: Over = {}) => ({
   disciplines: sports.map((sport) => ({ sport })),
   physiological_thresholds: {
-    running: { zone_system: runZones, thresholds_log: run ? [{ date: "2026-09-30", threshold_pace_per_km: run }] : [] },
-    cycling: { zone_system: bikeZones, thresholds_log: ftp ? [{ date: "2026-09-01", ftp_watts: ftp }] : [], ...(pct === undefined ? {} : { indoor_pct: pct }) },
+    running: { zone_system: runZones, ...(measure ? { measure } : {}), thresholds_log: [...(run ? [{ date: "2026-09-30", threshold_pace_per_km: run }] : []), ...(runHr ? [{ date: "2026-09-20", lthr_bpm: runHr, ...(maxHr ? { max_hr_bpm: maxHr } : {}) }] : [])] },
+    cycling: { zone_system: bikeZones, ...(measure ? { measure } : {}), thresholds_log: [...(ftp ? [{ date: "2026-09-01", ftp_watts: ftp }] : []), ...(bikeHr ? [{ date: "2026-08-20", lthr_bpm: bikeHr, ...(maxHr ? { max_hr_bpm: maxHr } : {}) }] : [])], ...(pct === undefined ? {} : { indoor_pct: pct }) },
     swimming: { thresholds_log: css ? [{ date: "2026-10-04", css_pace_per_100m: css }] : [] }
   }
 });
@@ -70,9 +71,11 @@ describe("confronto con Intervals.icu", () => {
 
   it("la bici senza FTP si confronta in battiti, non con potenza e Sweet Spot", () => {
     const hr = { ...RIDE, ftp: null, sweet_spot_min: 88, hr_zones: [138, 151, 158, 168, 190] };
-    expect(icuDiffs(profile(["cycling"], { ftp: null, bikeZones: "5-zone" }), [hr], models)).toEqual([]);
-    expect(icuDiffs(profile(["cycling"], { ftp: null, bikeZones: "5-zone" }), [{ ...hr, hr_zones: [130, 151, 158, 168, 190] }], models))
-      .toMatchObject([{ value: "bounds", metric: "hr", pcoach: "138 bpm", intervals: "130 bpm" }]);
+    expect(icuDiffs(profile(["cycling"], { ftp: null, bikeZones: "5-zone", bikeHr: 170 }), [hr], models)).toEqual([]);
+    // La FC di soglia che manca nella scheda si puo' prendere da la'.
+    expect(icuDiffs(profile(["cycling"], { ftp: null, bikeZones: "5-zone" }), [hr], models)).toMatchObject([{ value: "lthr", pcoach: null, intervals: "170 bpm", take: 170 }]);
+    expect(icuDiffs(profile(["cycling"], { ftp: null, bikeZones: "5-zone", bikeHr: 170 }), [{ ...hr, hr_zones: [130, 151, 158, 168, 190] }], models))
+      .toMatchObject([{ value: "hr_bounds", name: "Limite Z1 di frequenza", metric: "hr", pcoach: "138 bpm", intervals: "130 bpm" }]);
   });
 
   it("Sweet Spot: assente o diverso è una differenza, non letto no", () => {
@@ -103,7 +106,7 @@ describe("che cosa si ferma", () => {
 
   it("solo le sedute che usano il valore diverso", () => {
     expect(blockOf(session("running", "pace"), off)).toBe("Passo di soglia diverso: 4:00/km in PCoach, 4:10/km su Intervals.icu.");
-    expect(blockOf(session("running", "hr"), off)).toBeNull();
+    expect(blockOf(session("running", "hr"), off)).toBe("Manca la FC di soglia della corsa nella scheda.");
     expect(blockOf(session("running", "pace", null), off)).toBeNull();
     expect(blockOf(session("running", "none", null), off)).toBeNull();
     expect(blockOf(session("cycling", "power"), off)).toBeNull();
@@ -150,8 +153,79 @@ describe("che cosa basta aggiornare", () => {
   });
   it("niente, se una non si può scrivere", () => {
     const a = alignmentOf(profile(["swimming"]), [RIDE], models);
-    expect(blockOf(session("swimming", "pace"), a)).toMatch(/nessuna su Intervals.icu/);
+    expect(blockOf(session("swimming", "pace"), a)).toBe("Zone diverse: 7 zone in PCoach, lo sport manca su Intervals.icu.");
     expect(fixesFor(session("swimming", "pace"), a)).toEqual([]);
+  });
+});
+
+// Zone di corsa di un account vero con FC di soglia 177: entro 2 battiti da quelle di PCoach.
+const HR7 = [149, 157, 166, 176, 181, 186, 195];
+const RUN_HR: IcuSportSettings = { ...RUN, lthr: 177, max_hr: 195, hr_zones: HR7 };
+
+describe("battiti (ADR 0105)", () => {
+  const hr = (over: Partial<IcuSportSettings> = {}, scheda: Over = {}) => icuDiffs(profile(["running"], { runHr: 177, ...scheda }), [{ ...RUN_HR, ...over }], models);
+
+  it("entro 2 battiti è uguale; oltre si dice la FC di soglia, e i limiti solo con la stessa soglia", () => {
+    expect(hr()).toEqual([]);
+    expect(hr({ lthr: 179 })).toEqual([]);
+    expect(short(hr({ lthr: 180 }))).toEqual(["running lthr: 177 bpm / 180 bpm"]);
+    expect(hr({ hr_zones: [149, 161, 166, 176, 181, 186, 195] })).toMatchObject([{ value: "hr_bounds", name: "Limite Z2 di frequenza", pcoach: "158 bpm", intervals: "161 bpm", take: null, shared: true }]);
+  });
+  it("2 battiti di scarto fra le soglie non diventano 3 sui limiti", () => {
+    // 157 e 159, con le zone fatte da ciascuna: la Z6 finisce a 166 e a 169.
+    expect(icuDiffs(profile(["running"], { runHr: 157 }), [{ ...RUN_HR, lthr: 159, hr_zones: [135, 142, 149, 157, 162, 169, 190] }], models)).toEqual([]);
+    expect(icuDiffs(profile(["running"], { runHr: 157 }), [{ ...RUN_HR, lthr: 159, hr_zones: [133, 140, 148, 155, 160, 166, 190] }], models)).toEqual([]);
+  });
+  it("fra i controlli salvati, ciò che conta solo a battiti non comincia con lo sport", () => {
+    const [d] = hr({ lthr: 180 });
+    expect(disciplineOfProblem(savedProblem(d))).toBeNull();
+    expect(readProblem(savedProblem(d))).toBe(problemText(d));
+    const [used] = hr({ lthr: 180 }, { measure: "hr" });
+    expect([savedProblem(used), readProblem(savedProblem(used))]).toEqual([problemText(used), problemText(used)]);
+  });
+  it("chi non scrive la FC di soglia e non va a frequenza non vede niente", () => {
+    expect(hr({ lthr: 180, hr_zones: [100, 200] }, { runHr: undefined })).toEqual([]);
+  });
+  it("uno sport che non va a frequenza: la differenza conta solo per le sedute a battiti", () => {
+    const [d] = hr({ lthr: 180 });
+    expect(d.aside).toBe(true);
+    expect([usesDiff(session("running", "pace"), d), usesDiff(session("running", "hr"), d)]).toEqual([false, true]);
+    expect(hr({ lthr: 180 }, { measure: "hr" })[0].aside).toBeUndefined();
+  });
+  it("il numero di zone si prende da lì solo per la bici senza FTP: nella scheda è uno per sport", () => {
+    expect(hr({ hr_zones: [150, 158, 166, 175, 195] })).toMatchObject([{ value: "hr_zones", pcoach: "7 zone", intervals: "5 zone", take: null }]);
+    const bike = { ...RIDE, ftp: null, hr_zones: [138, 151, 158, 168, 190] };
+    expect(icuDiffs(profile(["cycling"], { ftp: null, bikeHr: 170 }), [bike], models)).toMatchObject([{ value: "hr_zones", take: 5 }]);
+  });
+  it("senza una FC massima sopra l'ultimo limite non si scrive, e lo dice", () => {
+    expect(hr({ lthr: 180, max_hr: 185 })[0].locked).toBe("Serve la FC massima, sopra 188.");
+    expect(hr({ lthr: 180, max_hr: 185 }, { maxHr: 196 })[0].locked).toBeNull();
+  });
+  it("si scrivono insieme soglia, massima e zone, con i battiti di PCoach", () => {
+    expect(sportUpdate(profile(["running"], { runHr: 172, maxHr: 197 }), "running", ["lthr"], RUN_HR, models))
+      .toMatchObject({ ok: true, body: { lthr: 172, max_hr: 197, hr_zones: [146, 153, 162, 170, 175, 182, 197] } });
+    // Una massima vecchia nella scheda non abbassa quella vista da Intervals.icu.
+    expect(sportUpdate(profile(["running"], { runHr: 172, maxHr: 185 }), "running", ["lthr"], RUN_HR, models)).toMatchObject({ body: { max_hr: 195 } });
+    // Con un altro numero di zone la sola soglia non le tocca.
+    expect(sportUpdate(profile(["running"], { runHr: 172 }), "running", ["lthr"], { ...RUN_HR, hr_zones: [150, 158, 166, 175, 195] }, models)).toEqual({ ok: true, body: { lthr: 172 } });
+  });
+  it("una frase salvata dice se parla di battiti", () => {
+    expect(hr({ lthr: 180 }).map(problemText).map(isHeartProblem)).toEqual([true]);
+    expect(hr({ hr_zones: [150, 158, 166, 175, 195] }).map(problemText).map(isHeartProblem)).toEqual([true]);
+    expect(isHeartProblem("Corsa, passo di soglia: 4:00/km in PCoach, 4:10/km su Intervals.icu")).toBe(false);
+    expect(isHeartProblem("Bici, zone: 7 zone in PCoach, 5 zone su Intervals.icu")).toBe(false);
+  });
+  it("che cosa manca: la FC solo se qualcuno la aspetta", () => {
+    expect(missingValues(profile(["running"]), [session("running", "pace")])).toEqual([]);
+    expect(missingValues(profile(["running"]), [session("running", "hr")])).toMatchObject([{ sport: "running", metric: "hr", name: "la FC di soglia della corsa", using: [{}] }]);
+    expect(missingValues(profile(["running"], { measure: "hr" }), [])).toMatchObject([{ metric: "hr", using: [] }]);
+    expect(missingValues(profile(["cycling"], { ftp: null }), [])).toMatchObject([{ sport: "cycling", metric: "hr" }]);
+  });
+  it("le misure: la bici senza FTP va a battiti qualunque sia la scelta", () => {
+    expect(measuresOf(profile(["cycling"]).physiological_thresholds)).toEqual({ cycling: "power", running: "pace" });
+    expect(measuresOf(profile(["cycling"], { measure: "hr" }).physiological_thresholds)).toEqual({ cycling: "hr", running: "hr" });
+    expect(measuresOf(profile(["cycling"], { ftp: null }).physiological_thresholds).cycling).toBe("hr");
+    expect(measuresOf(null)).toEqual({ cycling: "hr", running: "pace" });
   });
 });
 

@@ -666,7 +666,12 @@ export const useWorkoutsStore = defineStore("workouts", {
       if (!supabase) return { ok: false, message: "Supabase non configurato." };
       const { data, error } = await supabase.rpc("update_workouts", { p: payload });
       await this.reload();
-      if (!error) return { ok: true, value: Number(data) };
+      if (!error) {
+        // Riportate com'erano: l'atleta le ha gia', e non c'e' niente da inviare.
+        const ids = new Set(payload.items.map((x) => x.id));
+        await Promise.all(this.workouts.filter((w) => ids.has(w.id)).map((w) => this.settleSync(w)));
+        return { ok: true, value: Number(data) };
+      }
       const msg = error.message || "";
       if (msg.includes("stale_workouts") || msg.includes("week_not_found")) return { ok: false, message: "Nel frattempo le sedute sono cambiate: ho ricaricato i dati, controlla di nuovo le modifiche." };
       if (msg.includes("generation_not_proposed")) return { ok: false, message: "Questa proposta è già stata applicata o scartata." };

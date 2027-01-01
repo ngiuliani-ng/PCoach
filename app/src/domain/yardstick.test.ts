@@ -70,8 +70,15 @@ describe("non si può giudicare", () => {
     const p = c().profile;
     const noFtp = { ...p, physiological_thresholds: { ...p.physiological_thresholds, cycling: { zone_system: "7-zone", thresholds_log: [] } } };
     const hr = (zones: number[]) => ({ ...ride("2026-12-20", null), meter: { lthr: 170, hr_zones: zones } }) as unknown as NormalizedActivity;
-    expect(offYardstick(hr([138, 151, 158, 168, 190]), c({ profile: noFtp }))).toEqual({ hr: "zone 7 zone in PCoach, 5 zone su Intervals.icu" });
+    expect(offYardstick(hr([138, 151, 158, 168, 190]), c({ profile: noFtp }))).toEqual({ hr: "zone di frequenza 7 zone in PCoach, 5 zone su Intervals.icu" });
     expect(offYardstick(hr([138, 151, 158, 168, 173, 180, 190]), c({ profile: noFtp }))).toEqual({});
+  });
+  it("la FC di soglia, anche se lo sport va a passo: conta per le sedute a battiti", () => {
+    const p = c().profile, t = p.physiological_thresholds!;
+    const beats = c({ profile: { ...p, physiological_thresholds: { ...t, running: { ...t.running, thresholds_log: [...t.running!.thresholds_log!, { date: "2026-12-01", lthr_bpm: 172 }] } } } });
+    const HR7 = [146, 153, 162, 170, 175, 182, 190];
+    expect(offYardstick(run("2026-12-20", { lthr: 171, hr_zones: HR7 }), beats)).toEqual({});
+    expect(offYardstick(run("2026-12-20", { lthr: 180, hr_zones: HR7 }), beats)).toEqual({ hr: "FC di soglia 172 bpm in PCoach, 180 bpm su Intervals.icu" });
   });
   it("senza il passo di soglia nella scheda", () => {
     const p = c().profile;

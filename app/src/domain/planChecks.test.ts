@@ -37,7 +37,7 @@ describe("controlli sulle settimane della proposta (D-02)", () => {
   });
 
   it("una seduta con struttura incompleta arriva da verificare", () => {
-    const p = parseProposal({ workouts: [{ date: "2026-10-12", day: "lunedi", discipline: "running", title: "Senza step", steps: [] }] }, { fromDate: "2026-10-12", weeks: 1, hasFtp: false });
+    const p = parseProposal({ workouts: [{ date: "2026-10-12", day: "lunedi", discipline: "running", title: "Senza step", steps: [] }] }, { fromDate: "2026-10-12", weeks: 1, measures: { cycling: "hr", running: "pace" } });
     if ("error" in p) throw new Error(p.error);
     expect(p.workouts[0].needs_review).toBe("Struttura da completare: Aggiungi almeno uno step.");
     expect(p.warnings).toContain("Una seduta ha una struttura da completare: è segnata da verificare.");

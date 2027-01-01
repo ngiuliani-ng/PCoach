@@ -30,13 +30,15 @@ function setBound(key: ZoneModelKey, n: ZoneCount, i: number, value: number) {
 }
 
 /** Nomi brevi delle misure nel selettore: stanno in una riga, o in due sul telefono. */
-const SHORT: Record<ZoneModelKey, string> = { cycling_power: "Potenza bici", cycling_hr: "FC bici", running_pace: "Passo corsa", swimming_pace: "Passo nuoto" };
+const SHORT: Record<ZoneModelKey, string> = { cycling_power: "Potenza bici", cycling_hr: "FC bici", running_pace: "Passo corsa", running_hr: "FC corsa", swimming_pace: "Passo nuoto" };
+/** La FC della corsa si cambia nella nuova interfaccia (ADR 0105): qui le misure di sempre. */
+const KEYS: ZoneModelKey[] = ZONE_MODEL_KEYS.filter((k) => k !== "running_hr");
 const current = ref<ZoneModelKey>(ZONE_MODEL_KEYS[0]);
 // Una misura con un limite non valido si seleziona da sola, cosi' l'errore sotto i campi si vede (audit A-14);
 // se la misura mostrata ha l'errore, resta quella.
 // Lo Sweet Spot sta con la potenza della bici (ADR 0063).
 const ssError = computed(() => sweetSpotError(settings.settings.zone_models.sweet_spot));
-const invalidKeys = () => ZONE_MODEL_KEYS.filter((key) =>
+const invalidKeys = () => KEYS.filter((key) =>
   (key === "cycling_power" && ssError.value) || ZONE_MODEL_INFO[key].counts.some((n) => boundsError(key, n, model(key, n).bounds)));
 function setSweetSpot(side: "min" | "max", value: number) {
   settings.settings.zone_models.sweet_spot = { ...settings.settings.zone_models.sweet_spot, [side]: value };
@@ -46,7 +48,7 @@ watch(invalidKeys, (keys) => { if (keys.length && !keys.includes(current.value))
 
 <template>
   <div class="segmented zone-measure" role="group" aria-label="Misura">
-    <button v-for="k in ZONE_MODEL_KEYS" :key="k" type="button" :aria-pressed="current === k" @click="current = k">{{ SHORT[k] }}</button>
+    <button v-for="k in KEYS" :key="k" type="button" :aria-pressed="current === k" @click="current = k">{{ SHORT[k] }}</button>
   </div>
   <div v-for="key in [current]" :key="key" class="zone-models">
     <p class="zone-unit">{{ ZONE_MODEL_INFO[key].label }}: limiti in {{ ZONE_MODEL_INFO[key].unit }}.</p>

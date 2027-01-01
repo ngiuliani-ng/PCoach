@@ -111,8 +111,8 @@ describe("gare e strada", () => {
 });
 
 it("delle soglie escono solo i valori, e la finestra e' di tre settimane", () => {
-  const t = ownThresholds({ cycling: { zone_system: "7-zone", thresholds_log: [{ date: "2026-09-01", ftp_watts: 275, note: "stanco", test_type: "20 min" }, { date: "2026-09-10", fc_soglia: 160 }], indoor_pct: 5 } });
-  expect(t.cycling).toEqual({ zone_system: "7-zone", thresholds_log: [{ date: "2026-09-01", ftp_watts: 275 }] });
+  const t = ownThresholds({ cycling: { zone_system: "7-zone", thresholds_log: [{ date: "2026-09-01", ftp_watts: 275, note: "stanco", test_type: "20 min" }, { date: "2026-09-10", lthr_bpm: 160, max_hr_bpm: 185 }, { date: "2026-09-12", max_hr_bpm: 186 }], indoor_pct: 5 } });
+  expect(t.cycling).toEqual({ zone_system: "7-zone", measure: null, thresholds_log: [{ date: "2026-09-01", ftp_watts: 275 }, { date: "2026-09-10", lthr_bpm: 160 }] });
   expect(t.running?.thresholds_log).toEqual([]);
   expect(ownWindow(TODAY)).toEqual({ from: "2026-09-28", to: "2026-10-18" });
 });

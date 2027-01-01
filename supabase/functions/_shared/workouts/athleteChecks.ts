@@ -2,7 +2,7 @@
 // zone e soglie rispetto alla scheda. Lo scrivono il controllo periodico (athlete-checks, ogni 30 minuti)
 // e la lettura delle zone all'apertura della scheda (intervals-sync, zones_read); lo leggono la pagina
 // «Da fare» e il contatore della barra laterale. Funzioni pure.
-import { icuDiffs, problemText, stopsSessions } from "./icuDiff.ts";
+import { icuDiffs, savedProblem, stopsSessions, type IcuDiff } from "./icuDiff.ts";
 import type { ProfileLike } from "./thresholds.ts";
 import type { IcuSportSettings, ZoneModels } from "./zoneModels.ts";
 
@@ -14,7 +14,7 @@ export interface AthleteCheck {
   key_status: KeyStatus;
   /** Numero o limiti delle zone, es. "Corsa, zone: 5 zone in PCoach, 7 zone su Intervals.icu", e Sweet Spot (icuDiff.ts). */
   zone_problems: string[];
-  /** Soglie diverse, es. "Corsa, passo di soglia: 4:00/km in PCoach, 4:10/km su Intervals.icu". */
+  /** Soglie diverse, anche la FC di soglia, es. "Corsa, passo di soglia: 4:00/km in PCoach, 4:10/km su Intervals.icu". */
   threshold_problems: string[];
 }
 
@@ -25,6 +25,8 @@ export function pickZones(raw: unknown): IcuSportSettings[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((x) => Object.fromEntries(ZONE_FIELDS.map((k) => [k, (x as Record<string, unknown>)?.[k] ?? null])) as unknown as IcuSportSettings);
 }
+
+const isThreshold = (d: IcuDiff) => d.value === "threshold" || d.value === "lthr";
 
 /**
  * Risultato da salvare. `sports` null vuol dire lettura non riuscita: chiave non valida (`status` 401 o
@@ -44,5 +46,5 @@ export function athleteCheck(
   if (!hasKey) return { ...base, key_status: "none" };
   if (!sports) return { ...base, key_status: status === 401 || status === 403 ? "invalid" : "unreachable" };
   const diffs = icuDiffs(profile, sports, models).filter(stopsSessions);
-  return { ...base, key_status: "valid", zone_problems: diffs.filter((d) => d.value !== "threshold").map(problemText), threshold_problems: diffs.filter((d) => d.value === "threshold").map(problemText) };
+  return { ...base, key_status: "valid", zone_problems: diffs.filter((d) => !isThreshold(d)).map(savedProblem), threshold_problems: diffs.filter(isThreshold).map(savedProblem) };
 }

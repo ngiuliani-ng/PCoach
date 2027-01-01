@@ -72,6 +72,8 @@ const DONE = new Set(["completed", "over", "partial", "short", "moved"]);
 const OBSERVED = new Set(["matched", "ambiguous", "extra", "substitute", "out_of_plan"]);
 const FORBIDDEN: ForbiddenClaim[] = ["recovery_diagnosis", "overtraining", "injury_risk", "fitness_change", "missed_session_as_fact", "causal_attribution"];
 
+type Measured = Exclude<TargetMetric, "none">;
+
 const round = (n: number, d = 0) => Math.round(n * 10 ** d) / 10 ** d;
 const ratio = (num: number, den: number) => (den > 0 ? round(num / den, 2) : null);
 const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
@@ -218,29 +220,48 @@ export function buildFeedbackInput(a: AnalysisInput) {
     };
   }
 
-  // ---------- Distribuzione dell'intensita' (3 domini, stessa metrica) ----------
+  // ---------- Distribuzione dell'intensita' (3 domini) ----------
+  // Ogni seduta conta nella sua misura, prevista e svolta; poi si sommano bassa, media e alta (ADR 0105).
+  const targetOf = new Map(a.workouts.map((w) => [w.id, w.primary_target]));
+  const metricOf = new Map<string, Measured>();
+  for (const s of sessions) {
+    const metric = targetOf.get(s.workout_id);
+    if (metric && metric !== "none") for (const id of s.activity_ids) if (actById.get(id)?.discipline === s.discipline) metricOf.set(id, metric);
+  }
+  /** Attivita' misurate con un altro metro, nella misura che serviva. */
+  const off = new Set<string>();
   const intensity: Record<string, unknown> = {};
   for (const d of disciplines.filter((x) => x !== "strength")) {
     const acts = observedActs.filter((x) => x.discipline === d);
-    const metric = intensityMetric(d, had, acts);
-    if (!metric || metric === "none") continue;
-    const bands = intensityBands(models, modelKeyForMetric(d, metric), a.athlete.zone_counts[d as ZoneDiscipline]);
-    const plannedSteps = had
-      .filter((w) => w.discipline === d && w.primary_target === metric && sessions.find((s) => s.workout_id === w.id)?.outcome !== "pending")
-      .flatMap((w) => flattenSteps(w.structure));
-    const planned = plannedDomains(plannedSteps, d, bands, a.pace);
+    const main = intensityMetric(d, had, acts);
+    if (!main || main === "none") continue;
+    const bandsOf = (m: Measured) => intensityBands(models, modelKeyForMetric(d, m), a.athlete.zone_counts[d as ZoneDiscipline]);
+    const planned = [0, 0, 0];
     const observed = [0, 0, 0];
+    const used = new Set<Measured>([main]);
+    for (const w of had) {
+      if (w.discipline !== d || w.primary_target === "none" || sessions.find((s) => s.workout_id === w.id)?.outcome === "pending") continue;
+      used.add(w.primary_target);
+      plannedDomains(flattenSteps(w.structure), d, bandsOf(w.primary_target), a.pace).forEach((v, i) => { planned[i] += v; });
+    }
     let basisSec = 0;
     for (const x of acts) {
+      const metric = metricOf.get(x.id) ?? main;
+      const bands = bandsOf(metric);
+      if (x.off?.[metric]) off.add(x.off[metric]!);
       const zones = (metric === "power" && !x.sensors.power) || x.off?.[metric] ? null : x.zone_seconds[metric];
       if (!zones) continue;
       observedDomains(zones, bands).forEach((v, i) => { observed[i] += v; });
       basisSec += zones.reduce((s, v) => s + v, 0);
     }
+    // Le fasce si dicono a zone solo se sono le stesse in ogni misura usata.
+    const bands = bandsOf(main);
+    const same = [...used].every((m) => bandsOf(m).moderate_max === bands.moderate_max);
     intensity[d] = {
-      metric,
-      domains: domainsLabel(bands),
-      bands,
+      metric: main,
+      ...(used.size > 1 ? { metrics: [...used] } : {}),
+      domains: [...used].map((m) => domainsLabel(bandsOf(m))).join("; "),
+      ...(same ? { bands } : {}),
       planned: shares(planned),
       observed: shares(observed),
       basis_min: Math.round(basisSec / 60),
@@ -363,10 +384,9 @@ export function buildFeedbackInput(a: AnalysisInput) {
   const outside = Array.from({ length: daysBetween(a.period.start, a.period.end) + 1 }, (_, i) => addDaysISO(a.period.start, i)).filter((d) => !inPlan(d));
   if (outside.length) anomalies.push({ code: "period_outside_plan", detail: `${outside.length} giorni della settimana fuori dal piano: le attività di quei giorni non sono extra.` });
   for (const s of sessions) if (s.quality?.reason) anomalies.push({ code: "metric_mismatch", detail: `${s.title} (${s.date}): ${s.quality.reason}.` });
-  const off = new Set(observedActs.flatMap((x) => Object.values(x.off ?? {})));
   if (off.size) anomalies.push({ code: "threshold_mismatch", detail: `${[...off].join("; ")}: il tempo nelle zone di quelle attività non si usa.` });
   const lthrs = current.filter((x) => x.discipline === "running" && x.meter?.lthr).map((x) => x.meter!.lthr!);
-  if (a.athlete.lthr_bpm && lthrs.length && Math.abs(lthrs.at(-1)! - a.athlete.lthr_bpm) / a.athlete.lthr_bpm > 0.03) {
+  if (a.athlete.lthr_bpm && lthrs.length && Math.abs(lthrs.at(-1)! - a.athlete.lthr_bpm) / a.athlete.lthr_bpm > 0.03 && ![...off].some((text) => text.startsWith("FC di soglia"))) {
     anomalies.push({ code: "threshold_mismatch", detail: `Soglia anaerobica ${a.athlete.lthr_bpm} bpm in PCoach, ${lthrs.at(-1)} bpm su Intervals.icu (corsa).` });
   }
 

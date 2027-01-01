@@ -10,7 +10,8 @@ import { NO_TIME_OFF, type TimeOff } from "@shared/workouts/absences.ts";
 import { dayKey, isISODate, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { Discipline, WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
-import { defaultTargetMetric, isDiscipline, validateWorkout } from "@shared/workouts/structure.ts";
+import { targetMetricOf, type Measures } from "@shared/workouts/measures.ts";
+import { isDiscipline, validateWorkout } from "@shared/workouts/structure.ts";
 import type { LoadProgression } from "@shared/feedback/params.ts";
 import { weeklyNotes } from "./planChecks";
 import { applyEdits, type ProposalEdits } from "./proposalEdit";
@@ -62,7 +63,8 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 export interface ParseOptions {
   fromDate: string;
   weeks: number;
-  hasFtp: boolean;
+  /** In che misura vanno le sedute nuove (ADR 0105). */
+  measures: Measures;
   /** Vincoli dell'atleta: le sedute che non li rispettano arrivano "da verificare". */
   constraints?: AthleteTrainingProfile["constraints"] | null;
   /** Assenze e limiti (ADR 0097). */
@@ -113,6 +115,7 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
     }
     if (date < opts.fromDate || date > toDate) { outOfRange++; continue; }
     const strength = discipline === "strength";
+    const structure = strength ? null : readStructure(item.steps);
     workouts.push({
       planned_date: date,
       discipline,
@@ -120,8 +123,8 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
       objective: str(item.objective).trim(),
       notes_for_athlete: str(item.notes).trim(),
       duration_min: strength && typeof item.duration_min === "number" && item.duration_min > 0 ? Math.round(item.duration_min) : null,
-      structure: strength ? null : readStructure(item.steps),
-      primary_target: defaultTargetMetric(discipline, opts.hasFtp),
+      structure,
+      primary_target: targetMetricOf({ discipline, structure }, opts.measures),
       slot: 0,
       status: "draft",
       needs_review: null,

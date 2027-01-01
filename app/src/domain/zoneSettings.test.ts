@@ -23,6 +23,16 @@ it("limiti della bici a 7 zone: solo chi li usa, con le sedute da oggi", () => {
     .toEqual([{ athleteId: "A", values: [{ discipline: "cycling", value: "bounds" }], sessions: 1 }]);
 });
 
+it("battiti della corsa: solo chi va a frequenza o ha una seduta a battiti (ADR 0105)", () => {
+  const running_hr = { ...before.running_hr, 7: { preset: "custom", bounds: [84, 89, 94, 99, 102, 106] } };
+  const beats = { ...w("B", "running"), primary_target: "hr" as const };
+  const list = [athlete("A", ["running"]), athlete("B", ["running"])];
+  expect(impact({ running_hr }, list, [w("A", "running"), beats, w("B", "running")])).toEqual([{ athleteId: "B", values: [{ discipline: "running", value: "hr_bounds" }], sessions: 1 }]);
+  const chosen = athlete("A", ["running"]);
+  (chosen.profile.physiological_thresholds.running as { measure?: string }).measure = "hr";
+  expect(impact({ running_hr }, [chosen])).toEqual([{ athleteId: "A", values: [{ discipline: "running", value: "hr_bounds" }], sessions: 0 }]);
+});
+
 it("Sweet Spot: contano solo le sedute che lo usano", () => {
   expect(impact({ sweet_spot: { min: 88, max: 94 } }, [athlete("A", ["cycling"])], [w("A", "cycling"), w("A", "cycling", TODAY, sweetSpotTarget())]))
     .toEqual([{ athleteId: "A", values: [{ discipline: "cycling", value: "sweet_spot" }], sessions: 1 }]);

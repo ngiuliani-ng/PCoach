@@ -7,7 +7,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from "vue-router";
 import type { Discipline, WorkoutContent, ZoneTarget } from "@shared/workouts/structure.ts";
-import { DISCIPLINES, allowsSweetSpot, contentOf, defaultTargetMetric, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
+import { measuresOf, targetMetricOf } from "@shared/workouts/measures.ts";
+import { DISCIPLINES, allowsSweetSpot, contentOf, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
 import { manualLoad, manualMinutes } from "@shared/workouts/manualActivity.ts";
 import { intervalsDescription } from "@shared/workouts/intervals.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
@@ -21,7 +22,7 @@ import { showToast } from "../../composables/useToast";
 import { useUnsaved } from "../../composables/useUnsaved";
 import { disciplineIcon, disciplineLabel, formatDate, formatLongDate, todayISO } from "../../constants";
 import { TARGET_LABELS, activitySummary, formatMinutes, formatMeters, execState, isPartlyDone, lacksRpe, versionLabel } from "../../domain/workoutState";
-import { hasFtp, zoneIssue, zoneLimits, type ZoneDiscipline } from "../../domain/athlete";
+import { zoneIssue, zoneLimits, type ZoneDiscipline } from "../../domain/athlete";
 import { isActiveStatus } from "../../domain/regeneration";
 import { availabilityIssues } from "../../domain/availability";
 import { useAbsencesStore } from "../../stores/absences";
@@ -188,7 +189,7 @@ function onDisciplineChange(value: string) {
       draft.structure = { version: 2, steps: [{ kind: "step", role: "steady", duration: { type: "time", seconds: (draft.duration_min ?? 45) * 60 }, target: { zone: 2 } }] };
       draft.duration_min = null;
     }
-    draft.primary_target = defaultTargetMetric(d, hasFtp(athletes.athletes[original.value.athlete_id]));
+    draft.primary_target = targetMetricOf({ discipline: d, structure: draft.structure }, measuresOf(athletes.athletes[original.value.athlete_id]?.physiological_thresholds));
   }
 }
 

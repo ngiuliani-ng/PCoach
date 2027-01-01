@@ -469,9 +469,15 @@ async function sportApply(db: SupabaseClient, athleteId: string, discipline: Zon
     const error = res.status === 401 || res.status === 403 ? "La chiave non può cambiare le impostazioni di Intervals.icu." : res.uncertain ? "Non si sa se Intervals.icu è cambiato: ricontrolla." : res.error;
     return jsonResponse({ ok: false, error, ...(res.uncertain ? { code: "uncertain" } : {}) });
   }
-  // Verifica: Intervals.icu restituisce le impostazioni salvate. Con altre zone contano anche i loro limiti.
-  const wrote = new Set(todo.flatMap((d) => (d.value === "zones" ? ["zones", "bounds"] : [d.value])));
-  const saved = pickZones([res.data]);
+  // Verifica: Intervals.icu restituisce le impostazioni salvate. Con altre zone, o un'altra FC di soglia, contano anche i limiti.
+  const wrote = new Set(todo.flatMap((d) => (d.value === "zones" ? ["zones", "bounds"] : d.value === "lthr" || d.value === "hr_zones" ? [d.value, "hr_bounds"] : [d.value])));
+  let saved = pickZones([res.data]);
+  // Se con la FC di soglia ha rifatto le zone a modo suo, si riscrivono da sole: la soglia adesso e' gia' quella (ADR 0105).
+  const { hr_zones, hr_zone_names } = update.body as { hr_zones?: number[]; hr_zone_names?: string[] };
+  if (saved[0] && hr_zones && saved[0].hr_zones?.join() !== hr_zones.join()) {
+    const again = await icu(apiKey, "PUT", `/sport-settings/${sport.id}?recalcHrZones=false`, { hr_zones, hr_zone_names });
+    if (again.ok) saved = pickZones([again.data]);
+  }
   // «Da fare» legge il controllo salvato: senza questo direbbe ancora «diverso» fino al prossimo giro.
   if (saved[0]) await db.from("athlete_checks").upsert(athleteCheck(athleteId, profile, true, sports.map((s) => (s.id === sport.id ? saved[0] : s)), null, new Date(), models));
   const left = different(saved).filter((d) => wrote.has(d.value));

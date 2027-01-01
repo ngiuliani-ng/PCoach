@@ -1,18 +1,17 @@
 // Traduzione di una zona in valori assoluti, solo da mostrare (ADR 0047): watt per la bici (dall'FTP),
 // passo per la corsa (dal passo di soglia, min/km) e per il nuoto (dalla CSS, min/100 m), con la soglia
 // valida nel giorno della seduta e i limiti del modello di zone di Impostazioni per il sistema
-// dell'atleta. Le sedute restano in zone: questi
-// valori non si salvano e non vanno a Claude né a Intervals.icu. La FC resta in zone (la scheda non ha
-// una FC di soglia della bici).
+// dell'atleta; a frequenza i battiti, dalla FC di soglia (ADR 0105). Le sedute restano in zone: questi
+// valori non si salvano e non vanno a Claude né a Intervals.icu.
 import type { Discipline, TargetMetric, ZoneTarget } from "@shared/workouts/structure.ts";
 import { peakZone } from "@shared/workouts/structure.ts";
-import { currentThresholds, entryOf, formatPace, type ThresholdsLike } from "@shared/workouts/thresholds.ts";
+import { currentThresholds, entryOf, formatPace, heartOf, type ThresholdsLike } from "@shared/workouts/thresholds.ts";
 import type { SweetSpot, ZoneModels } from "@shared/workouts/zoneModels.ts";
 import { zoneCountOf } from "@shared/workouts/zones.ts";
 
 /** Soglia di riferimento e limiti delle zone (in % della soglia; per il passo, della velocità). */
 export interface ZoneScale {
-  /** Watt (bici) o secondi per unità di distanza alla soglia (corsa: 1 km, nuoto: 100 m). */
+  /** Watt (bici), secondi per unità di distanza alla soglia (corsa: 1 km, nuoto: 100 m) o battiti al minuto. */
   threshold: number;
   bounds: number[];
   /** Data della rilevazione da cui viene la soglia (AAAA-MM-GG), se indicata. */
@@ -20,7 +19,7 @@ export interface ZoneScale {
   /** Limiti dello Sweet Spot in % dell'FTP, solo per la bici (ADR 0063). */
   sweetSpot?: SweetSpot;
 }
-export type ZoneScales = Partial<Record<"cycling" | "running" | "swimming", ZoneScale>>;
+export type ZoneScales = Partial<Record<"cycling" | "running" | "swimming" | "cycling_hr" | "running_hr", ZoneScale>>;
 
 /**
  * Scale dell'atleta nel giorno indicato (ADR 0047): per ogni disciplina la soglia
@@ -35,13 +34,20 @@ export function zoneScalesOf(t: ThresholdsLike | null | undefined, models: ZoneM
   if (now.cyclingFtp && power) out.cycling = { threshold: now.cyclingFtp, bounds: power.bounds, since: entryOf(t?.cycling?.thresholds_log, "ftp_watts", day)?.date ?? null, sweetSpot: models.sweet_spot };
   const runModel = models.running_pace[zoneCountOf(t?.running?.zone_system)];
   if (now.runningPace && runModel) out.running = { threshold: now.runningPace, bounds: runModel.bounds, since: entryOf(t?.running?.thresholds_log, "threshold_pace_per_km", day)?.date ?? null };
+  for (const sport of ["cycling", "running"] as const) {
+    const { lthr } = heartOf(t, sport, day);
+    // Chi ha l'app aperta da prima puo' avere modelli senza la FC della corsa.
+    const hr = models[`${sport}_hr`]?.[zoneCountOf(t?.[sport]?.zone_system)];
+    if (lthr && hr) out[`${sport}_hr`] = { threshold: lthr, bounds: hr.bounds, since: entryOf(t?.[sport]?.thresholds_log, "lthr_bpm", day)?.date ?? null };
+  }
   const swimModel = models.swimming_pace[7];
   if (now.swimmingCss && swimModel) out.swimming = { threshold: now.swimmingCss, bounds: swimModel.bounds, since: entryOf(t?.swimming?.thresholds_log, "css_pace_per_100m", day)?.date ?? null };
   return out;
 }
 
-/** Scala da usare per disciplina e metrica: potenza per la bici, passo per corsa e nuoto. */
+/** Scala da usare per disciplina e metrica: potenza per la bici, passo per corsa e nuoto, battiti per bici e corsa. */
 export function scaleFor(discipline: Discipline, metric: TargetMetric, scales: ZoneScales | null | undefined): ZoneScale | null {
+  if ((discipline === "cycling" || discipline === "running") && metric === "hr") return scales?.[`${discipline}_hr`] ?? null;
   if (discipline === "cycling" && metric === "power") return scales?.cycling ?? null;
   if ((discipline === "running" || discipline === "swimming") && metric === "pace") return scales?.[discipline] ?? null;
   return null;
@@ -52,8 +58,8 @@ const UNIT: Record<"running" | "swimming", string> = { running: "/km", swimming:
 /**
  * Valori assoluti di un target: «151–206 W», «4:21–4:05 /km» (dal più lento al più veloce). Z1 parte da
  * zero e l'ultima zona è aperta: «fino a 151 W», «oltre 412 W», «più lento di 5:16 /km», «più veloce di
- * 3:40 /km». Un intervallo Zx–Zy va dal limite inferiore di Zx al superiore di Zy. null se la metrica
- * non si traduce (FC, palestra) o manca la soglia.
+ * 3:40 /km». Un intervallo Zx–Zy va dal limite inferiore di Zx al superiore di Zy. I battiti sono interi: una zona comincia
+ * uno sopra la fine di quella prima. null se la metrica non si traduce (palestra) o manca la soglia.
  */
 export function targetRange(target: ZoneTarget | null | undefined, discipline: Discipline, metric: TargetMetric, scales: ZoneScales | null | undefined): string | null {
   const scale = scaleFor(discipline, metric, scales);
@@ -69,6 +75,12 @@ export function targetRange(target: ZoneTarget | null | undefined, discipline: D
   const high = to < n ? scale.bounds[to - 1] : null;
   if (low === null && high === null) return null;
 
+  if (metric === "hr") {
+    const bpm = (pct: number) => Math.round((scale.threshold * pct) / 100);
+    if (low === null) return `fino a ${bpm(high!)} battiti`;
+    if (high === null) return `oltre ${bpm(low)} battiti`;
+    return `${bpm(low) + 1}–${bpm(high)} battiti`;
+  }
   if (discipline === "cycling") {
     const w = (pct: number) => Math.round((scale.threshold * pct) / 100);
     if (low === null) return `fino a ${w(high!)} W`;
@@ -83,10 +95,11 @@ export function targetRange(target: ZoneTarget | null | undefined, discipline: D
   return `${p(low)}–${p(high)} ${unit}`;
 }
 
-/** Soglia da cui vengono i valori: «FTP 275 W», «Soglia 4:05 /km», «CSS 1:32 /100 m»; null se non si traduce. */
+/** Soglia da cui vengono i valori: «FTP 275 W», «Soglia 4:05 /km», «CSS 1:32 /100 m», «FC di soglia 172»; null se non si traduce. */
 export function thresholdLabel(discipline: Discipline, metric: TargetMetric, scales: ZoneScales | null | undefined): string | null {
   const scale = scaleFor(discipline, metric, scales);
   if (!scale) return null;
+  if (metric === "hr") return `FC di soglia ${scale.threshold}`;
   if (discipline === "cycling") return `FTP ${Math.round(scale.threshold)} W`;
   return `${discipline === "running" ? "Soglia" : "CSS"} ${formatPace(scale.threshold)} ${UNIT[discipline as "running" | "swimming"]}`;
 }
@@ -94,6 +107,7 @@ export function thresholdLabel(discipline: Discipline, metric: TargetMetric, sca
 /** Perché non ci sono valori assoluti per una metrica che li avrebbe: la soglia manca nella scheda. */
 export function missingScaleNote(discipline: Discipline, metric: TargetMetric, scales: ZoneScales | null | undefined): string | null {
   if (scaleFor(discipline, metric, scales)) return null;
+  if ((discipline === "cycling" || discipline === "running") && metric === "hr") return "Senza FC di soglia nella scheda: solo zone.";
   if (discipline === "cycling" && metric === "power") return "Senza FTP nella scheda: solo zone.";
   if (discipline === "running" && metric === "pace") return "Senza passo di soglia nella scheda: solo zone.";
   if (discipline === "swimming" && metric === "pace") return "Senza CSS nella scheda: solo zone.";

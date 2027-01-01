@@ -61,7 +61,7 @@ export const FIELD_HELP = {
       "Watt e passi di una seduta vengono dalla rilevazione valida quel giorno: un campo vuoto vale «come prima».",
       "Senza passo di soglia o CSS le sedute di quello sport non partono e non si giudicano.",
       "Lo stesso se la soglia è diversa da Intervals.icu: si corregge da Anomalie.",
-      "Senza un FTP la bici si pianifica in frequenza cardiaca."
+      "Senza un FTP la bici si pianifica in frequenza cardiaca, e serve la FC di soglia."
     ],
     claude: "latest_thresholds"
   },
@@ -397,7 +397,9 @@ export const FIELD_HELP = {
   "workout.primary_target": {
     text: "La misura delle zone di questa seduta: potenza, frequenza cardiaca o passo.",
     points: [
-      "A Intervals.icu va la zona, non il valore: watt e passi sono quelli dell'account dell'atleta.",
+      "A Intervals.icu va la zona, non il valore: watt, passi e battiti sono quelli dell'account dell'atleta.",
+      "Di partenza è quella della Scheda.",
+      "In frequenza cardiaca i blocchi di lavoro durano almeno 3 minuti: il cuore arriva tardi.",
       "La SS si può scegliere solo per la bici, con la potenza."
     ]
   }

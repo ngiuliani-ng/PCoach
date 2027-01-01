@@ -5,9 +5,9 @@
 import type { RouteLocationRaw } from "vue-router";
 import { addDaysISO, weekdayName, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { StoredWeekMeta } from "@shared/workouts/planWeek.ts";
-import { disciplineOfProblem, MISSING_THRESHOLD, missingThresholdSports, usesZones } from "@shared/workouts/icuDiff.ts";
+import { disciplineOfProblem, isHeartProblem, isWholeProblem, missingValues, usesZones } from "@shared/workouts/icuDiff.ts";
 import { usesSweetSpot, type WorkoutContent } from "@shared/workouts/structure.ts";
-import { currentThresholds, type ProfileLike } from "@shared/workouts/thresholds.ts";
+import type { ProfileLike } from "@shared/workouts/thresholds.ts";
 import { formatDate } from "../constants";
 import { raceEvents } from "./planWeeks";
 import { claudeErrorText } from "./claudeErrors";
@@ -109,10 +109,10 @@ export const isSweetSpotProblem = (problem: string) => /, (SS|Sweet Spot):/.test
 export const isZoneCountProblem = (problem: string) => /: \d+ zone in PCoach/.test(problem);
 
 /** Le sedute, fra quelle date, che usano il valore di una differenza: solo loro si fermano (ADR 0096). */
-export function usingProblem<T extends TodoWorkout>(problem: string, workouts: T[], profile: ProfileLike | null | undefined): T[] {
+export function usingProblem<T extends TodoWorkout>(problem: string, workouts: T[]): T[] {
   const sport = disciplineOfProblem(problem);
-  const metric = sport !== "cycling" ? "pace" : currentThresholds(profile?.physiological_thresholds).cyclingFtp ? "power" : "hr";
-  return workouts.filter((w) => w.discipline === sport && w.primary_target === metric && (isSweetSpotProblem(problem) ? usesSweetSpot(w.structure ?? null) : usesZones(w)));
+  const metric = isHeartProblem(problem) ? "hr" : sport === "cycling" ? "power" : "pace";
+  return workouts.filter((w) => w.discipline === sport && (w.primary_target === metric || isWholeProblem(problem)) && (isSweetSpotProblem(problem) ? usesSweetSpot(w.structure ?? null) : usesZones(w)));
 }
 
 const athleteRoute = (id: string, tab: string, query?: Record<string, string>): RouteLocationRaw => ({ name: "athlete", params: { id, tab }, query });
@@ -150,7 +150,7 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
     } else if (check?.key_status === "valid") {
       // Solo cio' che tocca almeno una seduta da oggi in poi.
       const ahead = input.workouts.filter((w) => w.athlete_id === a.id && w.planned_date >= today);
-      const touching = (list: string[]) => list.filter((p) => usingProblem(p, ahead, a.profile).length);
+      const touching = (list: string[]) => list.filter((p) => usingProblem(p, ahead).length);
       const zones = touching(check.zone_problems);
       const thresholds = touching(check.threshold_problems);
       if (zones.length) {
@@ -164,8 +164,8 @@ export function buildTodo(input: TodoInput): AthleteTodo[] {
     }
 
     // Scheda: soglie mancanti.
-    for (const sport of missingThresholdSports(a.profile)) {
-      items.push({ key: `missing-${sport}`, tone: "warn", title: `Manca ${MISSING_THRESHOLD[sport]}`, links: [{ text: "Aggiungila nella scheda", to: athleteRoute(a.id, "profilo", { sezione: "sec-soglie", disciplina: sport }) }] });
+    for (const { sport, metric, name } of missingValues(a.profile, input.workouts.filter((w) => w.athlete_id === a.id && w.planned_date >= today))) {
+      items.push({ key: metric === "hr" ? `missing-${sport}-hr` : `missing-${sport}`, tone: "warn", title: `Manca ${name}`, links: [{ text: "Aggiungila nella scheda", to: athleteRoute(a.id, "profilo", { sezione: "sec-soglie", disciplina: sport }) }] });
     }
 
     // Piano da fare e gare cambiate (ADR 0076): aprono il dialogo giusto, non generano nulla.

@@ -2,7 +2,8 @@
 // loro cronologia: giorno, disciplina e tutto cio' che non e' stato chiesto restano. Funzioni pure.
 import { NO_TIME_OFF, type TimeOff } from "@shared/workouts/absences.ts";
 import { weekStartISO } from "@shared/workouts/calendar.ts";
-import { contentOf, defaultTargetMetric, validateWorkout, workoutTotals, type Discipline, type WorkoutContent } from "@shared/workouts/structure.ts";
+import { targetMetricOf, type Measures } from "@shared/workouts/measures.ts";
+import { contentOf, validateWorkout, workoutTotals, type Discipline, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { weekPlanOf, type PlanWithWeeks, type StoredMinutes, type StoredWeekMeta } from "@shared/workouts/planWeek.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { formatDate } from "../constants";
@@ -111,7 +112,8 @@ export interface SavedTargets extends MinutesTargets { scope?: ReplanScope; item
 export const qualityToRewrite = <T extends EditableWorkout>(workouts: T[]): T[] => workouts.filter((w) => canEdit(w) && isQuality(w));
 
 export interface QualityOptions {
-  hasFtp: boolean;
+  /** In che misura vanno le sedute riscritte (ADR 0105). */
+  measures: Measures;
   rules: AlignInput<WorkoutContent>["rules"];
   zoneLimits: Record<ZoneDiscipline, number>;
   pool?: PoolLength | null;
@@ -141,7 +143,7 @@ export function readQuality(raw: unknown, requested: RequestedWorkout[], workout
     if (!item || !structure) { warn(`${label(old)}: Claude non l'ha riscritta, resta com'è.`, old.planned_date); return; }
     const written: WorkoutContent = {
       ...plain(old), title: str(item.title) || old.title, objective: str(item.objective), notes_for_athlete: str(item.notes),
-      structure, primary_target: defaultTargetMetric(old.discipline, o.hasFtp)
+      structure, primary_target: targetMetricOf({ discipline: old.discipline, structure }, o.measures)
     };
     const before = minutesOf(old, o.pace);
     const fit = fitMinutes(withMinWarmup(written, o.rules, o.pace), before, o.rules, o.pace);

@@ -117,6 +117,8 @@ export const RUN_THRESHOLD_FIELDS: MetricFieldDef[] = [
 
 export const BIKE_THRESHOLD_FIELDS: MetricFieldDef[] = [
   { key: "ftp_watts", label: "FTP (watt)", type: "number", brief: (v) => `FTP ${v} W` },
+  // Senza FTP la bici va a frequenza, e serve la FC di soglia (ADR 0105).
+  { key: "lthr_bpm", label: "LTHR (bpm)", type: "number", optional: true, brief: (v) => `LTHR ${v}` },
   THRESHOLD_ORIGIN
 ];
 

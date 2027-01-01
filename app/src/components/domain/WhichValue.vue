@@ -28,11 +28,13 @@ const locked = computed(() => kept.value.find((d) => d.locked)?.locked ?? null);
 const doable = computed(() => props.c.rows.map((r) => r.d).filter((d) => pick(d) === "intervals" || !d.locked));
 const used = computed(() => Math.max(0, ...props.c.rows.map((r) => r.used)));
 const sessions = (n: number) => (n === 1 ? "una seduta" : `${n} sedute`);
-const needsDate = computed(() => taken.value.some((d) => d.value === "threshold"));
+const needsDate = computed(() => taken.value.some((d) => d.value === "threshold" || d.value === "lthr"));
+/** Prima di questa data la rilevazione non varrebbe. */
+const since = computed(() => [taken.value.some((d) => d.value === "threshold") ? props.c.since : "", taken.value.some((d) => d.value === "lthr") ? props.c.sinceHr : ""].sort().at(-1)!);
 const badDate = computed(() => {
   if (!needsDate.value) return "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value) || date.value > today.value) return "Da oggi indietro.";
-  return date.value < props.c.since ? `Dal ${formatDate(props.c.since)}, l'ultima rilevazione, in poi.` : "";
+  return date.value < since.value ? `Dal ${formatDate(since.value)}, l'ultima rilevazione, in poi.` : "";
 });
 const label = computed(() => {
   if (!taken.value.length) return "Aggiorna Intervals.icu";
@@ -40,12 +42,12 @@ const label = computed(() => {
   return taken.value.length === 1 ? `Usa ${taken.value[0].intervals}` : "Usa quelli di Intervals.icu";
 });
 const note = computed(() => {
-  if (taken.value.some((d) => d.value === "zones")) return used.value ? "Le sedute da oggi in poi saranno da verificare." : "";
+  if (taken.value.some((d) => d.value === "zones" || d.value === "hr_zones")) return used.value ? "Le sedute da oggi in poi saranno da verificare." : "";
   const it = one.value ? "lo" : "li";
   if (!used.value) return `Nessuna seduta in piano ${it} usa.`;
   return `${used.value === 1 ? `Una seduta ${it} usa` : `${used.value} sedute ${it} usano`}: cambia anche ciò che vede l'atleta.`;
 });
-const short = (s: string) => s.replace(/ \/?(100 m|km)$|\/(km|100 m)$/, "");
+const short = (s: string) => s.replace(/ \/?(100 m|km)$|\/(km|100 m)$| bpm$/, "");
 </script>
 
 <template>
@@ -66,13 +68,13 @@ const short = (s: string) => s.replace(/ \/?(100 m|km)$|\/(km|100 m)$/, "");
       <p class="nx-which-heads" aria-hidden="true"><span>PCoach</span><span>Intervals.icu</span></p>
       <fieldset v-for="{ d, used: n } in c.rows" :key="d.value" class="nx-which-row">
         <legend>{{ d.name }}<small v-if="n">{{ sessions(n) }}</small></legend>
-        <div class="nx-choices">
+        <div class="nx-choices" :class="{ many: d.pcoach!.includes(', ') }">
           <label><input type="radio" :name="`vale-${c.sport}-${d.value}`" :checked="pick(d) === 'pcoach'" :aria-label="`${d.name}: ${d.pcoach}, PCoach`" @change="picks[d.value] = 'pcoach'" /><span>{{ short(d.pcoach!) }}</span></label>
-          <label><input type="radio" :name="`vale-${c.sport}-${d.value}`" :checked="pick(d) === 'intervals'" :disabled="d.take === null" :aria-label="`${d.name}: ${d.intervals ?? 'manca'}, Intervals.icu`" @change="picks[d.value] = 'intervals'" /><span>{{ d.intervals ? short(d.intervals) : d.value === "zones" ? "mancano" : "manca" }}</span></label>
+          <label><input type="radio" :name="`vale-${c.sport}-${d.value}`" :checked="pick(d) === 'intervals'" :disabled="d.take === null" :aria-label="`${d.name}: ${d.intervals ?? 'manca'}, Intervals.icu`" @change="picks[d.value] = 'intervals'" /><span>{{ d.intervals ? short(d.intervals) : d.value === "zones" || d.value === "hr_zones" ? "mancano" : "manca" }}</span></label>
         </div>
       </fieldset>
     </template>
-    <FormField v-if="needsDate" label="Data della rilevazione" type="date" :min="c.since || undefined" :max="today" :error="badDate || undefined" :model-value="date" @update:model-value="date = $event" />
+    <FormField v-if="needsDate" label="Data della rilevazione" type="date" :min="since || undefined" :max="today" :error="badDate || undefined" :model-value="date" @update:model-value="date = $event" />
     <p v-if="note" class="nx-note">{{ note }}</p>
     <p v-if="locked">{{ locked }}</p>
     <p class="nx-command-row">

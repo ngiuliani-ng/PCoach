@@ -1,5 +1,6 @@
 // Giudizio di una seduta svolta rispetto al suo scopo (ADR 0083): la facile dall'RPE, la qualita' dalla media di ogni
-// ripetuta, letta dal file (ADR 0084), o dai minuti in zona dove le ripetute non si misurano.
+// ripetuta, letta dal file (ADR 0084), o dai minuti in zona dove le ripetute non si misurano. A battiti decide il coach
+// dall'RPE (ADR 0105).
 // La palestra vale se e' svolta. Gli altri esiti («svolta in parte», «nessuna attivita'»...) dicono gia' tutto da soli.
 // Un solo calcolo per il contratto di Claude e per la pagina del coach, che lo rifa' sui feedback salvati prima.
 import type { FeedbackParams } from "./params.ts";
@@ -31,6 +32,11 @@ export function judgeSession(s: SessionResult, rpe: number | null, p: FeedbackPa
   }
   const q = s.quality;
   if (!q) return null;
+  // Il cuore arriva dopo lo sforzo: pochi minuti in zona non dicono che e' andata male (ADR 0105).
+  if (q.metric === "hr") {
+    if (!s.activity_ids.length) return null;
+    return rpe === null ? { kind: "no_rpe", text: "RPE mancante" } : { kind: "not_judged", text: `RPE ${rpe}${q.done_min === null ? "" : `, ${min(q.done_min)} in zona su ${q.planned_min}`}: a battiti si guarda l'RPE` };
+  }
   if (q.reps) return judgeReps(q.reps, q, p);
   if (q.done_min === null || q.ratio === null) return q.reason ? { kind: "no_data", text: `Non giudicabile: ${q.reason}` } : null;
   const zone = `${min(q.done_min)} in zona su ${q.planned_min}`;

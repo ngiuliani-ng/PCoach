@@ -1096,6 +1096,7 @@ div.nx-row.check .nx-shape { opacity: 0.45; }
 @media (max-width: 350px) {
   .nx-which-heads { font-size: 12px; }
   .nx-which-row .nx-choices span { padding-inline: 2px; font-size: var(--t-small); white-space: nowrap; }
+  .nx-which-row .nx-choices.many span { white-space: normal; }
   .nx-dialog > footer:has(.solid + .nx-button) { flex-wrap: wrap; }
   .nx-dialog > footer .solid:has(+ .nx-button) { flex-basis: 100%; }
 }

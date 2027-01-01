@@ -1,3 +1,4 @@
+import { DEFAULT_MEASURES } from "@shared/workouts/measures.ts";
 import { describe, expect, it } from "vitest";
 import { NO_TIME_OFF } from "@shared/workouts/absences.ts";
 import { alignToDay, availabilityIssues, isDayIssue, planningCalendar } from "./availability";
@@ -61,7 +62,7 @@ describe("controllo della disponibilita'", () => {
 describe("proposta di Claude contro i vincoli", () => {
   it("caso reale: date sfalsate di +1 con il giorno giusto, tutto riportato al giorno indicato", () => {
     const raw = { workouts: [run("2026-10-13", 60, "lunedi"), run("2026-10-18", 90, "sabato")] };
-    const p = parseProposal(raw, { fromDate: "2026-10-11", weeks: 2, hasFtp: true, constraints });
+    const p = parseProposal(raw, { fromDate: "2026-10-11", weeks: 2, measures: DEFAULT_MEASURES, constraints });
     if ("error" in p) throw new Error(p.error);
     expect(p.workouts.map((w) => w.planned_date)).toEqual(["2026-10-12", "2026-10-17"]);
     expect(p.workouts.every((w) => w.needs_review === null)).toBe(true);
@@ -71,7 +72,7 @@ describe("proposta di Claude contro i vincoli", () => {
   it("segna da verificare le sedute in giorni non disponibili o troppo lunghe, contando quelle mantenute", () => {
     const raw = { workouts: [run("2026-10-18", 60, "domenica"), run("2026-10-15", 30, "giovedi")] };
     const fixed = [{ planned_date: "2026-10-15", discipline: "strength" as const, duration_min: 40, structure: null }];
-    const p = parseProposal(raw, { fromDate: "2026-10-12", weeks: 1, hasFtp: true, constraints, fixed });
+    const p = parseProposal(raw, { fromDate: "2026-10-12", weeks: 1, measures: DEFAULT_MEASURES, constraints, fixed });
     if ("error" in p) throw new Error(p.error);
     expect(p.workouts[0].needs_review).toMatch(/ne fanno 70/);
     expect(p.workouts[1].needs_review).toMatch(/domenica non è un giorno disponibile/);

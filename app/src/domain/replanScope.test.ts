@@ -86,7 +86,7 @@ describe("solo i minuti (ADR 0081)", () => {
 });
 
 describe("solo la qualita' (ADR 0081)", () => {
-  const opts = { hasFtp: false, rules: DEFAULT_LOAD_RULES, zoneLimits: { running: 7, cycling: 7, swimming: 7 }, pace: null };
+  const opts = { measures: { cycling: "hr", running: "pace" } as const, rules: DEFAULT_LOAD_RULES, zoneLimits: { running: 7, cycling: 7, swimming: 7 }, pace: null };
   const item = (n: number, work: Record<string, unknown>, over = {}) => ({
     n, title: "VO2max 6x3'", objective: "Alza il VO2max", notes: "Costante",
     steps: [{ kind: "step", role: "warmup", duration_sec: 900, zone: "Z2" }, { kind: "repeat", count: 6, steps: [{ kind: "step", role: "work", duration_sec: 180, zone: "Z5", ...work }, { kind: "step", role: "recovery", duration_sec: 120, zone: "Z1" }] }, { kind: "step", role: "cooldown", duration_sec: 300, zone: "Z1" }], ...over

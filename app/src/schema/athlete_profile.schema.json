@@ -91,6 +91,7 @@
           "type": "object",
           "properties": {
             "zone_system": { "type": "string", "enum": ["5-zone", "7-zone"] },
+            "measure": { "type": "string", "enum": ["pace", "hr"], "description": "Misura delle corse facili: passo (anche se assente) o frequenza cardiaca. Le altre restano a passo." },
             "thresholds_log": {
               "type": "array",
               "description": "Una voce per ogni rilevazione/test nel tempo. Il valore attuale è quella con la data più recente.",
@@ -98,7 +99,8 @@
                 "allOf": [{ "$ref": "#/$defs/loggedEntryMeta" }],
                 "properties": {
                   "threshold_pace_per_km": { "type": "string", "examples": ["4:05"] },
-                  "lthr_bpm": { "type": "integer" },
+                  "lthr_bpm": { "type": "integer", "description": "FC di soglia, battiti al minuto." },
+                  "max_hr_bpm": { "type": "integer", "description": "FC massima, battiti al minuto: serve a scrivere le zone di frequenza su Intervals.icu. Non va a Claude." },
                   "vo2max_estimated": { "type": "number", "description": "Non più nella scheda né inviato a Claude: resta nelle rilevazioni che lo hanno." },
                   "test_type": { "type": "string", "enum": ["campo_time_trial", "laboratorio", "stima_gara", "stima_orologio", "stima_coach", "nessun_test"], "description": "Origine della soglia: un test, una gara o una stima." }
                 }
@@ -110,6 +112,7 @@
           "type": "object",
           "properties": {
             "zone_system": { "type": "string", "enum": ["5-zone", "7-zone"] },
+            "measure": { "type": "string", "enum": ["power", "hr"], "description": "Misura delle sedute di bici: potenza o frequenza cardiaca. Assente: potenza. Senza un FTP è sempre la frequenza." },
             "indoor_pct": { "type": "number", "description": "Rulli, in meno della strada, in percentuale dell'FTP (0-30, al massimo un decimale). Vuoto: vale la percentuale delle Impostazioni, uguale per tutti." },
             "thresholds_log": {
               "type": "array",
@@ -118,6 +121,8 @@
                 "allOf": [{ "$ref": "#/$defs/loggedEntryMeta" }],
                 "properties": {
                   "ftp_watts": { "type": "integer" },
+                  "lthr_bpm": { "type": "integer", "description": "FC di soglia, battiti al minuto." },
+                  "max_hr_bpm": { "type": "integer", "description": "FC massima, battiti al minuto: serve a scrivere le zone di frequenza su Intervals.icu. Non va a Claude." },
                   "test_type": { "type": "string", "enum": ["campo_time_trial", "laboratorio", "stima_gara", "stima_orologio", "stima_coach", "nessun_test"], "description": "Origine della soglia: un test, una gara o una stima." }
                 }
               }

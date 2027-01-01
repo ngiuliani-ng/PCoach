@@ -171,6 +171,33 @@ describe("domini d'intensità dai modelli di zone (ADR 0050)", () => {
     expect(buildFeedbackInput(input([run(4, 5)], acts(5))).metrics.intensity.running).toMatchObject({ planned: [0, 0.5, 0.5] });
   });
 
+  it("ogni seduta conta nella sua misura, prevista e svolta; poi si sommano (ADR 0105)", () => {
+    // Un trail a battiti: 150 minuti in Z2 di frequenza, che a passo sarebbero tutti in Z5.
+    const trail = wk("t", "2026-10-16", "running", 150, { primary_target: "hr" });
+    const wrong = [0, 0, 0, 0, 150 * 60, 0, 0], beats = [0, 150 * 60, 0, 0, 0, 0, 0];
+    const r = buildFeedbackInput(input([run(4), trail], [...acts(4), act("a2", "2026-10-16T07:00:00", "running", 150, { pace_zone_times: wrong, icu_hr_zone_times: beats })]));
+    expect(r.metrics.intensity.running).toMatchObject({ metric: "pace", metrics: ["pace", "hr"], planned: [0.5, 0.5, 0], observed: [0.5, 0.5, 0], basis_min: 300 });
+    expect((r.metrics.intensity.running as { domains: string }).domains).toContain("Corsa, frequenza cardiaca, 7 zone");
+  });
+
+  it("a battiti si guarda l'RPE: pochi minuti in zona non sono «troppo poco» (ADR 0105)", () => {
+    const beats = { ...run(4), primary_target: "hr" as const };
+    const judged = (icu_rpe?: number, extra: Partial<RawActivity> = {}) => outcome(buildFeedbackInput(input([beats], [act("a1", "2026-10-14T07:00:00", "running", 150, { icu_hr_zone_times: [0, 140 * 60, 0, 10 * 60, 0, 0, 0], ...(icu_rpe ? { icu_rpe } : {}), ...extra })])), "w1");
+    expect(judged(7).verdict).toEqual({ kind: "not_judged", text: "RPE 7, 10 minuti in zona su 150: a battiti si guarda l'RPE" });
+    expect(judged(7).quality).toMatchObject({ metric: "hr", done_min: 10, ratio: null });
+    expect(judged().verdict).toEqual({ kind: "no_rpe", text: "RPE mancante" });
+    // Senza le zone di frequenza non c'e' niente che non va.
+    expect(judged(7, { icu_hr_zone_times: null as never }).verdict).toEqual({ kind: "not_judged", text: "RPE 7: a battiti si guarda l'RPE" });
+  });
+
+  it("una FC di soglia diversa si dice solo se una seduta va a battiti (ADR 0105)", () => {
+    const profile = { disciplines: [{ sport: "running" }], physiological_thresholds: { running: { thresholds_log: [{ date: "2026-09-01", threshold_pace_per_km: "4:00", lthr_bpm: 172 }] } } };
+    const settings = [{ id: 2, types: ["Run"], threshold_pace: 1000 / 240, pace_zones: [77.5, 87.7, 94.3, 100, 103.4, 111.5, 999], lthr: 190, max_hr: 205, hr_zones: [161, 169, 179, 188, 194, 201, 205] }];
+    const codes = (primary_target: "pace" | "hr") => buildFeedbackInput(input([{ ...run(2), primary_target }], acts(2), { yardstick: { profile, settings } })).anomalies.map((a) => a.detail).join();
+    expect(codes("pace")).not.toContain("FC di soglia");
+    expect(codes("hr")).toContain("FC di soglia 172 bpm in PCoach, 190 bpm su Intervals.icu");
+  });
+
   it("i domini seguono i limiti del modello: con la Z4 che inizia alla soglia, la Z4 è alta", () => {
     const models = defaultZoneModels();
     models.running_pace[7] = { preset: "custom", bounds: [77.5, 87.7, 100, 103.4, 111.5, 120] };

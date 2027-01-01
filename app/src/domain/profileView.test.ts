@@ -16,7 +16,10 @@ describe("la Scheda da leggere (ADR 0095)", () => {
     expect(thresholdCell(profile(), "running", "2027-03-12")).toMatchObject({ value: "4:10", note: "di 6 mesi fa", strong: true });
   });
   it("senza FTP la bici va in frequenza cardiaca; senza passo o CSS la soglia manca", () => {
-    expect(thresholdCell(profile(), "cycling", TODAY)).toMatchObject({ value: null, note: "in frequenza cardiaca", strong: false });
+    expect(thresholdCell(profile(), "cycling", TODAY)).toMatchObject({ value: null, note: "manca anche la FC di soglia", strong: false });
+    const p = profile();
+    p.physiological_thresholds!.cycling!.thresholds_log = [{ date: TODAY, source: "manual", lthr_bpm: 160 }] as never;
+    expect(thresholdCell(p, "cycling", TODAY)).toMatchObject({ value: null, note: "a frequenza, FC di soglia 160" });
     expect(thresholdCell(profile(), "swimming", TODAY)).toMatchObject({ value: null, strong: true });
   });
   it("le soglie sono degli sport che pratica, e di quelli che hanno già una rilevazione", () => {

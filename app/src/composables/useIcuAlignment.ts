@@ -3,7 +3,7 @@
 // insieme: cio' che si prende entra nella scheda, il resto si scrive su Intervals.icu.
 import { computed, onScopeDispose, ref, watch } from "vue";
 import { icuDiffs, usesDiff, type DiffValue, type IcuDiff } from "@shared/workouts/icuDiff.ts";
-import { currentThresholds, entryOf, formatPace, indoorPctOf, type LogEntry } from "@shared/workouts/thresholds.ts";
+import { currentThresholds, entryOf, formatPace, heartOf, indoorPctOf, type LogEntry } from "@shared/workouts/thresholds.ts";
 import type { IcuSportSettings } from "@shared/workouts/zoneModels.ts";
 import type { ZoneDiscipline } from "@shared/workouts/zones.ts";
 import { MAIN_THRESHOLD } from "../domain/profileErrors";
@@ -32,7 +32,11 @@ export interface SportCompare {
   waiting: boolean;
   /** Data dell'ultima rilevazione della soglia in PCoach: una presa da Intervals.icu con una data prima non varrebbe. */
   since: string;
+  /** Lo stesso, per la FC di soglia. */
+  sinceHr: string;
 }
+/** Il numero di zone, di potenza, passo o frequenza: nella scheda e' uno. */
+const isZones = (d: IcuDiff) => d.value === "zones" || d.value === "hr_zones";
 
 const ACCEPTED = "pcoach-differenze-accettate";
 function readAccepted(): string[] {
@@ -94,11 +98,15 @@ export function useIcuAlignment() {
   const compares = computed<SportCompare[]>(() => (["running", "cycling", "swimming"] as const).map((sport) => {
     const mine = diffs.value.filter((d) => d.discipline === sport);
     // L'interfaccia di prima non aggiorna Intervals.icu dall'invio: li' la differenza resta fra le anomalie.
-    const waiting = nextUi.value && mine.some((d) => d.value === "zones") && ahead.value.some((w) => w.discipline === sport && isZoneChangeReason(w.needs_review));
-    const two = mine.filter((d) => d.pcoach !== null && !(d.value === "indoor" && d.intervals === null) && !(waiting && d.value === "zones"));
+    // Le zone di frequenza contano solo se qualcuno le usa: a chi va a passo non si dice niente.
+    const waiting = nextUi.value && mine.some((d) => isZones(d) && (!d.aside || ahead.value.some((w) => usesDiff(w, d)))) && ahead.value.some((w) => w.discipline === sport && isZoneChangeReason(w.needs_review));
+    const two = mine.filter((d) => d.pcoach !== null && !(d.value === "indoor" && d.intervals === null) && !(waiting && isZones(d)));
+    const since = (key: string) => String(entryOf(saved.value?.physiological_thresholds?.[sport]?.thresholds_log as LogEntry[] | undefined, key)?.date ?? "");
     return {
-      sport, waiting, since: String(entryOf(saved.value?.physiological_thresholds?.[sport]?.thresholds_log as LogEntry[] | undefined, MAIN_THRESHOLD[sport])?.date ?? ""), oneSided: mine.filter((d) => d.pcoach === null || (d.value === "indoor" && d.intervals === null)),
-      rows: two.map((d) => ({ d, used: ahead.value.filter((w) => usesDiff(w, d)).length })).filter((r) => r.used || !accepted.value.includes(mark(r.d)))
+      sport, waiting, since: since(MAIN_THRESHOLD[sport]), sinceHr: since("lthr_bpm"), oneSided: mine.filter((d) => d.pcoach === null || (d.value === "indoor" && d.intervals === null)),
+      rows: two.map((d) => ({ d, used: ahead.value.filter((w) => usesDiff(w, d)).length }))
+        // I battiti di uno sport che non va a frequenza si dicono solo se una seduta li usa (ADR 0105).
+        .filter((r) => r.used || !(r.d.aside || accepted.value.includes(mark(r.d))))
     };
   }).filter((c) => c.rows.length || c.oneSided.length || c.waiting));
 
@@ -113,8 +121,11 @@ export function useIcuAlignment() {
     const all = (athletes.currentProfile!.physiological_thresholds ??= {}) as Record<string, { zone_system?: string; indoor_pct?: number; thresholds_log?: Record<string, unknown>[] }>;
     const mine = (all[sport] ??= {});
     const threshold = list.find((d) => d.value === "threshold");
-    if (threshold) (mine.thresholds_log ??= []).push({ date, source: "intervals_icu_sync", note: "", [MAIN_THRESHOLD[sport]]: sport === "cycling" ? threshold.take : formatPace(threshold.take!) });
-    const zones = list.find((d) => d.value === "zones");
+    const heart = list.find((d) => d.value === "lthr");
+    if (threshold || heart) (mine.thresholds_log ??= []).push({
+      date, source: "intervals_icu_sync", note: "", ...(threshold ? { [MAIN_THRESHOLD[sport]]: sport === "cycling" ? threshold.take : formatPace(threshold.take!) } : {}), ...(heart ? { lthr_bpm: heart.take } : {})
+    });
+    const zones = list.find(isZones);
     if (zones) mine.zone_system = `${zones.take}-zone`;
     const indoor = list.find((d) => d.value === "indoor");
     const ftp = currentThresholds(athletes.currentProfile!.physiological_thresholds).cyclingFtp;
@@ -135,7 +146,7 @@ export function useIcuAlignment() {
     }
     const mine = list.filter((d) => taken.includes(d.value) && d.take !== null);
     const write = new Set(list.filter((d) => !mine.includes(d) && d.pcoach !== null).map((d) => d.value));
-    const zones = mine.find((d) => d.value === "zones");
+    const zones = mine.find(isZones);
     if (zones && sport !== "swimming") {
       // Con un piano in corso le sedute da svolgere tornano da verificare: l'avviso e' nella conferma.
       const change = { discipline: sport, from: Number.parseInt(zones.pcoach!) as 5 | 7, to: zones.take as 5 | 7 };
@@ -177,9 +188,10 @@ export function useIcuAlignment() {
     const changed = (d: IcuDiff) => {
       const threshold = d.discipline === "cycling" ? a.cyclingFtp !== b.cyclingFtp : d.discipline === "running" ? a.runningPace !== b.runningPace : a.swimmingCss !== b.swimmingCss;
       if (d.value === "threshold") return threshold;
+      if (d.value === "lthr") return d.discipline !== "swimming" && heartOf(was, d.discipline).lthr !== heartOf(now, d.discipline).lthr && (!d.aside || ahead.value.some((w) => usesDiff(w, d)));
       if (d.value === "indoor") return pct || (threshold && d.intervals !== null);
       // Con altre zone le sedute in piano vanno prima verificate: su Intervals.icu si cambia con il loro primo invio.
-      return d.value === "zones" && d.discipline !== "swimming" && was?.[d.discipline]?.zone_system !== now?.[d.discipline]?.zone_system && !ahead.value.some((w) => w.discipline === d.discipline);
+      return isZones(d) && !d.aside && d.discipline !== "swimming" && was?.[d.discipline]?.zone_system !== now?.[d.discipline]?.zone_system && !ahead.value.some((w) => w.discipline === d.discipline);
     };
     return icuDiffs(athletes.currentProfile, icu.value, settings.savedZoneModels).filter((d) => d.pcoach !== null && !d.locked && changed(d));
   });

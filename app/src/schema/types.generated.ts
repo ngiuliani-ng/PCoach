@@ -98,11 +98,22 @@ export interface AthleteTrainingProfile {
     running?: {
       zone_system?: "5-zone" | "7-zone";
       /**
+       * Misura delle corse facili: passo (anche se assente) o frequenza cardiaca. Le altre restano a passo.
+       */
+      measure?: "pace" | "hr";
+      /**
        * Una voce per ogni rilevazione/test nel tempo. Il valore attuale è quella con la data più recente.
        */
       thresholds_log?: (LoggedEntryMeta & {
         threshold_pace_per_km?: string;
+        /**
+         * FC di soglia, battiti al minuto.
+         */
         lthr_bpm?: number;
+        /**
+         * FC massima, battiti al minuto: serve a scrivere le zone di frequenza su Intervals.icu. Non va a Claude.
+         */
+        max_hr_bpm?: number;
         /**
          * Non più nella scheda né inviato a Claude: resta nelle rilevazioni che lo hanno.
          */
@@ -119,6 +130,10 @@ export interface AthleteTrainingProfile {
     cycling?: {
       zone_system?: "5-zone" | "7-zone";
       /**
+       * Misura delle sedute di bici: potenza o frequenza cardiaca. Assente: potenza. Senza un FTP è sempre la frequenza.
+       */
+      measure?: "power" | "hr";
+      /**
        * Rulli, in meno della strada, in percentuale dell'FTP (0-30, al massimo un decimale). Vuoto: vale la percentuale delle Impostazioni, uguale per tutti.
        */
       indoor_pct?: number;
@@ -127,6 +142,14 @@ export interface AthleteTrainingProfile {
        */
       thresholds_log?: (LoggedEntryMeta & {
         ftp_watts?: number;
+        /**
+         * FC di soglia, battiti al minuto.
+         */
+        lthr_bpm?: number;
+        /**
+         * FC massima, battiti al minuto: serve a scrivere le zone di frequenza su Intervals.icu. Non va a Claude.
+         */
+        max_hr_bpm?: number;
         /**
          * Origine della soglia: un test, una gara o una stima.
          */

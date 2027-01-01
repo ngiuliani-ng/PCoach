@@ -58,6 +58,12 @@ describe("scrittura su Intervals.icu", () => {
     expect(hr).toMatchObject({ ok: true, body: { hr_zones: [143, 158, 165, 175, 195], lthr: 177, max_hr: 195 } });
   });
 
+  it("con la FC della scheda valgono quei battiti; la massima è la più alta fra le due (ADR 0105)", () => {
+    expect(icuZonesUpdate("running_hr", 7, models, RUN, { lthr: 172, max: 198 })).toMatchObject({ ok: true, body: { hr_zones: [146, 153, 162, 170, 175, 182, 198], lthr: 172, max_hr: 198 } });
+    expect(icuZonesUpdate("running_hr", 5, models, RUN, { lthr: 172, max: null })).toMatchObject({ ok: true, body: { hr_zones: [146, 153, 162, 170, 195] } });
+    expect(icuZonesUpdate("running_hr", 7, models, { ...RUN, max_hr: null }, { lthr: 172, max: 180 })).toEqual({ ok: false, error: "Serve la FC massima, sopra 182." });
+  });
+
   it("senza FC di soglia o massima la FC non si scrive", () => {
     expect(icuZonesUpdate("cycling_hr", 5, models, { ...RIDE, lthr: null })).toMatchObject({ ok: false });
   });

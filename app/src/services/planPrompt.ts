@@ -4,14 +4,15 @@ import { addDaysISO, todayISO, TRAINING_PLAN_JSON_SHAPE } from "../constants";
 import type { TimeOff } from "@shared/workouts/absences.ts";
 import { weekStartISO } from "@shared/workouts/calendar.ts";
 import type { PoolLength } from "@shared/workouts/pool.ts";
-import { hasFtp, yearsOfPractice, zoneLimits, type ZoneDiscipline } from "../domain/athlete";
+import { yearsOfPractice, zoneLimits, type ZoneDiscipline } from "../domain/athlete";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
-import { defaultTargetMetric, workoutTotals, zoneLabel, flattenSteps } from "@shared/workouts/structure.ts";
+import { measuresOf, MIN_HR_WORK_SECONDS } from "@shared/workouts/measures.ts";
+import { workoutTotals, zoneLabel, flattenSteps } from "@shared/workouts/structure.ts";
 import { domainsText, intensityBands, modelKeyForMetric } from "@shared/workouts/intensity.ts";
 import { resolveZoneModels, sweetSpotText, type ZoneModels } from "@shared/workouts/zoneModels.ts";
 import type { ZoneCount } from "@shared/workouts/zones.ts";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
-import { latestValues, type LogEntry, type PaceContext } from "@shared/workouts/thresholds.ts";
+import { entryOf, latestValues, type LogEntry, type PaceContext } from "@shared/workouts/thresholds.ts";
 import { dayName, planningCalendar } from "../domain/availability";
 import { periodEnd, type PlanWeek } from "../domain/planWeeks";
 import { DEFAULT_LOAD_RULES, type LoadRules } from "../domain/loadRules";
@@ -134,10 +135,11 @@ function promptIdentity(profile: AthleteTrainingProfile) {
  * le stesse fasce con cui il feedback misura la distribuzione. */
 function intensityByDiscipline(profile: AthleteTrainingProfile, models: ZoneModels): Record<ZoneDiscipline, string> {
   const limits = zoneLimits(profile);
-  const ftp = hasFtp(profile);
+  // Le zone della corsa sono quelle del passo, anche se le facili vanno a battiti: la qualita' resta a passo.
+  const metric = { running: "pace", swimming: "pace", cycling: measuresOf(profile.physiological_thresholds).cycling } as const;
   const out = {} as Record<ZoneDiscipline, string>;
   for (const d of ["running", "cycling", "swimming"] as ZoneDiscipline[]) {
-    out[d] = domainsText(intensityBands(models, modelKeyForMetric(d, defaultTargetMetric(d, ftp)), limits[d] as ZoneCount));
+    out[d] = domainsText(intensityBands(models, modelKeyForMetric(d, metric[d]), limits[d] as ZoneCount));
   }
   return out;
 }
@@ -174,8 +176,20 @@ function withoutEmptyPct<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => !k.endsWith("_pct") || typeof v === "number")) as T;
 }
 
+/**
+ * I valori che valgono oggi. Data, test e nota sono della rilevazione da cui viene il passo o l'FTP: una con i soli battiti non
+ * deve farli sembrare nuovi. La FC massima serve solo alle zone di Intervals.icu (ADR 0105).
+ */
+function thresholdForPrompt(log: LogEntry[] | undefined, main: string): Record<string, unknown> | undefined {
+  const { vo2max_estimated: _vo2max, max_hr_bpm: _max, ...now } = (latestValues(log) ?? {}) as Record<string, unknown>;
+  const from = entryOf(log, main) ?? entryOf(log, "lthr_bpm");
+  if (!from) return undefined;
+  for (const k of ["date", "source", "test_type", "note"]) if (from[k]) now[k] = from[k]; else delete now[k];
+  return now;
+}
+
 export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, recent: PromptWorkout[] = [], reviews: RecentReview[] = [], pace?: PaceContext | null, models?: ZoneModels | null, upcoming: PromptWorkout[] = [], history: TrainingHistory | null = null, pool: PoolLength | null = null) {
-  const { vo2max_estimated: _vo2max, ...running } = (latestValues(profile.physiological_thresholds?.running?.thresholds_log as LogEntry[] | undefined) ?? {}) as Record<string, unknown>;
+  const power = measuresOf(profile.physiological_thresholds).cycling === "power";
   // La periodizzazione deriva dall'obiettivo: a Claude bastano obiettivo, gare e fasi del calendario.
   const { periodization_model: _model, ...goals } = profile.goals ?? {};
 
@@ -192,10 +206,12 @@ export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, re
     // Intensita' di ogni zona, come la misura il feedback (ADR 0050).
     intensita_per_disciplina: intensityByDiscipline(profile, models ?? resolveZoneModels(null)),
     // Sweet Spot (ADR 0063): solo con la bici in potenza, altrimenti null e Claude non lo usa.
-    sweet_spot_bici: hasFtp(profile) ? `${sweetSpotText((models ?? resolveZoneModels(null)).sweet_spot)} dell'FTP` : null,
+    sweet_spot_bici: power ? `${sweetSpotText((models ?? resolveZoneModels(null)).sweet_spot)} dell'FTP` : null,
+    // Solo quando la bici si segue a battiti (ADR 0105).
+    bici_a_frequenza: !power && profile.disciplines?.some((d) => d.sport === "cycling") ? true : undefined,
     latest_thresholds: {
-      running: Object.keys(running).length ? running : undefined,
-      cycling: latestValues(profile.physiological_thresholds?.cycling?.thresholds_log as LogEntry[] | undefined),
+      running: thresholdForPrompt(profile.physiological_thresholds?.running?.thresholds_log as LogEntry[] | undefined, "threshold_pace_per_km"),
+      cycling: thresholdForPrompt(profile.physiological_thresholds?.cycling?.thresholds_log as LogEntry[] | undefined, "ftp_watts"),
       swimming: latestValues(profile.physiological_thresholds?.swimming?.thresholds_log as LogEntry[] | undefined)
     },
     training_status: {
@@ -250,7 +266,7 @@ export interface PlanPromptInput {
 }
 
 /** Versione delle istruzioni fisse e della forma del messaggio: salvata con ogni generazione. */
-export const PLAN_PROMPT_VERSION = "3.1.0";
+export const PLAN_PROMPT_VERSION = "3.2.0";
 
 // Regole e formato fissi nel codice (ADR 0020, decisione del coach D-01): il coach modifica solo le
 // preferenze metodologiche, che non possono togliere a Claude i dati dell'atleta, i vincoli o il formato.
@@ -292,6 +308,7 @@ ${withMinutes ? MINUTES_RULES : FREE_VOLUME_RULES}
 ${QUALITY_RULES}
 - Usa in ogni disciplina solo le zone da Z1 al numero indicato in "zone_per_disciplina": è il sistema di zone impostato per l'atleta, lo stesso del suo account Intervals.icu.
 - Sweet Spot: se "sweet_spot_bici" è indicato, uno step di bici in Sweet Spot ha "zone": "SS", senza zone_to, mai Z3, Z4 o Z3-Z4: è la fascia di potenza indicata, a cavallo di Z3 e Z4, e conta metà in ciascuna. Se è null, e in corsa e nuoto, non usare "SS" e non chiamare Sweet Spot una seduta o uno step.
+- Se "bici_a_frequenza" è true, l'atleta segue le zone della bici con i battiti, che arrivano tardi: ogni ripetuta di lavoro in bici dura almeno ${MIN_HR_WORK_SECONDS / 60} minuti.
 - Nuoto: se "vasca_m" è indicata, "distance_m" di ogni step di nuoto è un suo multiplo.
 - Un giorno con il campo "gara" è il giorno di una gara: non pianificare altre sedute quel giorno. Una gara di priorità C è un allenamento: la settimana segue la sua fase e la gara vale come la seduta lunga della sua disciplina.
 - Le sedute già fissate nel periodo non vanno ripetute né spostate: pianifica intorno a queste, tenendone conto nel carico.
@@ -384,6 +401,7 @@ Regole:
 ${QUALITY_RULES}
 - Usa in ogni disciplina solo le zone da Z1 al numero indicato in "zone_per_disciplina".
 - Sweet Spot: solo in bici e solo se "sweet_spot_bici" è indicato, con "zone": "SS" senza zone_to.
+- Se "bici_a_frequenza" è true, l'atleta segue le zone della bici con i battiti, che arrivano tardi: ogni ripetuta di lavoro in bici dura almeno ${MIN_HR_WORK_SECONDS / 60} minuti.
 - Nuoto: se "vasca_m" è indicata, "distance_m" di ogni step di nuoto è un suo multiplo.
 - Il "cue" non ripete la durata o la distanza dello step.
 

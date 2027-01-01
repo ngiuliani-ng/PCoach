@@ -2,6 +2,7 @@
 // stesso dispositivo non li trova. Una sessione scaduta da sola non passa di qui: le modifiche in corso restano.
 import { nextTick } from "vue";
 import { confirmLeaveProfile, confirmLeaveSettings } from "../router";
+import { forgetMeasures } from "./measureMemory";
 import { forgetChoices } from "./planChoices";
 import { disablePush } from "./usePush";
 import { useAbsencesStore } from "../stores/absences";
@@ -26,6 +27,7 @@ export async function signOut(): Promise<boolean> {
   await nextTick();
   for (const store of [useAthletesStore(), useTodoStore(), useSettingsStore(), useAbsencesStore(), useRacesStore(), useAccessStore(), useReportsStore(), useProposalsStore()]) store.forget();
   forgetChoices();
+  forgetMeasures();
   for (const store of [useWorkoutsStore(), useReviewsStore(), usePlanRequestsStore()]) store.$reset();
   return true;
 }

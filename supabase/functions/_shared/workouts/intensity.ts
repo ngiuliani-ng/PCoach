@@ -24,11 +24,12 @@ export interface ZoneBands {
   moderate_max: number;
 }
 
-/** Modello di zone con cui si legge l'intensita' di una disciplina nella metrica data. La FC di corsa e
- * nuoto non ha un modello proprio: vale quello del passo, come per la stima della durata (ADR 0030). */
+/** Modello di zone di una disciplina nella metrica data. La FC del nuoto e la potenza della corsa non ne hanno uno proprio:
+ * vale quello del passo. */
 export function modelKeyForMetric(discipline: Discipline, metric: TargetMetric): ZoneModelKey {
   if (discipline === "cycling") return metric === "power" ? "cycling_power" : "cycling_hr";
-  return discipline === "swimming" ? "swimming_pace" : "running_pace";
+  if (discipline === "swimming") return "swimming_pace";
+  return metric === "hr" ? "running_hr" : "running_pace";
 }
 
 /** Domini d'intensita' del modello `key` a `zones` zone. */

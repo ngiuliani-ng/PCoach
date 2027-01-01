@@ -2,13 +2,9 @@
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
 import { flattenSteps, peakZone } from "@shared/workouts/structure.ts";
-import { currentThresholds } from "@shared/workouts/thresholds.ts";
 import { zoneCountsOf, type ZoneDiscipline } from "@shared/workouts/zones.ts";
 import { giveRaceIds } from "@shared/workouts/raceEvent.ts";
 import { IDENTITY_KEYS } from "@shared/access/proposals.ts";
-
-/** true se c'e' un FTP: la bici si pianifica in potenza, altrimenti in frequenza cardiaca (decisione del coach, ADR 0017). */
-export const hasFtp = (profile: AthleteTrainingProfile | null | undefined): boolean => currentThresholds(profile?.physiological_thresholds).cyclingFtp !== null;
 
 export type { ZoneDiscipline } from "@shared/workouts/zones.ts";
 

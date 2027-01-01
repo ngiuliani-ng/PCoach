@@ -1,3 +1,4 @@
+import { DEFAULT_MEASURES } from "@shared/workouts/measures.ts";
 import { describe, expect, it } from "vitest";
 import { isPoolIssue, poolIssue, poolOf } from "@shared/workouts/pool.ts";
 import { parseProposal } from "./regeneration";
@@ -20,7 +21,7 @@ describe("la vasca", () => {
   });
   it("da una proposta la seduta è da verificare, e le distanze restano quelle di Claude", () => {
     const raw = { workouts: [{ date: "2026-10-12", day: "lunedi", discipline: "swimming", title: "Tecnica", objective: "x", notes: "", steps: [{ kind: "step", role: "steady", distance_m: 1075, zone: "Z2" }] }] };
-    const read = (pool: 25 | 50 | null) => { const p = parseProposal(raw, { fromDate: "2026-10-12", weeks: 1, hasFtp: true, pool }); return "error" in p ? null : p.workouts[0]; };
+    const read = (pool: 25 | 50 | null) => { const p = parseProposal(raw, { fromDate: "2026-10-12", weeks: 1, measures: DEFAULT_MEASURES, pool }); return "error" in p ? null : p.workouts[0]; };
     expect(read(50)).toMatchObject({ needs_review: "1075 m non va in una vasca da 50 m.", structure: { steps: [{ duration: { meters: 1075 } }] } });
     expect(read(25)?.needs_review).toBeNull();
     expect(read(null)?.needs_review).toBeNull();

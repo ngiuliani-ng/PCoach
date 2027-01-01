@@ -60,7 +60,8 @@ describe("pagina «Da fare» (D-01)", () => {
     expect(buildTodo(base({ checks: [{ ...checks[0], key_status: "unreachable" }], workouts: [run] }))).toEqual([]);
     // Nessuna seduta da oggi usa quel valore: niente da sistemare adesso (ADR 0096).
     expect(buildTodo(base({ checks: [checks[0]], workouts: [{ ...run, planned_date: "2026-10-09" }] }))).toEqual([]);
-    expect(buildTodo(base({ checks: [checks[0]], workouts: [{ ...run, primary_target: "hr" }] }))).toEqual([]);
+    // A battiti quel valore non serve: serve la FC di soglia, che nella scheda non c'e' (ADR 0105).
+    expect(buildTodo(base({ checks: [checks[0]], workouts: [{ ...run, primary_target: "hr" }] }))[0].items.map((i) => i.title)).toEqual(["Manca la FC di soglia della corsa"]);
   });
 
   it("soglia mancante per uno sport praticato; l'email dell'atleta non conta", () => {

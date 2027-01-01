@@ -106,16 +106,18 @@ function quality(w: PlannedWorkout, acts: NormalizedActivity[], pace?: PaceConte
   if (!acts.length) return { ...base, done_min: null, ratio: null };
   const metric = w.primary_target;
   if (metric === "none") return { ...base, done_min: null, ratio: null, reason: "seduta senza metrica di intensità" };
+  // A battiti si guarda l'RPE (ADR 0105): i minuti in zona si dicono, se ci sono, ma non misurano la seduta.
+  if (metric === "hr") { const done = minutesFrom(w, acts, from); return { ...base, done_min: done === null ? null : Math.round(done), ratio: null }; }
   if (metric === "power" && acts.some((a) => !a.sensors.power)) {
     return { ...base, done_min: null, ratio: null, reason: "potenza non misurata da un misuratore" };
   }
   const off = acts.find((a) => a.off?.[metric])?.off?.[metric];
   if (off) return { ...base, done_min: null, ratio: null, reason: off };
   // Due attivita' misurate con soglie diverse non si sommano.
-  const field = metric === "power" ? "ftp" : metric === "pace" ? "threshold_pace" : "lthr";
+  const field = metric === "power" ? "ftp" : "threshold_pace";
   if (new Set(acts.map((a) => a.meter?.[field]).filter(Boolean)).size > 1) return { ...base, done_min: null, ratio: null, reason: "le sue attività sono misurate con soglie diverse" };
   const done = minutesFrom(w, acts, from);
-  if (done === null) return { ...base, done_min: null, ratio: null, reason: `tempo nelle zone di ${metric === "hr" ? "frequenza cardiaca" : metric === "pace" ? "passo" : "potenza"} non disponibile` };
+  if (done === null) return { ...base, done_min: null, ratio: null, reason: `tempo nelle zone di ${metric === "pace" ? "passo" : "potenza"} non disponibile` };
   const doneMin = Math.round(done);
   return { ...base, done_min: doneMin, ratio: base.planned_min > 0 ? round2(doneMin / base.planned_min) : null };
 }

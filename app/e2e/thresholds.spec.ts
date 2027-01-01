@@ -212,7 +212,8 @@ test("senza un FTP nella scheda, prenderlo da Intervals.icu non tocca l'FTP sui 
     thresholds(x).cycling.thresholds_log = [];
     Object.assign(x.icuSportSettings[RIDE], { ftp: 262, indoor_ftp: 240 });
   });
-  await page.getByRole("button", { name: "Prendi" }).click();
+  // Senza FTP la bici va a battiti: accanto all'FTP si puo' prendere anche la FC di soglia.
+  await page.locator(".nx-onesided").filter({ hasText: "FTP" }).getByRole("button", { name: "Prendi" }).click();
   await toast(page, "Scheda salvata.");
   expect(thresholds(s).cycling.thresholds_log.at(-1)).toMatchObject({ ftp_watts: 262 });
   expect(s.sportApplyCalls).toEqual([]);

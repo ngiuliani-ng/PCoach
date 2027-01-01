@@ -88,6 +88,23 @@ describe("buildPlanPrompt", () => {
     expect(JSON.stringify(buildAthleteContextForPrompt(active))).not.toContain("detraining");
   });
 
+  it("battiti: una rilevazione con la sola FC non fa sembrare nuovo l'FTP, e la FC massima non esce (ADR 0105)", () => {
+    const cycling = (measure?: "hr") => ({
+      ...profile, disciplines: [{ sport: "cycling" }] as never,
+      physiological_thresholds: { ...profile.physiological_thresholds, cycling: { zone_system: "7-zone" as const, ...(measure ? { measure } : {}), thresholds_log: [
+        { date: "2026-03-01", source: "manual" as const, ftp_watts: 250, test_type: "laboratorio" as const },
+        { date: "2026-12-30", source: "manual" as const, lthr_bpm: 165, max_hr_bpm: 191, note: "massima in gara" }
+      ] } }
+    });
+    const ctx = buildAthleteContextForPrompt(cycling());
+    expect(ctx.latest_thresholds.cycling).toEqual({ date: "2026-03-01", source: "manual", ftp_watts: 250, test_type: "laboratorio", lthr_bpm: 165 });
+    expect([ctx.bici_a_frequenza, ctx.sweet_spot_bici]).toEqual([undefined, "84-97% dell'FTP"]);
+    const hr = buildAthleteContextForPrompt(cycling("hr"));
+    expect([hr.bici_a_frequenza, hr.sweet_spot_bici]).toEqual([true, null]);
+    expect(JSON.stringify([ctx, hr])).not.toContain("191");
+    for (const rules of [PLAN_RULES, PLAN_RULES_WITH_MINUTES]) expect(rules).toContain('Se "bici_a_frequenza" è true');
+  });
+
   it("carico: un valore a settimana, o una frase se lo storico non basta (ADR 0072)", () => {
     const withLoad = (ctl: number[]) => ({ ...profile, training_status: { ...profile.training_status, load_metrics_log: ctl.map((c, i) => ({ date: addDaysISO(todayISO(), i - ctl.length + 1), source: "intervals_icu_sync" as const, ctl: c, atl: 50, tsb: c - 50 })) } });
     const load = (ctl: number[]) => buildAthleteContextForPrompt(withLoad(ctl)).training_status.carico_settimanale;

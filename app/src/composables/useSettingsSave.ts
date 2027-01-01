@@ -26,8 +26,9 @@ async function writeAll(impact: ZoneImpact[]): Promise<string> {
     const read = await readZones(athleteId);
     const diffs = read.ok ? icuDiffs(athletes[athleteId], read.data.settings, models).filter((d) => d.pcoach !== null && !(d.value === "indoor" && d.intervals === null)) : [];
     const todo = diffs.filter((d) => values.some((v) => v.discipline === d.discipline && v.value === d.value));
-    // Con un numero di zone diverso i limiti nuovi non si possono scrivere da soli.
-    const other = diffs.some((d) => d.value === "zones" && values.some((v) => v.discipline === d.discipline && v.value === "bounds"));
+    // Con un numero di zone diverso i limiti nuovi non si possono scrivere da soli; quelli in battiti nemmeno con un'altra FC di soglia.
+    const first = { zones: "bounds", hr_zones: "hr_bounds", lthr: "hr_bounds" } as Partial<Record<string, string>>;
+    const other = diffs.some((d) => values.some((v) => v.discipline === d.discipline && v.value === first[d.value]));
     if (!read.ok || other || todo.some((d) => d.locked) || (todo.length && await writeToIntervals(athleteId, todo))) failed.push(fullName(athletes[athleteId]?.identity) || "un atleta");
     else if (todo.length) done++;
   }
@@ -57,8 +58,10 @@ export async function saveSettings(): Promise<{ ok: boolean; message: string; ca
   const sessions = impact.reduce((t, x) => t + x.sessions, 0);
   const who = many(impact.length, "un atleta", "atleti");
   const onlyIndoor = impact.every((x) => x.values.every((v) => v.value === "indoor"));
+  const values = impact.flatMap((x) => x.values);
+  const what = values.every((v) => v.value === "hr_bounds") ? "altri battiti" : values.some((v) => v.value === "hr_bounds") ? "altri watt, passi o battiti" : "altri watt o passi";
   const text = onlyIndoor ? `Cambia l'FTP sui rulli di ${who}: le sedute in piano restano come sono.`
-    : `Cambia per ${who}: ${sessions ? `${many(sessions, "una seduta", "sedute")} da oggi in poi ${sessions === 1 ? "prende" : "prendono"} altri watt o passi` : "nessuna seduta da oggi in poi prende altri watt o passi"}.`;
+    : `Cambia per ${who}: ${sessions ? `${many(sessions, "una seduta", "sedute")} da oggi in poi ${sessions === 1 ? "prende" : "prendono"} ${what}` : `nessuna seduta da oggi in poi prende ${what}`}.`;
   const answer = await choiceDialog(
     keyed.length && !onlyIndoor ? `${text} Se non aggiorni anche Intervals.icu, le sedute che usano quei valori non partono.` : text,
     keyed.length ? [{ value: "both", label: "Salva e aggiorna Intervals.icu", tone: "primary" }, { value: "only", label: "Salva solo in PCoach", tone: "secondary" }] : [{ value: "only", label: "Salva", tone: "primary" }],

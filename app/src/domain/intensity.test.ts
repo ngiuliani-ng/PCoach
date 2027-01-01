@@ -48,10 +48,11 @@ describe("domini d'intensità dai modelli di zone", () => {
     expect(firstHighZone(b)).toBe(5);
   });
 
-  it("modello della metrica: la FC di corsa e nuoto usa il passo", () => {
+  it("modello della metrica: la FC del nuoto usa il passo, quella della corsa ha le sue zone (ADR 0105)", () => {
     expect(modelKeyForMetric("cycling", "power")).toBe("cycling_power");
     expect(modelKeyForMetric("cycling", "hr")).toBe("cycling_hr");
-    expect(modelKeyForMetric("running", "hr")).toBe("running_pace");
+    expect(modelKeyForMetric("running", "hr")).toBe("running_hr");
+    expect(modelKeyForMetric("swimming", "hr")).toBe("swimming_pace");
     expect(modelKeyForMetric("swimming", "pace")).toBe("swimming_pace");
   });
 });

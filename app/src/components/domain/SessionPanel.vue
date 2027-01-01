@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, CircleAlert, Minus, Plus } from "lucide-vue-
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { contentOf, hasZoneRange, timeByZone, validateWorkout, workoutDistance, workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { firstHighZone } from "@shared/workouts/intensity.ts";
+import { hasShortHrWork, SHORT_HR_NOTE } from "@shared/workouts/measures.ts";
 import { manualLoad, manualMinutes } from "@shared/workouts/manualActivity.ts";
 import { nextMinutesStep, MINUTES_STEP, sessionMinutes, withMinutes } from "../../domain/sessionMinutes";
 import { dayText, hoursText, mainWork, minutesOf } from "../../domain/sessionText";
@@ -350,6 +351,7 @@ const reasons = computed(() => {
     <p v-if="broken" class="nx-reason"><CircleAlert :size="20" aria-hidden="true" />Ha dati da correggere: apri «Modifica la seduta».</p>
     <div v-if="canAccept"><button type="button" class="nx-button" @click="accept">Va bene così</button></div>
     <p v-if="pool && pool !== w.needs_review" class="nx-note">{{ pool }}</p>
+    <p v-if="editable && hasShortHrWork(w, pace)" class="nx-note">{{ SHORT_HR_NOTE }}</p>
     <p v-if="notOnWatch" class="nx-note">Non arrivata a {{ notOnWatch.service }}.<InfoTip v-if="notOnWatch.message" label="Perché" :text="`Intervals.icu dice: ${notOnWatch.message}`" /></p>
     <p v-if="older" class="nx-note">{{ older }}</p>
     <p v-if="w.status === 'superseded'" class="nx-note">Sostituita<template v-if="replacement"> da <button type="button" class="nx-link" @click="emit('open', replacement.id)">{{ replacement.title }}, {{ dayText(replacement.planned_date) }}</button></template>.</p>

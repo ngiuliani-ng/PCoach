@@ -49,15 +49,20 @@ export function profileErrors(now: Profile, saved: Profile | null | undefined, t
       if (old.has(stableText(r))) return;
       const p = `thresholds.${sport}.${i}.`, label = SPORT_NAME[sport];
       const value = r[key];
-      if (sport === "cycling") {
+      // Una rilevazione puo' avere solo i battiti (ADR 0105): il passo o l'FTP restano quelli di prima.
+      if (sport !== "swimming" && empty(value) && !(empty(r.lthr_bpm) && empty(r.max_hr_bpm))) { /* niente da dire */ }
+      else if (sport === "cycling") {
         if (!(typeof value === "number" && value >= 50 && value <= 600)) add(p + key, label, "Scrivi i watt, per esempio 250.");
-      } else if (parsePace(String(value ?? "")) === null && !(sport === "running" && empty(value) && !empty(r.lthr_bpm))) {
+      } else if (parsePace(String(value ?? "")) === null) {
         add(p + key, label, `Scrivi minuti e secondi, per esempio ${PACE_EXAMPLE[sport]}.`);
       }
       const date = String(r.date ?? "");
       if (!ISO.test(date)) add(p + "date", label, "Manca la data della rilevazione.");
       else if (date > today) add(p + "date", label, "La rilevazione non può essere nel futuro.");
-      if (sport === "running") add(p + "lthr_bpm", label, inRange(r.lthr_bpm, 80, 230));
+      if (sport === "swimming") return;
+      const beats = (v: unknown, min: number, max: number) => inRange(v, min, max) ?? (typeof v === "number" && !Number.isInteger(v) ? "Un numero intero." : null);
+      add(p + "lthr_bpm", label, beats(r.lthr_bpm, 80, 230));
+      add(p + "max_hr_bpm", label, beats(r.max_hr_bpm, 100, 250) ?? (typeof r.max_hr_bpm === "number" && typeof r.lthr_bpm === "number" && r.max_hr_bpm <= r.lthr_bpm ? "Più alta della FC di soglia." : null));
     });
   }
 

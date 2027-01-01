@@ -5,7 +5,8 @@ import { computed, nextTick, ref, toRaw, watch } from "vue";
 import { ArrowRight, Plus } from "lucide-vue-next";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { usesZones } from "@shared/workouts/icuDiff.ts";
-import { entryOf, formatPace, indoorFtp, indoorPctError, indoorPctOf, parsePace } from "@shared/workouts/thresholds.ts";
+import { measuresOf } from "@shared/workouts/measures.ts";
+import { entryOf, formatPace, heartOf, indoorFtp, indoorPctError, indoorPctOf, parsePace } from "@shared/workouts/thresholds.ts";
 import { zoneCountOf } from "@shared/workouts/zones.ts";
 import { BIKE_THRESHOLD_FIELDS, formatDate, RUN_THRESHOLD_FIELDS, SOURCE_OPTIONS, SWIM_THRESHOLD_FIELDS } from "../../constants";
 import { alsoIntervals, type IcuAlignment } from "../../composables/useIcuAlignment";
@@ -16,6 +17,7 @@ import { useAthletesStore } from "../../stores/athletes";
 import { useSettingsStore } from "../../stores/settings";
 import FormField from "../ui/FormField.vue";
 import InfoTip from "../ui/InfoTip.vue";
+import MeasurePick from "./MeasurePick.vue";
 import WhichValue from "./WhichValue.vue";
 import ZoneScale from "./ZoneScale.vue";
 
@@ -39,19 +41,37 @@ const origins = computed(() => FIELDS[props.sport].find((f) => f.key === "test_t
 /** Le rilevazioni aperte per scriverle: una nuova, una da correggere, quella con un errore. */
 const editing = ref(new Set<Entry>());
 const isOpen = (row: Entry) => editing.value.has(toRaw(row));
+// ---------- Battiti (ADR 0105) ----------
+const HEART = [["lthr_bpm", "FC di soglia", "lthr"], ["max_hr_bpm", "FC massima", "max"]] as const;
+const heart = computed(() => (props.sport === "swimming" ? { lthr: null, max: null } : heartOf(profile.value.physiological_thresholds, props.sport)));
+const byHeart = computed(() => props.sport !== "swimming" && measuresOf(profile.value.physiological_thresholds)[props.sport] === "hr");
+const heartBounds = computed(() => (props.sport === "swimming" || !heart.value.lthr ? null : settings.savedZoneModels[`${props.sport}_hr`]?.[system.value as 5 | 7]?.bounds ?? null));
+/** «Battiti» di una rilevazione: i suoi, o quelli che restano se e' piu' recente della rilevazione da cui vengono. */
+const beatsOf = (row: Entry, index: number) => HEART.map(([k, label, h]) => {
+  const from = entryOf(rows.value, k);
+  return { k, label, now: row[k] ?? null, before: !row[k] && from && index > rows.value.indexOf(from) ? heart.value[h] : null };
+});
+const beatsText = (row: Entry, index: number) => beatsOf(row, index).map((x, i) => (x.now ?? x.before) && `${["soglia", "massima"][i]} ${x.now ?? x.before}`).filter(Boolean).join(", ");
+const stays = (v: string | number | null) => (v ? `resta ${v}` : undefined);
+
 const hasMore = (row: Entry) => !!row.note || !!row.test_type || row.source === "intervals_icu_sync";
 /** «Altri dati» aperti: all'inizio se c'e' qualcosa, poi solo come vuole chi scrive. Seguendo i valori si chiuderebbero svuotandone uno. */
 const more = ref(new Set<Entry>());
 const setMore = (row: Entry, on: boolean) => { const next = new Set(more.value); if (on) next.add(toRaw(row)); else next.delete(toRaw(row)); more.value = next; };
-const edit = (row: Entry) => { if (!isOpen(row)) setMore(row, hasMore(row)); editing.value = new Set([...editing.value, toRaw(row)]); };
+/** «Battiti», allo stesso modo. */
+const beats = ref(new Set<Entry>());
+const setBeats = (row: Entry, on: boolean) => { const next = new Set(beats.value); if (on) next.add(toRaw(row)); else next.delete(toRaw(row)); beats.value = next; };
+const edit = (row: Entry) => { if (!isOpen(row)) { setMore(row, hasMore(row)); setBeats(row, props.sport === "running" || byHeart.value || !!row.lthr_bpm || !!row.max_hr_bpm); } editing.value = new Set([...editing.value, toRaw(row)]); };
 watch(() => athletes.baselineSnapshot, () => { editing.value = new Set(); });
-watch(() => props.errors, (e) => rows.value.forEach((r, i) => { if (Object.keys(e).some((p) => p.startsWith(`thresholds.${props.sport}.${i}.`))) edit(r); }), { immediate: true });
+watch(() => props.errors, (e) => rows.value.forEach((r, i) => { if (Object.keys(e).some((p) => p.startsWith(`thresholds.${props.sport}.${i}.`))) {
+  edit(r);
+  if (HEART.some(([k]) => e[`thresholds.${props.sport}.${i}.${k}`])) setBeats(r, true);
+} }), { immediate: true });
 const focusValue = (i: number) => void nextTick(() => root.value?.querySelector<HTMLElement>(`[data-path="thresholds.${props.sport}.${i}.${key.value}"]`)?.focus());
 function correct(row: Entry, i: number) { edit(row); focusValue(i); }
 function add() {
-  const before = rows.value.at(-1);
-  // La FC di soglia di solito non cambia con il passo: resta quella di prima, da correggere se serve.
-  const row: Entry = { date: today.value, source: "manual", note: "", ...(props.sport === "running" && before?.lthr_bpm ? { lthr_bpm: before.lthr_bpm } : {}) };
+  // Un valore lasciato vuoto resta quello di prima (ADR 0096): i battiti di solito non cambiano con il passo o con l'FTP.
+  const row: Entry = { date: today.value, source: "manual", note: "" };
   rows.value.push(row);
   edit(rows.value.at(-1)!);
   focusValue(rows.value.length - 1);
@@ -59,10 +79,12 @@ function add() {
 const set = (row: Entry, k: string, v: unknown) => { if (v === undefined || v === "") delete row[k]; else row[k] = v; };
 /** Gli sport senza soglia in elenco: la loro si puo' scrivere lo stesso. */
 const otherSports = computed(() => THRESHOLD_SPORTS.filter((s) => s !== props.sport && !sportsWithThreshold(profile.value).includes(s)));
-const brief = (row: Entry) => [
-  ...FIELDS[props.sport].filter((f) => row[f.key] !== undefined && row[f.key] !== null && row[f.key] !== "").map((f) => f.brief(f.options?.find(([v]) => v === row[f.key])?.[1] ?? String(row[f.key]))),
+/** Ogni rilevazione con i suoi valori. Quella in testa senza i battiti: quelli di oggi possono venire da un'altra. */
+const brief = (row: Entry, without = "") => [
+  ...(without ? [] : HEART.filter(([k]) => row[k]).map(([k, l]) => `${l} ${row[k]}`)),
+  ...FIELDS[props.sport].filter((f) => f.key !== without && f.key !== "lthr_bpm" && row[f.key] !== undefined && row[f.key] !== null && row[f.key] !== "").map((f) => f.brief(f.options?.find(([v]) => v === row[f.key])?.[1] ?? String(row[f.key]))),
   ...(row.source === "intervals_icu_sync" ? ["da Intervals.icu"] : [])
-].join(", ") || "nessun valore";
+].join(", ") || (without ? "" : "nessun valore");
 
 // ---------- Vasca ----------
 const POOLS: [number, string][] = [[25, "25 m"], [50, "50 m"], [0, "Tutte e due"]];
@@ -115,11 +137,16 @@ const sweetSpot = computed(() => {
         <template v-if="isOpen(row)">
           <h3 v-if="index < main">Rilevazione di prima</h3>
           <div class="nx-fields">
-            <FormField :label="THRESHOLD_NAME[sport]" :type="sport === 'cycling' ? 'number' : 'text'" :unit="THRESHOLD_UNIT[sport]" :placeholder="THRESHOLD_EXAMPLE[sport]" :path="`thresholds.${sport}.${index}.${key}`"
+            <FormField :label="THRESHOLD_NAME[sport]" :type="sport === 'cycling' ? 'number' : 'text'" :unit="THRESHOLD_UNIT[sport]" :placeholder="(index > main && stays(cell.value)) || THRESHOLD_EXAMPLE[sport]" :path="`thresholds.${sport}.${index}.${key}`"
               :error="errors[`thresholds.${sport}.${index}.${key}`]" :model-value="row[key]" @update:model-value="set(row, key, $event)" />
             <FormField label="Data" type="date" :max="today" :path="`thresholds.${sport}.${index}.date`" :error="errors[`thresholds.${sport}.${index}.date`]" :model-value="row.date" @update:model-value="row.date = $event" />
-            <FormField v-if="sport === 'running'" label="FC di soglia" type="number" unit="bpm" :path="`thresholds.${sport}.${index}.lthr_bpm`" :error="errors[`thresholds.${sport}.${index}.lthr_bpm`]" :model-value="row.lthr_bpm" @update:model-value="set(row, 'lthr_bpm', $event)" />
           </div>
+          <details v-if="sport !== 'swimming'" class="nx-fold" :open="beats.has(toRaw(row))" @toggle="setBeats(row, ($event.target as HTMLDetailsElement).open)">
+            <summary>Battiti<small>{{ beatsText(row, index) || "servono per le sedute a frequenza" }}</small></summary>
+            <div class="nx-fields">
+              <FormField v-for="{ k, label, before } in beatsOf(row, index)" :key="k" :label="label" type="number" unit="bpm" :placeholder="stays(before)" :path="`thresholds.${sport}.${index}.${k}`" :error="errors[`thresholds.${sport}.${index}.${k}`]" :model-value="row[k]" @update:model-value="set(row, k, $event)" />
+            </div>
+          </details>
           <details class="nx-fold" :open="more.has(toRaw(row))" @toggle="setMore(row, ($event.target as HTMLDetailsElement).open)">
             <summary>Altri dati</summary>
             <div class="nx-part">
@@ -133,14 +160,14 @@ const sweetSpot = computed(() => {
           <p class="nx-command-row"><button type="button" class="nx-link" @click="rows.splice(index, 1)">Togli la rilevazione</button></p>
         </template>
         <template v-else>
-          <p class="nx-threshold"><b>{{ cell.value ?? "Nessun valore" }} <small v-if="cell.value">{{ THRESHOLD_UNIT[sport] }}</small></b><span>{{ [row.date ? formatDate(row.date) : "senza data", brief(row).split(", ").slice(1).join(", ")].filter(Boolean).join(", ") }}</span></p>
+          <p class="nx-threshold"><b>{{ cell.value ?? "Nessun valore" }} <small v-if="cell.value">{{ THRESHOLD_UNIT[sport] }}</small></b><span>{{ [row.date ? formatDate(row.date) : "senza data", brief(row, key), heart.lthr && `FC di soglia ${heart.lthr}`].filter(Boolean).join(", ") }}</span></p>
           <p v-if="row.note" class="nx-gray">{{ row.note }}</p>
           <p class="nx-command-row"><button type="button" class="nx-button" @click="add"><Plus :size="18" aria-hidden="true" />Nuova rilevazione</button><button type="button" class="nx-link" @click="correct(row, index)">Correggi</button></p>
         </template>
       </div>
     </template>
     <div v-if="!rows.length">
-      <p>{{ sport === "cycling" ? "Nessun FTP: le sedute si scrivono in frequenza cardiaca." : "Senza, le sedute di questo sport non partono e non si giudicano." }}</p>
+      <p>{{ sport === "cycling" ? "Nessun FTP: le sedute si scrivono a frequenza, e serve la FC di soglia." : "Senza, le sedute di questo sport non partono e non si giudicano." }}</p>
       <p class="nx-command-row"><button type="button" class="nx-button" @click="add"><Plus :size="18" aria-hidden="true" />Aggiungi la soglia</button></p>
     </div>
 
@@ -158,6 +185,9 @@ const sweetSpot = computed(() => {
       <div class="nx-choices short"><label v-for="[v, l] in POOLS" :key="l"><input v-model="pool" type="radio" name="vasca" :value="v" /><span>{{ l }}</span></label></div>
     </fieldset>
 
+    <MeasurePick v-if="sport === 'running' ? rows.length : sport === 'cycling' && threshold" :sport="sport as 'running' | 'cycling'" />
+    <p v-else-if="sport === 'cycling' && rows.length && !heart.lthr" class="nx-note">Senza FTP le sedute vanno a frequenza, e manca la FC di soglia: non partono.</p>
+
     <div v-if="effect" class="nx-impact" role="status">
       <p>{{ effect.n === 1 ? "Una seduta cambia. " : effect.n ? `${effect.n} sedute cambiano. ` : "" }}Z4: <s>{{ effect.from }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ effect.to }}</b></p>
       <p v-if="effect.indoor && effect.indoor.from !== effect.indoor.to">Rulli: <s>{{ effect.indoor.from }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ effect.indoor.to }}</b></p>
@@ -170,6 +200,10 @@ const sweetSpot = computed(() => {
       <h3>Zone<InfoTip label="Le zone" :text="sport === 'swimming' ? 'Il nuoto ha sempre 7 zone. I limiti stanno nelle Impostazioni.' : 'In quante zone si dividono le sedute. Il numero deve essere uguale su Intervals.icu; i limiti stanno nelle Impostazioni.'" /></h3>
       <div v-if="sport !== 'swimming'" class="nx-choices short" role="group" aria-label="Quante zone"><label v-for="n in [5, 7] as const" :key="n"><input v-model="system" type="radio" :name="`zone-${sport}`" :value="n" /><span>{{ n }} zone</span></label></div>
       <ZoneScale v-if="threshold && bounds" :bounds="bounds" :write="(p: number) => write(p)" :note="sweetSpot" />
+      <details v-if="heartBounds" class="nx-fold" :open="byHeart">
+        <summary>In battiti<small>FC di soglia {{ heart.lthr }}</small></summary>
+        <ZoneScale :bounds="heartBounds" :write="(p: number) => String(Math.round((heart.lthr! * p) / 100))" />
+      </details>
       <p v-if="compare?.waiting" class="nx-note">Su Intervals.icu le zone cambiano con il primo invio di una seduta verificata.</p>
     </section>
 

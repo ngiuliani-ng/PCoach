@@ -6,7 +6,7 @@ import type { Verdict } from "./verdict.ts";
 import type { RepsResult } from "./reps.ts";
 import type { Meter } from "./yardstick.ts";
 
-export const ANALYSIS_VERSION = "1.12.0";
+export const ANALYSIS_VERSION = "1.13.0";
 
 /** Perche' due settimane non si confrontano quando la prima e' vuota (ADR 0093). */
 export const NOTHING_BEFORE = "nella settimana prima non risultano attività";

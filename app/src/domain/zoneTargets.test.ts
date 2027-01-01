@@ -93,7 +93,8 @@ describe("senza traduzione", () => {
     const scales = zoneScalesOf(thresholds({}), models);
     expect(missingScaleNote("cycling", "power", scales)).toBe("Senza FTP nella scheda: solo zone.");
     expect(missingScaleNote("running", "pace", scales)).toBe("Senza passo di soglia nella scheda: solo zone.");
-    expect(missingScaleNote("cycling", "hr", scales)).toBeNull();
+    expect(missingScaleNote("cycling", "hr", scales)).toBe("Senza FC di soglia nella scheda: solo zone.");
+    expect(missingScaleNote("swimming", "hr", scales)).toBeNull();
     expect(missingScaleNote("cycling", "power", zoneScalesOf(thresholds({ ftp: 250 }), models))).toBeNull();
   });
 });

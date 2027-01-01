@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { addDaysISO, dayKey, isISODate, todayISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { WorkoutContent } from "@shared/workouts/structure.ts";
-import { blockSeconds, defaultTargetMetric, flattenSteps, hasZoneRange, parseZones, timeByZone, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
+import { blockSeconds, flattenSteps, hasZoneRange, parseZones, timeByZone, validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
+import { DEFAULT_MEASURES, targetMetricOf, type Measures } from "@shared/workouts/measures.ts";
 import { buildIntervalsEvent, intervalsPayloadHash, intervalsWorkoutText, workoutDocIssue } from "@shared/workouts/intervals.ts";
 import type { SyncRow, SyncableWorkout } from "@shared/workouts/sync.ts";
 import { classifySyncOp, isRunnable, localSyncState } from "@shared/workouts/sync.ts";
@@ -48,11 +49,15 @@ describe("zone e struttura", () => {
   });
 
   it("sceglie la metrica dei target per disciplina", () => {
-    expect(defaultTargetMetric("cycling", true)).toBe("power");
-    expect(defaultTargetMetric("cycling", false)).toBe("hr");
-    expect(defaultTargetMetric("running", true)).toBe("pace");
-    expect(defaultTargetMetric("swimming", false)).toBe("pace");
-    expect(defaultTargetMetric("strength", true)).toBe("none");
+    const of = (discipline: "cycling" | "running" | "swimming" | "strength", measures: Measures = DEFAULT_MEASURES, zone = 2) => targetMetricOf({ discipline, structure: { version: 2, steps: [{ kind: "step", role: "steady", duration: { type: "time", seconds: 600 }, target: { zone } }] } as never }, measures);
+    expect(of("cycling")).toBe("power");
+    expect(of("cycling", { cycling: "hr", running: "pace" }, 4)).toBe("hr");
+    expect(of("running")).toBe("pace");
+    // La corsa a frequenza vale per le sedute tutte in Z1 e Z2 (ADR 0105).
+    expect(of("running", { cycling: "power", running: "hr" })).toBe("hr");
+    expect(of("running", { cycling: "power", running: "hr" }, 3)).toBe("pace");
+    expect(of("swimming", { cycling: "hr", running: "hr" })).toBe("pace");
+    expect(of("strength")).toBe("none");
   });
 
   it("calcola i totali ed espande le ripetute", () => {

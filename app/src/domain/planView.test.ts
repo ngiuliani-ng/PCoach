@@ -1,3 +1,4 @@
+import { DEFAULT_MEASURES } from "@shared/workouts/measures.ts";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LOAD_RULES as RULES } from "./loadRules";
 import { noEdits, hasEdits, stayIds, stepMinutes, withEdit, type ProposalEdits } from "./proposalEdit";
@@ -24,7 +25,7 @@ const PLAN = [old("corsa di martedì", "2026-10-20"), old("lungo", "2026-10-25")
 const RACE: RaceEvent = { date: "2026-10-22", name: "Dieci km", priority: "B" } as RaceEvent;
 
 function read(edits: ProposalEdits = noEdits(), races: RaceEvent[] = []) {
-  const proposal = parseProposal(RAW, { fromDate: "2026-10-19", weeks: 2, hasFtp: true, edits: { list: edits, rules: RULES } });
+  const proposal = parseProposal(RAW, { fromDate: "2026-10-19", weeks: 2, measures: DEFAULT_MEASURES, edits: { list: edits, rules: RULES } });
   if ("error" in proposal) throw new Error(proposal.error);
   const diff = regenerationDiff(PLAN as never, keptWith([], edits), proposal.workouts);
   const weeks = planView({ weeks: planWeeks("2026-10-19", 2, null), candidates: PLAN, notes: [{ week: "2026-10-19", text: "Settimana del 19 ott: una seduta in meno." }], races, diff, proposal, edits });

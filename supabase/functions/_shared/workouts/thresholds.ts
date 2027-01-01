@@ -23,8 +23,8 @@ export function formatPace(seconds: number): string {
 
 export interface LogEntry { date?: string | null; [k: string]: unknown }
 export interface ThresholdsLike {
-  running?: { zone_system?: string | null; thresholds_log?: LogEntry[] | null } | null;
-  cycling?: { zone_system?: string | null; thresholds_log?: LogEntry[] | null; indoor_pct?: number | null } | null;
+  running?: { zone_system?: string | null; thresholds_log?: LogEntry[] | null; measure?: string | null } | null;
+  cycling?: { zone_system?: string | null; thresholds_log?: LogEntry[] | null; indoor_pct?: number | null; measure?: string | null } | null;
   swimming?: { thresholds_log?: LogEntry[] | null } | null;
 }
 export interface ProfileLike {
@@ -75,6 +75,23 @@ export function currentThresholds(t: ThresholdsLike | null | undefined, day?: st
     swimmingCss: parsePace(entryOf(t?.swimming?.thresholds_log, "css_pace_per_100m", day)?.css_pace_per_100m as string | undefined),
     cyclingFtp: ftp > 0 ? ftp : null
   };
+}
+
+// ---------- Battiti (ADR 0105) ----------
+
+/** Gli sport che si possono seguire a battiti. */
+export type HeartSport = "running" | "cycling";
+export interface Heart {
+  /** FC di soglia, battiti al minuto. */
+  lthr: number | null;
+  /** FC massima: serve solo a scrivere le zone su Intervals.icu. */
+  max: number | null;
+}
+
+/** I battiti che valgono in un giorno, o quelli correnti: ognuno dall'ultima rilevazione che lo contiene. */
+export function heartOf(t: ThresholdsLike | null | undefined, sport: HeartSport, day?: string | null): Heart {
+  const at = (key: string) => { const v = Number(entryOf(t?.[sport]?.thresholds_log, key, day)?.[key]); return v > 0 ? v : null; };
+  return { lthr: at("lthr_bpm"), max: at("max_hr_bpm") };
 }
 
 // ---------- Rulli (ADR 0096) ----------

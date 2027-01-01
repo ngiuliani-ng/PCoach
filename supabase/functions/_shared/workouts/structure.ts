@@ -76,15 +76,6 @@ export function isDiscipline(value: unknown): value is Discipline {
   return typeof value === "string" && (DISCIPLINES as readonly string[]).includes(value);
 }
 
-/** Metrica dei target per disciplina (decisione del coach, 2026-10-10): bici in potenza se
- * l'atleta ha un FTP, altrimenti in frequenza cardiaca; corsa e nuoto in zone di passo;
- * palestra senza target. */
-export function defaultTargetMetric(discipline: Discipline, hasFtp: boolean): TargetMetric {
-  if (discipline === "cycling") return hasFtp ? "power" : "hr";
-  if (discipline === "strength") return "none";
-  return "pace";
-}
-
 /** Riconosce una o piu' zone in un testo libero ("Z2", "Z2-Z3", "Z1-2 (56-75% FTP)",
  * "Z2-Z3-Z4"): restituisce la minima e la massima, oppure null se non ci sono zone. */
 export function parseZones(text: unknown): ZoneTarget | null {

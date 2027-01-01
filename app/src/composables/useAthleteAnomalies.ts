@@ -16,8 +16,9 @@ import { confirmDialog } from "./useConfirmDialog";
 import type { ZoneDiscipline } from "../domain/athlete";
 import { formatDate, todayISO } from "../constants";
 import { localSyncState } from "@shared/workouts/sync.ts";
-import { diffName, DISCIPLINE_NAME, diffText, diffTitle, inSentence, MISSING_THRESHOLD, missingThresholdSports, stopsSessions, type IcuDiff } from "@shared/workouts/icuDiff.ts";
-import { ZONE_MODEL_INFO, zoneModelKeyFor } from "@shared/workouts/zoneModels.ts";
+import { diffName, DISCIPLINE_NAME, diffText, diffTitle, inSentence, missingValues, stopsSessions, type IcuDiff } from "@shared/workouts/icuDiff.ts";
+import { modelKeyForMetric } from "@shared/workouts/intensity.ts";
+import { ZONE_MODEL_INFO } from "@shared/workouts/zoneModels.ts";
 
 export interface AnomalyAction {
   label: string;
@@ -95,7 +96,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
 
   /** Con il numero di zone o i limiti si scrivono tutti i limiti di quello sport: la conferma li dice. */
   function newBounds(d: IcuDiff): string {
-    const key = zoneModelKeyFor(d.discipline, d.metric === "power");
+    const key = modelKeyForMetric(d.discipline, d.metric);
     const zones = zonesOf(d.discipline);
     const bounds = settings.savedZoneModels[key][zones as 5 | 7]?.bounds ?? [];
     return ` Nuovi limiti, in ${ZONE_MODEL_INFO[key].unit}: ${bounds.map((b, i) => `Z${i + 1} fino a ${b.toLocaleString("it-IT")}`).join(", ")}.`;
@@ -103,7 +104,7 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
   const zonesOf = (d: ZoneDiscipline) => (d === "swimming" ? 7 : Number.parseInt(saved.value?.physiological_thresholds?.[d]?.zone_system ?? "7"));
   async function write(d: IcuDiff) {
     const ok = await confirmDialog(
-      `Portare su Intervals.icu il valore di PCoach? ${diffName(d)}: ${d.intervals ?? "nessun valore"} → ${d.pcoach}.${d.value === "zones" || d.value === "bounds" ? newBounds(d) : ""} Cambia anche ciò che vede l'atleta.`,
+      `Portare su Intervals.icu il valore di PCoach? ${diffName(d)}: ${d.intervals ?? "nessun valore"} → ${d.pcoach}.${["zones", "bounds", "lthr", "hr_zones", "hr_bounds"].includes(d.value) ? newBounds(d) : ""} Cambia anche ciò che vede l'atleta.`,
       { confirmLabel: "Aggiorna Intervals.icu", tone: "primary" }
     );
     if (ok) await alignment.resolve([d], [], todayISO());
@@ -133,12 +134,11 @@ export function useAthleteAnomalies(nav: AnomalyNavigation) {
         out.push({ key: `${d.value}-${d.discipline}`, stops: sessions(used), tone: "warn", title: `${DISCIPLINE_NAME[d.discipline]}: ${inSentence(diffTitle(d))}`, detail: `${diffText(d)}.${d.locked ? ` ${d.locked}` : ""}`, actions });
       }
     }
-    for (const sport of missingThresholdSports(saved.value)) {
-      const used = alignment.ahead.value.filter((w) => w.discipline === sport && w.primary_target === "pace").length;
+    for (const { sport, metric, name, using } of missingValues(saved.value, alignment.ahead.value)) {
       out.push({
-        key: `missing-${sport}`, stops: sessions(used), tone: "warn",
-        title: `Manca ${MISSING_THRESHOLD[sport]}`,
-        detail: "Serve a stimare la durata degli step a distanza, a inviare le sedute e a giudicarle.",
+        key: metric === "hr" ? `missing-${sport}-hr` : `missing-${sport}`, stops: sessions(using.length), tone: "warn",
+        title: `Manca ${name}`,
+        detail: metric === "hr" ? "Serve a inviare le sedute a frequenza." : "Serve a stimare la durata degli step a distanza, a inviare le sedute e a giudicarle.",
         actions: [{ label: "Aggiungila nella scheda", kind: "go", run: () => nav.openThresholds(sport) }]
       });
     }

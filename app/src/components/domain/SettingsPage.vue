@@ -151,7 +151,7 @@ const dataOpen = ref(false);
 watch(() => DATA.some(([k]) => errors.value.conti[k]), (bad) => { if (bad) dataOpen.value = true; }, { immediate: true });
 
 // ---------- Zone ----------
-const MEASURES: [ZoneModelKey, string][] = [["cycling_power", "Potenza"], ["cycling_hr", "FC bici"], ["running_pace", "Corsa"], ["swimming_pace", "Nuoto"]];
+const MEASURES: [ZoneModelKey, string][] = [["cycling_power", "Potenza"], ["cycling_hr", "FC bici"], ["running_pace", "Corsa"], ["running_hr", "FC corsa"], ["swimming_pace", "Nuoto"]];
 const measure = ref<ZoneModelKey>("cycling_power");
 const count = ref<ZoneCount>(7);
 const editBounds = ref(false);

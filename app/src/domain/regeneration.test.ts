@@ -1,3 +1,4 @@
+import { DEFAULT_MEASURES } from "@shared/workouts/measures.ts";
 import { describe, expect, it } from "vitest";
 import type { ExistingForRegen } from "./regeneration";
 import { buildApplyPayload, changedAfterRequest, diffCounts, parseProposal, regenerationCandidates, regenerationDiff, workoutsAfterPeriod } from "./regeneration";
@@ -20,7 +21,7 @@ describe("proposta di Claude", () => {
   };
 
   it("tiene solo il periodo richiesto, in bozza, con la metrica per disciplina", () => {
-    const p = parseProposal(raw, { fromDate: "2026-10-14", weeks: 2, hasFtp: false });
+    const p = parseProposal(raw, { fromDate: "2026-10-14", weeks: 2, measures: { cycling: "hr", running: "pace" } });
     if ("error" in p) throw new Error(p.error);
     expect(p.workouts.map((w) => w.title)).toEqual(["Corsa facile", "Ripetute", "Stabilità"]);
     expect(p.workouts.every((w) => w.status === "draft")).toBe(true);
@@ -32,7 +33,7 @@ describe("proposta di Claude", () => {
   });
 
   it("segna da verificare le sedute con zone oltre il sistema dell'atleta (D-UX-3)", () => {
-    const p = parseProposal(raw, { fromDate: "2026-10-14", weeks: 2, hasFtp: false, zoneLimits: { running: 7, cycling: 3, swimming: 7 } });
+    const p = parseProposal(raw, { fromDate: "2026-10-14", weeks: 2, measures: { cycling: "hr", running: "pace" }, zoneLimits: { running: 7, cycling: 3, swimming: 7 } });
     if ("error" in p) throw new Error(p.error);
     expect(p.workouts[0].needs_review).toBeNull();
     expect(p.workouts[1].needs_review).toBe("Usa la zona Z5, oltre le 3 zone impostate per la bici.");
@@ -40,7 +41,7 @@ describe("proposta di Claude", () => {
   });
 
   it("rifiuta una risposta senza elenco di sedute", () => {
-    expect(parseProposal({ weeks: [] }, { fromDate: "2026-10-14", weeks: 1, hasFtp: true })).toHaveProperty("error");
+    expect(parseProposal({ weeks: [] }, { fromDate: "2026-10-14", weeks: 1, measures: DEFAULT_MEASURES })).toHaveProperty("error");
   });
 });
 
@@ -62,7 +63,7 @@ describe("rigenerazione da una data", () => {
       { date: "2026-10-14", discipline: "cycling", title: "Nuova del 14", steps: [{ kind: "step", duration_sec: 1800, zone: "Z2" }] },
       { date: "2026-10-15", discipline: "running", title: "Nuova del 15", steps: [{ kind: "step", duration_sec: 1800, zone: "Z2" }] }
     ]
-  }, { fromDate: "2026-10-12", weeks: 1, hasFtp: true });
+  }, { fromDate: "2026-10-12", weeks: 1, measures: DEFAULT_MEASURES });
   if ("error" in proposal) throw new Error(proposal.error);
 
   it("non tocca nulla prima della data e ignora le sedute non attive", () => {

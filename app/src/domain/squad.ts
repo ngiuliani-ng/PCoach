@@ -12,7 +12,7 @@ import { type CoachProposal, isAlready, proposalDetail, proposalPart, proposalTi
 import { absenceToSend, type AbsenceRow, type FoundAbsence } from "@shared/workouts/absenceEvent.ts";
 import { daysSpan, returnToConfirm } from "./absenceChanges";
 import { neverHad, type SyncableWorkout } from "@shared/workouts/sync.ts";
-import { disciplineOfProblem, MISSING_THRESHOLD, missingThresholdSports, usesZones } from "@shared/workouts/icuDiff.ts";
+import { disciplineOfProblem, missingValues } from "@shared/workouts/icuDiff.ts";
 import { type FoundRace, type Race, type RaceRow, raceTasks, undecided } from "@shared/workouts/raceEvent.ts";
 import { formatDate } from "../constants";
 import { claudeErrorText } from "./claudeErrors";
@@ -167,12 +167,12 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
   // Una causa copre le sue conseguenze: un valore diverso ferma le sedute che lo usano (ADR 0096), e si dice solo se ce n'e'.
   // Dopo un passaggio fra 5 e 7 zone si aspettano le sedute da verificare: Intervals.icu cambia con il loro primo invio.
   const waits = (text: string) => isZoneCountProblem(text) && workouts.some((w) => w.discipline === disciplineOfProblem(text) && isZoneChangeReason(w.needs_review));
-  const problems = (list: string[] | undefined) => (check?.key_status === "valid" ? list ?? [] : []).filter((text) => !waits(text)).map((text) => ({ text, using: usingProblem(text, workouts, a.profile) })).filter((p) => p.using.length);
+  const problems = (list: string[] | undefined) => (check?.key_status === "valid" ? list ?? [] : []).filter((text) => !waits(text)).map((text) => ({ text, using: usingProblem(text, workouts) })).filter((p) => p.using.length);
   const ofZones = problems(check?.zone_problems);
   const zones = ofZones.filter((p) => !isSweetSpotProblem(p.text));
   const sweetSpot = ofZones.filter((p) => isSweetSpotProblem(p.text));
   const thresholds = problems(check?.threshold_problems);
-  const missing = missingThresholdSports(a.profile).map((sport) => ({ sport, using: workouts.filter((w) => w.discipline === sport && w.primary_target === "pace" && usesZones(w)) }));
+  const missing = missingValues(a.profile, workouts);
   const held = new Set([...ofZones, ...thresholds, ...missing].flatMap((p) => p.using.map((w) => w.id)));
   const toGo = new Set([...failed, ...sending].map((w) => w.id));
   /** Quante sedute da inviare ferma una causa, e la prima che la usa, anche se gia' inviata. */
@@ -220,7 +220,7 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
   for (const m of missing) {
     const { stopped, date } = cause([m]);
     add({
-      key: `missing-${m.sport}`, broken: true, short: "Soglia mancante", text: `Manca ${MISSING_THRESHOLD[m.sport]}`, detail: stopped, verb: "Aggiungi la soglia", date,
+      key: m.metric === "hr" ? `missing-${m.sport}-hr` : `missing-${m.sport}`, broken: true, short: m.metric === "hr" ? "FC di soglia mancante" : "Soglia mancante", text: `Manca ${m.name}`, detail: stopped, verb: "Aggiungi la soglia", date,
       to: page(a.id, "profilo", { sezione: "sec-soglie", disciplina: m.sport })
     }, true);
   }

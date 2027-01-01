@@ -177,7 +177,7 @@ App.vue
      │    │    ├─ domain/ProfileTrainingStatus.vue, ProfileGoals.vue, ProfileConstraints.vue, ProfileMethodology.vue
      │    │    └─ note libere ed esporta/elimina, direttamente nell'editor
      │    ├─ con la nuova interfaccia, al posto del Profilo: domain/ProfilePage.vue (Scheda, da domain/profileView.ts)
-     │    │    ├─ domain/ProfileRows.vue (ciò che si legge), ProfileThresholdPart.vue, ProfileRacePart.vue,
+     │    │    ├─ domain/ProfileRows.vue (ciò che si legge), ProfileThresholdPart.vue (MeasurePick.vue), ProfileRacePart.vue,
      │    │    │    ProfileDaysPart.vue, ProfileMorePart.vue (ciò che si cambia; campi in ui/FormField.vue), PartGuide.vue
      │    │    └─ domain/NewAthletePage.vue  (/atleta/nuovo, in quattro passi)
      │    ├─ sopra la pagina, da `?dialogo=`: domain/AbsenceFlow.vue (assenze, limiti, rientro) e domain/RaceFlow.vue

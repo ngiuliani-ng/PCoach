@@ -70,7 +70,10 @@ function firstPart(): string {
 /** Una differenza che ferma delle sedute si vede anche nella riga della soglia. */
 const difference = computed(() => Object.fromEntries(props.alignment.compares.value.flatMap((c) => {
   const r = c.rows.find((x) => x.used);
-  return r ? [[c.sport, r.d.value === "bounds" || r.d.value === "sweet_spot" ? `${r.d.value === "bounds" ? "limiti diversi" : "Sweet Spot diverso"} su Intervals.icu` : `${r.d.intervals ?? "manca"} su Intervals.icu`]] : [];
+  if (!r) return [];
+  const { value, intervals } = r.d;
+  const what = value === "bounds" || value === "hr_bounds" ? "limiti diversi" : value === "sweet_spot" ? "Sweet Spot diverso" : value === "lthr" ? `FC di soglia ${intervals ?? "che manca"}` : intervals ?? "manca";
+  return [[c.sport, `${what} su Intervals.icu`]];
 })) as Partial<Record<string, string>>);
 /** Mai una gara: toglierla lascerebbe aperta una parte che non c'e' piu'. */
 const first = ref(firstPart());
@@ -131,7 +134,10 @@ watch(() => [athletes.currentId, athletes.baselineSnapshot], () => { tried.value
 function focusField(path: string) {
   let tries = 0;
   const go = () => {
-    const el = [...document.querySelectorAll<HTMLElement>(`[data-path="${path}"]`)].find((x) => x.offsetParent);
+    const all = [...document.querySelectorAll<HTMLElement>(`[data-path="${path}"]`)];
+    // Il campo puo' stare in una piega chiusa.
+    for (const x of all) { const fold = x.closest("details"); if (fold && !fold.open) fold.open = true; }
+    const el = all.find((x) => x.offsetParent);
     if (el) { el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); } else if (tries++ < 20) requestAnimationFrame(go);
   };
   requestAnimationFrame(go);

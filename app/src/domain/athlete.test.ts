@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blankProfile } from "../constants";
-import { dropEmptyNumbers, hasFtp, isPastEvent, practicingSince, sortTargetEvents, sortThresholdLogs, yearsOfPractice } from "./athlete";
+import { currentThresholds } from "@shared/workouts/thresholds.ts";
+import { dropEmptyNumbers, isPastEvent, practicingSince, sortTargetEvents, sortThresholdLogs, yearsOfPractice } from "./athlete";
 
 describe("gare degli obiettivi", () => {
   it("in ordine di data, stabile; quelle senza una data valida in fondo, nell'ordine in cui sono", () => {
@@ -38,12 +39,13 @@ describe("rilevazioni delle soglie (ADR 0068)", () => {
       { date: "2026-12-28", source: "manual", ftp_watts: null }
     ];
     p.physiological_thresholds!.cycling!.thresholds_log = log as never;
-    const before = hasFtp(p);
+    const ftp = () => currentThresholds(p.physiological_thresholds).cyclingFtp;
+    const before = ftp();
     sortThresholdLogs(p);
     const sorted = p.physiological_thresholds!.cycling!.thresholds_log as unknown as typeof log;
     expect(sorted.map((e) => e.ftp_watts)).toEqual([1, 230, 220, null]);
-    expect(before).toBe(true);
-    expect(hasFtp(p)).toBe(true);
+    expect(before).toBe(220);
+    expect(ftp()).toBe(220);
   });
 });
 

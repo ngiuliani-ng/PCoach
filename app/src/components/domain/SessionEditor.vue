@@ -5,10 +5,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from "vue-router";
 import { ArrowLeft, ArrowRight, ChevronLeft, CircleAlert, Copy, Info, Minus, Plus, Repeat, Undo2 } from "lucide-vue-next";
-import { DISCIPLINES, STEP_ROLES, allowsSweetSpot, blockSeconds, contentOf, defaultTargetMetric, stepSeconds, validateWorkout, workoutDistance, zoneLabel, type Discipline, type StepRole, type WorkoutContent, type WorkoutStructure } from "@shared/workouts/structure.ts";
+import { DISCIPLINES, STEP_ROLES, allowsSweetSpot, blockSeconds, contentOf, stepSeconds, validateWorkout, workoutDistance, zoneLabel, type Discipline, type StepRole, type WorkoutContent, type WorkoutStructure } from "@shared/workouts/structure.ts";
 import { intervalsDescription } from "@shared/workouts/intervals.ts";
 import { isISODate } from "@shared/workouts/calendar.ts";
-import { hasFtp, type ZoneDiscipline } from "../../domain/athlete";
+import { hasShortHrWork, measuresOf, SHORT_HR_NOTE, targetMetricOf } from "@shared/workouts/measures.ts";
+import type { ZoneDiscipline } from "../../domain/athlete";
 import { addBlock, addPart, blockKeys, bumpValue, changeUnit, duplicateBlock, firstKey, followTitle, isRepeat, moveBlock, movePart, parseValue, removeBlock, removePart, seriesOf, setValue, shortLength, shownUnit, stepAt, UNITS, valueIn, withRange, withSweetSpot, withZone, type Unit } from "../../domain/blockEdit";
 import { dayText, hoursText, mainWork, minutesOf } from "../../domain/sessionText";
 import { rowWord } from "../../domain/weekRow";
@@ -307,6 +308,7 @@ const inZone = (z: number) => { const t = step.value?.target; return !!t && z >=
 const scales = computed(() => athletes.zoneScalesAt(w.value?.athlete_id ?? "", isISODate(draft.planned_date) ? draft.planned_date : today.value));
 const range = computed(() => targetRange(step.value?.target, draft.discipline, draft.primary_target, scales.value));
 const scaleNote = computed(() => missingScaleNote(draft.discipline, draft.primary_target, scales.value));
+const shortHr = computed(() => hasShortHrWork(draft, pace.value));
 const sweetSpot = computed(() => allowsSweetSpot(draft.discipline, draft.primary_target));
 
 // ---------- Sport ----------
@@ -319,7 +321,7 @@ function onSport(d: Discipline) {
     return;
   }
   const steps: WorkoutStructure = draft.structure?.steps.length ? draft.structure : kept?.steps.length ? kept : { version: 2, steps: [{ kind: "step", role: "steady", duration: { type: "time", seconds: minutes * 60 }, target: { zone: 2 } }] };
-  Object.assign(draft, { discipline: d, structure: steps, duration_min: null, primary_target: defaultTargetMetric(d, hasFtp(profile.value)) });
+  Object.assign(draft, { discipline: d, structure: steps, duration_min: null, primary_target: targetMetricOf({ discipline: d, structure: steps }, measuresOf(profile.value?.physiological_thresholds)) });
   select(at.value ? key.value : firstKey(structure.value));
 }
 
@@ -472,6 +474,7 @@ function onTitle(e: Event) {
         <label class="nx-field"><span>Sport</span><select :value="draft.discipline" @change="onSport(($event.target as HTMLSelectElement).value as Discipline)"><option v-for="d in DISCIPLINES" :key="d" :value="d">{{ disciplineLabel(d) }}</option></select></label>
         <div v-if="!strength" class="nx-field"><span class="nx-zone-label"><label for="zones-in">Zone in</label><PopMenu kind="info" trigger-class="nx-info" label="Zone in"><template #trigger><Info :size="16" aria-hidden="true" /></template><p>{{ METRIC_HELP.text }}</p><p v-for="p in METRIC_HELP.points" :key="p">{{ p }}</p></PopMenu></span><select id="zones-in" v-model="draft.primary_target"><option v-for="m in (['power', 'hr', 'pace'] as const)" :key="m" :value="m">{{ TARGET_LABELS[m] }}</option></select></div>
       </div>
+      <p v-if="shortHr" class="nx-note" role="status">{{ SHORT_HR_NOTE }}</p>
       <p v-if="errors.planned_date" class="nx-wrong"><CircleAlert :size="18" aria-hidden="true" />{{ errors.planned_date }}</p>
       <p v-else-if="twice" class="nx-note">Quel giorno c'è già un'altra seduta: questa diventa la seconda.</p>
       <label class="nx-field"><span>{{ strength ? "Esercizi e istruzioni per l'atleta" : "Nota per l'atleta" }}</span><textarea v-model="draft.notes_for_athlete" :rows="strength ? 6 : 3"></textarea></label>

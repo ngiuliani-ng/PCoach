@@ -12,6 +12,26 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+Le sedute di bici e la corsa facile si possono seguire a battiti, con la FC di soglia nella Scheda e i battiti accanto alle zone.
+
+### Aggiunto
+- Nella Scheda la misura delle sedute nuove: «Sedute di bici a» potenza o frequenza, «Corsa facile a» passo o frequenza; quelle già in piano passano con un tocco e con un altro tornano com'erano — si sistemava seduta per seduta — docs: design-ui, modello-dati, decisioni/0105.
+- FC di soglia e FC massima anche per la bici, e le zone in battiti — la scheda non aveva un posto per scriverle — docs: modello-dati, design-ui, decisioni/0105.
+- I battiti accanto alla zona nelle sedute a frequenza, per il coach e per l'atleta («147–153 battiti») — si leggeva solo «Z2» — docs: design-ui, limiti-roadmap, decisioni/0105.
+- «Quale vale?» anche per la FC di soglia e i limiti in battiti, solo se servono; aggiornando Intervals.icu si scrivono insieme soglia, massima e zone — con una soglia diversa l'atleta riceveva altri battiti — docs: integrazioni, backend, design-ui, decisioni/0105.
+- I limiti della FC di corsa nelle Impostazioni — valevano quelli del passo, che sono altri — docs: design-ui, decisioni/0105.
+- Nella seduta «Blocchi brevi: a battiti non funzionano» sotto i 3 minuti — il cuore arriva tardi, e chi lo insegue spinge troppo — docs: design-ui, decisioni/0105.
+
+### Modificato
+- Una seduta a frequenza senza la FC di soglia nella scheda non parte, e si dice che cosa manca — partiva con i battiti di Intervals.icu, qualunque fossero — docs: integrazioni, decisioni/0105.
+- Il feedback guarda l'RPE per la qualità a frequenza — pochi minuti in zona sembravano poco lavoro — docs: integrazioni, decisioni/0105.
+- L'intensità della settimana conta ogni seduta nella sua misura — un trail a battiti finiva giudicato a passo — docs: integrazioni, decisioni/0105.
+- Con la bici a frequenza Claude scrive ripetute da almeno 3 minuti e niente Sweet Spot — docs: integrazioni, decisioni/0105.
+
+### Corretto
+- Anche più sedute insieme, rimesse com'erano, non risultano più da inviare: per esempio dopo «Riduci» e il suo annulla — l'atleta le aveva già così — docs: modello-dati, decisioni/0092.
+- Una rilevazione con i soli battiti non fa sembrare nuovo il passo di soglia a chi scrive il piano — data e test erano dell'ultima riga, non di quella del passo — docs: integrazioni, decisioni/0105.
+
 ## [1.48.0] — 2027-01-01
 
 L'atleta tiene i suoi dati e propone giorni e gare; il coach conferma dalla Scheda. E l'atleta riceve le notifiche.
