@@ -53,7 +53,7 @@ const nextLabel = `Password nuova, almeno ${MIN_PASSWORD} caratteri`;
     <input type="text" class="visually-hidden" autocomplete="username" tabindex="-1" aria-hidden="true" readonly :value="email" />
     <FormField v-model="now" label="Password di adesso" :type="shown ? 'text' : 'password'" autocomplete="current-password" :error="wrong.now" />
     <FormField v-model="next" :label="nextLabel" :type="shown ? 'text' : 'password'" autocomplete="new-password" :error="wrong.next" />
-    <label class="nx-check"><input v-model="shown" type="checkbox" />Mostra le password</label>
+    <label class="nx-check"><input v-model="shown" type="checkbox" role="switch" />Mostra le password</label>
     <p class="nx-command-row"><button type="submit" class="nx-button" :disabled="busy">{{ busy ? "Un momento…" : "Cambia la password" }}</button></p>
   </form>
 </template>

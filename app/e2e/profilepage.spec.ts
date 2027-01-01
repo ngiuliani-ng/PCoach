@@ -37,6 +37,31 @@ test("una nuova soglia: si aggiunge, quella di prima resta, e vale da oggi", asy
   await expect(side(page).getByRole("button", { name: "Correggi la rilevazione del 1 set 2026" })).toBeVisible();
 });
 
+test("Impostazioni: «Salva» c'è sempre, spento finché non cambia niente; «Annulla» solo con modifiche", async ({ page }) => {
+  await start(page, `${S}?parte=feedback`);
+  await expect(save(page)).toBeDisabled();
+  const undo = page.getByRole("button", { name: "Annulla", exact: true });
+  await expect(undo).toHaveCount(0);
+  const day = side(page).getByRole("combobox").first(), before = await day.inputValue();
+  await day.selectOption({ index: before === "3" ? 1 : 3 });
+  await expect(save(page)).toBeEnabled();
+  await undo.click();
+  await expect(save(page)).toBeDisabled();
+  await expect(day).toHaveValue(before);
+});
+
+test("chiave di Intervals.icu: nascosta, e «Mostra la chiave» compare solo se c'è", async ({ page }) => {
+  await start(page, `${P}?parte=intervals`);
+  const key = page.getByLabel("Chiave dell'atleta"), show = page.getByRole("switch", { name: "Mostra la chiave" });
+  await expect(key).toHaveAttribute("type", "password");
+  await show.check();
+  await expect(key).toHaveAttribute("type", "text");
+  await show.uncheck();
+  await expect(key).toHaveAttribute("type", "password");
+  await key.fill("");
+  await expect(show).toHaveCount(0);
+});
+
 test("un valore sbagliato: niente si salva, si apre la sua parte con il campo pronto", async ({ page }) => {
   const s = await start(page, `${P}?parte=dati`);
   await page.getByLabel("Peso").fill("12");
@@ -198,7 +223,7 @@ test("Impostazioni: un valore cambiato lo dice, si salva e si rimette", async ({
   await expect(side(page).getByText("predefinito 45")).toBeVisible();
   await save(page).click();
   await expect.poll(() => settings(s).load_rules?.taper_pct).toBe(50);
-  await expect(save(page)).toHaveCount(0);
+  await expect(save(page)).toBeDisabled();
   await page.getByRole("button", { name: "Rimetti i predefiniti" }).click();
   await expect(page.getByLabel("Calo nel tapering")).toHaveValue("45");
   await page.getByRole("button", { name: "Annulla", exact: true }).click();
@@ -223,7 +248,7 @@ test("Impostazioni: la metodologia per tutti arriva agli atleti che non ne hanno
   await save(page).click();
   await expect.poll(() => settings(s).load_rules?.methodology?.intensity_distribution_model).toBe("piramidale");
   // Finche' il salvataggio non e' finito, uscire chiede conferma.
-  await expect(save(page)).toHaveCount(0);
+  await expect(save(page)).toBeDisabled();
   await page.goto(P);
   await expect(page.locator(".nx-week-list").getByText("Piramidale")).toBeVisible();
 });
@@ -380,7 +405,7 @@ test("Impostazioni: il limite sbagliato è quello segnato, e rimettere i predefi
   await expect(page.getByLabel("Z5 fino a")).toHaveValue("50");
   await page.getByRole("button", { name: /^Rimetti i predefiniti/ }).click();
   await page.getByRole("button", { name: "Rimetti i predefiniti", exact: true }).click();
-  await expect(save(page)).toHaveCount(0);
+  await expect(save(page)).toBeDisabled();
   expect(settings(s).zone_models).toBeUndefined();
 });
 

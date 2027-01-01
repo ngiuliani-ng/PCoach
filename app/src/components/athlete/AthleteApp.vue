@@ -3,7 +3,7 @@
 // l'informativa. Sul telefono le pagine stanno in basso, sotto il pollice; sul computer in alto.
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from "vue";
 import { useRoute } from "vue-router";
-import { CalendarDays, CircleAlert, Clock, Flag, MessageSquare, UserRound } from "lucide-vue-next";
+import { Bars, CircleAlert, Clock, Flag, MessageSquare, UserRound } from "../ui/icons";
 import { CONSENT_VERSION } from "@shared/access/invite.ts";
 import { ownSignOut } from "../../composables/useOwnSignOut";
 import { claimPush } from "../../composables/usePush";
@@ -46,7 +46,7 @@ const retrying = ref(false);
 async function retry() { retrying.value = true; await auth.readRole(); retrying.value = false; }
 
 const PAGES: { name: string; label: string; icon: Component; page: Component }[] = [
-  { name: "home", label: "Oggi", icon: Clock, page: AthleteToday }, { name: "own-week", label: "Settimana", icon: CalendarDays, page: AthleteWeek },
+  { name: "home", label: "Oggi", icon: Clock, page: AthleteToday }, { name: "own-week", label: "Settimana", icon: Bars, page: AthleteWeek },
   { name: "own-race", label: "Gara", icon: Flag, page: AthleteRace }, { name: "own-messages", label: "Messaggi", icon: MessageSquare, page: AthleteMessages }
 ];
 const page = computed(() => PAGES.find((p) => p.name === route.name) ?? null);

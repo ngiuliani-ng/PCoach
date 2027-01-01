@@ -3,7 +3,7 @@
 // cella vuota vuol dire che va tutto bene. Toccando la riga si va dove c'è la prima cosa da fare, o alla scheda.
 import { computed } from "vue";
 import { useRoute } from "vue-router";
-import { Info, TriangleAlert } from "lucide-vue-next";
+import { CircleAlert, Info, TriangleAlert } from "../ui/icons";
 import { lastWeekStart, weekSpan, type SquadRow } from "../../domain/squad";
 import { formatDate, formatSigned, todayISO } from "../../constants";
 import { useAthletesStore } from "../../stores/athletes";
@@ -40,7 +40,7 @@ const cell = (n: number | undefined) => n || "";
   </div>
   <template v-else>
     <p v-if="todo.error" class="nx-network" role="alert">
-      <TriangleAlert :size="20" aria-hidden="true" /><span>«Da fare» non si è aggiornato: vedi gli ultimi dati letti.</span>
+      <CircleAlert :size="20" aria-hidden="true" /><span>«Da fare» non si è aggiornato: vedi gli ultimi dati letti.</span>
       <button type="button" class="nx-link" @click="todo.refresh()">Riprova</button>
     </p>
     <div v-if="!rows.length" class="nx-empty"><p class="nx-empty-title">Niente da fare</p></div>

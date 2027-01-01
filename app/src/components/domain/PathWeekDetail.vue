@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // La settimana scelta nel Percorso, in una riga (ADR 0093): fase, ore, sedute, gare e il link per aprirla.
 import { computed } from "vue";
-import { Info } from "lucide-vue-next";
+import { Info } from "../ui/icons";
 import { phaseInfo, showsDone, type PathWeek } from "../../domain/pathWeeks";
 import { dayText, hoursText } from "../../domain/sessionText";
 import { weekSpan } from "../../domain/squad";

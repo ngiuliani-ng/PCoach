@@ -2,7 +2,7 @@
 // Le scelte prima di chiedere un piano (ADR 0094): che cosa rifare, il periodo, una settimana di carico e una nota. Il
 // resto sta in «Altre scelte», che dice accanto che cosa e' acceso.
 import { computed, ref } from "vue";
-import { CircleAlert, Info, Minus, Plus } from "lucide-vue-next";
+import { CircleAlert, Info, Minus, Plus } from "../ui/icons";
 import type { Discipline } from "@shared/workouts/structure.ts";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useQueryLayer } from "../../composables/useQueryLayer";
@@ -150,7 +150,7 @@ const light = computed(() => 100 - settings.savedLoadRules.light_pct);
           </div>
           <p v-if="restarting && m.after.length" class="nx-note">Le settimane dopo {{ fromTo(m.endDate, "il") }} tengono le fasi di prima.</p>
         </fieldset>
-        <div v-if="m.scoped !== 'quality' && m.phases.length" class="nx-check-line"><label class="nx-check"><input type="checkbox" :checked="m.targets.comeback" @change="m.setComeback(($event.target as HTMLInputElement).checked)" />Rientro prudente</label>
+        <div v-if="m.scoped !== 'quality' && m.phases.length" class="nx-check-line"><label class="nx-check"><input type="checkbox" role="switch" :checked="m.targets.comeback" @change="m.setComeback(($event.target as HTMLInputElement).checked)" />Rientro prudente</label>
           <PopMenu kind="info" trigger-class="nx-info" label="Rientro prudente"><template #trigger><Info :size="16" aria-hidden="true" /></template><p>Riparte dal {{ light }}% senza qualità e torna ai tuoi minuti con al massimo il {{ settings.savedLoadRules.comeback_growth_pct }}% in più a settimana. La palestra non cambia.</p><p v-if="m.absent.days">Pausa di {{ m.absent.days }} giorni: riguarda {{ returning }}.</p></PopMenu>
         </div>
         <div class="nx-command-row">

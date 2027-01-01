@@ -293,36 +293,62 @@ test("ogni pagina dice dove si è, e i titoli non saltano un livello", async ({ 
 });
 
 // ---------- Grafico del carico ----------
-test("grafico del carico fermo da giorni: segna oggi e le gare del periodo al loro posto, e lo dice a parole", async ({ page }) => {
+test("grafico del carico fermo da giorni: oggi e le gare al loro posto, e lo dice a parole", async ({ page }) => {
   await start(page, `${A}/panoramica`, (x) => {
     // Senza la chiave il carico resta quello della scheda: fino all'8 ottobre.
     delete data(x).integrations.intervals_icu_api_key;
     data(x).training_status.load_metrics_log = Array.from({ length: 60 }, (_, i) => ({ date: new Date(Date.UTC(2026, 7, 10 + i)).toISOString().slice(0, 10), ctl: 40, atl: 42, tsb: -2, workouts_count: 1 }));
-    data(x).goals.target_events = [{ name: "Mezza di Bergamo", date: "2026-09-20", discipline: "running", priority: "B" }, { name: "Maratona di Firenze", date: "2026-11-29", discipline: "running", priority: "A" }];
+    data(x).goals.target_events = [
+      { name: "Mezza di Bergamo", date: "2026-09-20", discipline: "running", priority: "B" }, { name: "Maratona di Firenze", date: "2026-11-29", discipline: "running", priority: "A" },
+      { name: "Corsa di primavera", date: "2027-04-11", discipline: "running", priority: "C" }
+    ];
   });
-  const chart = page.locator(".chart-wrap");
-  await expect(chart.locator(".load-chart")).toBeVisible();
-  await expect(chart.locator(".chart-today")).toHaveCount(1);
-  await expect(chart.locator(".chart-race")).toHaveCount(1);
-  await expect(chart.locator(".chart-dates span").last()).toHaveText("10 ott 2026");
-  await expect(chart.locator(".chart-legend")).toContainText("Gara");
-  await expect(chart.locator(".chart-legend")).toContainText("Oggi");
-  await expect(chart.locator("#load-summary")).toContainText("Nessun dato dopo l'8 ott 2026. Gare: Mezza di Bergamo il 20 set 2026.");
-  // La gara è al suo giorno: 41 giorni dopo l'inizio, su 61 di periodo. Oggi è il bordo destro.
-  const svg = (await chart.locator(".load-chart").boundingBox())!;
-  const at = async (line: string) => { const b = (await chart.locator(line).boundingBox())!; return (b.x + b.width / 2 - svg.x) / svg.width; };
-  expect(await at(".chart-race")).toBeCloseTo((34 + (41 / 61) * 558) / 600, 2);
-  expect(await at(".chart-today")).toBeCloseTo((34 + 558) / 600, 2);
+  const load = page.locator(".nx-load"), chart = load.getByRole("slider");
+  await expect(load.getByRole("heading")).toHaveText("Carico all'8 ott");
+  await expect(load.locator("dl > div")).toHaveText([/^Fitness.*40$/s, /^Fatica.*42$/s, /^Forma.*−2$/s]);
+  await expect(load.locator(".race text")).toHaveText(["A", "B"]);
+  await expect(chart).toHaveAccessibleDescription("Carico dal 10 ago 2026 all'8 ott 2026. Nessun dato dopo l'8 ott 2026. Gare: Mezza di Bergamo il 20 set 2026, Maratona di Firenze il 29 nov 2026.");
+  // Ogni data è al suo giorno: 41 e 61 giorni dopo l'inizio, su 111 fino alla maratona, che è il bordo destro.
+  const svg = (await chart.boundingBox())!;
+  const at = async (line: string) => { const b = (await load.locator(line).boundingBox())!; return b.x + b.width / 2 - svg.x; };
+  const day = (n: number) => 40 + (n / 111) * (svg.width - 56);
+  expect(Math.abs((await at(".race:not(.goal) path")) - day(41))).toBeLessThan(1.5);
+  expect(Math.abs((await at(".today")) - day(61))).toBeLessThan(1.5);
+  expect(Math.abs((await at(".race.goal path")) - day(111))).toBeLessThan(1.5);
 });
 
-test("grafico del carico aggiornato: nessuna linea di oggi, e nessuna gara se non ce ne sono", async ({ page }) => {
+test("grafico del carico: toccando un giorno cambiano i numeri in alto, e oltre oggi si torna a oggi", async ({ page }) => {
+  await start(page, `${A}/panoramica`, (x) => {
+    delete data(x).integrations.intervals_icu_api_key;
+    data(x).training_status.load_metrics_log = Array.from({ length: 62 }, (_, i) => ({ date: new Date(Date.UTC(2026, 7, 10 + i)).toISOString().slice(0, 10), ctl: 30 + i / 2, atl: 50 - i / 2, tsb: i - 20, workouts_count: i % 3 }));
+    data(x).goals.target_events = [{ name: "Mezza di Bergamo", date: "2026-09-20", discipline: "running", priority: "B" }, { name: "Dieci del Parco", date: "2026-10-31", discipline: "running", priority: "A" }];
+  });
+  const load = page.locator(".nx-load"), chart = load.getByRole("slider"), title = load.getByRole("heading");
+  await expect(title).toHaveText("Carico oggi");
+  await expect(load.locator("dd")).toHaveText(["61", "20", "+41"]);
+  const svg = (await chart.boundingBox())!;
+  const top = svg.y - (await load.boundingBox())!.y;
+  const tap = (n: number) => chart.click({ position: { x: 40 + (n / 82) * (svg.width - 56), y: 120 } });
+  await tap(41);
+  await page.mouse.move(0, 0);
+  await expect(title).toHaveText("Carico 20 set, Mezza di Bergamo, 2 attività");
+  await expect(load.locator("dd")).toHaveText(["51", "30", "+21"]);
+  // Il titolo resta su una riga: il disegno non si muove sotto il dito.
+  expect((await chart.boundingBox())!.y - (await load.boundingBox())!.y).toBe(top);
+  await tap(75);
+  await page.mouse.move(0, 0);
+  await expect(title).toHaveText("Carico oggi");
+});
+
+test("grafico del carico aggiornato e senza gare: finisce oggi, senza altro da dire", async ({ page }) => {
   await start(page, `${A}/panoramica`, (x) => {
     delete data(x).integrations.intervals_icu_api_key;
     data(x).training_status.load_metrics_log = [{ date: "2026-10-09", ctl: 41, atl: 43, tsb: -2, workouts_count: 0 }, { date: "2026-10-10", ctl: 42, atl: 40, tsb: 2, workouts_count: 1 }];
+    data(x).goals.target_events = [];
   });
-  await expect(page.locator(".load-chart")).toBeVisible();
-  await expect(page.locator(".chart-today")).toHaveCount(0);
-  await expect(page.locator(".chart-race")).toHaveCount(0);
-  await expect(page.locator(".chart-legend")).not.toContainText("Oggi");
-  await expect(page.locator("#load-summary")).not.toContainText("Nessun dato dopo");
+  const load = page.locator(".nx-load");
+  await expect(load.getByRole("heading")).toHaveText("Carico oggi");
+  await expect(load.locator(".race")).toHaveCount(0);
+  await expect(load.locator("text.strong")).toHaveText("oggi");
+  await expect(load.getByRole("slider")).toHaveAccessibleDescription("Carico dal 9 ott 2026 al 10 ott 2026.");
 });

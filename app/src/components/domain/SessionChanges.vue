@@ -2,7 +2,7 @@
 // Sedute che cambiano, com'erano e come diventano (ADR 0083): il disegno di prima sta chiaro dietro quello nuovo. Le stesse
 // righe del riepilogo prima dell'invio.
 import { computed } from "vue";
-import { ArrowRight } from "lucide-vue-next";
+import { ArrowRight } from "../ui/icons";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { disciplineIcon } from "../../constants";
 import type { WorkoutUpdate } from "../../domain/replanScope";

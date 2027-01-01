@@ -3,7 +3,7 @@
 // Sonno, HRV e frequenza a riposo ci sono solo se si sono mossi davvero.
 import { computed } from "vue";
 import { useRoute } from "vue-router";
-import { Info } from "lucide-vue-next";
+import { Info } from "../ui/icons";
 import { bodyChanges } from "../../domain/feedbackText";
 import { raceText, weekSpan } from "../../domain/squad";
 import { formatSigned, fromTo } from "../../constants";

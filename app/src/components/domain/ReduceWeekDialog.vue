@@ -18,7 +18,7 @@ import { todayISO } from "../../constants";
 import InfoTip from "../ui/InfoTip.vue";
 import SendReport from "./SendReport.vue";
 import SessionChanges from "./SessionChanges.vue";
-import { ArrowRight, CircleAlert, LoaderCircle, X } from "lucide-vue-next";
+import { ArrowRight, CircleAlert, LoaderCircle, X } from "../ui/icons";
 
 const props = defineProps<{ athleteId: string; start: string; /** «Torna com'era»: rimette le sedute com'erano prima di ridurle (ADR 0097). */ undo?: boolean }>();
 const emit = defineEmits<{ (e: "close"): void; (e: "reduced", keptQuality: boolean): void; (e: "restored"): void }>();
@@ -109,7 +109,7 @@ async function apply(andSend: boolean) {
       </template>
       <p v-else-if="!undo && !applied && week.state !== 'ok'">Questa settimana non si può ridurre: è già leggera o non ha sedute da svolgere.</p>
       <template v-else>
-        <label v-if="!undo" class="nx-check"><input v-model="keepQuality" type="checkbox" :disabled="applying" /><span>Tieni la qualità</span><InfoTip label="Tieni la qualità" text="Si accorciano solo le parti facili." /></label>
+        <label v-if="!undo" class="nx-check"><input v-model="keepQuality" type="checkbox" role="switch" :disabled="applying" /><span>Tieni la qualità</span><InfoTip label="Tieni la qualità" text="Si accorciano solo le parti facili." /></label>
         <template v-if="!undo">
           <p v-if="week.lightNext" class="nx-reason" role="note"><CircleAlert :size="20" aria-hidden="true" />La settimana dopo è già leggera: riducendo questa sarebbero due di fila.</p>
           <p v-for="w in plan.warnings" :key="w" class="nx-reason" role="note"><CircleAlert :size="20" aria-hidden="true" />{{ w }}</p>

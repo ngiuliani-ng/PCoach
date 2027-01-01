@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // «Gara» (ADR 0102): quanto manca e che cosa si fa da qui ad allora, in parole.
 import { computed } from "vue";
-import { Flag } from "lucide-vue-next";
+import { Flag } from "../ui/icons";
 import { formatDate } from "../../constants";
 import { inDays, longDay, nextRace, PHASE_HELP, raceFacts, road } from "../../domain/ownSession";
 import { daysSpan } from "../../domain/absenceChanges";

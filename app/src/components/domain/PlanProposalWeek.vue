@@ -2,7 +2,7 @@
 // Una settimana della proposta, sport per sport (ADR 0094): quanto cambia, e i minuti da ritoccare senza chiedere di
 // nuovo a Claude. Un valore toccato resta fisso, come nelle scelte.
 import { computed } from "vue";
-import { ArrowRight, ChevronLeft, CircleAlert, Info, Minus, Plus } from "lucide-vue-next";
+import { ArrowRight, ChevronLeft, CircleAlert, Info, Minus, Plus } from "../ui/icons";
 import type { Discipline } from "@shared/workouts/structure.ts";
 import type { PlanMaker } from "../../composables/usePlanMaker";
 import { disciplineIcon, disciplineLabel } from "../../constants";

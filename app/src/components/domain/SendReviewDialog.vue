@@ -3,7 +3,7 @@
 // Nulla arriva all'atleta senza «Conferma e invia». Lettura, controllo e invio: composables/useSendReview.ts.
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
-import { ArrowRight, Check, CircleAlert, LoaderCircle, X } from "lucide-vue-next";
+import { ArrowRight, Check, CircleAlert, LoaderCircle, TriangleAlert, X } from "../ui/icons";
 import type { Choice, ReviewDecision, ReviewHold, ReviewRow } from "../../domain/sendReview";
 import { availabilityIssues } from "../../domain/availability";
 import { useAccessStore } from "../../stores/access";
@@ -196,7 +196,7 @@ const lacking = computed(() => { const h = review.value.holds.find((x) => x.reas
             <p v-if="x.outcome" class="nx-outcome" :class="x.outcome.state">
               <LoaderCircle v-if="x.outcome.state === 'run'" class="spin" :size="18" aria-hidden="true" />
               <Check v-else-if="x.outcome.state === 'ok'" :size="18" aria-hidden="true" />
-              <CircleAlert v-else :size="18" aria-hidden="true" />
+              <TriangleAlert v-else :size="18" aria-hidden="true" />
               {{ x.outcome.state === "run" ? "Invio" : x.outcome.state === "ok" ? "Fatto" : x.outcome.error }}
             </p>
           </li>
@@ -221,7 +221,7 @@ const lacking = computed(() => { const h = review.value.holds.find((x) => x.reas
               <p v-if="state.outcomes[id]" class="nx-outcome" :class="state.outcomes[id].state">
                 <LoaderCircle v-if="state.outcomes[id].state === 'run'" class="spin" :size="18" aria-hidden="true" />
                 <Check v-else-if="state.outcomes[id].state === 'ok'" :size="18" aria-hidden="true" />
-                <CircleAlert v-else :size="18" aria-hidden="true" />
+                <TriangleAlert v-else :size="18" aria-hidden="true" />
                 {{ state.outcomes[id].state === "run" ? "Invio" : state.outcomes[id].state === "ok" ? (state.outcomes[id].warning ?? "Fatto") : (state.outcomes[id].error ?? "Non partita") }}
               </p>
             </div>

@@ -62,9 +62,9 @@ Sulla PWA installata su desktop Chromium (Edge/Chrome) la finestra usa Window Co
 
 ## Iconografia
 
-- Un solo set, `lucide-vue-next`, a tratto uniforme, da 16 a 25 px secondo il testo accanto. Nessuna emoji e nessun SVG scritto a mano, tranne il segno dell'app (`AppMark.vue`, [decisioni/0100](decisioni/0100-icona-dell-app.md)).
+- Un solo set, disegnato per PCoach in `components/ui/icons.ts` ([decisioni/0108](decisioni/0108-un-solo-disegno-dal-prototipo.md)): griglia di 24, tratto di 2, punte e angoli vivi, da 16 a 25 px secondo il testo accanto. Un'icona nuova si aggiunge lì, con lo stesso tratto: nessuna libreria, nessuna emoji, nessun SVG nelle pagine, tranne il segno dell'app (`AppMark.vue`, [decisioni/0100](decisioni/0100-icona-dell-app.md)) e i grafici.
 - **Accanto a un testo** un'icona c'è solo se dice qualcosa: lo sport, uno stato, una direzione o un'apertura, aggiungere e togliere, copiare e condividere, la (i). Mai per decorare un pulsante o una voce di menu.
-- Le voci della testata e delle barre in basso hanno la loro; lo stato del salvataggio è una nuvola.
+- Le voci della testata e delle barre in basso hanno la loro. Il **triangolo** rosso è qualcosa che non funziona, il **cerchio** con il punto esclamativo un avviso.
 - Un'icona accanto al suo testo ha `aria-hidden="true"`; un pulsante solo con l'icona ha `aria-label`, mai `title`. Gli sport vengono da `disciplineIcon` e `disciplineLabel` (`constants.ts`), e per i lettori di schermo il nome è scritto.
 
 ## Componenti generici (`components/ui/`)
@@ -73,11 +73,13 @@ Sulla PWA installata su desktop Chromium (Edge/Chrome) la finestra usa Window Co
 - **Conferma** (`ConfirmDialog.vue` + `useConfirmDialog`): unico punto per le domande; mai `window.confirm`. `confirmDialog(messaggio, { confirmLabel, cancelLabel? })` per una conferma, `choiceDialog(messaggio, scelte, annulla)` per più scelte. Il pulsante pieno, il primo, dice che cosa succede; all'apertura il fuoco è su quello che lascia tutto com'è.
 - **Finestra** (`.nx-veil`, `.nx-dialog`, `useModalFocus`): titolo con la croce, corpo, piede con il pulsante pieno per primo e poi «Annulla». Sul telefono sale dal basso. Il fuoco entra, resta dentro e torna da dove era partito; Esc chiude, tranne mentre si salva; con una spiegazione o una domanda aperta sopra chiude solo quella. Quasi tutte sono nell'indirizzo (`?dialogo=`), così «indietro» le chiude.
 - **Elenchi e spiegazioni accanto al pulsante** (`PopMenu.vue`, `InfoTip.vue`): usano il popover del browser, si chiudono con Esc, con un tocco fuori, cambiando pagina o uscendo con Tab; con le frecce si passa da una voce all'altra. La (i) dice il perché; una conseguenza che blocca qualcosa si scrive invece per esteso.
-- **Campo** (`FormField.vue`): nome sopra, unità dentro, errore sotto con `aria-invalid`, spiegazione nella (i). Un campo vuoto che vale qualcosa lo dice nel segnaposto («predefinito 45»). Per le chiavi `PasswordField.vue`, che si mostra e si nasconde e non finisce mai nei log; per le password `PasswordForm.vue`.
+- **Campo** (`FormField.vue`): nome sopra, unità dentro, errore sotto con `aria-invalid`, spiegazione nella (i). Un campo vuoto che vale qualcosa lo dice nel segnaposto («predefinito 45»). Per le chiavi `PasswordField.vue`, nascosta finché non si accende «Mostra la chiave», e mai nei log; per le password `PasswordForm.vue`.
 - **Scelta** (`.nx-choices`): pochi valori uno accanto all'altro, con il bordo nero su quello scelto. Lo sforzo da 1 a 10 è `EffortPick.vue`.
-- **Riga da leggere** (`FactRow.vue`), tutta da toccare, e **piega** (`.nx-fold`), una riga che si apre.
+- **Casella e interruttore** (`.nx-check`): la casella, un quadrato di 24 px, sceglie una cosa fra altre o dà un consenso; l'interruttore (`role="switch"`) accende una cosa sola che è sì o no («Tieni la qualità», «Mostra la chiave», notifiche).
+- **Tendina** (`select`): la freccia è quella dell'app, non quella del dispositivo; l'elenco aperto resta quello del dispositivo.
+- **Riga da leggere** (`FactRow.vue`), tutta da toccare, e **piega** (`.nx-fold`), una riga che si apre, con la freccia che si gira.
 - **Avviso** (`.nx-alert`): un riquadro con che cosa non va e che cosa fare. **Lettura non riuscita** (`LoadError.vue`, [decisioni/0088](decisioni/0088-stati-veri-e-niente-lavoro-perso.md)): con «Riprova», mai al suo posto uno stato vuoto.
-- **Stato del salvataggio** (`SaveStatus.vue`), nella testata: `CloudCheck` salvato, `CloudAlert` in rosso con modifiche, `CloudOff` in grigio per una bozza mai salvata. La frase è per i lettori di schermo.
+- **Stato del salvataggio**: lo dice «Salva». Nella Scheda c'è solo con modifiche da salvare; nelle Impostazioni c'è sempre, spento finché non cambia niente. Ciò che si salva da solo parla solo se non riesce, accanto al campo, con «Riprova».
 
 ## Stati dei componenti
 
@@ -91,7 +93,6 @@ Ogni componente interattivo gestisce: a riposo, al passaggio, a fuoco (`:focus-v
 - Un elemento a fuoco non finisce mai sotto la testata o sotto le barre in basso (`scroll-padding`).
 - Ciò che cambia da solo sta in una regione `role="status"` o `role="alert"`.
 - Il colore non è mai l'unico indizio: una zona ha anche l'altezza e il numero, uno stato ha la parola.
-- Il grafico del carico ha un nome con periodo e valori attuali; il riquadro del giorno è solo visivo (`aria-hidden`).
 - Animazioni continue e transizioni rispettano `prefers-reduced-motion`.
 - Un controllo automatico con axe-core (regole WCAG A e AA) gira negli e2e su tutte le schermate, nei due temi: vedi [sviluppo-deploy.md](sviluppo-deploy.md#controllo-automatico-di-accessibilità). Non sostituisce le verifiche con tastiera e lettore di schermo.
 
@@ -103,19 +104,16 @@ Ogni componente interattivo gestisce: a riposo, al passaggio, a fuoco (`:focus-v
 
 ## Grafico del carico
 
-`LoadMetricsChart.vue`, nel Percorso, SVG puro con `aspect-ratio` fisso (nessun salto di layout durante il caricamento). Mostra gli **ultimi 90 giorni fino a oggi**: il log cresce ogni giorno, il grafico no, e una voce dopo oggi (un carico proiettato) non si mostra. Le x vengono dalle date, quindi un giorno senza voce resta vuoto (`chartWindow`, `chartDomain` in `domain/loadChart.ts`, [decisioni/0055](decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)).
+`LoadMetricsChart.vue`, nel Percorso ([decisioni/0108](decisioni/0108-un-solo-disegno-dal-prototipo.md)): SVG puro, dove un'unità è un pixel, così i testi restano di 14 px a ogni larghezza. Il periodo e gli assi sono funzioni pure in `domain/loadChart.ts`.
 
-- **CTL (fitness)**: linea piena spessa in `--ink`, la serie principale.
-- **ATL (fatica)**: linea sottile in `--gray`.
-- **TSB (forma)**: banda tra lo zero e il valore, in inchiostro trasparente; il segno si legge dalla posizione rispetto alla linea dello zero, più marcata delle altre linee di griglia.
-- **Allenamenti al giorno**: barre in `--neutral` in una striscia separata sotto il grafico, mai sovrapposte alle serie.
-- Asse y stretto sui valori (`chartScale`): lo zero sempre incluso, al massimo 6 tacche, con il passo «tondo» più piccolo che ci sta (1, 2, 5 × 10ⁿ, e 25 × 10ⁿ dalle decine), sempre intero. Con valori fra −20 e 61 l'asse va da −20 a 80, così la banda della forma ha spazio.
-- Legenda con l'ultimo valore di CTL, ATL e TSB. Etichette dell'asse in HTML posizionate sopra l'SVG, non testo SVG: non rimpiccioliscono con il grafico. Le date di inizio e fine sono una riga HTML sotto il grafico (`.chart-dates`), fuori dall'SVG: a nessuna larghezza coprono la striscia degli allenamenti.
-- **Linee di riferimento**, recessive e in legenda solo quando ci sono:
-  - **oggi**: tratteggiata in `--edge`, solo se il log è fermo da giorni (con il log aggiornato oggi è il bordo destro); l'`aria-label` dice da quando mancano i dati;
-  - **gare** del periodo (`raceEvents` degli obiettivi): piena, 1px in `--gray`, con il nome nel tooltip del giorno e nell'`aria-label`. Le gare future non stanno nel grafico.
-- Crosshair (linea piena in `--edge`) e tooltip al passaggio del mouse o al tocco (eventi touch e mouse unificati).
-- Da tastiera: frecce per un giorno, Pag per una settimana, Inizio e Fine.
+- **In alto tre numeri**: Fitness, Fatica e Forma di oggi, grandi, ognuno con il suo segno (linea piena, tratteggiata, quadratino) e la (i) con la sigla. Fanno anche da legenda.
+- **Fitness** è una linea piena e spessa in `--ink`, **fatica** una tratteggiata sottile in `--gray`, con un asse stretto sui valori: tacche tonde, almeno ogni 10, al massimo 6 (`chartScale`).
+- **Forma**: una colonna al giorno attorno al suo zero, in un disegno a parte sotto le linee. Sopra lo zero è riposato, sotto ha caricato da poco.
+- **Periodo**: gli ultimi 90 giorni fino a oggi, e davanti solo le gare dei prossimi 90 (`chartWindow`, `chartDomain`). Una voce dopo oggi, un carico proiettato, non si mostra. Le x vengono dalle date: un giorno senza voce resta vuoto ([decisioni/0055](decisioni/0055-barra-mini-proporzionale-e-carico-su-90-giorni.md)). Sotto, i mesi.
+- **Oggi** è una linea sottile con la parola sopra; una **gara** ha la lettera della sua importanza, piena per la A. Se due gare sono vicine resta la lettera della più importante.
+- **Un giorno**: passando con il mouse, toccando, o con le frecce (Pag per una settimana, Inizio e Fine) cambiano i tre numeri, e il titolo dice la data, la gara e quante attività. Nessun riquadro copre il disegno.
+- Se i dati sono fermi il titolo dice fino a quando («all'8 ott»), e a destra dell'ultimo giorno non c'è niente.
+- **Per chi non lo vede** è un cursore con il giorno e i valori a parole, e una descrizione con periodo, ultimo dato e gare.
 
 ## Regole mobile
 
@@ -210,7 +208,7 @@ Ogni componente interattivo gestisce: a riposo, al passaggio, a fuoco (`:focus-v
 - Righe: Claude, Feedback, Metodologia; sotto «Avanzate» Minuti e carico, Svolta o no, Zone e rulli, che dicono «predefiniti» o quanti valori sono cambiati; sotto «PCoach» la guida «Come si fa un piano» (`PlanGuide.vue`), la versione e la password. In fondo «Esci».
 - Sotto un valore cambiato c'è «predefinito 45»; «Rimetti i predefiniti» compare solo se serve, e chiede conferma solo se in quella parte ci sono modifiche non salvate. Salvando zone o rulli diversi un avviso dice a quali atleti cambiano i valori e quante sedute, con «Salva e aggiorna Intervals.icu», «Salva solo in PCoach» e «Non salvare».
 - «Svolta o no» ha in cima una seduta da un'ora con i minuti in cui diventa in parte e svolta.
-- **Notifiche** ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)): una casella che vale subito e per questo dispositivo, «Manda una prova», e un esempio di ciò che arriva subito e di ciò che arriva alle 7. Se il dispositivo non può riceverle, al posto della casella c'è che cosa fare. Le parole di una notifica dicono chi, che cosa e quando: «Giulia: seduta di domani non partita».
+- **Notifiche** ([decisioni/0098](decisioni/0098-notifiche-sul-dispositivo.md)): un interruttore che vale subito e per questo dispositivo, «Manda una prova», e un esempio di ciò che arriva subito e di ciò che arriva alle 7. Se il dispositivo non può riceverle, al suo posto c'è che cosa fare. Le parole di una notifica dicono chi, che cosa e quando: «Giulia: seduta di domani non partita».
 - **Privacy** ([decisioni/0101](decisioni/0101-accesso-degli-atleti.md)): nome e contatto del coach, e sotto «Che cosa legge l'atleta», che cambia mentre si scrive.
 - Se le Impostazioni non si leggono restano la guida, la versione ed «Esci», con l'avviso e «Riprova».
 
@@ -220,7 +218,7 @@ Ogni componente interattivo gestisce: a riposo, al passaggio, a fuoco (`:focus-v
 - **I tuoi dati** (`AthleteData.vue`, [decisioni/0104](decisioni/0104-l-atleta-propone.md)): una riga per cosa, che si tocca e apre una finestra (`AthleteAskDialog.vue`). «Salva» per ciò che scrive da solo, «Invia al coach» per ciò che propone: «Decide il tuo coach», e fino alla risposta la riga dice ciò che vale adesso.
   - Una richiesta aperta sta sotto la sua riga (`AthleteProposal.vue`) con prima e dopo e «Ritira»; le gare nuove sono in elenco, tratteggiate finché il coach non dice di sì. La risposta si legge anche in Oggi, con «Ho visto».
   - «Le tue soglie» (`AthleteThresholds.vue`), uno sport per riga: il valore, e aperta le zone con la parola e i watt o il passo. Le zone in battiti ci sono se lo sport o una seduta va a frequenza; la FC massima mai.
-  - «Notifiche» (`ui/PushSwitch.vue`, la stessa casella del coach); chiusi in fondo «Cambia la password» e «Che cosa vede il tuo coach», con «Scarica i tuoi dati» e «Ritira il consenso». Poi «Esci».
+  - «Notifiche» (`ui/PushSwitch.vue`, lo stesso interruttore del coach); chiusi in fondo «Cambia la password» e «Che cosa vede il tuo coach», con «Scarica i tuoi dati» e «Ritira il consenso». Poi «Esci».
 
 **Pagine dell'atleta** (`AthleteApp.vue`, [decisioni/0102](decisioni/0102-pagine-dell-atleta.md)): Oggi, Settimana, Gara, Messaggi; in basso sul telefono, in alto sul computer. Il suo nome, o la figura sul telefono, apre «I tuoi dati». Sul computer due colonne, sul telefono la seconda sta sotto.
 - **Oggi** (`AthleteToday.vue`): quante fatte questa settimana e quanto manca alla gara, poi la seduta. Con due sedute un pulsante per ognuna, aperta la prima da fare. Accanto il prossimo giorno con una seduta e il messaggio. Senza sedute dice «Oggi riposo», «Assente» o «Oggi si gara».
@@ -238,8 +236,8 @@ Ogni componente interattivo gestisce: a riposo, al passaggio, a fuoco (`:focus-v
 
 **Feedback** (`FeedbackPage.vue`, [decisioni/0093](decisioni/0093-feedback-percorso-storico.md)): una settimana alla volta, con le frecce; a sinistra com'è andata, a destra il messaggio. Sul telefono il messaggio sta sotto.
 - In cima «4 di 7 svolte, 2 in parte» e le ore. Poi solo le sedute diverse dal previsto (`SessionRows.vue`), con la parola, il numero che la spiega e, dove serve, «Aggiungi RPE» o «Segna come svolta»; un tocco sulla riga apre la seduta. Le attività in più sono in elenco nel loro giorno. «5 come previsto» si apre.
-- Nel feedback più recente «La settimana che inizia», con fase, sedute e ore. «Altri dati», chiuso: volume, intensità, aderenza delle ultime settimane, benessere, come stava l'atleta, carico, limiti.
-- **Messaggio** (`FeedbackMessage.vue`): un campo sempre modificabile, alto quanto il testo, che si salva da solo. Il pulsante principale è «Approva e copia», poi «Copia» accanto al testo; corretto dopo, «da ricopiare» e «Salva e copia». Se l'atleta entra in PCoach il pulsante è «Approva», poi «Approva la correzione», e sotto si legge che lo trova lì. Gli avvisi stanno sopra il testo, uno per riquadro (`.nx-alert`): non riscritto, sedute cambiate dopo, settimana ridotta non detta, non copiato.
+- Nel feedback più recente «La settimana che inizia», con fase, sedute e ore. «Altri dati», chiuso: i minuti di ogni sport in una tabella, l'aderenza delle ultime otto settimane (`AdherenceTrend.vue`: una colonna per settimana con il suo numero, che si tocca e apre quella settimana), poi una riga per dato con il nome a sinistra e il valore a destra (`FeedbackWeekData.vue`): settimana prima, fitness, fatica, RPE, intensità, sonno, HRV, frequenza a riposo, come stava, limiti dei dati. Solo fatti, senza colori.
+- **Messaggio** (`FeedbackMessage.vue`): un campo sempre modificabile, alto quanto il testo, che si salva da solo; se non riesce, sotto c'è «Testo non salvato. Riprova». Il pulsante principale è «Approva e copia», poi «Copia» accanto al testo; corretto dopo, «da ricopiare» e «Salva e copia». Se l'atleta entra in PCoach il pulsante è «Approva», poi «Approva la correzione», e sotto si legge che lo trova lì. Gli avvisi stanno sopra il testo, uno per riquadro (`.nx-alert`): non riscritto, sedute cambiate dopo, settimana ridotta non detta, non copiato.
 - Sotto il testo «Rigenera» (con «Che cosa correggere»), «Riprendi il testo di prima», «Riduci la settimana che inizia» e, con meno di metà sedute svolte, «Ripianifica». «In preparazione», «Non è stato scritto» e «Nessuna seduta da valutare» dicono ognuno che cosa si può fare; dopo una settimana di assenza «Era assente: niente da valutare». Se la settimana ridotta è tornata com'era e il messaggio lo dice ancora, un avviso offre «Togli la frase».
 
 **Percorso** (`PathPage.vue`): in testa la gara A con data, distanza e obiettivo, o fin dove arriva il piano, e «Prosegui il piano», «Ripianifica» e «Storico».

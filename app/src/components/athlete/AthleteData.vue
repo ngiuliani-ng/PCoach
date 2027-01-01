@@ -3,7 +3,7 @@
 // riga per cosa: si tocca e si apre solo quella. La prima volta la stessa pagina chiede se e' tutto giusto.
 import { computed, nextTick, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Plus } from "lucide-vue-next";
+import { Plus } from "../ui/icons";
 import type { RaceAsk } from "@shared/access/proposals.ts";
 import { disciplineLabel, formatDate, fromTo, todayISO } from "../../constants";
 import { confirmDialog } from "../../composables/useConfirmDialog";

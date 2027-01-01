@@ -2,7 +2,7 @@
 // Scheda, disponibilita' (ADR 0095): giorni, tempo massimo, che cosa fa di solito. Prima di salvare dice quali sedute non ci
 // stanno piu'.
 import { computed } from "vue";
-import { Minus, Plus } from "lucide-vue-next";
+import { Minus, Plus } from "../ui/icons";
 import { DAY_LABELS, formatDate } from "../../constants";
 import { useToday } from "../../composables/useToday";
 import { unfitWorkouts } from "../../domain/profileWarnings";

@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: per capire perché la scheda atleta è divisa in due viste, perché le sezioni sono piatte e le card hanno un solo livello, perché colori, tipografia e spaziature sono token e perché il grafico del carico disegna il TSB come una banda.
 
-**Stato**: superata da [0106](0106-una-sola-interfaccia.md), salvo il grafico del carico con la forma come banda.
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md) e, per il grafico del carico, da [0108](0108-un-solo-disegno-dal-prototipo.md).
 
 ## Contesto
 

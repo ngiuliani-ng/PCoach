@@ -3,7 +3,7 @@
 // da qui. Tutto sta nell'indirizzo, cosi' «indietro» chiude l'ultima cosa aperta.
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ChevronDown } from "lucide-vue-next";
+import { ChevronDown } from "../ui/icons";
 import { addDaysISO, isISODate, weekStartISO } from "@shared/workouts/calendar.ts";
 import { validateWorkout } from "@shared/workouts/structure.ts";
 import { useWorkoutsStore, type GenerationKind } from "../../stores/workouts";

@@ -2,7 +2,7 @@
 // Una seduta della proposta (ADR 0094): com'e', com'era, e i ritocchi del coach. Giorno, durata e nota si salvano con la
 // proposta; nel piano non cambia nulla finche' non si applica.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ChevronLeft, ChevronRight, CircleAlert, Minus, Plus } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, CircleAlert, Minus, Plus } from "../ui/icons";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { PlanMaker } from "../../composables/usePlanMaker";
 import { disciplineIcon, formatLongDate, todayISO } from "../../constants";

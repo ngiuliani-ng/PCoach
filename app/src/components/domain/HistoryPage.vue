@@ -3,7 +3,7 @@
 // messaggio mandato. I filtri stanno nell'indirizzo: «indietro» da una seduta riporta qui, dove si era.
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ChevronLeft, ChevronRight, Copy, Info } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Copy, Info } from "../ui/icons";
 import { isISODate, weekStartISO } from "@shared/workouts/calendar.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
 import { weekMetaOf } from "@shared/workouts/planWeek.ts";

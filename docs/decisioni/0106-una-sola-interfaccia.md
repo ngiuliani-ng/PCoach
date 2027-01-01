@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di aggiungere una pagina, uno stile o un'icona, o per capire dove è finita una funzione dell'interfaccia di prima.
 
-**Stato**: attiva. Chiude il punto 1 di [0091](0091-nuova-interfaccia-squadra.md) (l'interruttore) e supera [0016](0016-direzione-visiva-dati-al-centro.md) per colori, caratteri, riquadri e divisione in Panoramica e Profilo, e [0035](0035-pagina-da-fare-sezioni-e-guida.md) per «Da fare», sezioni comprimibili e guide laterali. Supera per intero, o per l'aspetto, anche le decisioni sulla barra laterale, le tab e le sezioni di prima, da 0009 a 0070: lo dice lo stato di ognuna. Restano di 0016 il grafico del carico con la forma come banda, e di 0035 i nomi degli stati. Dove un'altra decisione parla di «nuova interfaccia» o di «interfaccia di prima», la prima è l'unica che c'è.
+**Stato**: attiva. Chiude il punto 1 di [0091](0091-nuova-interfaccia-squadra.md) (l'interruttore) e supera [0016](0016-direzione-visiva-dati-al-centro.md) per colori, caratteri, riquadri e divisione in Panoramica e Profilo, e [0035](0035-pagina-da-fare-sezioni-e-guida.md) per «Da fare», sezioni comprimibili e guide laterali. Supera per intero, o per l'aspetto, anche le decisioni sulla barra laterale, le tab e le sezioni di prima, da 0009 a 0070: lo dice lo stato di ognuna. Restano di 0035 i nomi degli stati. La nuvola del salvataggio (punto 4) e la linea della fatica (punto 5) sono superate da [0108](0108-un-solo-disegno-dal-prototipo.md). Dove un'altra decisione parla di «nuova interfaccia» o di «interfaccia di prima», la prima è l'unica che c'è.
 
 ## Contesto
 

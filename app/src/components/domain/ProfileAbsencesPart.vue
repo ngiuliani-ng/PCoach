@@ -3,7 +3,7 @@
 // calendario, i passati. Si salvano da soli, con le loro sedute: «Salva» della Scheda non c'entra.
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Plus } from "lucide-vue-next";
+import { Plus } from "../ui/icons";
 import { absenceToSend, type AbsenceRow, type FoundAbsence } from "@shared/workouts/absenceEvent.ts";
 import { daysBetween } from "@shared/workouts/calendar.ts";
 import { daysSpan, KIND_LABELS, limitText, limitWhen } from "../../domain/absenceChanges";

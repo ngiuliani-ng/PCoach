@@ -2,7 +2,7 @@
 // Un campo (ADR 0095): nome, spiegazione facoltativa, valore ed errore sotto. I numeri si scrivono
 // con la virgola o con il punto: cio' che non e' un numero resta com'e' scritto, e lo segnala il controllo.
 import { computed, ref, useId, watch } from "vue";
-import { CircleAlert } from "lucide-vue-next";
+import { TriangleAlert } from "./icons";
 
 const props = withDefaults(defineProps<{
   label: string;
@@ -55,6 +55,6 @@ const described = computed(() => (props.error ? `${id}-errore` : undefined));
         :disabled="disabled" :readonly="readonly" :autocomplete="autocomplete" :aria-invalid="!!error" :aria-describedby="described" @input="onInput" />
       <small v-if="unit" aria-hidden="true">{{ unit }}</small>
     </span>
-    <p v-if="error" :id="`${id}-errore`" class="nx-wrong"><CircleAlert :size="18" aria-hidden="true" />{{ error }}</p>
+    <p v-if="error" :id="`${id}-errore`" class="nx-wrong"><TriangleAlert :size="18" aria-hidden="true" />{{ error }}</p>
   </div>
 </template>

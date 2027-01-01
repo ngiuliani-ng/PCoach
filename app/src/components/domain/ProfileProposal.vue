@@ -2,7 +2,7 @@
 // Che cosa chiede l'atleta, in cima alla parte della Scheda che riguarda (ADR 0104): com'e' adesso e come sarebbe. «Metti
 // nella scheda» la scrive fra le modifiche da salvare, con tutti i controlli di sempre.
 import { computed, nextTick, ref } from "vue";
-import { ArrowRight } from "lucide-vue-next";
+import { ArrowRight } from "../ui/icons";
 import { keepFocus } from "../../composables/keepFocus";
 import { showToast } from "../../composables/useToast";
 import { asksNow, type CoachProposal, isAlready, proposalRows, proposalType, raceNameOf } from "../../domain/proposals";

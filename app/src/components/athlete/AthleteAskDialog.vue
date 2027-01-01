@@ -2,7 +2,7 @@
 // Le finestre di «I tuoi dati» (ADR 0104), una cosa per volta: nome, email, eta' e peso si salvano subito; giorni, gare e
 // «Da sapere» partono come proposte, e decide il coach.
 import { computed, reactive, ref } from "vue";
-import { CircleAlert, X } from "lucide-vue-next";
+import { TriangleAlert, X } from "../ui/icons";
 import { type AboutAsk, cardValue, type DayAsk, IDENTITY_KEYS, NOTE_MAX, type ProposalKind, RACE_SPORTS, type RaceAsk, readIdentity, readProposal, sameThing, SEXES, type Sex, withAsked } from "@shared/access/proposals.ts";
 import { todayISO } from "@shared/workouts/calendar.ts";
 import { useModalFocus } from "../../composables/useModalFocus";
@@ -132,14 +132,14 @@ async function submit() {
         <fieldset class="nx-pick" :class="{ wrong: wrongIn('priority') }">
           <legend>Quanto conta</legend>
           <div class="nx-choices"><label v-for="[k, text] in PRIORITY_CHOICES" :key="k"><input v-model="form.race.priority" type="radio" name="conta" :value="k" /><span>{{ text }}</span></label></div>
-          <p v-if="wrongIn('priority')" class="nx-wrong" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ wrongIn("priority") }}</p>
+          <p v-if="wrongIn('priority')" class="nx-wrong" role="alert"><TriangleAlert :size="18" aria-hidden="true" />{{ wrongIn("priority") }}</p>
         </fieldset>
         <div class="nx-ask-two">
           <FormField v-model="form.race.distance as never" label="Distanza" placeholder="10 km" :maxlength="60" />
           <FormField v-model="form.race.goal as never" label="Obiettivo" placeholder="Se vuoi" :maxlength="60" />
         </div>
       </template>
-      <p v-if="wrong && !wrong.field" class="nx-wrong" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ wrong.text }}</p>
+      <p v-if="wrong && !wrong.field" class="nx-wrong" role="alert"><TriangleAlert :size="18" aria-hidden="true" />{{ wrong.text }}</p>
       <footer>
         <button type="submit" class="nx-button solid" :disabled="busy">{{ busy ? "Un momento…" : asks ? "Invia al coach" : "Salva" }}</button>
         <button v-if="kind === 'race' && known && (!open || open.value)" type="button" class="nx-button" :disabled="busy" @click="propose(true)">Non la faccio più</button>

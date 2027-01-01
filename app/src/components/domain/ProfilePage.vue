@@ -3,7 +3,7 @@
 // «Annulla» stanno nella testata e compaiono con le modifiche (AthleteEditor). La parte aperta sta nell'indirizzo (?parte=).
 import { computed, nextTick, onMounted, ref, toRaw, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ChevronLeft } from "lucide-vue-next";
+import { ChevronLeft } from "../ui/icons";
 import { disciplineIcon, disciplineLabel } from "../../constants";
 import type { IcuAlignment } from "../../composables/useIcuAlignment";
 import { afterLeaving } from "../../composables/useLeaving";

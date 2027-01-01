@@ -3,7 +3,7 @@
 // lunga puo' ripianificare. Senza risposta l'assenza finisce comunque alla sua data.
 import { computed, ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
-import { CircleAlert, X } from "lucide-vue-next";
+import { CircleAlert, X } from "../ui/icons";
 import type { AbsenceRow as StoredAbsence } from "@shared/workouts/absenceEvent.ts";
 import { pausesIn } from "@shared/workouts/absences.ts";
 import { addDaysISO, dayKey } from "@shared/workouts/calendar.ts";

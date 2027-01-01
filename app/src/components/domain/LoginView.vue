@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Ingresso, uguale per il coach e per gli atleti (ADR 0101): chi e' entrato lo dice il database. Nessuna registrazione, nessuna email.
 import { nextTick, ref } from "vue";
-import { CircleAlert } from "lucide-vue-next";
+import { TriangleAlert } from "../ui/icons";
 import { useAuthStore } from "../../stores/auth";
 import AppMark from "../ui/AppMark.vue";
 
@@ -31,7 +31,7 @@ async function onSubmit() {
     <form class="nx-own-form" @submit.prevent="onSubmit">
       <label class="nx-field"><span>Email</span><input v-model="email" type="email" autocomplete="username" required /></label>
       <label class="nx-field"><span>Password</span><input ref="passwordEl" v-model="password" type="password" autocomplete="current-password" required :aria-describedby="auth.error ? 'login-error' : undefined" /></label>
-      <p v-if="auth.error" id="login-error" class="nx-wrong" role="alert"><CircleAlert :size="20" aria-hidden="true" />{{ auth.error }}</p>
+      <p v-if="auth.error" id="login-error" class="nx-wrong" role="alert"><TriangleAlert :size="20" aria-hidden="true" />{{ auth.error }}</p>
       <p class="nx-command-row"><button type="submit" class="nx-button solid" :disabled="submitting">{{ submitting ? "Un momento…" : "Accedi" }}</button></p>
       <p class="nx-note">Ti alleni con un coach e non ricordi la password? Chiedigli un nuovo collegamento.</p>
     </form>

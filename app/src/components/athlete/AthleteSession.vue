@@ -2,7 +2,7 @@
 // Una seduta come la legge chi la deve fare (ADR 0102): in piedi, a un braccio di distanza. Il disegno, poi ogni parte in
 // ordine con quanto dura e quanto forte, in numeri grandi.
 import { computed } from "vue";
-import { Check, MessageSquare } from "lucide-vue-next";
+import { Check, MessageSquare } from "../ui/icons";
 import type { OwnSession } from "@shared/access/ownView.ts";
 import { zoneCountOf } from "@shared/workouts/zones.ts";
 import { disciplineIcon, disciplineLabel } from "../../constants";

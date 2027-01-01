@@ -1,8 +1,10 @@
-// Grafico Carico e forma (ADR 0055): periodo mostrato e asse y. Funzioni pure, usate da LoadMetricsChart.
+// Grafico del carico (ADR 0055, 0108): periodo mostrato e assi. Funzioni pure, usate da LoadMetricsChart.
 import { addDaysISO, daysBetween } from "@shared/workouts/calendar.ts";
 
 /** Giorni mostrati dal grafico: il log cresce ogni giorno, il grafico no. */
 export const LOAD_CHART_DAYS = 90;
+/** Giorni dopo oggi in cui una gara entra nel grafico: al massimo metà del disegno. */
+export const LOAD_CHART_AHEAD = 90;
 /** Tacche dell'asse y, al massimo: oltre, su un telefono le etichette si toccano. */
 export const LOAD_CHART_MAX_TICKS = 6;
 
@@ -30,17 +32,20 @@ export function latestLoad<T extends { date?: string; tsb?: number | null }>(log
   return last as (T & { date: string; tsb: number }) | null;
 }
 
-/** Asse del tempo del grafico: dalla prima voce mostrata a oggi. */
+/** Asse del tempo del grafico: dalla prima voce mostrata a oggi, o alla gara più lontana fra le prossime. */
 export interface ChartDomain {
   start: string;
   end: string;
 }
 
-export function chartDomain(entries: { date?: string }[], today: string): ChartDomain | null {
+/** Le gare future fino a `LOAD_CHART_AHEAD` giorni allungano l'asse: oltre, il passato resterebbe schiacciato. */
+export function chartDomain(entries: { date?: string }[], today: string, events: { date: string }[] = []): ChartDomain | null {
   const first = entries[0]?.date;
   const last = entries.at(-1)?.date;
   if (!first || !last) return null;
-  return { start: first, end: today > last ? today : last };
+  const ahead = addDaysISO(today, LOAD_CHART_AHEAD);
+  const end = [last, today, ...events.map((e) => e.date).filter((d) => d <= ahead)].sort().at(-1)!;
+  return { start: first, end };
 }
 
 /** Posizione di una data sull'asse del tempo, da 0 (inizio) a 1 (fine); un solo giorno sta al centro. */
@@ -54,13 +59,15 @@ export function eventsInDomain<T extends { date: string }>(events: T[], d: Chart
   return events.filter((e) => e.date >= d.start && e.date <= d.end);
 }
 
-// Passi «tondi» dell'asse: 1, 2, 5 × 10ⁿ, e 25 × 10ⁿ dalle decine (mai etichette con i decimali).
-function niceSteps(): number[] {
-  const out = [1, 2, 5];
-  for (let pow = 10; pow <= 1e6; pow *= 10) out.push(pow, 2 * pow, 2.5 * pow, 5 * pow);
+/**
+ * Il primo di ogni mese del periodo; il giorno d'inizio, se prima del mese dopo c'è posto per scriverlo (`room`, da 0 a 1).
+ */
+export function monthStarts(d: ChartDomain, room: number): string[] {
+  const out: string[] = [];
+  for (let day = `${d.start.slice(0, 7)}-01`; day <= d.end; day = `${addDaysISO(day, 31).slice(0, 7)}-01`) if (day >= d.start) out.push(day);
+  if (out[0] !== d.start && (!out.length || dateRatio(out[0], d) >= room)) out.unshift(d.start);
   return out;
 }
-const NICE = niceSteps();
 
 export interface ChartScale {
   min: number;
@@ -68,22 +75,16 @@ export interface ChartScale {
   ticks: number[];
 }
 
-/**
- * Asse y stretto sui valori: lo zero sempre incluso (la banda della forma parte da li') e almeno fino a 10,
- * con il passo tondo piu' piccolo che sta in `maxTicks` tacche.
- */
+/** Asse di fitness e fatica, stretto sui valori: tacche tonde, almeno ogni 10, mai più di `maxTicks`. */
 export function chartScale(values: number[], maxTicks = LOAD_CHART_MAX_TICKS): ChartScale {
-  const rawMin = values.length ? Math.min(0, ...values) : -10;
-  const rawMax = values.length ? Math.max(10, ...values) : 10;
-  const minStep = (rawMax - rawMin) / (maxTicks - 1);
-  for (const step of NICE) {
-    if (step < minStep) continue;
-    const min = Math.floor(rawMin / step) * step;
-    const max = Math.ceil(rawMax / step) * step;
-    const count = Math.round((max - min) / step) + 1;
-    if (count > maxTicks) continue;
-    const ticks = Array.from({ length: count }, (_, i) => min + i * step);
-    return { min, max, ticks };
+  const lo = values.length ? Math.min(...values) : 0;
+  const hi = values.length ? Math.max(...values) : 10;
+  for (let pow = 10; ; pow *= 10) {
+    for (const step of [pow, 2 * pow, 2.5 * pow, 5 * pow]) {
+      const min = Math.floor(lo / step) * step;
+      const max = Math.max(Math.ceil(hi / step) * step, min + step);
+      const count = Math.round((max - min) / step) + 1;
+      if (count <= maxTicks) return { min, max, ticks: Array.from({ length: count }, (_, i) => min + i * step) };
+    }
   }
-  return { min: rawMin, max: rawMax, ticks: [rawMin, rawMax] };
 }

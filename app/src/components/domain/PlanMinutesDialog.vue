@@ -2,7 +2,7 @@
 // Minuti da scrivere (ADR 0094): uno sport in una settimana di carico, con sedute e lungo, oppure una sola settimana di
 // uno sport, che resta fissa. Un campo vuoto lascia decidere a PCoach o a Claude.
 import { computed, ref } from "vue";
-import { X } from "lucide-vue-next";
+import { X } from "../ui/icons";
 import type { Discipline } from "@shared/workouts/structure.ts";
 import { useModalFocus } from "../../composables/useModalFocus";
 import type { PlanMaker } from "../../composables/usePlanMaker";

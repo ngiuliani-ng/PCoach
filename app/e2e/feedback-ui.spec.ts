@@ -51,6 +51,8 @@ test("testo non salvato: lo dice, chiede prima di uscire, e quando torna la rete
   // Che cosa fare, e niente parole del server.
   await expect(page.getByRole("alert")).toHaveText("Testo del feedback non salvato: riprovo alla prossima modifica. Se il problema resta, controlla la connessione.");
   await page.getByRole("button", { name: "Chiudi messaggio" }).click();
+  // Chiuso l'avviso, sotto il testo resta scritto che non è salvato.
+  await expect(page.locator(".nx-wrong")).toHaveText("Testo non salvato. Riprova");
   await page.getByRole("link", { name: "Squadra" }).click();
   const ask = page.getByRole("alertdialog");
   await expect(ask).toContainText("Le correzioni al testo del feedback non sono state salvate.");
@@ -63,6 +65,22 @@ test("testo non salvato: lo dice, chiede prima di uscire, e quando torna la rete
   await expect(page.getByRole("heading", { level: 1, name: "Squadra" })).toBeAttached();
   await expect(ask).toHaveCount(0);
   expect(review(s).coach_text).toBe("Correzione che non si salva.");
+});
+
+test("testo non salvato: «Riprova» lo salva, e l'avviso sotto il testo sparisce", async ({ page }) => {
+  let down = true;
+  const s = createState();
+  await installMockBackend(page, s);
+  await page.route(`${SUPABASE_URL}/rest/v1/weekly_reviews*`, (route) => (down && route.request().method() === "PATCH"
+    ? route.fulfill({ status: 500, headers: { "access-control-allow-origin": "*" }, json: { message: "rete non disponibile" } }) : route.fallback()));
+  await page.goto(FEEDBACK);
+  await message(page).fill("Correzione da riprovare.");
+  const again = page.getByRole("button", { name: "Riprova" });
+  await expect(again).toBeVisible();
+  down = false;
+  await again.click();
+  await expect(page.locator(".nx-wrong")).toHaveCount(0);
+  expect(review(s).coach_text).toBe("Correzione da riprovare.");
 });
 
 test("«Rigenera» che non riesce lascia le correzioni del coach, sia rifiutato sia senza risposta", async ({ page }) => {
@@ -122,7 +140,24 @@ test("salvato un RPE il fuoco va al prossimo che manca; finiti, a «Rigenera»",
 });
 
 // ---------- Altri dati ----------
-test("«Altri dati»: volume e intensità sport per sport, benessere con la media, carico e limiti", async ({ page }) => {
+test("aderenza: il numero della settimana aperta, e ogni colonna apre la sua settimana", async ({ page }) => {
+  await installMockBackend(page, seasonState());
+  await onMonday(page);
+  await page.goto(FEEDBACK);
+  const other = page.locator(".nx-other"), title = other.getByRole("heading", { name: /^Aderenza/ });
+  await other.getByText("Altri dati").click();
+  await expect(title).toContainText("Aderenza 57%");
+  const weeks = other.getByRole("button", { name: /^Settimana .*Apri il feedback$/ });
+  await expect(weeks).toHaveCount(3);
+  await expect(weeks.last()).toHaveAttribute("aria-current", "true");
+  await weeks.first().click();
+  await expect(page.getByRole("heading", { level: 2, name: "21–27 settembre" })).toBeVisible();
+  if (!(await title.isVisible())) await other.getByText("Altri dati").click();
+  await expect(title).toContainText("Aderenza 100%");
+  await expect(weeks.first()).toHaveAttribute("aria-current", "true");
+});
+
+test("«Altri dati»: minuti e intensità sport per sport, aderenza, benessere con la media, carico e limiti", async ({ page }) => {
   await open(page, (x) => {
     review(x).input.metrics.intensity.cycling = {
       metric: "power", domains: "Bici, potenza, 7 zone: bassa Z1-Z2, media Z3-Z4, alta Z5-Z7", bands: { model: "Bici, potenza", zones: 7, low_max: 2, moderate_max: 4 },
@@ -130,17 +165,24 @@ test("«Altri dati»: volume e intensità sport per sport, benessere con la medi
     };
   });
   const other = page.locator(".nx-other");
-  await expect(other.getByText("Volume rispetto al piano")).toBeHidden();
+  const table = other.getByRole("table", { name: "Minuti per sport" });
+  await expect(table).toBeHidden();
   await other.getByText("Altri dati").click();
-  await expect(other.locator(".data-rows").first().getByRole("listitem")).toHaveText([/Corsa\s*141 su 135 min, 104%$/, /Bici\s*92 su 210 min, 44%, \+40 min extra$/]);
-  await expect(other.locator("div", { has: page.getByRole("heading", { name: "Intensità prevista e svolta" }) }).last())
-    .toContainText(/Corsa\s*Previsto\s*bassa 80%, media 10%, alta 10%\s*Svolto\s*bassa 72%, media 8%, alta 20%\s*Bici\s*Previsto\s*bassa 70%, media 20%, alta 10%\s*Svolto\s*bassa 60%, media 30%, alta 10%/);
-  const table = other.getByRole("table", { name: "Benessere e RPE" });
-  await expect(table.getByRole("row")).toHaveText([/^Metrica\s*Settimana\s*Media 28 gg\s*Variazione$/, /^HRV\s*62 ms\s*60 ms\s*\+3%$/, /^Frequenza a riposo\s*48 bpm\s*49 bpm\s*−2%$/, /^Sonno\s*7,4 h\s*7,1 h\s*\+4%$/, /^RPE/]);
-  await expect(other).toContainText("RPE inserito in 2 attività su 3.");
-  await expect(other).toContainText(/Fitness \(CTL\)\s*41,2 → 43,5/);
-  await expect(other).toContainText(/Fatica \(ATL\)\s*52,1/);
-  await expect(other.getByRole("heading", { name: "Limiti dei dati" })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveText([/^Sport\s*Svolti\s*Previsti$/, /^Corsa\s*2 h 21\s*104%\s*2 h 15$/, /^Bici\s*più 40 min fuori dal piano\s*1 h 32\s*44%\s*3 h 30$/]);
+  // In questi dati le sedute di quella settimana non ci sono: niente percentuale inventata.
+  await expect(other.getByRole("heading", { name: /^Aderenza non calcolabile/ })).toBeVisible();
+  await expect(other.getByRole("button", { name: /^Settimana .*Apri il feedback$/ }).last()).toHaveAttribute("aria-current", "true");
+  const row = (name: string | RegExp) => other.locator(".nx-data-rows > div").filter({ has: page.locator("dt", { hasText: name }) });
+  await expect(row("Rispetto alla settimana prima")).toContainText(/due settimane di carico consecutive\s*\+9%\s*4 h 33 contro 4 h 10, atteso da \+5% a \+10%/);
+  await expect(row("Intensità, corsa")).toContainText(/prevista: bassa 80%, media 10%, alta 10%\s*svolta: bassa 72%, media 8%, alta 20%/);
+  await expect(row("Intensità, bici")).toContainText(/prevista: bassa 70%, media 20%, alta 10%\s*svolta: bassa 60%, media 30%, alta 10%/);
+  await expect(row("HRV")).toContainText(/media di 28 giorni 60 ms\s*62 ms\s*\+3%/);
+  await expect(row("Frequenza a riposo")).toContainText(/media di 28 giorni 49 bpm\s*48 bpm\s*−2%/);
+  await expect(row("Sonno")).toContainText(/media di 28 giorni 7,1 h\s*7,4 h\s*\+4%/);
+  await expect(row("RPE messo")).toContainText("2 attività su 3");
+  await expect(row("Fitness")).toContainText("da 41,2 a 43,5");
+  await expect(row("Fatica")).toContainText("52,1");
+  await expect(row("Limiti dei dati")).toBeVisible();
 });
 
 // ---------- «Riduci la settimana» ----------
@@ -164,7 +206,7 @@ test("«Riduci e invia» accorcia e manda solo quella settimana, e la frase rest
   const ride = dialog(page).locator(".nx-lines > li").filter({ hasText: "VO2max" });
   await expect(ride).toContainText("Bici facile");
   // Tenendo la qualità le ripetute restano; finché non si conferma non cambia niente.
-  const keep = dialog(page).getByRole("checkbox", { name: "Tieni la qualità" });
+  const keep = dialog(page).getByRole("switch", { name: "Tieni la qualità" });
   await keep.check();
   await expect(ride).not.toContainText("Bici facile");
   await keep.uncheck();
@@ -197,7 +239,7 @@ test("«Riduci senza inviare» non manda niente; tenendo la qualità le ripetute
   const s = await open(page);
   const reps = JSON.stringify(byTitle(s, "VO2max 5 × 4'").structure.steps[1]);
   await reduce(page).click();
-  await dialog(page).getByRole("checkbox", { name: "Tieni la qualità" }).check();
+  await dialog(page).getByRole("switch", { name: "Tieni la qualità" }).check();
   await dialog(page).getByRole("button", { name: "Riduci senza inviare" }).click();
   await toast(page, "Settimana ridotta. Le sedute si inviano dalla Settimana.");
   await expect(dialog(page)).toHaveCount(0);

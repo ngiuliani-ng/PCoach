@@ -12,6 +12,24 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+Icone, comandi, grafico del carico e «Altri dati» sono quelli del prototipo: tolti gli ultimi pezzi dell'interfaccia di prima.
+
+### Modificato
+- Il carico, nel Percorso, mette davanti Fitness, Fatica e Forma di oggi, grandi; sotto, due linee e la forma a colonne, con le gare dei prossimi 90 giorni; toccando un giorno cambiano i numeri in alto — era ancora il grafico di prima, con le sigle e i numeri da cercare — docs: design-ui, decisioni/0108.
+- «Altri dati» del Feedback ha una forma sola: minuti per sport in tabella, aderenza in otto colonne, il resto in righe con nome e valore — la stessa cosa aveva tre forme — docs: design-ui, decisioni/0108.
+- Le icone sono quelle del prototipo, in tutta l'app; il triangolo rosso è un errore, il cerchio un avviso — venivano da una libreria con un altro disegno — docs: design-ui, architettura, decisioni/0108.
+- Un sì o no è un interruttore, e caselle, tendine e pieghe hanno lo stesso disegno su ogni dispositivo — cambiavano da un computer all'altro — docs: design-ui, decisioni/0108.
+- Nelle Impostazioni «Salva» c'è sempre, spento finché non cambia niente — compariva e spariva — docs: design-ui, decisioni/0108.
+- Una chiave si mostra con «Mostra la chiave», sotto il campo — c'era un occhio senza parole — docs: design-ui.
+
+### Rimosso
+- La nuvoletta del salvataggio: lo dice «Salva», e sotto il messaggio del feedback «Testo non salvato. Riprova» — diceva due volte la stessa cosa — docs: design-ui, decisioni/0108.
+- La striscia delle attività sotto il grafico del carico: quante sono si legge toccando il giorno — un terzo disegno in poco spazio — docs: design-ui, decisioni/0108.
+
+### Interno
+- Tolta la dipendenza `lucide-vue-next`: le icone stanno in `components/ui/icons.ts` — docs: architettura.
+- Prove nuove per carico, aderenza, testo non salvato, «Salva» spento e chiave nascosta — docs: sviluppo-deploy.
+
 ## [2.0.1] — 2027-01-01
 
 Correzioni: una risposta che si perde, una pagina rimasta aperta e dati non riletti non fanno più perdere lavoro né dire cose non vere. I difetti dell'analisi iniziale rimasti a metà sono chiusi.

@@ -2,7 +2,7 @@
 // La Settimana (ADR 0092): a sinistra le sedute giorno per giorno, a destra quella scelta; sul
 // telefono una alla volta. Un pulsante solo per bozze, modifiche e sedute tolte, con il numero di righe del riepilogo.
 import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
-import { ChevronLeft, ChevronRight, Info } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Info } from "../ui/icons";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { pendingReview, sendLabel, toDecide } from "../../domain/sendReview";
 import { missingHrSports, missingThresholdSports } from "@shared/workouts/icuDiff.ts";

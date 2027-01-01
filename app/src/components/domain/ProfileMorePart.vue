@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Scheda, le parti corte (ADR 0095): obiettivo, che cosa sapere, discipline, metodologia, dati personali, chiave, gestione.
 import { computed } from "vue";
-import { Plus, X } from "lucide-vue-next";
+import { Plus, X } from "../ui/icons";
 import { disciplineIcon, disciplineLabel, LEVEL_OPTIONS, LIFESTYLE_FACTOR_OPTIONS, OBJECTIVE_OPTIONS, PERIODIZATION_LABELS, SHARED_OBJECTIVE_OPTIONS, TRAINING_SPORT_OPTIONS } from "../../constants";
 import { keepFocus } from "../../composables/keepFocus";
 import { confirmDialog } from "../../composables/useConfirmDialog";

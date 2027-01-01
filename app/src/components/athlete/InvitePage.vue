@@ -84,7 +84,7 @@ async function enter() {
       <p>{{ invite.again ? "Scegli una nuova password." : "Il tuo coach ti ha invitato in PCoach. Scegli una password." }}</p>
       <FormField label="Entri con" type="email" autocomplete="username" readonly :model-value="invite.email" />
       <FormField v-model="password" :label="`Password, almeno ${MIN_PASSWORD} caratteri`" :type="shown ? 'text' : 'password'" autocomplete="new-password" path="password" :error="error || undefined" />
-      <label class="nx-check"><input v-model="shown" type="checkbox" />Mostra la password</label>
+      <label class="nx-check"><input v-model="shown" type="checkbox" role="switch" />Mostra la password</label>
       <p class="nx-command-row"><button type="submit" class="nx-button solid" :disabled="busy">{{ busy ? "Un momento…" : invite.again ? "Salva ed entra" : "Continua" }}</button></p>
     </form>
   </main>

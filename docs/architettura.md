@@ -26,7 +26,7 @@ Applicazione con un solo coach, in beta, con un link non condiviso pubblicamente
 
 ## Stack
 
-- **Frontend**: Vue 3 (Composition API, `<script setup>`), Vite, Pinia (store), `vue-router` (navigazione, cronologia a hash), TypeScript, `lucide-vue-next` (icone).
+- **Frontend**: Vue 3 (Composition API, `<script setup>`), Vite, Pinia (store), `vue-router` (navigazione, cronologia a hash), TypeScript. Le icone sono disegnate nell'app: vedi [design-ui.md](design-ui.md#iconografia).
 - **Tipi**: generati automaticamente dallo schema JSON tramite `json-schema-to-typescript` (script `npm run gen:types` — vedi [sviluppo-deploy.md](sviluppo-deploy.md)), per evitare disallineamenti manuali tra schema e codice.
 - **Backend**: Supabase (Postgres + REST autogenerata tramite `@supabase/supabase-js`), più Edge Functions (Deno) per operazioni che richiedono un segreto lato server — vedi [backend.md](backend.md).
 - **Integrazioni esterne**: Intervals.icu, Anthropic Claude — vedi [integrazioni.md](integrazioni.md).
@@ -39,7 +39,7 @@ Applicazione con un solo coach, in beta, con un link non condiviso pubblicamente
 app/
   src/
     components/
-      ui/        Componenti generici riutilizzabili (messaggi in basso, conferme, campi, righe da leggere, spiegazioni, password, stato del salvataggio, ...)
+      ui/        Componenti generici riutilizzabili (messaggi in basso, conferme, campi, righe da leggere, spiegazioni, password, icone, ...)
       domain/    Componenti specifici del dominio PCoach (Squadra, settimana, seduta, piano, feedback, scheda, grafico del carico, ...)
       athlete/   Pagine di chi entra con un invito: invito, informativa, Oggi, Settimana, Gara, Messaggi, «I tuoi dati»
       shell/     Cornice delle pagine del coach (AppShell.vue)

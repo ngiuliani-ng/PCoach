@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare la lunghezza della barra mini della struttura nelle righe delle sedute, la scala, il periodo o le etichette del grafico Carico e forma.
 
-**Stato**: attiva per il grafico su 90 giorni; la barra mini è superata da [0106](0106-una-sola-interfaccia.md).
+**Stato**: attiva per i 90 giorni e le x prese dalle date; asse, etichette e gare future sono cambiati da [0108](0108-un-solo-disegno-dal-prototipo.md); la barra mini è superata da [0106](0106-una-sola-interfaccia.md).
 
 ## Contesto
 

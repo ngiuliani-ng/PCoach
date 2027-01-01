@@ -2,7 +2,7 @@
 // Le cose che l'atleta scrive al coach (ADR 0103): che cos'ha quando sta male, che non riesce, com'e' andata. Pochi tocchi,
 // due parole solo se vuole. Le sedute non cambiano: decide il coach.
 import { computed, reactive, ref, watch } from "vue";
-import { CircleAlert, Minus, Plus, X } from "lucide-vue-next";
+import { Minus, Plus, TriangleAlert, X } from "../ui/icons";
 import type { ReportReason } from "@shared/access/reports.ts";
 import type { OwnSession } from "@shared/access/ownView.ts";
 import { addDaysISO, todayISO } from "@shared/workouts/calendar.ts";
@@ -81,16 +81,16 @@ async function send() {
         <fieldset class="nx-pick">
           <legend :class="{ 'visually-hidden': kind === 'bad' }">{{ kind === "bad" ? title : "Che cosa succede" }}<InfoTip v-if="kind === 'cannot'" label="Che cosa cambia" text="La seduta resta com'è finché non decide il tuo coach." /></legend>
           <div class="nx-choices"><label v-for="[k, text] in kind === 'bad' ? BAD_CHOICES : CANNOT_CHOICES" :key="k"><input v-model="form.reason" type="radio" name="motivo" :value="k" @change="wrong.first = ''" /><span>{{ text }}</span></label></div>
-          <p v-if="wrong.first" class="nx-wrong" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ wrong.first }}</p>
+          <p v-if="wrong.first" class="nx-wrong" role="alert"><TriangleAlert :size="18" aria-hidden="true" />{{ wrong.first }}</p>
         </fieldset>
         <fieldset v-if="kind === 'bad'" class="nx-pick">
           <legend>Riesci ad allenarti?</legend>
           <div class="nx-choices"><label><input v-model="form.train" type="radio" name="si-allena" value="yes" @change="wrong.second = ''" /><span>Sì</span></label><label><input v-model="form.train" type="radio" name="si-allena" value="no" @change="wrong.second = ''" /><span>No</span></label></div>
-          <p v-if="wrong.second" class="nx-wrong" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ wrong.second }}</p>
+          <p v-if="wrong.second" class="nx-wrong" role="alert"><TriangleAlert :size="18" aria-hidden="true" />{{ wrong.second }}</p>
         </fieldset>
         <template v-else>
           <div v-if="form.reason === 'cannot'" class="nx-say-days">
-            <label class="nx-check"><input v-model="form.more" type="checkbox" @change="form.to = addDaysISO(s!.planned_date, form.more ? 1 : 0)" /><span>Più giorni</span></label>
+            <label class="nx-check"><input v-model="form.more" type="checkbox" role="switch" @change="form.to = addDaysISO(s!.planned_date, form.more ? 1 : 0)" /><span>Più giorni</span></label>
             <FormField v-if="form.more" v-model="form.to as never" label="Fino al" type="date" :min="addDaysISO(s!.planned_date, 1)" :error="wrong.second" />
           </div>
           <fieldset v-if="sports.length > 1" class="nx-pick">
@@ -112,7 +112,7 @@ async function send() {
         </template>
       </template>
       <FormField v-model="form.words as never" label="Due parole" placeholder="Se vuoi" :maxlength="200"><InfoTip v-if="kind === 'bad'" label="Che cosa scrivere" text="Basta il fatto, senza dettagli medici. Lo legge solo il tuo coach." /></FormField>
-      <p v-if="wrong.all" class="nx-wrong" role="alert"><CircleAlert :size="18" aria-hidden="true" />{{ wrong.all }}</p>
+      <p v-if="wrong.all" class="nx-wrong" role="alert"><TriangleAlert :size="18" aria-hidden="true" />{{ wrong.all }}</p>
       <footer><button type="submit" class="nx-button solid" :disabled="busy">{{ busy ? "Un momento…" : "Invia al coach" }}</button></footer>
     </form>
   </div>

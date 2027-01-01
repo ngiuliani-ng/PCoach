@@ -34,7 +34,6 @@ import { useZoneChange } from "../../composables/useZoneChange";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { useToday } from "../../composables/useToday";
 import { anomalyCount as shownAnomalies } from "../../composables/useShellAction";
-import SaveStatus from "../ui/SaveStatus.vue";
 import LoadError from "../ui/LoadError.vue";
 
 const athletes = useAthletesStore();
@@ -76,13 +75,6 @@ function goToSection(sectionId: string, sport?: string) {
 }
 const guideLayer = useQueryLayer("guida");
 
-// Stato del salvataggio accanto a «Salva»: solo la nuvola, senza data (decisioni del coach).
-// Conta anche il testo di un feedback in bozza non ancora salvato (ADR 0038).
-const saveStatus = computed(() => {
-  if (athletes.isDirty || reviewsStore.hasUnsavedText) return { state: "unsaved" as const, text: "Modifiche non salvate" };
-  if (!athletes.currentId) return { state: "draft" as const, text: "Bozza non ancora salvata" };
-  return { state: "saved" as const, text: "Scheda salvata" };
-});
 // ---------- Intervals.icu ----------
 // Sincronizzazione automatica (§7.2/§7.4): la chiave attiva/aggiorna da sola in base ai
 // trigger previsti (digitazione con debounce, apertura scheda, pressione "Genera piano").
@@ -241,7 +233,6 @@ watch(() => athletes.currentId, (id) => { if (id !== reviewsStore.athleteId) voi
     <p v-else>Caricamento…</p>
   </div>
   <div class="form-wrap" v-else>
-    <Teleport defer to="#shell-status"><SaveStatus :state="saveStatus.state" :text="saveStatus.text" /></Teleport>
     <Teleport v-if="athletes.isDirty && !isNewRoute" defer to="#shell-actions">
       <button type="button" class="nx-button solid" :aria-label="tab === 'profilo' ? undefined : 'Salva la scheda'" @click="onSave">Salva</button>
       <button type="button" class="nx-button second" :aria-label="tab === 'profilo' ? undefined : 'Annulla le modifiche della scheda'" @click="onDiscard">Annulla</button>

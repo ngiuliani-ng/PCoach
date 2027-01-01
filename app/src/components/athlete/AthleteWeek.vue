@@ -2,7 +2,7 @@
 // «Settimana» dell'atleta (ADR 0102): la scorsa, questa e la prossima, com'e' sul suo calendario.
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ChevronLeft, ChevronRight, Flag } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Flag } from "../ui/icons";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { awayOn, longDay, sessionsOn } from "../../domain/ownSession";

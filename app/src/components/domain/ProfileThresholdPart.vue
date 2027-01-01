@@ -2,7 +2,7 @@
 // Scheda, una soglia (ADR 0095): quanto vale oggi, le differenze con Intervals.icu, le zone che ne vengono e le rilevazioni
 // di prima. Le vecchie danno watt e passi delle sedute passate: si correggono solo se lo si chiede.
 import { computed, nextTick, ref, toRaw, watch } from "vue";
-import { ArrowRight, Plus } from "lucide-vue-next";
+import { ArrowRight, Plus } from "../ui/icons";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { usesZones } from "@shared/workouts/icuDiff.ts";
 import { measuresOf } from "@shared/workouts/measures.ts";
@@ -204,7 +204,7 @@ const sweetSpot = computed(() => {
       <p v-if="effect.indoor && effect.indoor.from !== effect.indoor.to">Rulli: <s>{{ effect.indoor.from }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ effect.indoor.to }}</b></p>
       <p v-if="effect.soon" class="nx-gray">{{ effect.soon }} ha una seduta: avvisa l'atleta.</p>
     </div>
-    <label v-if="toWrite.length" class="nx-check"><input v-model="alsoIntervals" type="checkbox" /><span>Aggiorna anche Intervals.icu</span></label>
+    <label v-if="toWrite.length" class="nx-check"><input v-model="alsoIntervals" type="checkbox" role="switch" /><span>Aggiorna anche Intervals.icu</span></label>
     <p v-if="toWrite.length && !alsoIntervals" class="nx-note">Le sedute che usano quel valore non partono finché i due sono diversi.</p>
 
     <section v-if="sport !== 'swimming' || threshold" class="nx-set">

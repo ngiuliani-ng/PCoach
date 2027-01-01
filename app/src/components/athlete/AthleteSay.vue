@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Sotto la seduta, che cosa l'atleta ne ha detto e che cosa puo' ancora dire (ADR 0103).
 import { computed, ref } from "vue";
-import { CloudOff } from "lucide-vue-next";
+import { CloudOff } from "../ui/icons";
 import type { OwnSession } from "@shared/access/ownView.ts";
 import { asksOf, reportOn, saidLine, type SessionAsk, wordsOf } from "../../domain/ownSay";
 import { useOwnStore } from "../../stores/own";

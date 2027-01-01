@@ -2,7 +2,7 @@
 // Avanzamento ed esito di «Applica e invia» (ADR 0082): una riga per settimana, poi ciò che non è partito, con il motivo e
 // che cosa fare.
 import { computed } from "vue";
-import { Check, CircleAlert, LoaderCircle } from "lucide-vue-next";
+import { Check, LoaderCircle, TriangleAlert } from "../ui/icons";
 import { useWorkoutsStore } from "../../stores/workouts";
 import type { HoldReason } from "../../domain/sendPlan";
 import type { SendState } from "../../composables/useSendPlan";
@@ -63,7 +63,7 @@ const summary = computed(() => {
     <p v-if="send.phase !== 'done'" class="nx-wait" role="status"><LoaderCircle :size="20" class="spin" aria-hidden="true" />{{ progress }}</p>
     <p v-else role="status"><b>{{ summary }}</b></p>
     <div v-if="send.stopped" role="alert">
-      <p class="nx-reason broken"><CircleAlert :size="20" aria-hidden="true" />{{ send.stopped }}</p>
+      <p class="nx-reason broken"><TriangleAlert :size="20" aria-hidden="true" />{{ send.stopped }}</p>
       <p><template v-if="!done">L'atleta tiene le sedute di prima. </template>Premi «Riprova» quando il problema è risolto, oppure chiudi e invia dalla Settimana: la Squadra ti ricorda le sedute delle prossime due settimane.</p>
     </div>
     <ul v-if="weeks.length" aria-label="Settimane">
@@ -71,7 +71,7 @@ const summary = computed(() => {
         <b>{{ w.title }}</b>
         <span class="nx-outcome" :class="{ ko: w.ko }">
           <LoaderCircle v-if="w.active" :size="18" class="spin" aria-hidden="true" />
-          <CircleAlert v-else-if="w.ko" :size="18" aria-hidden="true" />
+          <TriangleAlert v-else-if="w.ko" :size="18" aria-hidden="true" />
           <Check v-else-if="w.text" :size="18" aria-hidden="true" />
           {{ w.text || (w.active ? "Invio" : send.phase === "done" ? "Nessun invio" : "In attesa") }}
         </span>

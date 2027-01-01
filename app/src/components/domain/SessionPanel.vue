@@ -3,7 +3,7 @@
 // salvano subito in PCoach; all'atleta non arriva nulla senza il riepilogo. Il resto e' in «Modifica la seduta».
 import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
-import { ChevronLeft, ChevronRight, CircleAlert, Minus, Plus } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, CircleAlert, Minus, Plus } from "../ui/icons";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { contentOf, hasZoneRange, timeByZone, validateWorkout, workoutDistance, workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { firstHighZone } from "@shared/workouts/intensity.ts";

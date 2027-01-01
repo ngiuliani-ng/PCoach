@@ -182,7 +182,7 @@ test.describe("chi ha il collegamento", () => {
     await page.getByRole("button", { name: "Continua" }).click();
     await expect(page.getByText("Almeno 8 caratteri.")).toBeVisible();
     await expect(password).toBeFocused();
-    await page.getByRole("checkbox", { name: "Mostra la password" }).check({ force: true });
+    await page.getByRole("switch", { name: "Mostra la password" }).check({ force: true });
     await expect(password).toHaveAttribute("type", "text");
     await password.fill("salita-lunga");
     await page.getByRole("button", { name: "Continua" }).click();

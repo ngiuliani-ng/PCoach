@@ -2,7 +2,7 @@
 // Le settimane di una proposta (ADR 0094): una riga ciascuna con le ore prima e dopo e la qualita' a parole; se ne apre
 // una alla volta, con le sue sedute.
 import { computed, ref } from "vue";
-import { ChevronDown, CircleAlert } from "lucide-vue-next";
+import { ChevronDown, CircleAlert } from "../ui/icons";
 import type { PlanMaker } from "../../composables/usePlanMaker";
 import { disciplineIcon, disciplineLabel, formatDate } from "../../constants";
 import { finalOf, qualityWords, wasText, type PlanItem, type PlanWeekView } from "../../domain/planView";

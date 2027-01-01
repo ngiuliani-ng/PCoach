@@ -210,7 +210,7 @@ test("piano: dopo una settimana ferma il rientro prudente è già acceso e si sp
   // Il piano salvato sa a che punto del ciclo è ogni settimana.
   for (const m of state.tables.training_plans[0].weeks_meta as Any[]) m.cycle_week = /^carico/.test(m.phase) ? Number(m.phase[7]) : m.phase === "scarico" ? 4 : null;
   await season(page, state, "piano?dialogo=ripianifica", [ROW({ start_date: "2026-10-12", end_date: "2026-10-18" })]);
-  const prudent = page.getByRole("checkbox", { name: "Rientro prudente" });
+  const prudent = page.getByRole("switch", { name: "Rientro prudente" });
   await expect(prudent).toBeVisible();
   await expect(prudent).toBeChecked();
   // La settimana ferma era una pausa: il ciclo riparte da carico 1, se il coach non dice «Prosegue».

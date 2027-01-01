@@ -1,10 +1,7 @@
 <script setup lang="ts">
-// Campo password riutilizzabile con pulsante mostra/nascondi (usato per chiavi API). «new-password»: il browser non ci
-// scrive da solo la password di accesso.
-// Va etichettato con <label :for="inputId">, non avvolto in una <label>: il pulsante
-// interno finirebbe nel nome accessibile del campo.
+// Campo per una chiave API, nascosta finché il coach non accende «Mostra la chiave». «new-password»: il browser non ci
+// scrive da solo la password di accesso. Il nome del campo è una <label :for="inputId"> accanto, non attorno.
 import { ref } from "vue";
-import { Eye, EyeOff } from "lucide-vue-next";
 
 defineProps<{ modelValue: string | undefined; inputId: string; placeholder?: string; describedBy?: string }>();
 defineEmits<{ (e: "update:modelValue", value: string): void }>();
@@ -23,9 +20,6 @@ const visible = ref(false);
       :value="modelValue"
       @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)"
     />
-    <button type="button" class="nx-button square" :aria-label="visible ? 'Nascondi la chiave' : 'Mostra la chiave'" :aria-pressed="visible" @click="visible = !visible">
-      <EyeOff v-if="visible" :size="20" aria-hidden="true" />
-      <Eye v-else :size="20" aria-hidden="true" />
-    </button>
+    <label v-if="modelValue || visible" class="nx-check"><input v-model="visible" type="checkbox" role="switch" />Mostra la chiave</label>
   </div>
 </template>

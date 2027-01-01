@@ -3,7 +3,7 @@
 // sola, aperta dall'indirizzo (?parte=). Un valore diverso da quello di partenza lo dice sotto, e si rimette.
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { ChevronLeft } from "lucide-vue-next";
+import { ChevronLeft } from "../ui/icons";
 import { SUPPORTED_MODELS } from "@shared/claude/models.ts";
 import { DEFAULT_FEEDBACK_PARAMS, validateFeedbackParams, type FeedbackParams } from "@shared/feedback/params.ts";
 import { isValidTimeZone } from "@shared/feedback/period.ts";
@@ -19,6 +19,7 @@ import { usePhone } from "../../composables/usePhone";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { saveSettings } from "../../composables/useSettingsSave";
 import { pushState } from "../../composables/usePush";
+import { useShellAction } from "../../composables/useShellAction";
 import { signOut } from "../../composables/useSignOut";
 import { showResultToast } from "../../composables/useToast";
 import { DEFAULT_LOAD_RULES, LOAD_RULE_KEYS, validateLoadRules, type LoadRules } from "../../domain/loadRules";
@@ -36,7 +37,6 @@ import LoadError from "../ui/LoadError.vue";
 import PasswordField from "../ui/PasswordField.vue";
 import PasswordForm from "../ui/PasswordForm.vue";
 import PushSwitch from "../ui/PushSwitch.vue";
-import SaveStatus from "../ui/SaveStatus.vue";
 import MethodologyFields from "./MethodologyFields.vue";
 import PartGuide from "./PartGuide.vue";
 import PlanGuide from "./PlanGuide.vue";
@@ -201,6 +201,8 @@ const serverNote = computed(() => (!server.value || server.value === APP_VERSION
 const PUSH_WORD = { unknown: "", on: "accese", off: "spente", denied: "bloccate", install: "spente", none: "non disponibili" } as const;
 
 // ---------- Salva, annulla ----------
+// «Salva» c'e' sempre, spento quando non c'e' niente da salvare: dice anche che e' tutto salvato.
+useShellAction(computed(() => settings.loaded));
 const discarded = ref<string | null>(null);
 watch(() => settings.isDirty, (d) => { if (d) discarded.value = null; });
 function discard() { const was = JSON.stringify(s.value); settings.settings = JSON.parse(settings.baseline); discarded.value = was; }
@@ -211,8 +213,7 @@ async function save() { const result = await saveSettings(); if (!result.cancell
 <template>
   <div class="form-wrap">
     <template v-if="settings.loaded">
-      <Teleport defer to="#shell-status"><SaveStatus :state="settings.isDirty ? 'unsaved' : 'saved'" :text="settings.isDirty ? 'Modifiche non salvate' : 'Impostazioni salvate'" /></Teleport>
-      <Teleport v-if="settings.isDirty" defer to="#shell-actions"><button type="button" class="nx-button solid" @click="save">Salva</button><button type="button" class="nx-button second" @click="discard">Annulla</button></Teleport>
+      <Teleport defer to="#shell-actions"><button type="button" class="nx-button solid" :disabled="!settings.isDirty" @click="save">Salva</button><button v-if="settings.isDirty" type="button" class="nx-button second" @click="discard">Annulla</button></Teleport>
     </template>
     <section class="nx-week nx-profile" :class="{ chosen: phone && part }">
       <div class="nx-week-list">

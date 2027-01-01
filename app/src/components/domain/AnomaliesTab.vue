@@ -4,7 +4,7 @@
 // che da' anche il numero nella testata.
 import type { Anomaly, AnomalyGap } from "../../composables/useAthleteAnomalies";
 import type { IcuAlignment } from "../../composables/useIcuAlignment";
-import { CircleAlert, TriangleAlert } from "lucide-vue-next";
+import { CircleAlert, TriangleAlert } from "../ui/icons";
 import WhichValue from "./WhichValue.vue";
 
 defineProps<{ anomalies: Anomaly[]; alignment: IcuAlignment; checking: boolean; busy: boolean; /** Controlli che non si sono potuti fare. */ gaps: AnomalyGap[] }>();
@@ -20,7 +20,7 @@ defineProps<{ anomalies: Anomaly[]; alignment: IcuAlignment; checking: boolean; 
     </section>
     <ul v-else-if="anomalies.length">
       <li v-for="a in anomalies" :key="a.key" class="nx-anomaly" :class="{ broken: a.tone === 'err' }">
-        <component :is="a.tone === 'err' ? CircleAlert : TriangleAlert" :size="20" aria-hidden="true" />
+        <component :is="a.tone === 'err' ? TriangleAlert : CircleAlert" :size="20" aria-hidden="true" />
         <div>
           <p class="nx-anomaly-title">{{ a.title }}</p>
           <p class="nx-gray">{{ a.stops ? `Ferma: ${a.stops}` : "Non ferma niente: nessuna seduta da oggi in poi lo usa" }}</p>

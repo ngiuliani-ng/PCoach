@@ -3,7 +3,7 @@
 // apre la sua parte accanto.
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Plus } from "lucide-vue-next";
+import { Plus } from "../ui/icons";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { DISCIPLINE_ICONS, disciplineLabel, formatDate, INTENSITY_OPTIONS, LEVEL_OPTIONS, LIFESTYLE_FACTOR_OPTIONS, OBJECTIVE_OPTIONS } from "../../constants";
 import { daysSpan, limitText, limitWhen } from "../../domain/absenceChanges";

@@ -3,7 +3,7 @@
 // cosa succede senza il resto. La bozza e' la scheda in modifica dello store: uscendo PCoach chiede se salvarla.
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ChevronLeft, Minus, Plus } from "lucide-vue-next";
+import { ChevronLeft, Minus, Plus } from "../ui/icons";
 import { DAY_LABELS, disciplineLabel, EVENT_DISCIPLINE_OPTIONS, formatDate, LEVEL_OPTIONS, OBJECTIVE_OPTIONS, TRAINING_SPORT_OPTIONS } from "../../constants";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { afterLeaving } from "../../composables/useLeaving";

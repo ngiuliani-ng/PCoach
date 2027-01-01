@@ -36,7 +36,7 @@ async function start(page: Page, o: { permission?: "granted" | "denied" | "close
   }, { permission, endpoint: ENDPOINT, on: !!o.on });
   return s;
 }
-const box = (page: Page) => page.getByRole("checkbox", { name: /^Su questo (telefono|computer)$/ });
+const box = (page: Page) => page.getByRole("switch", { name: /^Su questo (telefono|computer)$/ });
 
 test("si accendono e si spengono subito, e il server conosce il dispositivo", async ({ page }) => {
   const s = await start(page);
@@ -48,7 +48,7 @@ test("si accendono e si spengono subito, e il server conosce il dispositivo", as
   await expect.poll(() => devices(s).map((d) => [d.endpoint, d.p256dh, d.auth])).toEqual([[ENDPOINT, "chiave", "segreto"]]);
   await page.getByRole("button", { name: "Manda una prova" }).click();
   await expect(page.getByText("Mandata: arriva fra pochi secondi.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Salva", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Salva", exact: true })).toBeDisabled();
   await box(page).uncheck({ force: true });
   await expect(box(page)).not.toBeChecked();
   await expect.poll(() => devices(s).length).toBe(0);

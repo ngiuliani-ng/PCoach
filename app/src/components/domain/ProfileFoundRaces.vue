@@ -3,7 +3,7 @@
 // coach, con «Salva»; e quelle che l'atleta ha spostato o tolto, che restano come sono finche' non si sceglie.
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ArrowRight } from "lucide-vue-next";
+import { ArrowRight } from "../ui/icons";
 import { type FoundRace, type Race, raceId, sameRace } from "@shared/workouts/raceEvent.ts";
 import { disciplineLabel } from "../../constants";
 import { dayMonthText } from "../../domain/sessionText";

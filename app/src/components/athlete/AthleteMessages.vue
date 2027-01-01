@@ -2,7 +2,7 @@
 // «Messaggi» (ADR 0102): quelli che il coach ha approvato, il piu' recente aperto. Aprirlo lo segna come letto qui.
 import { computed, watchEffect } from "vue";
 import { useRoute } from "vue-router";
-import { ChevronRight } from "lucide-vue-next";
+import { ChevronRight } from "../ui/icons";
 import { weekSpan } from "../../domain/squad";
 import { onDay } from "../../domain/access";
 import { useOwnStore } from "../../stores/own";

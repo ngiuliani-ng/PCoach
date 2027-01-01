@@ -4,7 +4,7 @@
 // entra in PCoach lo legge li' (ADR 0102): approvare basta, e copiare resta a parte.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { Check, CircleAlert, Copy, Info, LoaderCircle } from "lucide-vue-next";
+import { Check, Copy, Info, LoaderCircle, TriangleAlert } from "../ui/icons";
 import { AWAY } from "@shared/feedback/types.ts";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { fromTo } from "../../constants";
@@ -222,7 +222,7 @@ useShellAction(computed(() => !!main.value));
       <div class="nx-command-row"><button type="button" class="nx-button" :disabled="blocked" @click="checkAgain"><LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />Controlla di nuovo</button></div>
     </div>
     <div v-else-if="isFailed">
-      <p class="nx-reason broken"><CircleAlert :size="20" aria-hidden="true" />Non è stato scritto</p>
+      <p class="nx-reason broken"><TriangleAlert :size="20" aria-hidden="true" />Non è stato scritto</p>
       <p>{{ review.error ? claudeErrorText(review.error) : "Valutazione non riuscita." }}</p>
     </div>
 
@@ -242,6 +242,7 @@ useShellAction(computed(() => !!main.value));
       </div>
       <div v-if="notCopied" class="nx-alert" role="alert"><b>Non copiato</b><p>Il browser non lo permette. Il testo è selezionato: copialo da lì.</p></div>
       <textarea id="testo-messaggio" ref="field" v-model="text" rows="4" aria-label="Messaggio per l'atleta" :readonly="busy || !!reviews.loadError" @blur="reviews.flushText(review.id)"></textarea>
+      <p v-if="reviews.unsavedText[review.id] === 'failed' && !busy" class="nx-wrong"><TriangleAlert :size="18" aria-hidden="true" /><span>Testo non salvato. <button type="button" class="nx-link" @click="reviews.saveText(review.id)">Riprova</button></span></p>
       <p v-if="busy && doing === 'rewrite'" class="nx-wait" role="status"><LoaderCircle :size="20" class="spin" aria-hidden="true" />Claude riscrive il messaggio. Puoi andare altrove.</p>
       <p v-else-if="sent !== null || (readsHere && state === 'again')" class="nx-note">{{ name }} ha ancora quello approvato prima.</p>
       <p v-else-if="readsHere" class="nx-note">{{ state === "approved" ? `${name} lo legge in PCoach.` : `Quando lo approvi, ${name} lo legge in PCoach.` }}</p>

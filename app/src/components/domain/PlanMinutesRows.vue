@@ -2,7 +2,7 @@
 // Le settimane di un piano da chiedere (ADR 0094): com'e' andata prima, poi le nuove con la fase, la gara, le ore di
 // adesso e quelle dopo, sport per sport. Una cella toccata si puo' fissare.
 import { computed, ref } from "vue";
-import { CircleAlert, Info, Lock } from "lucide-vue-next";
+import { CircleAlert, Info, Lock } from "../ui/icons";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { Discipline } from "@shared/workouts/structure.ts";
 import type { PlanMaker } from "../../composables/usePlanMaker";

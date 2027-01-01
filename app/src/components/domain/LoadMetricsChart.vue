@@ -1,242 +1,164 @@
 <script setup lang="ts">
-// Grafico carico in SVG puro (ADR 0016): CTL (fitness) come linea piena color inchiostro,
-// ATL (fatica) come linea sottile, TSB (forma) come banda tra lo zero e il valore, cosi'
-// il segno si legge dalla posizione rispetto allo zero senza un colore dedicato. Gli
-// allenamenti al giorno stanno in una striscia separata sotto il grafico. Crosshair e
-// tooltip al passaggio del mouse o al tocco. Nessun preserveAspectRatio="none": il box CSS
-// mantiene lo stesso rapporto del viewBox (aspect-ratio in base.css), quindi niente distorsione.
-// Mostra gli ultimi 90 giorni fino a oggi, con l'asse y stretto sui valori, oggi (se il log e' fermo da
-// giorni) e le gare del periodo (ADR 0055). Le x vengono dalle date, non dall'ordine delle voci.
-import { computed, ref } from "vue";
+// Il carico nel Percorso (ADR 0108): in alto fitness, fatica e forma di oggi, grandi; sotto, le due linee e la forma a
+// colonne attorno allo zero, ognuna con il suo asse. Gli ultimi 90 giorni, e davanti solo le gare vicine: nessuna stima.
+// Passando o toccando un giorno cambiano i numeri in alto: niente riquadro che copre il disegno. Le x vengono dalle date
+// (ADR 0055). Un'unità del disegno è un pixel, così i testi restano di 14 px a ogni larghezza.
+import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
 import { formatDate, formatSigned, fromTo, todayISO } from "../../constants";
-import { chartDomain, chartScale, chartWindow, dateRatio, eventsInDomain, LOAD_CHART_DAYS } from "../../domain/loadChart";
+import { chartDomain, chartScale, chartWindow, dateRatio, eventsInDomain, LOAD_CHART_DAYS, monthStarts } from "../../domain/loadChart";
+import InfoTip from "../ui/InfoTip.vue";
 
-type Entry = { date: string; ctl?: number; atl?: number; tsb?: number; workouts_count?: number };
-type ChartEvent = { date: string; name: string };
+type Entry = { date: string; ctl?: number | null; atl?: number | null; tsb?: number | null; workouts_count?: number };
+type Race = { date: string; name: string; priority: string };
 
-const props = withDefaults(defineProps<{ log: Entry[]; events?: ChartEvent[]; today?: string }>(), {
-  events: () => [],
-  today: () => todayISO()
+const props = withDefaults(defineProps<{ log: Entry[]; races?: Race[]; today?: string }>(), { races: () => [], today: () => todayISO() });
+const summaryId = useId();
+
+/** Un giorno senza nessuno dei tre valori non ha niente da mostrare. */
+const entries = computed(() => chartWindow(props.log.filter((e) => e.ctl != null || e.atl != null || e.tsb != null), LOAD_CHART_DAYS, props.today));
+const domain = computed(() => chartDomain(entries.value, props.today, props.races));
+
+// ---------- Misure ----------
+const LEFT = 32, TOP = 30, GAP = 26, FOOT = 22, INSET = 6, BADGE = 22, LABEL = 34;
+const box = ref<HTMLElement | null>(null);
+const width = ref(0);
+const tall = ref(window.innerHeight);
+const lines = computed(() => Math.round(Math.max(190, Math.min(300, tall.value * 0.25))));
+const form = computed(() => Math.round(lines.value / 2));
+const height = computed(() => TOP + lines.value + GAP + form.value + FOOT);
+const bottom = computed(() => height.value - FOOT);
+const measure = () => { width.value = box.value?.clientWidth ?? 0; tall.value = window.innerHeight; };
+const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+onMounted(() => { measure(); if (box.value) observer?.observe(box.value); window.addEventListener("resize", measure); });
+onBeforeUnmount(() => { observer?.disconnect(); window.removeEventListener("resize", measure); });
+
+// ---------- Assi ----------
+const plot = computed(() => Math.max(1, width.value - LEFT - 24));
+const x = (date: string) => LEFT + 8 + (domain.value ? dateRatio(date, domain.value) : 0) * plot.value;
+const scale = computed(() => chartScale(entries.value.flatMap((e) => [e.ctl, e.atl]).filter((v): v is number => v != null)));
+const y = (v: number) => TOP + INSET + (1 - (v - scale.value.min) / (scale.value.max - scale.value.min)) * (lines.value - 2 * INSET);
+const zero = computed(() => TOP + lines.value + GAP + form.value / 2);
+const most = computed(() => Math.max(5, ...entries.value.map((e) => Math.abs(e.tsb ?? 0))) * 1.1);
+const months = computed(() => {
+  if (!domain.value) return [];
+  return monthStarts(domain.value, LABEL / plot.value).map((d) => ({ d, x: x(d), text: formatDate(d, false).split(" ")[1] })).filter((m, i, all) => m.x < width.value - 10 && (!i || m.x - all[i - 1].x >= LABEL));
 });
 
-// Le date stanno in una riga HTML sotto l'SVG (ADR 0055): dentro il viewBox, su un telefono lo spazio a loro
-// riservato si rimpiccioliva sotto l'altezza del testo e le date coprivano la striscia degli allenamenti.
-const W = 600, H = 184, padL = 34, padR = 8, padT = 10;
-const STRIP_H = 14, STRIP_GAP = 8;
-const innerW = W - padL - padR;
-const innerH = H - padT - STRIP_GAP - STRIP_H;
-const stripTop = padT + innerH + STRIP_GAP;
-
-const sorted = computed(() => chartWindow(props.log, LOAD_CHART_DAYS, props.today));
-const domain = computed(() => chartDomain(sorted.value, props.today));
-
-const scale = computed(() => {
-  const values: number[] = [];
-  sorted.value.forEach((e) => {
-    if (e.ctl != null) values.push(e.ctl);
-    if (e.atl != null) values.push(e.atl);
-    if (e.tsb != null) values.push(e.tsb);
+// ---------- Disegno ----------
+const path = (key: "ctl" | "atl") => entries.value.filter((e) => e[key] != null).map((e, i) => `${i ? "L" : "M"}${x(e.date).toFixed(1)} ${y(e[key]!).toFixed(1)}`).join("");
+const bars = computed(() => {
+  const days = domain.value ? Math.max(1, (Date.parse(domain.value.end) - Date.parse(domain.value.start)) / 864e5) : 1;
+  const w = Math.max(1, Math.min(16, (plot.value / days) * 0.7));
+  return entries.value.filter((e) => e.tsb != null).map((e) => {
+    const h = (Math.abs(e.tsb!) / most.value) * (form.value / 2);
+    return { date: e.date, x: x(e.date) - w / 2, y: e.tsb! > 0 ? zero.value - h : zero.value, w, h: Math.max(1, h) };
   });
-  return chartScale(values);
+});
+/** Due gare vicine: la lettera della più importante; dell'altra resta la linea. */
+const marks = computed(() => {
+  if (!domain.value) return [];
+  const placed: number[] = [];
+  return eventsInDomain(props.races, domain.value).sort((a, b) => a.priority.localeCompare(b.priority) || a.date.localeCompare(b.date)).map((r) => {
+    const at = x(r.date), badge = placed.every((p) => Math.abs(p - at) >= BADGE + 4);
+    if (badge) placed.push(at);
+    return { ...r, x: at, badge };
+  });
+});
+/** «oggi» sta sopra la sua linea; accanto a una gara si sposta, e senza posto non si scrive: lo dice il titolo. */
+const todayMark = computed(() => {
+  const at = x(props.today), half = 18;
+  const free = (from: number, to: number) => from >= 0 && to <= width.value && marks.value.every((m) => !m.badge || to < m.x - BADGE / 2 - 3 || from > m.x + BADGE / 2 + 3);
+  const anchor = free(at - half, at + half) ? "middle" : free(at - 2 * half, at) ? "end" : free(at, at + 2 * half) ? "start" : null;
+  return { x: at, anchor };
 });
 
-function xAt(date: string): number {
-  return domain.value ? padL + dateRatio(date, domain.value) * innerW : padL + innerW / 2;
-}
-function x(i: number): number {
-  return xAt(sorted.value[i].date);
-}
-// Oggi: una linea solo se il log e' fermo da giorni; con il log aggiornato oggi e' il bordo destro.
-const todayX = computed(() => {
-  const last = sorted.value.at(-1)?.date;
-  return last && props.today > last ? xAt(props.today) : null;
+// ---------- Il giorno che si legge ----------
+/** Il giorno toccato, o scelto con la tastiera, resta; con il mouse si guarda passando. Nessuno: l'ultimo. */
+const fixed = ref<string | null>(null);
+const over = ref<string | null>(null);
+const last = computed(() => entries.value.length - 1);
+const index = computed(() => {
+  const i = entries.value.findIndex((e) => e.date === (over.value ?? fixed.value));
+  return i < 0 ? last.value : i;
 });
-const eventMarks = computed(() =>
-  domain.value ? eventsInDomain(props.events, domain.value).map((e) => ({ ...e, x: xAt(e.date) })) : []
-);
-function y(v: number): number {
-  const { min, max } = scale.value;
-  const ratio = (v - min) / (max - min || 1);
-  return padT + innerH - ratio * innerH;
-}
-const maxWorkouts = computed(() => Math.max(1, ...sorted.value.map((e) => e.workouts_count || 0)));
-function barHeight(count: number): number {
-  return (count / maxWorkouts.value) * STRIP_H;
-}
-
-function pathFor(key: "ctl" | "atl"): string {
-  const pts = sorted.value
-    .map((e, i) => (e[key] != null ? `${x(i)},${y(e[key] as number)}` : null))
-    .filter(Boolean);
-  return pts.length ? "M" + pts.join(" L") : "";
-}
-
-const tsbArea = computed(() => {
-  const pts = sorted.value
-    .map((e, i) => (e.tsb != null ? { x: x(i), y: y(e.tsb) } : null))
-    .filter((p): p is { x: number; y: number } => p !== null);
-  if (pts.length < 2) return "";
-  const zero = y(0);
-  return `M${pts[0].x},${zero} ` + pts.map((p) => `L${p.x},${p.y}`).join(" ") + ` L${pts.at(-1)!.x},${zero} Z`;
+const day = computed(() => entries.value[index.value]);
+const whole = (v: number | null | undefined) => (v == null ? "—" : String(Math.round(v)));
+const signed = (v: number | null | undefined) => (v == null ? "—" : formatSigned(v));
+const activities = (e: Entry) => { const n = e.workouts_count ?? 0; return n === 0 ? "nessuna attività" : n === 1 ? "1 attività" : `${n} attività`; };
+const racesOn = (date: string) => props.races.filter((r) => r.date === date).map((r) => r.name);
+const when = computed(() => {
+  if (!day.value) return "";
+  if (index.value === last.value) return day.value.date === props.today ? "oggi" : fromTo(day.value.date, "al");
+  return [formatDate(day.value.date, false), ...racesOn(day.value.date), activities(day.value)].join(", ");
 });
+const numbers = computed(() => [
+  { key: "ctl", name: "Fitness", value: whole(day.value?.ctl), info: "Il carico medio di circa 42 giorni (CTL), letto da Intervals.icu." },
+  { key: "atl", name: "Fatica", value: whole(day.value?.atl), info: "Il carico medio di circa 7 giorni (ATL), letto da Intervals.icu." },
+  { key: "tsb", name: "Forma", value: signed(day.value?.tsb), info: "Fitness meno fatica (TSB).\nSopra zero è riposato, sotto zero ha caricato da poco." }
+]);
 
-// Ultimo valore noto di ciascuna serie, mostrato nella legenda.
-function latest(key: "ctl" | "atl" | "tsb"): number | null {
-  for (let i = sorted.value.length - 1; i >= 0; i--) {
-    const v = sorted.value[i][key];
-    if (v != null) return v;
-  }
-  return null;
-}
-const current = computed(() => ({ ctl: latest("ctl"), atl: latest("atl"), tsb: latest("tsb") }));
-const summary = computed(() => {
-  const c = current.value;
-  const parts = [];
-  if (c.ctl != null) parts.push(`fitness ${Math.round(c.ctl)}`);
-  if (c.atl != null) parts.push(`fatica ${Math.round(c.atl)}`);
-  if (c.tsb != null) parts.push(`forma ${formatSigned(c.tsb)}`);
-  const races = eventMarks.value.map((e) => `${e.name} ${fromTo(e.date, "il", true)}`);
-  return `Grafico del carico ${fromTo(domain.value!.start, "dal", true)} ${fromTo(domain.value!.end, "al", true)}. Valori attuali: ${parts.join(", ")}.` +
-    (todayX.value !== null ? ` Nessun dato dopo ${fromTo(sorted.value.at(-1)!.date, "il", true)}.` : "") +
-    (races.length ? ` Gare: ${races.join(", ")}.` : "");
-});
-
-const hoverIndex = ref<number | null>(null);
-const tooltipX = ref(50); // percentuale, non px: il box renderizzato è più stretto del viewBox su mobile
-
-function relXFromClientX(svg: SVGSVGElement, clientX: number): number {
-  const rect = svg.getBoundingClientRect();
-  return ((clientX - rect.left) / rect.width) * W;
-}
-function updateHover(relX: number) {
-  const n = sorted.value.length;
-  if (n === 0) return;
-  let nearest = 0;
-  let best = Infinity;
-  for (let i = 0; i < n; i++) {
-    const d = Math.abs(x(i) - relX);
-    if (d < best) {
-      best = d;
-      nearest = i;
-    }
-  }
-  hoverIndex.value = nearest;
-  const clampedX = Math.min(Math.max(x(nearest), 70), W - 70);
-  tooltipX.value = (clampedX / W) * 100;
-}
-function onMouseMove(ev: MouseEvent) {
-  updateHover(relXFromClientX(ev.currentTarget as SVGSVGElement, ev.clientX));
-}
-function onLeave() {
-  hoverIndex.value = null;
-}
-function onTouchMove(ev: TouchEvent) {
-  const touch = ev.touches[0];
-  if (!touch) return;
-  updateHover(relXFromClientX(ev.currentTarget as SVGSVGElement, touch.clientX));
-}
-
-// Da tastiera (ADR 0093): il grafico e' un cursore sui giorni, con gli stessi valori che si leggono passandoci sopra.
+const nearest = (e: PointerEvent) => {
+  const at = e.clientX - (e.currentTarget as Element).getBoundingClientRect().left;
+  return entries.value.reduce((best, n) => (Math.abs(x(n.date) - at) < Math.abs(x(best.date) - at) ? n : best)).date;
+};
+function onMove(e: PointerEvent) { if (e.pointerType === "mouse") over.value = nearest(e); else fixed.value = nearest(e); }
+function onDown(e: PointerEvent) { fixed.value = nearest(e); }
 const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -7, PageUp: 7 };
-function moveTo(i: number) {
-  updateHover(x(Math.max(0, Math.min(sorted.value.length - 1, i))));
-}
 function onKeydown(e: KeyboardEvent) {
-  const end = sorted.value.length - 1;
-  const to = e.key === "Home" ? 0 : e.key === "End" ? end : STEPS[e.key] ? (hoverIndex.value ?? end) + STEPS[e.key] : null;
+  const to = e.key === "Home" ? 0 : e.key === "End" ? last.value : STEPS[e.key] ? index.value + STEPS[e.key] : null;
   if (to === null) return;
   e.preventDefault();
-  moveTo(to);
+  over.value = null;
+  fixed.value = entries.value[Math.max(0, Math.min(last.value, to))].date;
 }
-const slider = computed(() => {
-  const i = hoverIndex.value ?? sorted.value.length - 1;
-  const e = sorted.value[i];
-  return {
-    role: "slider", tabindex: 0, "aria-label": "Carico giorno per giorno", "aria-describedby": "load-summary", "aria-valuemin": 0, "aria-valuemax": sorted.value.length - 1, "aria-valuenow": i,
-    "aria-valuetext": e ? `${formatDate(e.date)}: fitness ${fmt(e.ctl)}, fatica ${fmt(e.atl)}, forma ${e.tsb == null ? "—" : formatSigned(e.tsb)}` : "",
-    onKeydown, onFocus: () => moveTo(hoverIndex.value ?? sorted.value.length - 1), onBlur: onLeave
-  };
-});
 
-const hoverEntry = computed(() => (hoverIndex.value !== null ? sorted.value[hoverIndex.value] : null));
-const hoverEvents = computed(() => (hoverEntry.value ? eventMarks.value.filter((e) => e.date === hoverEntry.value!.date) : []));
-function fmt(v: number | undefined): string {
-  return v == null ? "—" : String(Math.round(v));
-}
+// ---------- A parole ----------
+const spoken = computed(() => day.value && [`${formatDate(day.value.date)}: fitness ${whole(day.value.ctl)}, fatica ${whole(day.value.atl)}, forma ${signed(day.value.tsb)}`, activities(day.value), ...racesOn(day.value.date).map((n) => `gara ${n}`)].join(", "));
+const summary = computed(() => {
+  const end = entries.value.at(-1)!.date;
+  const list = [...marks.value].sort((a, b) => a.date.localeCompare(b.date)).map((m) => `${m.name} ${fromTo(m.date, "il", true)}`);
+  return `Carico ${fromTo(domain.value!.start, "dal", true)} ${fromTo(end, "al", true)}.` + (end < props.today ? ` Nessun dato dopo ${fromTo(end, "il", true)}.` : "") + (list.length ? ` Gare: ${list.join(", ")}.` : "");
+});
 </script>
 
 <template>
-  <div class="chart-wrap">
-    <div v-if="!sorted.length" class="chart-empty">
-      <slot name="empty"><p>Nessun dato di carico.</p></slot>
-    </div>
+  <section class="nx-load">
+    <h2 class="nx-side-title">Carico <small v-if="day">{{ when }}</small></h2>
+    <slot v-if="!entries.length" name="empty"><p>Nessun dato di carico.</p></slot>
     <template v-else>
-      <!-- Etichette di assi e date in HTML sopra l'SVG: dentro l'SVG scalerebbero con il grafico e su
-           un telefono scenderebbero sotto i 7px. Le posizioni sono percentuali del viewBox. -->
-      <div class="chart-plot">
-      <svg
-        class="load-chart"
-        :viewBox="`0 0 ${W} ${H}`"
-        v-bind="slider"
-        @mousemove="onMouseMove"
-        @mouseleave="onLeave"
-        @touchstart="onTouchMove"
-        @touchmove="onTouchMove"
-        @touchend="onLeave"
-        @touchcancel="onLeave"
-      >
-        <g v-for="t in scale.ticks" :key="'tick-' + t">
-          <line
-            :x1="padL" :x2="W - padR" :y1="y(t)" :y2="y(t)"
-            :stroke="t === 0 ? 'var(--gray)' : 'var(--line)'"
-            :stroke-width="t === 0 ? 1 : 0.75"
-          />
-        </g>
-        <path v-if="tsbArea" :d="tsbArea" fill="var(--chart-form)" />
-        <path :d="pathFor('atl')" fill="none" stroke="var(--gray)" stroke-width="1.25" />
-        <path :d="pathFor('ctl')" fill="none" stroke="var(--ink)" stroke-width="2.25" />
-        <rect
-          v-for="(e, i) in sorted"
-          :key="'bar-' + i"
-          :x="x(i) - 1.5"
-          :width="3"
-          :y="stripTop + STRIP_H - barHeight(e.workouts_count || 0)"
-          :height="barHeight(e.workouts_count || 0)"
-          fill="var(--neutral)"
-        />
-        <line v-for="e in eventMarks" :key="'race-' + e.date" class="chart-race" :x1="e.x" :x2="e.x" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--gray)" stroke-width="1" />
-        <line v-if="todayX !== null" class="chart-today" :x1="todayX" :x2="todayX" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--edge)" stroke-dasharray="4,3" />
-        <line v-if="hoverIndex !== null" :x1="x(hoverIndex)" :x2="x(hoverIndex)" :y1="padT" :y2="stripTop + STRIP_H" stroke="var(--edge)" />
-      </svg>
-      <div class="chart-labels" aria-hidden="true">
-        <span v-for="t in scale.ticks" :key="'label-' + t" class="chart-tick" :style="{ top: (y(t) / H) * 100 + '%', right: (1 - (padL - 6) / W) * 100 + '%' }">{{ t }}</span>
+      <dl class="nx-load-now">
+        <div v-for="n in numbers" :key="n.key">
+          <dt><i :class="n.key" aria-hidden="true"></i>{{ n.name }}<InfoTip :label="`Che cosa vuol dire ${n.name.toLowerCase()}`" :text="n.info" /></dt>
+          <dd>{{ n.value }}</dd>
+        </div>
+      </dl>
+      <p :id="summaryId" class="visually-hidden">{{ summary }}</p>
+      <div ref="box" class="nx-load-box" :style="{ height: `${height}px` }">
+        <svg v-if="width" class="nx-load-chart" :viewBox="`0 0 ${width} ${height}`" :width="width" :height="height" role="slider" tabindex="0" aria-label="Carico giorno per giorno" :aria-describedby="summaryId"
+          aria-valuemin="0" :aria-valuemax="last" :aria-valuenow="index" :aria-valuetext="spoken" @pointermove="onMove" @pointerdown="onDown" @pointerleave="over = null" @keydown="onKeydown">
+          <g v-for="t in scale.ticks" :key="t">
+            <path class="grid" :d="`M${LEFT} ${y(t)}H${width}`" />
+            <text :x="LEFT - 6" :y="y(t) + 5" text-anchor="end">{{ t }}</text>
+          </g>
+          <path class="zero" :d="`M${LEFT} ${zero}H${width}`" />
+          <text :x="LEFT - 6" :y="zero + 5" text-anchor="end">0</text>
+          <rect v-for="b in bars" :key="b.date" class="tsb" :x="b.x" :y="b.y" :width="b.w" :height="b.h" />
+          <path class="atl" :d="path('atl')" />
+          <path class="ctl" :d="path('ctl')" />
+          <text v-for="m in months" :key="m.d" :x="m.x" :y="height - 4" :text-anchor="m.x < LEFT + 20 ? 'start' : 'middle'">{{ m.text }}</text>
+          <path class="today" :d="`M${todayMark.x} 24V${bottom}`" />
+          <text v-if="todayMark.anchor" class="strong" :x="todayMark.x" y="18" :text-anchor="todayMark.anchor">oggi</text>
+          <g v-for="m in marks" :key="m.date + m.name" class="race" :class="{ goal: m.priority === 'A' }">
+            <path :d="`M${m.x} 24V${bottom}`" />
+            <template v-if="m.badge"><rect :x="m.x - BADGE / 2" y="2" :width="BADGE" :height="BADGE" rx="2" /><text :x="m.x" y="18" text-anchor="middle">{{ m.priority }}</text></template>
+          </g>
+          <g v-if="day" class="day">
+            <path :d="`M${x(day.date)} 24V${bottom}`" />
+            <circle v-if="day.atl != null" class="atl" :cx="x(day.date)" :cy="y(day.atl)" r="4.5" />
+            <circle v-if="day.ctl != null" class="ctl" :cx="x(day.date)" :cy="y(day.ctl)" r="5.5" />
+          </g>
+        </svg>
       </div>
-      </div>
-      <p id="load-summary" class="visually-hidden">{{ summary }}</p>
-      <div class="chart-dates" aria-hidden="true" :style="{ paddingLeft: (padL / W) * 100 + '%', paddingRight: (padR / W) * 100 + '%' }">
-        <span>{{ formatDate(domain?.start) }}</span>
-        <span>{{ formatDate(domain?.end) }}</span>
-      </div>
-      <div class="chart-tooltip" :class="{ visible: hoverEntry }" :style="{ left: tooltipX + '%' }" aria-hidden="true">
-        <template v-if="hoverEntry">
-          <b>{{ formatDate(hoverEntry.date) }}</b>
-          <dl>
-            <dt>Fitness (CTL)</dt><dd>{{ fmt(hoverEntry.ctl) }}</dd>
-            <dt>Fatica (ATL)</dt><dd>{{ fmt(hoverEntry.atl) }}</dd>
-            <dt>Forma (TSB)</dt><dd>{{ hoverEntry.tsb == null ? "—" : formatSigned(hoverEntry.tsb) }}</dd>
-            <dt>Allenamenti</dt><dd>{{ hoverEntry.workouts_count ?? 0 }}</dd>
-            <template v-for="e in hoverEvents" :key="e.date + e.name"><dt>Gara</dt><dd>{{ e.name }}</dd></template>
-          </dl>
-        </template>
-      </div>
-      <ul class="chart-legend">
-        <li><i class="line" style="background: var(--ink)"></i>Fitness (CTL)<strong v-if="current.ctl != null">{{ Math.round(current.ctl) }}</strong></li>
-        <li><i class="line thin" style="background: var(--gray)"></i>Fatica (ATL)<strong v-if="current.atl != null">{{ Math.round(current.atl) }}</strong></li>
-        <li><i style="background: var(--chart-form)"></i>Forma (TSB)<strong v-if="current.tsb != null">{{ formatSigned(current.tsb) }}</strong></li>
-        <li><i class="bar" style="background: var(--neutral)"></i>Allenamenti al giorno</li>
-        <li v-if="eventMarks.length"><i class="race"></i>{{ eventMarks.length === 1 ? "Gara" : "Gare" }}</li>
-        <li v-if="todayX !== null"><i class="today"></i>Oggi</li>
-      </ul>
     </template>
-  </div>
+  </section>
 </template>

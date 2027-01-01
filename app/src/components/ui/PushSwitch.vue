@@ -32,7 +32,7 @@ async function tryIt() {
     <p v-if="pushState === 'install'">Su iPhone e iPad arrivano solo all'app nella schermata Home: in Safari tocca Condividi, «Aggiungi alla schermata Home», poi apri PCoach da lì e torna qui.</p>
     <p v-else-if="pushState === 'none'">Questo browser non ha le notifiche. Prova con Chrome, Edge, Firefox o Safari.</p>
     <p v-else-if="pushState === 'denied'">Il browser le blocca. Permettile a PCoach nelle impostazioni {{ phone ? "del telefono" : "del browser" }}, poi torna qui.</p>
-    <div v-else class="nx-check-line"><label class="nx-check"><input type="checkbox" :checked="pushState === 'on'" :disabled="pushBusy" @change="change($event.target as HTMLInputElement)" />{{ phone ? "Su questo telefono" : "Su questo computer" }}</label><button v-if="pushState === 'on'" type="button" class="nx-link" @click="tryIt">Manda una prova</button></div>
+    <div v-else class="nx-check-line"><label class="nx-check"><input type="checkbox" role="switch" :checked="pushState === 'on'" :disabled="pushBusy" @change="change($event.target as HTMLInputElement)" />{{ phone ? "Su questo telefono" : "Su questo computer" }}</label><button v-if="pushState === 'on'" type="button" class="nx-link" @click="tryIt">Manda una prova</button></div>
     <p class="nx-note" role="status">{{ note }}</p>
   </div>
 </template>

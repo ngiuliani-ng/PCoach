@@ -1,7 +1,7 @@
 // Costanti condivise: opzioni dei menu a tendina, prompt di default per Claude
 // e il profilo "vuoto" di un nuovo atleta. Porting a parità funzionale da index.html.
 import type { Component } from "vue";
-import { Activity, Bike, Dumbbell, Footprints, Waves } from "lucide-vue-next";
+import { Barbell, Bike, Runner, Shoe, Waves } from "./components/ui/icons";
 import type { AthleteTrainingProfile } from "./schema/types.generated";
 import { DEFAULT_METHODOLOGY } from "@shared/workouts/methodology.ts";
 
@@ -20,16 +20,16 @@ export const TRAINING_SPORT_OPTIONS: [string, string][] = [
   ["strength", "Palestra"]
 ];
 
-// Icona Lucide per disciplina nella vista grafica del piano (§8); fallback Activity per
+// Icona di ogni disciplina nella vista grafica del piano (§8); Runner per le
 // discipline non riconosciute (dato libero nel JSON generato da Claude).
 export const DISCIPLINE_ICONS: Record<string, Component> = {
-  running: Footprints,
+  running: Shoe,
   cycling: Bike,
   swimming: Waves,
-  strength: Dumbbell,
+  strength: Barbell,
 };
 export function disciplineIcon(discipline: string | null | undefined): Component {
-  return (discipline && DISCIPLINE_ICONS[discipline]) || Activity;
+  return (discipline && DISCIPLINE_ICONS[discipline]) || Runner;
 }
 // Etichetta leggibile della disciplina; le chiavi non riconosciute restano come sono.
 export function disciplineLabel(discipline: string | null | undefined): string {

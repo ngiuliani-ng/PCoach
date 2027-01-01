@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Scheda, una gara (ADR 0095). Le gare si vedono con qualunque obiettivo; una passata si legge, e si corregge se lo si chiede.
 import { computed, ref, watch } from "vue";
-import { Minus, Plus } from "lucide-vue-next";
+import { Minus, Plus } from "../ui/icons";
 import { disciplineLabel, EVENT_DISCIPLINE_OPTIONS, formatDate } from "../../constants";
 import { raceId } from "@shared/workouts/raceEvent.ts";
 import { keepFocus } from "../../composables/keepFocus";

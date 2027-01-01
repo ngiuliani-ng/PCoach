@@ -1,4 +1,4 @@
-/* Le basi: pagina, campi, messaggio in basso e grafici. Tutto il resto è in pages.css; colori e misure in tokens.css. */
+/* Le basi: pagina, campi e messaggio in basso. Tutto il resto è in pages.css; colori e misure in tokens.css. */
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; }
 /* Spazio della barra di scorrimento sempre riservato: passando da una vista corta a una lunga la pagina non si sposta
@@ -31,16 +31,11 @@ button { font-family: inherit; }
    ingrandirebbe la pagina al tocco di un campo. */
 :where(input:not([type="checkbox"], [type="radio"]), select, textarea) { width: 100%; min-width: 0; min-height: var(--touch); padding: 8px 12px; border: 1px solid var(--edge); border-radius: var(--round); background-color: var(--paper); color: inherit; font: 400 var(--t-text)/1.35 var(--font-text); font-variant-numeric: tabular-nums; }
 :where(textarea) { min-height: 72px; line-height: 1.5; resize: vertical; }
+:where(select) { appearance: none; padding-right: 36px; background: var(--paper) var(--arrow-down) right 10px center / 18px no-repeat; text-overflow: ellipsis; }
 :where(input, select, textarea):focus-visible { outline: 2px solid var(--ink); outline-offset: 0; }
 :where(input, select):disabled { background-color: var(--panel); border-color: var(--line); color: var(--ink); opacity: 1; cursor: not-allowed; }
 ::placeholder { color: var(--gray); opacity: 1; }
 @media (pointer: coarse) { summary { padding-block: 8px; } }
-
-/* ---------- Stato del salvataggio ---------- */
-/* Solo la nuvola (ui/SaveStatus.vue): il disegno cambia insieme al colore. */
-.save-status { display: inline-flex; align-items: center; color: var(--gray); }
-.save-status.saved { color: var(--ink); }
-.save-status.unsaved { color: var(--red); }
 
 /* ---------- Messaggio in basso ---------- */
 /* Sopra anche le finestre: un errore nato li' dentro si deve leggere. */
@@ -57,80 +52,3 @@ body:has(.nx-dialog > footer.many) .toast { bottom: 180px; }
 .toast-close:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 @media (pointer: coarse) { .toast-close { width: var(--touch); height: var(--touch); } }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
-
-/* ---------- Grafico del carico (LoadMetricsChart) ---------- */
-/* Fitness in inchiostro, fatica più sottile e grigia, forma come banda attorno allo zero: si distinguono senza colore. */
-.chart-wrap { position: relative; --chart-form: color-mix(in srgb, var(--ink) 14%, transparent); }
-.chart-empty p { margin: 16px 0; color: var(--gray); font-size: var(--t-small); }
-.chart-plot { position: relative; }
-.chart-labels { position: absolute; inset: 0; pointer-events: none; color: var(--gray); font-size: var(--t-axis); line-height: 1; }
-.chart-tick { position: absolute; transform: translateY(-50%); white-space: nowrap; }
-/* Date di inizio e fine sotto la striscia, fuori dall'SVG: non scalano con il grafico (ADR 0055). */
-.chart-dates { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; color: var(--gray); font-size: var(--t-axis); line-height: 1.2; white-space: nowrap; }
-.load-chart { display: block; width: 100%; height: auto; aspect-ratio: 600 / 184; cursor: crosshair; touch-action: pan-y; }
-.chart-tooltip { position: absolute; z-index: 2; top: 8px; padding: 8px 12px; border: 1px solid var(--edge); border-radius: var(--round); background: var(--paper); font-size: var(--t-axis); line-height: 1.4; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateX(-50%); transition: opacity 0.08s; }
-.chart-tooltip.visible { opacity: 1; }
-.chart-tooltip b { display: block; }
-.chart-tooltip dl { display: grid; grid-template-columns: auto auto; gap: 0 12px; margin: 0; }
-.chart-tooltip dt, .chart-tooltip small { color: var(--gray); font-size: inherit; }
-.chart-tooltip dd { margin: 0; text-align: right; }
-.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--gray); font-size: var(--t-axis); }
-.chart-legend li { display: inline-flex; align-items: center; gap: 8px; }
-.chart-legend strong { color: var(--ink); font-size: var(--t-small); font-weight: 600; }
-.chart-legend i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; }
-.chart-legend .line { width: 14px; height: 3px; }
-.chart-legend .thin { height: 1.5px; }
-.chart-legend .bar { width: 3px; }
-/* Gare e oggi (ADR 0055): linea piena per la gara, tratteggiata per oggi. */
-.chart-legend .race { width: 1px; height: 12px; border-radius: 0; background: var(--gray); }
-.chart-legend .today { width: 0; height: 12px; border-left: 1px dashed var(--edge); border-radius: 0; }
-
-/* ---------- Altri dati della settimana (FeedbackWeekData, AdherenceTrend) ---------- */
-/* Fatto pieno, previsto a contorno, extra a righe; l'intensità dal chiaro allo scuro. I numeri sono sempre scritti accanto. */
-.chart-legend .outline, .vol-planned { box-shadow: inset 0 0 0 1.5px var(--gray); }
-.chart-legend .hatch, .vol-extra { background: repeating-linear-gradient(135deg, var(--ink) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--ink); }
-.data-title { margin: 0 0 8px; font: 700 var(--t-text)/1.2 var(--font-title); color: var(--ink); text-align: left; }
-.data-rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.data-row { display: grid; grid-template-columns: 7em minmax(60px, 1fr); gap: 2px 12px; align-items: center; font-size: var(--t-small); }
-.data-row > :last-child { grid-column: 2; color: var(--gray); }
-.int-name { margin: 0 0 4px; font-size: var(--t-small); font-weight: 600; }
-.int-name:not(:first-of-type) { margin-top: 12px; }
-.vol-track { position: relative; height: 12px; }
-.vol-track > * { position: absolute; top: 2px; bottom: 2px; left: 0; }
-.vol-planned { top: 0; bottom: 0; }
-.vol-done { background: var(--ink); }
-.vol-extra { margin-left: 2px; }
-.int-bar { display: flex; gap: 2px; height: 12px; }
-.int-bar.none { box-shadow: inset 0 0 0 1px var(--line); }
-.int-bar > span { flex-basis: 0; min-width: 2px; }
-.int-0 { background: var(--planned); }
-.int-1 { background: var(--neutral); }
-.int-2 { background: var(--ink); }
-/* Benessere (ADR 0059): quattro colonne corte, stanno anche su un telefono; la metrica è l'intestazione di riga. */
-.wellness-table { width: 100%; border-collapse: collapse; font-size: var(--t-small); }
-.wellness-table :is(th, td) { padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); text-align: right; }
-.wellness-table :is(th, td):last-child { padding-right: 0; }
-.wellness-table th:first-child { text-align: left; }
-.wellness-table thead th { color: var(--gray); font-weight: 400; }
-.wellness-table tbody th { font-weight: 400; }
-.figures { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0; }
-.figures dt { color: var(--gray); font-size: var(--t-axis); }
-.figures dd { margin: 0; font: 600 var(--t-medium)/1.2 var(--font-title); }
-.figures small { display: block; margin-top: 2px; color: var(--gray); font: 400 var(--t-axis)/1.35 var(--font-text); }
-.figures > .wide { flex: 1 0 100%; }
-
-/* Andamento dell'aderenza: una colonna per settimana, e ogni settimana è un pulsante. */
-.trend-plot { position: relative; padding-left: 44px; }
-.trend-grid { position: absolute; top: 18px; right: 0; left: 44px; height: 72px; pointer-events: none; }
-.trend-grid > span { position: absolute; right: 0; left: 0; border-top: 1px solid var(--line); }
-.trend-grid small { position: absolute; right: calc(100% + 8px); transform: translateY(-50%); color: var(--gray); font-size: var(--t-axis); line-height: 1; }
-.trend-cols { position: relative; display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.trend-cols li { flex: 1 1 0; min-width: 0; }
-.trend-cols button { display: grid; gap: 4px; width: 100%; padding: 18px 0 2px; border: 0; border-radius: var(--round); background: none; color: var(--gray); font: 400 var(--t-axis)/1.3 var(--font-text); cursor: pointer; }
-.trend-area { display: flex; align-items: flex-end; justify-content: center; height: 72px; }
-.trend-bar { position: relative; width: min(60%, 28px); background: var(--neutral); }
-.trend-cols :is(button:hover, [aria-current]) .trend-bar { background: var(--ink); }
-.trend-cols [aria-current] { color: var(--ink); font-weight: 700; }
-.trend-value { position: absolute; bottom: calc(100% + 2px); left: 50%; transform: translateX(-50%); color: var(--ink); font-weight: 600; }
-.trend-week { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trend-plot .chart-tooltip { top: 8px; transform: translate(-50%, -100%); }

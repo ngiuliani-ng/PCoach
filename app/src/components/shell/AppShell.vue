@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // Cornice dell'app per il coach (ADR 0091): in alto dove si è e, a destra, un solo pulsante principale; sul telefono il
-// pulsante e le viste stanno in basso, sotto il pollice. Le pagine con modifiche da salvare vi mettono «Salva» e
-// lo stato del salvataggio (#shell-actions, #shell-status).
+// pulsante e le viste stanno in basso, sotto il pollice. Le pagine con modifiche da salvare vi mettono «Salva»
+// (#shell-actions).
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { CalendarDays, ChevronDown, ChevronLeft, CircleAlert, Flag, Settings2, TriangleAlert, UserPlus, UserRound } from "lucide-vue-next";
+import { Bars, ChevronDown, ChevronLeft, CircleAlert, Flag, Sheet, Sliders, TriangleAlert, UserPlus } from "../ui/icons";
 import { nextAction, squadAction, type SquadAction, type SquadItem } from "../../domain/squad";
 import { fullName } from "../../constants";
 import { useAthletesStore } from "../../stores/athletes";
@@ -42,8 +42,8 @@ const hasViews = computed(() => isSquad.value && todo.loaded && todo.squad.lengt
 // ---------- Pagine di un atleta (ADR 0093) ----------
 // Il Feedback non ha una voce sua: e' la settimana conclusa, e si apre dal pulsante o dalla sua settimana.
 const PAGES = [
-  { tab: "piano", label: "Settimana", icon: CalendarDays }, { tab: "panoramica", label: "Percorso", icon: Flag },
-  { tab: "profilo", label: "Scheda", icon: UserRound }, { tab: "anomalie", label: "Anomalie", icon: TriangleAlert }
+  { tab: "piano", label: "Settimana", icon: Bars }, { tab: "panoramica", label: "Percorso", icon: Flag },
+  { tab: "profilo", label: "Scheda", icon: Sheet }, { tab: "anomalie", label: "Anomalie", icon: TriangleAlert }
 ];
 const page = computed(() => String(route.params.tab || "panoramica"));
 const pages = computed(() => (athleteName.value ? PAGES.map((p) => ({ ...p, on: page.value === p.tab || (p.tab === "piano" && page.value === "feedback"), count: p.tab === "anomalie" ? anomalyCount.value : 0 })) : []));
@@ -128,9 +128,8 @@ const sameTab = (id: string) => ({ name: "athlete", params: { id, tab: route.par
         </nav>
         <div v-if="isSquad" class="nx-tools">
           <RouterLink :to="{ name: 'new-athlete' }"><UserPlus :size="20" aria-hidden="true" /><span>Nuovo atleta</span></RouterLink>
-          <RouterLink :to="{ name: 'settings' }"><Settings2 :size="20" aria-hidden="true" /><span>Impostazioni</span></RouterLink>
+          <RouterLink :to="{ name: 'settings' }"><Sliders :size="20" aria-hidden="true" /><span>Impostazioni</span></RouterLink>
         </div>
-        <div id="shell-status" class="nx-status"></div>
       </div>
       <div class="nx-bar">
         <div id="shell-actions"></div>

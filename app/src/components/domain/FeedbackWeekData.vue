@@ -1,161 +1,78 @@
 <script setup lang="ts">
-// Dati della settimana per il coach (ADR 0046), dal contratto calcolato da PCoach (feedback_input):
-// volume per disciplina rispetto al piano, intensita' prevista e svolta, benessere e RPE rispetto alla
-// media di 28 giorni, carico di Intervals.icu e confronto con la settimana precedente.
-// Descrittivi come il contratto: nessun colore di giudizio (bene/male) sui valori. Ogni grafico ha i
-// numeri scritti accanto, cosi' si legge anche senza colori.
+// «Altri dati» del feedback (ADR 0046, 0108), dal contratto calcolato da PCoach (feedback_input): i minuti di ogni sport
+// in una tabella, il resto in righe con il nome a sinistra e il valore a destra. Solo fatti: nessun colore dice bene o male.
 import { computed } from "vue";
 import type { FeedbackInput } from "@shared/feedback/contract.ts";
 import type { ZoneBands } from "@shared/workouts/intensity.ts";
 import { disciplineLabel, formatSigned } from "../../constants";
-import { intensityText } from "../../domain/weekSummary";
 import { trendText } from "../../domain/feedbackText";
+import { hoursText } from "../../domain/sessionText";
+import { intensityText } from "../../domain/weekSummary";
 
-// part: quale gruppo di «Altri dati» (FeedbackPage.vue) mostrare.
-const props = defineProps<{ input: FeedbackInput; part: "volume" | "wellness" }>();
+/** `part`: la tabella degli sport, o le righe; in mezzo sta l'aderenza (FeedbackPage.vue). */
+const props = withDefaults(defineProps<{ input: FeedbackInput; part: "sports" | "rest"; moods?: string; limits?: string[] }>(), { moods: "", limits: () => [] });
 
 interface Volume { planned_min: number; matched_min: number; extra_min: number; volume_ratio: number | null }
 interface Intensity { domains: string; bands?: ZoneBands; planned: number[] | null; observed: number[] | null; basis_min: number; reportable: boolean }
 interface Compare { week_mean: number; baseline_mean_28d: number | null; change_pct: number | null; week_days: number }
+interface Row { name: string; note?: string; value?: string; more?: string; lines?: string[]; wide?: boolean }
 
 const num = (v: number, digits = 0) => v.toLocaleString("it-IT", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
 
-// ---------- Volume per disciplina ----------
-const volumes = computed(() => {
-  const rows = Object.entries((props.input.metrics?.by_discipline ?? {}) as Record<string, Volume>)
-    .map(([d, v]) => ({ d, label: disciplineLabel(d), ...v }))
-    .filter((v) => v.planned_min > 0 || v.matched_min > 0 || v.extra_min > 0);
-  const max = Math.max(1, ...rows.map((v) => Math.max(v.planned_min, v.matched_min + v.extra_min)));
-  return rows.map((v) => ({
-    ...v,
-    plannedW: (v.planned_min / max) * 100,
-    doneW: (v.matched_min / max) * 100,
-    extraW: (v.extra_min / max) * 100,
-    text: v.planned_min > 0
-      ? `${num(v.matched_min)} su ${num(v.planned_min)} min, ${pct(v.volume_ratio)}`
-      : "nessuna seduta prevista"
-  }));
-});
+// ---------- Minuti per sport ----------
+const sports = computed(() => Object.entries((props.input.metrics?.by_discipline ?? {}) as Record<string, Volume>)
+  .filter(([, v]) => v.planned_min > 0 || v.matched_min > 0 || v.extra_min > 0)
+  .map(([d, v]) => ({
+    d, name: disciplineLabel(d), extra: v.extra_min > 0 ? `più ${hoursText(v.extra_min)} fuori dal piano` : "", done: hoursText(v.matched_min),
+    ratio: v.planned_min > 0 && v.volume_ratio !== null ? `${Math.round(v.volume_ratio * 100)}%` : "", planned: v.planned_min > 0 ? hoursText(v.planned_min) : "—"
+  })));
 
-// ---------- Intensita' ----------
-const intensities = computed(() => Object.entries((props.input.metrics?.intensity ?? {}) as Record<string, Intensity>)
-  .filter(([, v]) => v.planned || v.observed)
-  .map(([d, v]) => ({ d, label: disciplineLabel(d), ...v })));
-const shareText = (s: number[] | null) => (s ? intensityText(s) : "—");
-
-// ---------- Benessere e RPE: una tabella, metrica per riga (ADR 0059) ----------
-const wellness = computed(() => {
-  const r = props.input.response;
-  if (!r?.wellness || !r.rpe) return [];
-  const w = r.wellness;
-  const row = (label: string, c: Compare | null, unit: string, digits = 0) => ({
-    label,
-    week: c ? `${num(c.week_mean, digits)}${unit}` : "—",
-    base: c?.baseline_mean_28d != null ? `${num(c.baseline_mean_28d, digits)}${unit}` : "—",
-    change: c?.change_pct != null ? `${formatSigned(c.change_pct)}%` : "—"
-  });
-  return [
-    row("HRV", w.hrv as Compare | null, " ms"),
-    row("Frequenza a riposo", w.resting_hr as Compare | null, " bpm"),
-    row("Sonno", w.sleep_hours as Compare | null, " h", 1),
-    { label: "RPE medio", week: r.rpe.mean !== null ? num(r.rpe.mean, 1) : "—", base: "—", change: "—" }
-  ];
-});
-const rpeNote = computed(() => {
+// ---------- Righe ----------
+const shares = (s: number[] | null) => (s ? intensityText(s) : "—");
+const rows = computed<Row[]>(() => {
+  const out: Row[] = [];
+  const t = props.input.metrics?.trend, e = t?.endurance_minutes, said = trendText(t);
+  if (t && e && said) out.push({ name: "Rispetto alla settimana prima", note: said.reason, value: said.change ?? "non si confronta", more: [`${hoursText(e.current)} contro ${hoursText(e.previous)}`, said.expected].filter(Boolean).join(", "), wide: true });
+  const load = props.input.metrics?.load_status;
+  if (load) out.push({ name: "Fitness", value: `${load.ctl_start !== null ? `da ${num(load.ctl_start, 1)} a ` : ""}${num(load.ctl_end, 1)}` });
+  if (load && load.atl_end !== null) out.push({ name: "Fatica", value: num(load.atl_end, 1) });
   const rpe = props.input.response?.rpe;
-  return rpe?.of ? `RPE inserito in ${rpe.rated} attività su ${rpe.of}.` : "";
-});
-
-// ---------- Carico e confronto con la settimana precedente ----------
-const load = computed(() => props.input.metrics?.load_status ?? null);
-const trend = computed(() => {
-  const t = props.input.metrics?.trend;
-  if (!t?.endurance_minutes) return null;
-  const e = t.endurance_minutes;
-  const change = e.change_pct !== null ? ` (${formatSigned(e.change_pct)}%)` : "";
-  const expected = t.expected_change_pct ? `, atteso da ${formatSigned(t.expected_change_pct.min_pct)}% a ${formatSigned(t.expected_change_pct.max_pct)}%` : "";
-  return {
-    value: `${num(e.current)} min contro ${num(e.previous)}${change}`,
-    detail: t.comparable ? `${t.comparison_reason}${expected}` : `non confrontabile: ${trendText(t)!.reason}`
-  };
+  if (rpe?.of) out.push({ name: "RPE messo", value: `${rpe.rated} attività su ${rpe.of}`, more: rpe.mean !== null ? `medio ${num(rpe.mean, 1)}` : "" });
+  for (const [d, v] of Object.entries((props.input.metrics?.intensity ?? {}) as Record<string, Intensity>)) {
+    if (v.planned || v.observed) out.push({ name: `Intensità, ${disciplineLabel(d).toLowerCase()}`, note: v.reportable ? "" : `svolta su ${v.basis_min} minuti: troppo pochi per un confronto`, lines: [`prevista: ${shares(v.planned)}`, `svolta: ${shares(v.observed)}`] });
+  }
+  const w = props.input.response?.wellness;
+  if (w) {
+    const body = (name: string, c: Compare | null, unit: string, digits = 0) => out.push({
+      name, note: c?.baseline_mean_28d != null ? `media di 28 giorni ${num(c.baseline_mean_28d, digits)} ${unit}` : "",
+      value: c ? `${num(c.week_mean, digits)} ${unit}` : "nessun dato", more: c?.change_pct != null ? `${formatSigned(c.change_pct)}%` : ""
+    });
+    body("Sonno", w.sleep_hours as Compare | null, "h", 1);
+    body("HRV", w.hrv as Compare | null, "ms");
+    body("Frequenza a riposo", w.resting_hr as Compare | null, "bpm");
+  }
+  if (props.moods) out.push({ name: "Come stava", value: props.moods });
+  if (props.limits.length) out.push({ name: "Limiti dei dati", lines: props.limits });
+  return out;
 });
 </script>
 
 <template>
-  <div v-if="part === 'volume' && volumes.length">
-    <h3 class="data-title">Volume rispetto al piano</h3>
-    <ul class="data-rows">
-      <li v-for="v in volumes" :key="v.d" class="data-row">
-        <span>{{ v.label }}</span>
-        <span class="vol-track" aria-hidden="true">
-          <span class="vol-planned" :style="{ width: v.plannedW + '%' }"></span>
-          <span class="vol-done" :style="{ width: v.doneW + '%' }"></span>
-          <span v-if="v.extra_min" class="vol-extra" :style="{ left: v.doneW + '%', width: v.extraW + '%' }"></span>
-        </span>
-        <span>{{ v.text }}<template v-if="v.extra_min">, +{{ v.extra_min }} min extra</template></span>
-      </li>
-    </ul>
-    <ul class="chart-legend" aria-hidden="true">
-      <li><i class="int-2"></i>Svolto nelle sedute</li>
-      <li><i class="outline"></i>Previsto</li>
-      <li v-if="volumes.some((v) => v.extra_min)"><i class="hatch"></i>Attività extra</li>
-    </ul>
-  </div>
-
-  <div v-if="part === 'volume' && intensities.length">
-    <h3 class="data-title">Intensità prevista e svolta</h3>
-    <template v-for="it in intensities" :key="it.d">
-      <p class="int-name">{{ it.label }}</p>
-      <div class="data-rows">
-        <div v-for="[name, shares] in ([['Previsto', it.planned], ['Svolto', it.observed]] as const)" :key="name" class="data-row">
-          <span>{{ name }}</span>
-          <span class="int-bar" :class="{ none: !shares }" aria-hidden="true">
-            <span v-for="(s, i) in shares ?? []" v-show="s > 0" :key="i" :class="`int-${i}`" :style="{ flexGrow: s }"></span>
-          </span>
-          <span>{{ shareText(shares) }}</span>
-        </div>
-      </div>
-      <p v-if="!it.reportable" class="nx-note">Svolto su {{ it.basis_min }} minuti con i dati delle zone: troppo pochi per confrontarlo con il previsto.</p>
-    </template>
-    <ul class="chart-legend" aria-hidden="true">
-      <li><i class="int-0"></i>Bassa</li>
-      <li><i class="int-1"></i>Media</li>
-      <li><i class="int-2"></i>Alta</li>
-    </ul>
-  </div>
-
-  <div v-if="part === 'wellness' && wellness.length">
-    <table class="wellness-table">
-      <caption class="data-title">Benessere e RPE</caption>
-      <thead>
-        <tr><th scope="col">Metrica</th><th scope="col">Settimana</th><th scope="col">Media 28 gg</th><th scope="col">Variazione</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="t in wellness" :key="t.label">
-          <th scope="row">{{ t.label }}</th><td>{{ t.week }}</td><td>{{ t.base }}</td><td>{{ t.change }}</td>
-        </tr>
-      </tbody>
-    </table>
-    <p v-if="rpeNote" class="nx-note">{{ rpeNote }}</p>
-  </div>
-
-  <div v-if="part === 'wellness' && (load || trend)">
-    <h3 class="data-title">Carico e settimana precedente</h3>
-    <!-- Cosa sono CTL e ATL lo dice «Come funziona», in fondo alla pagina (ADR 0059). -->
-    <dl class="figures">
-      <div v-if="load">
-        <dt>Fitness (CTL)</dt>
-        <dd>{{ load.ctl_start !== null ? `${num(load.ctl_start, 1)} → ` : "" }}{{ num(load.ctl_end, 1) }}</dd>
-      </div>
-      <div v-if="load && load.atl_end !== null">
-        <dt>Fatica (ATL)</dt>
-        <dd>{{ num(load.atl_end, 1) }}</dd>
-      </div>
-      <div v-if="trend" class="wide">
-        <dt>Endurance rispetto alla settimana prima</dt>
-        <dd>{{ trend.value }}<small>{{ trend.detail }}</small></dd>
-      </div>
-    </dl>
-  </div>
+  <table v-if="part === 'sports' && sports.length" class="nx-data-table">
+    <caption class="visually-hidden">Minuti per sport</caption>
+    <thead><tr><th scope="col">Sport</th><th scope="col">Svolti</th><th scope="col">Previsti</th></tr></thead>
+    <tbody>
+      <tr v-for="s in sports" :key="s.d">
+        <th scope="row">{{ s.name }}<small v-if="s.extra">{{ s.extra }}</small></th>
+        <td>{{ s.done }}<small v-if="s.ratio">{{ s.ratio }}</small></td>
+        <td>{{ s.planned }}</td>
+      </tr>
+    </tbody>
+  </table>
+  <dl v-if="part === 'rest'" class="nx-data-rows">
+    <div v-for="r in rows" :key="r.name" :class="{ wide: r.wide || r.lines }">
+      <dt>{{ r.name }}<small v-if="r.note">{{ r.note }}</small></dt>
+      <dd :class="{ plain: r.lines }"><template v-if="r.lines"><span v-for="l in r.lines" :key="l">{{ l }}</span></template><template v-else>{{ r.value }}<small v-if="r.more">{{ r.more }}</small></template></dd>
+    </div>
+  </dl>
 </template>

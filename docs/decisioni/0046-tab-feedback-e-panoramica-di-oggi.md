@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare le tab della scheda di un atleta, il contenuto della Panoramica o la disposizione della pagina del feedback (ordine, widget, dettagli richiudibili, grafici).
 
-**Stato**: superata da [0106](0106-una-sola-interfaccia.md), salvo i grafici dei dati e l'andamento dell'aderenza. Completa [0045](0045-sintesi-e-messaggio-separati-aderenza-sempre.md); sostituisce la collocazione del feedback nella Panoramica decisa con l'audit UX-10. Il punto 4 (due colonne e colonna più larga) è superato da [0053](0053-viste-della-scheda-stabili.md): il Feedback è in una colonna come le altre viste. L'ordine della pagina (punto 3) è superato da [0083](0083-il-feedback-guida-la-settimana.md).
+**Stato**: superata da [0106](0106-una-sola-interfaccia.md) e, per i grafici dei dati, da [0108](0108-un-solo-disegno-dal-prototipo.md); resta l'andamento dell'aderenza. Completa [0045](0045-sintesi-e-messaggio-separati-aderenza-sempre.md); sostituisce la collocazione del feedback nella Panoramica decisa con l'audit UX-10. Il punto 4 (due colonne e colonna più larga) è superato da [0053](0053-viste-della-scheda-stabili.md): il Feedback è in una colonna come le altre viste. L'ordine della pagina (punto 3) è superato da [0083](0083-il-feedback-guida-la-settimana.md).
 
 ## Contesto
 

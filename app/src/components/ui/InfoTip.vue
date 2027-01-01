@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // La «i» accanto a un nome: la spiegazione si apre solo a chi la chiede.
-import { Info } from "lucide-vue-next";
+import { Info } from "./icons";
 import PopMenu from "./PopMenu.vue";
 
 defineProps<{ label: string; text: string }>();

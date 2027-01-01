@@ -3,7 +3,7 @@
 // ritoccare, l'invio. La logica e' in composables/usePlanMaker.ts; la voce aperta sta nell'indirizzo (?voce=).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router";
-import { CircleAlert, Info, LoaderCircle } from "lucide-vue-next";
+import { CircleAlert, Info, LoaderCircle, TriangleAlert } from "../ui/icons";
 import type { Discipline } from "@shared/workouts/structure.ts";
 import { usePlanMaker } from "../../composables/usePlanMaker";
 import { usePhone } from "../../composables/usePhone";
@@ -207,7 +207,7 @@ useShellAction(hasAction);
         </div>
 
         <div v-if="m.failure && !(m.step === 'paste')" class="nx-alert" role="alert">
-          <b><CircleAlert :size="20" aria-hidden="true" />{{ m.failure }}</b>
+          <b><TriangleAlert :size="20" aria-hidden="true" />{{ m.failure }}</b>
           <p v-if="choosing">Le tue scelte ci sono ancora e il piano non è cambiato.<template v-if="m.scoped !== 'minutes'">{{ " " }}<button type="button" class="nx-link" @click="m.generate(true)">Usa Claude a mano</button></template></p>
         </div>
 

@@ -4,7 +4,7 @@
 // corretta, e uscendo la pagina lo chiede.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, toRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from "vue-router";
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, CircleAlert, Copy, Info, Minus, Plus, Repeat, Undo2 } from "lucide-vue-next";
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, CircleAlert, Duplicate, Info, Minus, Plus, Repeat, TriangleAlert, Undo } from "../ui/icons";
 import { DISCIPLINES, STEP_ROLES, allowsSweetSpot, blockSeconds, contentOf, stepSeconds, validateWorkout, workoutDistance, zoneLabel, type Discipline, type StepRole, type WorkoutContent, type WorkoutStructure } from "@shared/workouts/structure.ts";
 import { intervalsDescription } from "@shared/workouts/intervals.ts";
 import { isISODate } from "@shared/workouts/calendar.ts";
@@ -381,7 +381,7 @@ function onTitle(e: Event) {
         <button type="button" class="nx-back always" @click="emit('back')"><ChevronLeft :size="20" aria-hidden="true" />Seduta</button>
         <span class="nx-saved" :class="{ broken: !valid || failed }" role="status">{{ status }}</span>
         <button v-if="failed" type="button" class="nx-link" @click="retry">Riprova</button>
-        <button type="button" class="nx-button" :disabled="!past.length" aria-label="Annulla l'ultima modifica" @click="undo"><Undo2 :size="18" aria-hidden="true" />Annulla</button>
+        <button type="button" class="nx-button" :disabled="!past.length" aria-label="Annulla l'ultima modifica" @click="undo"><Undo :size="18" aria-hidden="true" />Annulla</button>
         <button v-if="canUndoAll" type="button" class="nx-link" @click="undoAll">Annulla tutto</button>
       </div>
       <h2 id="editor-title" ref="heading" class="visually-hidden" tabindex="-1">Modifica «{{ draft.title }}»</h2>
@@ -389,7 +389,7 @@ function onTitle(e: Event) {
         <component :is="disciplineIcon(draft.discipline)" :size="25" aria-hidden="true" />
         <textarea rows="1" :value="draft.title" aria-label="Nome della seduta" :aria-invalid="!!errors.title || undefined" :aria-describedby="errors.title ? 'title-error' : undefined" @input="onTitle" @keydown.enter.prevent="($event.target as HTMLElement).blur()"></textarea>
       </div>
-      <p v-if="errors.title" id="title-error" class="nx-wrong"><CircleAlert :size="18" aria-hidden="true" />Scrivi il nome della seduta.</p>
+      <p v-if="errors.title" id="title-error" class="nx-wrong"><TriangleAlert :size="18" aria-hidden="true" />Scrivi il nome della seduta.</p>
       <p class="nx-session-facts">
         <span v-if="isISODate(draft.planned_date)">{{ dayText(draft.planned_date) }}</span>
         <b>{{ hoursText(minutes) }}</b>
@@ -429,7 +429,7 @@ function onTitle(e: Event) {
     <div class="nx-editor-side">
       <div v-if="strength" class="nx-block">
         <label class="nx-field"><span>Durata in minuti</span><input type="number" inputmode="numeric" min="1" :value="draft.duration_min ?? ''" :aria-invalid="!!errors.duration_min || undefined" @input="draft.duration_min = Math.round(Number(($event.target as HTMLInputElement).value)) || null" /></label>
-        <p v-if="errors.duration_min" class="nx-wrong"><CircleAlert :size="18" aria-hidden="true" />Scrivi la durata in minuti.</p>
+        <p v-if="errors.duration_min" class="nx-wrong"><TriangleAlert :size="18" aria-hidden="true" />Scrivi la durata in minuti.</p>
       </div>
       <section v-else-if="step && at" class="nx-block" aria-label="Blocco scelto">
         <div class="nx-block-head">
@@ -451,14 +451,14 @@ function onTitle(e: Event) {
             <button type="button" aria-label="Allunga il blocco" @click="bump(1)"><Plus :size="20" aria-hidden="true" /></button>
             <select :value="unit" aria-label="Unità" @change="onUnit(($event.target as HTMLSelectElement).value as Unit)"><option v-for="u in UNITS" :key="u" :value="u">{{ u }}</option></select>
           </div>
-          <p v-if="badLength" id="length-error" class="nx-wrong"><CircleAlert :size="18" aria-hidden="true" />{{ badLength }}</p>
+          <p v-if="badLength" id="length-error" class="nx-wrong"><TriangleAlert :size="18" aria-hidden="true" />{{ badLength }}</p>
         </div>
         <div class="nx-field">
           <span class="nx-zone-label"><span id="zone-label">Zona</span><b v-if="range">{{ range }}</b></span>
           <div class="nx-zones" role="group" aria-labelledby="zone-label" :style="{ '--n': zones.length }">
             <button v-for="z in zones" :key="z" type="button" :aria-pressed="inZone(z)" :disabled="z > maxZone" @click="onZone(z)">Z{{ z }}<i :style="{ background: `var(--zone-${z})` }" aria-hidden="true"></i></button>
           </div>
-          <p v-if="badZone" class="nx-wrong"><CircleAlert :size="18" aria-hidden="true" />{{ badZone }}</p>
+          <p v-if="badZone" class="nx-wrong"><TriangleAlert :size="18" aria-hidden="true" />{{ badZone }}</p>
           <p v-else-if="scaleNote" class="nx-note">{{ scaleNote }}</p>
           <div class="nx-command-row">
             <label class="nx-check"><input type="checkbox" :checked="!!step.target?.zone_to && !step.target.sweet_spot" @change="step.target = withRange(step.target, ($event.target as HTMLInputElement).checked, maxZone)" />Più zone</label>
@@ -468,7 +468,7 @@ function onTitle(e: Event) {
         <div class="nx-command-row tight">
           <button type="button" class="nx-button square" :disabled="at.i === 0" :aria-label="repeat ? 'Sposta prima la ripetuta' : 'Sposta prima il blocco'" @click="act((s, k) => moveBlock(s, k, -1))"><ArrowLeft :size="20" aria-hidden="true" /></button>
           <button type="button" class="nx-button square" :disabled="at.i === structure.steps.length - 1" :aria-label="repeat ? 'Sposta dopo la ripetuta' : 'Sposta dopo il blocco'" @click="act((s, k) => moveBlock(s, k, 1))"><ArrowRight :size="20" aria-hidden="true" /></button>
-          <button type="button" class="nx-button square" :aria-label="repeat ? 'Duplica la ripetuta' : 'Duplica il blocco'" @click="act(duplicateBlock)"><Copy :size="18" aria-hidden="true" /></button>
+          <button type="button" class="nx-button square" :aria-label="repeat ? 'Duplica la ripetuta' : 'Duplica il blocco'" @click="act(duplicateBlock)"><Duplicate :size="18" aria-hidden="true" /></button>
           <button type="button" class="nx-button" @click="act(removeBlock)">{{ repeat ? "Togli la ripetuta" : "Togli il blocco" }}</button>
           <PopMenu v-if="repeat && at.j !== null" trigger-class="nx-button">
             <template #trigger>Parti<ChevronDown :size="16" aria-hidden="true" /></template>
@@ -494,11 +494,11 @@ function onTitle(e: Event) {
         <div v-if="!strength" class="nx-field"><span class="nx-zone-label"><label for="zones-in">Zone in</label><PopMenu kind="info" trigger-class="nx-info" label="Zone in"><template #trigger><Info :size="16" aria-hidden="true" /></template><p>{{ METRIC_HELP.text }}</p><p v-for="p in METRIC_HELP.points" :key="p">{{ p }}</p></PopMenu></span><select id="zones-in" v-model="draft.primary_target"><option v-for="m in (['power', 'hr', 'pace'] as const)" :key="m" :value="m">{{ TARGET_LABELS[m] }}</option></select></div>
       </div>
       <p v-if="shortHr" class="nx-note" role="status">{{ SHORT_HR_NOTE }}</p>
-      <p v-if="errors.planned_date" class="nx-wrong"><CircleAlert :size="18" aria-hidden="true" />{{ errors.planned_date }}</p>
+      <p v-if="errors.planned_date" class="nx-wrong"><TriangleAlert :size="18" aria-hidden="true" />{{ errors.planned_date }}</p>
       <p v-else-if="twice" class="nx-note">Quel giorno c'è già un'altra seduta: questa diventa la seconda.</p>
       <label class="nx-field"><span>{{ strength ? "Esercizi e istruzioni per l'atleta" : "Nota per l'atleta" }}</span><textarea v-model="draft.notes_for_athlete" :rows="strength ? 6 : 3"></textarea></label>
       <label class="nx-field"><span>Obiettivo</span><textarea v-model="draft.objective" rows="2"></textarea></label>
-      <label class="nx-check"><input v-model="draft.locked" type="checkbox" />Tieni com'è se ripianifico</label>
+      <label class="nx-check"><input v-model="draft.locked" type="checkbox" role="switch" />Tieni com'è se ripianifico</label>
       <div v-if="canReset"><button type="button" class="nx-button" @click="toSent">Torna a quella che ha l'atleta</button></div>
       <div>
         <details class="nx-fold">

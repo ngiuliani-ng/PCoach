@@ -1,23 +1,21 @@
-// Grafico Carico e forma: periodo e asse y (ADR 0055).
+// Grafico del carico: periodo e assi (ADR 0055, 0108).
 import { describe, expect, it } from "vitest";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
-import { chartDomain, chartScale, chartWindow, dateRatio, eventsInDomain, latestLoad, LOAD_CHART_DAYS } from "./loadChart";
+import { chartDomain, chartScale, chartWindow, dateRatio, eventsInDomain, latestLoad, LOAD_CHART_DAYS, monthStarts } from "./loadChart";
 
-describe("asse y del grafico del carico", () => {
-  it("stretto sui dati: da −20 a 61 l'asse va da −20 a 80, non da −50 a 100", () => {
-    expect(chartScale([-20, 35, 61])).toEqual({ min: -20, max: 80, ticks: [-20, 0, 20, 40, 60, 80] });
+describe("asse di fitness e fatica", () => {
+  it("stretto sui valori, senza partire da zero: da 65 a 88 l'asse va da 60 a 90", () => {
+    expect(chartScale([65, 78, 88])).toEqual({ min: 60, max: 90, ticks: [60, 70, 80, 90] });
   });
 
-  it("lo zero resta sempre incluso, anche con valori tutti positivi", () => {
-    const s = chartScale([42, 55, 61]);
-    expect(s.min).toBe(0);
-    expect(s.ticks).toContain(0);
-    expect(s.max).toBeGreaterThanOrEqual(61);
+  it("valori quasi fermi non sembrano salti: almeno dieci punti fra il fondo e la cima", () => {
+    expect(chartScale([40, 42]).ticks).toEqual([40, 50]);
+    expect(chartScale([40]).ticks).toEqual([40, 50]);
+    expect(chartScale([0, 0]).ticks).toEqual([0, 10]);
   });
 
   it("mai più di 6 tacche, sempre intere, e i dati sempre dentro", () => {
-    const cases = [[-5, 95], [-3, 61], [0, 10], [-40, 130], [-12, 8], [0, 4], [-60, 180]];
-    for (const values of cases) {
+    for (const values of [[3, 61], [0, 10], [12, 130], [0, 4], [20, 180], [5, 995]]) {
       const s = chartScale(values);
       expect(s.ticks.length, values.join("…")).toBeLessThanOrEqual(6);
       expect(s.ticks.every(Number.isInteger), values.join("…")).toBe(true);
@@ -26,14 +24,8 @@ describe("asse y del grafico del carico", () => {
     }
   });
 
-  it("con un passo da 25 quando 20 darebbe troppe tacche: da −5 a 95", () => {
-    expect(chartScale([-5, 95]).ticks).toEqual([-25, 0, 25, 50, 75, 100]);
-  });
-
-  it("senza valori, un asse da −10 a 10", () => {
-    const s = chartScale([]);
-    expect(s.min).toBe(-10);
-    expect(s.max).toBe(10);
+  it("senza valori, un asse da 0 a 10", () => {
+    expect(chartScale([])).toEqual({ min: 0, max: 10, ticks: [0, 10] });
   });
 });
 
@@ -84,10 +76,20 @@ describe("asse del tempo del grafico del carico: oggi e gare (ADR 0055)", () => 
     expect(dateRatio("2026-10-01", d)).toBeCloseTo(80 / 89);
   });
 
-  it("le gare dentro il periodo, non quelle future o troppo vecchie", () => {
+  it("le gare dei prossimi 90 giorni allungano il grafico; quelle più lontane e quelle vecchie restano fuori", () => {
+    const entries = chartWindow(log(120, "2026-10-10"), LOAD_CHART_DAYS, "2026-10-10");
+    const events = [{ date: "2026-06-01", name: "vecchia" }, { date: "2026-09-20", name: "mezza" }, { date: "2026-11-29", name: "maratona" }, { date: "2027-04-11", name: "primavera" }];
+    const d = chartDomain(entries, "2026-10-10", events)!;
+    expect(d).toEqual({ start: "2026-07-13", end: "2026-11-29" });
+    expect(eventsInDomain(events, d).map((e) => e.name)).toEqual(["mezza", "maratona"]);
+  });
+
+  it("sotto il grafico il primo di ogni mese, e l'inizio solo se c'è posto prima del mese dopo", () => {
     const d = { start: "2026-07-13", end: "2026-10-10" };
-    const events = [{ date: "2026-06-01", name: "vecchia" }, { date: "2026-09-20", name: "mezza" }, { date: "2026-11-29", name: "maratona" }];
-    expect(eventsInDomain(events, d).map((e) => e.name)).toEqual(["mezza"]);
+    expect(monthStarts(d, 0.1)).toEqual(["2026-07-13", "2026-08-01", "2026-09-01", "2026-10-01"]);
+    expect(monthStarts({ start: "2026-07-28", end: "2026-10-10" }, 0.1)).toEqual(["2026-08-01", "2026-09-01", "2026-10-01"]);
+    expect(monthStarts({ start: "2026-10-01", end: "2026-10-10" }, 0.1)).toEqual(["2026-10-01"]);
+    expect(monthStarts({ start: "2026-10-05", end: "2026-10-10" }, 0.1)).toEqual(["2026-10-05"]);
   });
 
   it("un solo giorno sta al centro; senza voci non c'è asse", () => {

@@ -3,7 +3,7 @@
 // Intervals.icu». È obbligatorio e nessun numero è scelto in partenza. «Copia la spiegazione per l'atleta» copia il
 // messaggio che gli spiega come votare (ADR 0087).
 import { computed, ref } from "vue";
-import { Copy, X } from "lucide-vue-next";
+import { Copy, X } from "../ui/icons";
 import { useModalFocus } from "../../composables/useModalFocus";
 import { RPE_ATHLETE_MESSAGE } from "../../domain/rpe";
 import { FIELD_HELP, type FieldHelp } from "../../help/fieldHelp";

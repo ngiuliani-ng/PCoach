@@ -6,7 +6,7 @@
 
 `app/.env` contiene `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (anon key pubblica, destinata a finire nel bundle client — non è un segreto da proteggere allo stesso livello di una service-role key, ma soggetta comunque a RLS). L'anon key è stata ruotata almeno una volta in passato (storico in [CHANGELOG.md](../CHANGELOG.md)); nessuna azione richiesta se non è stata compromessa.
 
-Il file con le credenziali personali del coach si chiama **`PW.md`** (non tracciato in git). **Non va mai letto né citato da un assistente automatico**: se un controllo richiedesse di leggerlo, va segnalato come non eseguibile invece di aprirlo.
+Le credenziali personali del coach non stanno in nessun file del progetto, e un assistente automatico non le legge e non le chiede.
 
 ## Autenticazione (Supabase Auth)
 

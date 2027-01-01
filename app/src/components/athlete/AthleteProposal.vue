@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Una proposta dell'atleta (ADR 0104): aperta, sotto la sua riga, con che cosa cambia e «Ritira»; con la risposta, in Oggi.
 import { computed, ref } from "vue";
-import { ArrowRight } from "lucide-vue-next";
+import { ArrowRight } from "../ui/icons";
 import { todayISO } from "@shared/workouts/calendar.ts";
 import { keepFocus } from "../../composables/keepFocus";
 import { showToast } from "../../composables/useToast";

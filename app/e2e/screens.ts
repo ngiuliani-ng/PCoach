@@ -126,7 +126,7 @@ export const SCREENS: Screen[] = [
   {
     // Prima e dopo di «Riduci», con la qualita' tenuta (ADR 0083).
     name: "Riduci la settimana", url: () => `${A}/feedback?dialogo=riduci`,
-    prep: async (p) => { await p.getByRole("checkbox", { name: "Tieni la qualità" }).check(); await expect(p.getByRole("dialog").locator(".nx-changes").first()).toBeVisible(); }
+    prep: async (p) => { await p.getByRole("switch", { name: "Tieni la qualità" }).check(); await expect(p.getByRole("dialog").locator(".nx-changes").first()).toBeVisible(); }
   },
   { name: "Feedback, RPE mancante", url: () => `${A}/feedback`, state: withoutRpe, prep: async (p) => { await expect(p.getByRole("button", { name: "Aggiungi RPE a Corsa facile" })).toBeVisible(); } },
   {

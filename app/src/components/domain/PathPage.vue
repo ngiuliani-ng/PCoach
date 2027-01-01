@@ -3,8 +3,6 @@
 // destra il carico. Da qui si prosegue il piano, si ripianifica e si apre lo Storico.
 import { computed } from "vue";
 import { useRouter } from "vue-router";
-import { Info } from "lucide-vue-next";
-import { latestLoad } from "../../domain/loadChart";
 import { mainRace, pathWeeks } from "../../domain/pathWeeks";
 import { raceEvents } from "../../domain/planWeeks";
 import { isActiveStatus } from "../../domain/regeneration";
@@ -16,7 +14,6 @@ import { useIntervalsSync } from "../../composables/useIntervalsSync";
 import { useSavedProfile } from "../../composables/useSavedProfile";
 import { useWeekResults } from "../../composables/useWeekResults";
 import LoadError from "../ui/LoadError.vue";
-import PopMenu from "../ui/PopMenu.vue";
 import LoadMetricsChart from "./LoadMetricsChart.vue";
 import PathChart from "./PathChart.vue";
 import RaceBadge from "./RaceBadge.vue";
@@ -51,7 +48,6 @@ async function plan(dialogo: "genera" | "prosegui" | "ripianifica") {
 
 // ---------- Carico ----------
 const log = computed(() => (profile.value?.training_status?.load_metrics_log ?? []) as { date: string; tsb?: number | null }[]);
-const last = computed(() => latestLoad(log.value, today.value));
 const hasKey = computed(() => !!profile.value?.integrations?.intervals_icu_api_key?.trim());
 </script>
 
@@ -79,15 +75,7 @@ const hasKey = computed(() => !!profile.value?.integrations?.intervals_icu_api_k
       </template>
     </div>
     <div class="nx-week-side">
-      <h2 class="nx-side-title">Carico
-        <small v-if="last">{{ last.date === today ? "oggi" : fromTo(last.date, 'al') }}</small>
-        <PopMenu kind="info" trigger-class="nx-info" label="Che cosa vogliono dire fitness, fatica e forma">
-          <template #trigger><Info :size="16" aria-hidden="true" /></template>
-          <p>Fitness: il carico medio di 42 giorni (CTL). Fatica: quello di 7 giorni (ATL).</p>
-          <p>Forma: fitness meno fatica (TSB). Sopra zero è riposato, sotto zero ha caricato da poco.</p>
-        </PopMenu>
-      </h2>
-      <LoadMetricsChart :log="log as never" :events="races">
+      <LoadMetricsChart :log="log as never" :races="races" :today="today">
         <template #empty>
           <p v-if="!hasKey">Il carico arriva da Intervals.icu: <button type="button" class="nx-link" @click="emit('go-profile', 'sec-intervals')">aggiungi la chiave nella scheda</button>.</p>
           <p v-else-if="sync.isSyncing(athleteId)">Leggo i dati da Intervals.icu…</p>

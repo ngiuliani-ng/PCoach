@@ -3,13 +3,13 @@
 // destra il messaggio per l'atleta. Una settimana alla volta, anche vecchia: si cambia con le frecce o dall'indirizzo.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ChevronLeft, ChevronRight, Info } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Info } from "../ui/icons";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { weekMetaOf } from "@shared/workouts/planWeek.ts";
 import { phaseName } from "../../domain/pathWeeks";
 import { weekAhead } from "../../domain/reduceWeek";
 import { MOOD_CHOICES } from "../../domain/ownSay";
-import { dayMonthText, hoursText, minutesOf } from "../../domain/sessionText";
+import { dayText, hoursText, minutesOf } from "../../domain/sessionText";
 import { weekScale } from "../../domain/sessionShape";
 import { weekSpan } from "../../domain/squad";
 import { doneText, restText } from "../../domain/weekResult";
@@ -105,7 +105,11 @@ const mostlyMissed = computed(() => !!result.value?.due && result.value.counts.d
 const input = computed(() => (review.value?.input?.metrics ? review.value.input : null));
 const limits = computed(() => review.value?.output?.limitations?.length ? review.value.output.limitations : review.value?.input?.limitations ?? []);
 /** Le risposte a «Come stai?» di quella settimana (ADR 0103). */
-const moods = computed(() => (reports.moods[props.athleteId] ?? []).filter((m) => m.day >= start.value && m.day < nextStart.value).sort((a, b) => a.day.localeCompare(b.day)));
+const moods = computed(() => {
+  const list = (reports.moods[props.athleteId] ?? []).filter((m) => m.day >= start.value && m.day < nextStart.value).sort((a, b) => a.day.localeCompare(b.day));
+  return MOOD_CHOICES.map(([mood, text]) => [text.toLowerCase(), list.filter((m) => m.mood === mood).map((m) => dayText(m.day).split(" ")[0])] as const)
+    .filter(([, days]) => days.length).map(([text, days]) => `${text} ${days.join(" ")}`).join(", ");
+});
 const adherence = (r: ReviewRecord) => resultOf(r.period_start)?.adherence ?? null;
 const toWeek = (week: string) => ({ name: "athlete", params: { id: props.athleteId, tab: "piano" }, query: { settimana: week } });
 </script>
@@ -163,11 +167,9 @@ const toWeek = (week: string) => ({ name: "athlete", params: { id: props.athlete
         <details v-if="input" class="nx-fold nx-other">
           <summary>Altri dati</summary>
           <div>
-            <FeedbackWeekData :input="input" part="volume" />
+            <FeedbackWeekData :input="input" part="sports" />
             <AdherenceTrend :reviews="list" :selected="review.id" :pct-of="adherence" @open="(id) => show(list.find((r) => r.id === id))" />
-            <FeedbackWeekData :input="input" part="wellness" />
-            <template v-if="moods.length"><h3 class="data-title">Come stava</h3><ul class="nx-limits"><li v-for="m in moods" :key="m.day">{{ dayMonthText(m.day) }}: {{ MOOD_CHOICES.find(([x]) => x === m.mood)?.[1].toLowerCase() }}</li></ul></template>
-            <template v-if="limits.length"><h3 class="data-title">Limiti dei dati</h3><ul class="nx-limits"><li v-for="l in limits" :key="l">{{ l }}</li></ul></template>
+            <FeedbackWeekData :input="input" part="rest" :moods="moods" :limits="limits" />
           </div>
         </details>
         <PartGuide :guides="['feedback']" />

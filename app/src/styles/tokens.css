@@ -44,6 +44,11 @@
   --red: #B3122C;
   /* Il velo dietro una finestra, uguale nei due temi. */
   --veil: rgb(0 0 0 / 0.5);
+  /* La freccia di un menu a tendina: un `select` non ha pseudo-elementi, quindi il colore è nel disegno. */
+  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317191C' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+  /* Lo stesso segno e la spunta come sagome, da colorare con il fondo. */
+  --shape-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+  --shape-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='square'%3E%3Cpath d='M4 12.5l5 5L20 6.5'/%3E%3C/svg%3E");
   /* Zone di allenamento 1 (recupero) -> 7 (massimale), solo come riempimento (barre, strisce, quadratini), mai come testo
      (ADR 0048). Validate con lo script di dataviz per ogni tema: zone vicine distinte anche per protanopi e deuteranopi
      (ΔE ≥ 8) e a vista normale (ΔE ≥ 15), lontane da inchiostro e rosso (tokens.test.ts). Le luminosità si alternano. */
@@ -87,6 +92,7 @@
     --planned: #474C54;
     --neutral: #838A94;
     --red: #FF9AA4;
+    --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F2F3F5' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
     --zone-1: #4A68C2;
     --zone-2: #00A2DA;
     --zone-3: #2B8641;

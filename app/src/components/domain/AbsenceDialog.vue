@@ -3,7 +3,7 @@
 // finche' il coach non conferma; l'invio lo fa il riepilogo di sempre (SendReviewDialog).
 import { computed, nextTick, reactive, ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
-import { ArrowRight, CircleAlert, Info, X } from "lucide-vue-next";
+import { ArrowRight, CircleAlert, Info, X } from "../ui/icons";
 import type { AbsenceKind, TimeOff } from "@shared/workouts/absences.ts";
 import { absenceToSend, type FoundAbsence } from "@shared/workouts/absenceEvent.ts";
 import { addDaysISO, dayKey, weekStartISO } from "@shared/workouts/calendar.ts";

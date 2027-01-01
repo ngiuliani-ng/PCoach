@@ -2,7 +2,7 @@
 // Riepilogo prima di «Applica e invia» (ADR 0094): i numeri, che cosa non parte e che cosa l'atleta vede ancora. Prima di
 // applicare si controllano chiave, zone e soglie: con un valore diverso si aggiorna Intervals.icu, o si invia il resto.
 import { computed, onMounted, ref } from "vue";
-import { ArrowRight, CircleAlert, LoaderCircle, X } from "lucide-vue-next";
+import { ArrowRight, CircleAlert, LoaderCircle, X } from "../ui/icons";
 import { weekStartISO } from "@shared/workouts/calendar.ts";
 import { blockOf, diffName, fixesFor, UNREAD_SETTINGS, type Alignment, type IcuDiff } from "@shared/workouts/icuDiff.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";

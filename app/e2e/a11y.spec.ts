@@ -27,7 +27,7 @@ for (const scheme of ["light", "dark"] as const) {
         await expect(page.locator("h1").first()).toBeVisible();
         await page.waitForTimeout(400);
         if (screen.prep) { await screen.prep(page); await page.waitForTimeout(300); }
-        if (screen.name.includes("carico")) await expect(page.locator(".load-chart")).toBeVisible();
+        if (screen.name.includes("carico")) await expect(page.locator(".nx-load-chart")).toBeVisible();
         // Dall'alto: a pagina scorsa un comando a meta' sotto la testata fissa risulterebbe troppo piccolo.
         await page.evaluate(() => window.scrollTo(0, 0));
         const axe = new AxeBuilder({ page }).withTags(WCAG_TAGS);

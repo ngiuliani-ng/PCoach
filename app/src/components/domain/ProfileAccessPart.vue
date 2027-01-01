@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Scheda, «Accesso» (ADR 0101): il coach copia un collegamento e lo manda lui. PCoach non manda email.
 import { computed, ref, watch } from "vue";
-import { Copy, Share2 } from "lucide-vue-next";
+import { Copy, Share } from "../ui/icons";
 import { isEmail, mayBeMinor, normalEmail } from "@shared/access/invite.ts";
 import { fromTo, fullName } from "../../constants";
 import { confirmDialog } from "../../composables/useConfirmDialog";
@@ -127,7 +127,7 @@ async function reload() { again.value = true; await access.refresh(); again.valu
         <section v-if="ready" class="nx-set nx-invite">
           <p role="status"><b>{{ ready.copied ? "Copiato: mandalo tu, per esempio su WhatsApp." : "Pronto: mandalo tu, per esempio su WhatsApp." }}</b> Vale una volta sola, fino a {{ ready.until }}. Quelli di prima non valgono più.</p>
           <div class="nx-field"><textarea readonly rows="5" aria-label="Messaggio da mandare" :value="ready.message" @focus="($event.target as HTMLTextAreaElement).select()"></textarea></div>
-          <p class="nx-command-row"><button v-if="canShare" type="button" class="nx-button solid" @click="share"><Share2 :size="18" aria-hidden="true" />Manda</button><button type="button" class="nx-button" @click="copy"><Copy :size="18" aria-hidden="true" />Copia</button></p>
+          <p class="nx-command-row"><button v-if="canShare" type="button" class="nx-button solid" @click="share"><Share :size="18" aria-hidden="true" />Manda</button><button type="button" class="nx-button" @click="copy"><Copy :size="18" aria-hidden="true" />Copia</button></p>
         </section>
       </template>
       <p class="nx-note">In PCoach l'atleta vede le sedute che gli hai inviato, le gare, le settimane fino alla gara, i messaggi approvati e i suoi dati. Mai bozze e note tue.</p>

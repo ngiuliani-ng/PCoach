@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Distribuzione, ciclo e crescita del carico (ADR 0095): gli stessi campi per tutti, nelle Impostazioni, e per un atleta solo.
 import { computed } from "vue";
-import { Minus, Plus } from "lucide-vue-next";
+import { Minus, Plus } from "../ui/icons";
 import { DEFAULT_METHODOLOGY, type Methodology } from "@shared/workouts/methodology.ts";
 import { INTENSITY_OPTIONS } from "../../constants";
 import { parseLoadPattern } from "../../domain/planWeeks";

@@ -66,7 +66,7 @@ Playwright (`playwright.config.ts`, cartella `app/e2e/`) avvia Vite sulla porta 
 
 Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata al 10 ottobre 2026 con `page.clock`.
 
-793 test, ognuno su un progetto desktop e uno mobile (1586 in tutto al 1° gennaio 2027), in ventisette file:
+798 test, ognuno su un progetto desktop e uno mobile (1596 in tutto al 1° gennaio 2027), in ventisette file:
 - `plan.spec.ts`: che cosa fa il piano: una sostituta che non parte, minuti, qualità e fasi che arrivano a Claude e si salvano, sedute bloccate o cambiate dopo la richiesta, dati non letti; e nella seduta watt, passo, svolta a mano, RPE e attività scelte;
 - `navigation.spec.ts`: salvataggi non riusciti, uscite con modifiche da salvare, bozza di un nuovo atleta, messaggi e cursore dell'ingresso;
 - `trust.spec.ts`: stati veri e lavoro che non si perde ([decisioni/0088](decisioni/0088-stati-veri-e-niente-lavoro-perso.md)): seduta cambiata dall'atleta durante l'invio, messaggio fermo mentre Claude riscrive, scelte di «Ripianifica» che si ritrovano, letture fallite;
@@ -75,7 +75,7 @@ Nessuna chiamata raggiunge Supabase, Claude o Intervals.icu. La data è fissata 
 - `coherence.spec.ts`: doppio clic su «Genera la proposta», schema di carico non riconosciuto, generazione con modifiche non salvate, fuso non valido, sistema di zone nella Scheda, nell'editor e nelle Impostazioni;
 - `profile.spec.ts`: campi che non si vedono e che un salvataggio conserva, rilevazioni e gare in ordine di data;
 - `zones.spec.ts`: da 7 a 5 zone fino al primo invio, zone diverse da Intervals.icu, Anomalie che portano dove si sistema, modelli di zone e Sweet Spot nelle Impostazioni;
-- `feedback-ui.spec.ts`: testo che si salva da solo, non si salva o torna quello di Claude, «Rigenera» che non riesce, RPE mancanti, «Altri dati», «Riduci e invia» e «Riduci senza inviare»;
+- `feedback-ui.spec.ts`: testo che si salva da solo, non si salva o torna quello di Claude, «Rigenera» che non riesce, RPE mancanti, «Altri dati», aderenza settimana per settimana, «Riduci e invia» e «Riduci senza inviare»;
 - `squad.spec.ts`: la Squadra ([decisioni/0091](decisioni/0091-nuova-interfaccia-squadra.md)): ordine e filtro, «+2», feedback approvati uno dopo l'altro, pulsante che non esegue nulla, menu degli atleti, «Salva» nella testata, senza rete, nessun atleta, «Esci»;
 - `week.spec.ts`: Settimana, seduta, modifica e riepilogo ([decisioni/0092](decisioni/0092-settimana-seduta-e-riepilogo.md)): numero sul pulsante uguale alle righe, ordine d'invio, prima e dopo, «ricontrolla», tre errori di fila e «Riprova», scelte sulle sedute cambiate dall'atleta, − e +, modifica dei blocchi con salvataggio automatico e «Annulla», errori e uscita, settimana già vissuta, sedute segnate a mano, bozza eliminata, atleta senza chiave, rete lenta o ferma, seduta cambiata da un altro dispositivo, link a una seduta di un'altra settimana;
 - `path.spec.ts`: Feedback, Percorso e Storico ([decisioni/0093](decisioni/0093-feedback-percorso-storico.md)): «Approva e copia», correzione dopo l'approvazione, copia non riuscita, «Rigenera» con che cosa correggere e testo di prima, RPE e «Segna come svolta» dalla riga, frase della settimana ridotta, stati senza messaggio, gara e settimane del Percorso, grafico da tastiera, filtri nell'indirizzo, annullate e sostituite, stessi numeri in ogni pagina, messaggio approvato intanto da un altro dispositivo;

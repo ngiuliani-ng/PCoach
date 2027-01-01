@@ -2,7 +2,7 @@
 // Le sedute da tenere prima di chiedere un piano (ADR 0094): una settimana aperta alla volta, un tocco sulla seduta la
 // tiene o la lascia rifare. Con «Solo la qualità» si scelgono solo quelle da riscrivere.
 import { computed, ref } from "vue";
-import { Check, ChevronDown } from "lucide-vue-next";
+import { Check, ChevronDown } from "../ui/icons";
 import type { PlanMaker } from "../../composables/usePlanMaker";
 import { usePhone } from "../../composables/usePhone";
 import { disciplineIcon, disciplineLabel, formatDate } from "../../constants";

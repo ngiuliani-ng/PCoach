@@ -2,7 +2,7 @@
 // «Come si fa un piano», aperta dalla Settimana o scegliendo il piano (ADR 0085, 0095). Sta nell'indirizzo (?guida=piano):
 // «indietro» la chiude.
 import { ref } from "vue";
-import { X } from "lucide-vue-next";
+import { X } from "../ui/icons";
 import { useModalFocus } from "../../composables/useModalFocus";
 import PlanGuide from "./PlanGuide.vue";
 

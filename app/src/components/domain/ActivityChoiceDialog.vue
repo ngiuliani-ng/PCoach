@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Le attività di Intervals.icu che compongono una seduta (ADR 0066): si leggono all'apertura, decide il coach.
 import { computed, onMounted, ref } from "vue";
-import { CircleAlert, LoaderCircle, X } from "lucide-vue-next";
+import { LoaderCircle, TriangleAlert, X } from "../ui/icons";
 import type { RawActivity } from "@shared/feedback/types.ts";
 import { useModalFocus } from "../../composables/useModalFocus";
 import { activityOptions, choiceTotals, type ActivityOptions } from "../../domain/activityChoice";
@@ -80,7 +80,7 @@ const automatic = () => finish(() => store.automaticActivities(props.workoutId, 
       </header>
       <p class="nx-about">{{ workout.title }}, {{ dayText(workout.planned_date) }}</p>
       <p v-if="loading" class="nx-wait" role="status"><LoaderCircle class="spin" :size="20" aria-hidden="true" />Leggo le attività da Intervals.icu</p>
-      <p v-if="error" class="nx-reason broken" role="alert"><CircleAlert :size="20" aria-hidden="true" />{{ error }}</p>
+      <p v-if="error" class="nx-reason broken" role="alert"><TriangleAlert :size="20" aria-hidden="true" />{{ error }}</p>
       <template v-if="list">
         <p v-if="!list.options.length">Nessuna attività di questo sport in quei giorni.</p>
         <ul v-else>

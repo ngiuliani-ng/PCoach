@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // «Rigenera» (ADR 0093): che cosa correggere, se il coach vuole dirlo. La frase va a Claude con i dati e non si salva.
 import { ref } from "vue";
-import { X } from "lucide-vue-next";
+import { X } from "../ui/icons";
 import { COACH_NOTE_MAX } from "@shared/feedback/output.ts";
 import { useModalFocus } from "../../composables/useModalFocus";
 

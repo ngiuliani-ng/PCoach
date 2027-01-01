@@ -5,7 +5,7 @@ export interface RaceSend { from: string; to: string; only: string[]; races: str
 // Prima di mandare una gara (ADR 0099): dove va, e le sedute di quel giorno e del giorno prima. Le toglie il coach, se vuole.
 import { computed, ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
-import { ArrowRight, CircleAlert, X } from "lucide-vue-next";
+import { ArrowRight, CircleAlert, X } from "../ui/icons";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import type { RaceTask } from "@shared/workouts/raceEvent.ts";
 import { disciplineIcon, disciplineLabel } from "../../constants";

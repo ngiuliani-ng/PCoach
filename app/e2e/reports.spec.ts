@@ -331,8 +331,9 @@ test.describe("il coach", () => {
       x.tables.athlete_moods = [{ athlete_id: ATHLETE_ID, day, mood: "so_so" }, { athlete_id: ATHLETE_ID, day: "2026-09-20", mood: "bad" }];
     }), `./#/atleta/${ATHLETE_ID}/feedback`);
     await page.getByText("Altri dati").click();
-    await expect(page.getByRole("heading", { name: "Come stava" })).toBeVisible();
-    await expect(page.locator(".nx-other li", { hasText: "così così" })).toHaveCount(1);
-    await expect(page.locator(".nx-other li", { hasText: ": male" })).toHaveCount(0);
+    const row = page.locator(".nx-data-rows > div").filter({ has: page.locator("dt", { hasText: "Come stava" }) });
+    await expect(row).toBeVisible();
+    await expect(row.locator("dd")).toContainText("così così");
+    await expect(row.locator("dd")).not.toContainText("male");
   });
 });

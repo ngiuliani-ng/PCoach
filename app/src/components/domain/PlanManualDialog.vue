@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Claude a mano (ADR 0094): si copia la richiesta, si incolla la risposta. Serve senza la chiave, o se Claude non risponde.
 import { ref } from "vue";
-import { CircleAlert, Copy, X } from "lucide-vue-next";
+import { Copy, TriangleAlert, X } from "../ui/icons";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useModalFocus } from "../../composables/useModalFocus";
 import type { PlanMaker } from "../../composables/usePlanMaker";
@@ -39,7 +39,7 @@ async function read() {
         <p><button type="button" class="nx-button" @click="copy"><Copy :size="18" aria-hidden="true" /><span aria-live="polite">{{ copied === null ? "Copia la richiesta" : copied ? "Copiata" : "Copia non riuscita" }}</span></button></p>
         <details class="nx-fold" :open="copied === false"><summary>Leggi la richiesta</summary><label class="nx-field"><span class="visually-hidden">Richiesta</span><textarea rows="5" readonly :value="m.promptText"></textarea></label></details>
         <label class="nx-field"><span>Risposta di Claude</span><textarea v-model="m.pastedText" rows="5" placeholder="Incollala qui"></textarea></label>
-        <p v-if="m.failure" class="nx-reason broken" role="alert"><CircleAlert :size="20" aria-hidden="true" />{{ m.failure }}</p>
+        <p v-if="m.failure" class="nx-reason broken" role="alert"><TriangleAlert :size="20" aria-hidden="true" />{{ m.failure }}</p>
       </div>
       <footer>
         <button type="submit" class="nx-button solid" :disabled="!m.pastedText.trim() || reading">Leggi la risposta</button>

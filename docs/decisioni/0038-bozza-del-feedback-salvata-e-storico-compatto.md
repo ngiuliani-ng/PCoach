@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare come il coach corregge, rigenera o approva il feedback settimanale, la colonna `weekly_reviews.coach_text` o la sostituzione del lunedì di una valutazione anticipata.
 
-**Stato**: attiva. Completa [0019](0019-feedback-analisi-deterministica-approvazione.md); cambia la regola D-08 di quell'iniziativa per le bozze corrette dal coach.
+**Stato**: attiva. Completa [0019](0019-feedback-analisi-deterministica-approvazione.md); cambia la regola D-08 di quell'iniziativa per le bozze corrette dal coach. Al punto 2, al posto della nuvola c'è una frase sotto il testo: [0108](0108-un-solo-disegno-dal-prototipo.md).
 
 ## Contesto
 
