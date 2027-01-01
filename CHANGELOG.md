@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [1.45.0] — 2027-01-01
+
+Accesso degli atleti con un invito, consenso e dati propri; PCoach si ferma se il consenso viene ritirato.
+
 ### Aggiunto
 - L'atleta può entrare in PCoach con un invito che il coach copia e manda da sé, legge come si usano i suoi dati, accetta e vede i suoi; può scaricarli, cambiare la password e ritirare il consenso. Per ora le sedute restano su Intervals.icu — serve prima delle pagine per gli atleti, e nessuno sapeva che cosa c'è in PCoach su di sé — docs: sicurezza, backend, modello-dati, design-ui, architettura, limiti-roadmap, sviluppo-deploy, decisioni/0101.
 - «Accesso» nella Scheda e «Privacy» nelle Impostazioni, nella nuova interfaccia — da lì si invita, si toglie l'accesso e si scrive chi tratta i dati — docs: design-ui, decisioni/0101.
