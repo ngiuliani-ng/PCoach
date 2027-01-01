@@ -12,6 +12,8 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [2.1.0] — 2027-01-01
+
 Icone, comandi, grafico del carico e «Altri dati» sono quelli del prototipo: tolti gli ultimi pezzi dell'interfaccia di prima.
 
 ### Modificato
