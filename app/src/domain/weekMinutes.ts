@@ -244,6 +244,15 @@ export function explainWeek(o: { table: WeekMinutes[]; weeks: PlanWeek[]; index:
 }
 
 /** Settimana gia' passata, con i minuti salvati nel piano. */
+const NAMES: Partial<Record<MinutesKind, string>> = { recupero: "Settimana ridotta", rientro: "Rientro", iniziata: "Settimana iniziata" };
+/** «Carico 2», «Scarico», «Rientro»: che settimana e', per chi legge i minuti. */
+export function weekName(w: Pick<PlanWeek, "weekStart" | "phase">, table: WeekMinutes[]): string {
+  const kinds = Object.values(table.find((x) => x.weekStart === w.weekStart)?.cells ?? {}).map((c) => c.kind);
+  const special = kinds.find((k) => NAMES[k]);
+  const phase = w.phase.replace(/ di \d+$/, "");
+  return special ? NAMES[special]! : phase.charAt(0).toUpperCase() + phase.slice(1);
+}
+
 export interface PastMinutes { kind: MinutesKind; cycleWeek: number | null; value: MinutesValue }
 
 /** Livello proposto dopo un piano con i minuti salvati: quello che la tabella avrebbe dato continuando. */

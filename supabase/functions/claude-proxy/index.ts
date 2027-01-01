@@ -6,10 +6,16 @@
 //   parametri comuni con weekly-feedback in _shared/claude/request.ts.
 // - Risposta: solo i blocchi di testo, stop_reason (anche "refusal"), modello effettivo, consumo di token e id, salvati dal client
 //   con la generazione per poterla ricostruire.
+// - Con `generation_id` la risposta, o l'errore, si scrive anche nella sua riga di plan_generations (ADR 0094): la chiamata
+//   finisce anche se il coach chiude la pagina, e la proposta si ritrova.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { resolveModel } from "../_shared/claude/models.ts";
 import { ANTHROPIC_MESSAGES_URL, anthropicHeaders, COMMON_BODY, effortOf, PLAN_MAX_TOKENS, PLAN_THINKING, responseText } from "../_shared/claude/request.ts";
+import { answerPatch, failurePatch, generationIdOf, type ClaudeAnswer } from "../_shared/claude/planAnswer.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
+
+/** Nel runtime di Supabase il lavoro continua anche dopo che chi ha chiamato se n'e' andato. */
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -39,6 +45,7 @@ Deno.serve(async (req: Request) => {
   let maxTokens: number | undefined;
   let model: string | undefined;
   let effort: unknown;
+  let generationId: string | null = null;
   try {
     const body = await req.json();
     prompt = body.prompt;
@@ -46,6 +53,7 @@ Deno.serve(async (req: Request) => {
     maxTokens = typeof body.max_tokens === "number" ? body.max_tokens : undefined;
     model = body.model;
     effort = body.effort;
+    generationId = generationIdOf(body.generation_id);
   } catch {
     return jsonResponse({ error: "Corpo della richiesta non è JSON valido." }, 400);
   }
@@ -84,8 +92,8 @@ Deno.serve(async (req: Request) => {
 
   let claudeApiKey: string | undefined;
   let configuredModel: string | undefined;
+  const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
   try {
-    const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
     const { data: row, error } = await admin.from("app_settings").select("claude_api_key, claude_model").eq("id", 1).maybeSingle();
     if (error) throw error;
     claudeApiKey = row?.claude_api_key ?? undefined;
@@ -98,12 +106,30 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "Claude API key non configurata in Impostazioni." }, 400);
   }
 
+  /** Solo finche' la richiesta e' aperta: se il coach l'ha annullata, la risposta non la riapre. */
+  const record = async (patch: Record<string, unknown>) => {
+    if (generationId) await admin.from("plan_generations").update(patch).eq("id", generationId).eq("status", "proposed");
+  };
+  const work = ask({ key: claudeApiKey, model: resolveModel(model, configuredModel), prompt, system, maxTokens, effort }).then(async (r) => {
+    // Se la riga non si scrive la risposta torna lo stesso a chi aspetta.
+    await record(r.ok ? answerPatch(r.answer) : failurePatch(r.error)).catch(() => undefined);
+    return r;
+  });
+  if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
+  const result = await work;
+  return result.ok ? jsonResponse(result.answer) : jsonResponse({ error: result.error }, result.status);
+});
+
+interface AskInput { key: string; model: string; prompt: string; system?: string; maxTokens?: number; effort: unknown }
+type AskResult = { ok: true; answer: ClaudeAnswer } | { ok: false; error: string; status: number };
+
+async function ask({ key, model, prompt, system, maxTokens, effort }: AskInput): Promise<AskResult> {
   try {
     const anthropicRes = await fetch(ANTHROPIC_MESSAGES_URL, {
       method: "POST",
-      headers: anthropicHeaders(claudeApiKey),
+      headers: anthropicHeaders(key),
       body: JSON.stringify({
-        model: resolveModel(model, configuredModel),
+        model,
         max_tokens: Math.min(PLAN_MAX_TOKENS, maxTokens && maxTokens > 0 ? maxTokens : 4096),
         ...(system ? { system } : {}),
         messages: [{ role: "user", content: prompt }],
@@ -115,12 +141,10 @@ Deno.serve(async (req: Request) => {
 
     const data = await anthropicRes.json();
     if (!anthropicRes.ok) {
-      return jsonResponse({ error: data?.error?.message || "Errore dall'API Claude." }, anthropicRes.status);
+      return { ok: false, error: data?.error?.message || "Errore dall'API Claude.", status: anthropicRes.status };
     }
-
-    const text = responseText(data.content);
-    return jsonResponse({ text, stop_reason: data.stop_reason, model: data.model ?? null, usage: data.usage ?? null, id: data.id ?? null });
+    return { ok: true, answer: { text: responseText(data.content), stop_reason: data.stop_reason ?? null, model: data.model ?? null, usage: data.usage ?? null, id: data.id ?? null } };
   } catch {
-    return jsonResponse({ error: "Impossibile contattare l'API Claude." }, 502);
+    return { ok: false, error: "Impossibile contattare l'API Claude.", status: 502 };
   }
-});
+}

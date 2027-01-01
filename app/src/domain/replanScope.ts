@@ -12,6 +12,8 @@ import { availabilityIssues, isDayIssue } from "./availability";
 import { alignProposal, type AlignInput, type MinutesTargets } from "./minutesPlan";
 import { withPhases, type PlanWeek, type RaceEvent } from "./planWeeks";
 import { isQuality } from "./qualityGuide";
+import type { ProposalEdits } from "./proposalEdit";
+import type { PlanNote } from "./regeneration";
 import { readStructure } from "./workoutDraft";
 
 /** Che cosa rifare in «Ripianifica». */
@@ -35,6 +37,8 @@ export interface WorkoutUpdate {
 export interface UpdatePreview {
   changes: WorkoutUpdate[];
   warnings: string[];
+  /** Avvisi con la settimana di cui parlano (ADR 0094). */
+  notes: PlanNote[];
 }
 
 /** Sedute che «Ripianifica» puo' modificare: non svolte e non bloccate. */
@@ -89,7 +93,7 @@ export function minutesOnly(o: MinutesOnlyInput): UpdatePreview {
     const review = issue ?? (isDayIssue(old.needs_review ?? "") ? null : old.needs_review);
     return [{ old, neu: { ...neu, needs_review: review }, before: minutesOf(old, o.pace), after: minutesOf(neu, o.pace) }];
   });
-  return { changes, warnings: aligned.warnings };
+  return { changes, warnings: aligned.warnings, notes: aligned.notes };
 }
 
 // ---------- Solo la qualita' ----------
@@ -98,7 +102,7 @@ export function minutesOnly(o: MinutesOnlyInput): UpdatePreview {
 export interface RequestedWorkout { id: string; revision: number }
 
 /** Cio' che si salva in plan_generations.targets: i minuti decisi e, per la sola qualita', le sedute chieste a Claude. */
-export interface SavedTargets extends MinutesTargets { scope?: ReplanScope; items?: RequestedWorkout[]; /** Sedute che il coach ha deciso di non applicare. */ skipped?: string[] }
+export interface SavedTargets extends MinutesTargets { scope?: ReplanScope; items?: RequestedWorkout[]; /** Sedute che il coach ha deciso di non applicare. */ skipped?: string[]; /** Ritocchi alla proposta (ADR 0094). */ edits?: ProposalEdits }
 
 export const qualityToRewrite = <T extends EditableWorkout>(workouts: T[]): T[] => workouts.filter((w) => canEdit(w) && isQuality(w));
 
@@ -121,27 +125,29 @@ export function readQuality(raw: unknown, requested: RequestedWorkout[], workout
   const items = (raw as Raw).workouts as Raw[];
   const changes: WorkoutUpdate[] = [];
   const warnings: string[] = [];
+  const notes: PlanNote[] = [];
+  const warn = (text: string, date: string | null) => { warnings.push(text); notes.push({ week: date && weekStartISO(date), text }); };
   requested.forEach((r, i) => {
     const old = workouts.find((w) => w.id === r.id);
-    if (!old) { warnings.push("Una seduta non è più in programma: Claude l'aveva riscritta, ma non si applica."); return; }
-    if (old.revision !== r.revision || !canEdit(old)) { warnings.push(`${label(old)} è cambiata dopo la richiesta: resta com'è.`); return; }
+    if (!old) { warn("Una seduta non è più in programma: Claude l'aveva riscritta, ma non si applica.", null); return; }
+    if (old.revision !== r.revision || !canEdit(old)) { warn(`${label(old)} è cambiata dopo la richiesta: resta com'è.`, old.planned_date); return; }
     const item = items.find((x) => x && typeof x === "object" && Number(x.n) === i + 1);
     const structure = item ? readStructure(item.steps) : null;
-    if (!item || !structure) { warnings.push(`${label(old)}: Claude non l'ha riscritta, resta com'è.`); return; }
+    if (!item || !structure) { warn(`${label(old)}: Claude non l'ha riscritta, resta com'è.`, old.planned_date); return; }
     const written: WorkoutContent = {
       ...plain(old), title: str(item.title) || old.title, objective: str(item.objective), notes_for_athlete: str(item.notes),
       structure, primary_target: defaultTargetMetric(old.discipline, o.hasFtp)
     };
     const before = minutesOf(old, o.pace);
     const fit = fitMinutes(withMinWarmup(written, o.rules, o.pace), before, o.rules, o.pace);
-    if (fit.off) warnings.push(`«${written.title}» del ${formatDate(old.planned_date, false)}: ${Math.round(fit.got)}' invece di ${before}', il riscaldamento non basta a pareggiare.`);
+    if (fit.off) warn(`«${written.title}» del ${formatDate(old.planned_date, false)}: ${Math.round(fit.got)}' invece di ${before}', il riscaldamento non basta a pareggiare.`, old.planned_date);
     const first = Object.values(validateWorkout(fit.workout))[0];
     if (same(old, fit.workout)) return; // Claude l'ha lasciata com'era
     const review = zoneIssue(fit.workout, o.zoneLimits) ?? (first ? `Struttura da completare: ${first}` : null);
     if (review) warnings.push(`«${written.title}» del ${formatDate(old.planned_date, false)} è da verificare: ${review}`);
     changes.push({ old, neu: { ...fit.workout, needs_review: review }, before, after: Math.round(fit.got) });
   });
-  return { changes, warnings };
+  return { changes, warnings, notes };
 }
 
 // ---------- Applicazione ----------

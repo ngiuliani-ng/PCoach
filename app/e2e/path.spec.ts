@@ -184,7 +184,8 @@ test("poche sedute svolte: si ripianifica da qui; il lunedì con una seduta già
     Object.assign(st.tables.workouts.find((w) => w.planned_date === "2026-10-12")!, { completed_at: "2026-10-12T05:00:00Z", completed_activity_id: "z", completion_source: "intervals", completion_outcome: "completed", activity_minutes: 45 });
   });
   await box(page).getByRole("button", { name: "Ripianifica" }).click();
-  await expect(page.getByRole("dialog").locator(".regen-period summary").first()).toContainText("dal 13 ott");
+  await expect(page.getByRole("heading", { name: "Ripianifica" })).toBeVisible();
+  await expect(page.getByLabel("Dal", { exact: true })).toHaveValue("2026-10-13");
 });
 
 test("in preparazione, non riuscito, senza chiave e senza sedute: ognuno dice che cosa fare", async ({ page }) => {
@@ -333,13 +334,14 @@ test("percorso: la gara in testa, le settimane fin là e quella scelta spiegata"
   await expect(page).toHaveURL(/piano\?settimana=2026-09-28/);
 });
 
-test("percorso: «Prosegui il piano» e «Ripianifica» aprono la finestra giusta; senza piano si genera", async ({ page }) => {
+test("percorso: «Prosegui il piano» e «Ripianifica» aprono la pagina giusta", async ({ page }) => {
   await open(page, "panoramica");
   await page.locator(".nx-goal").getByRole("button", { name: "Prosegui il piano" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Prosegui il piano" })).toBeVisible();
   await expect(page).toHaveURL(/piano\?.*dialogo=prosegui/);
   await page.goBack();
   await page.locator(".nx-goal").getByRole("button", { name: "Ripianifica" }).click();
+  await expect(page.getByRole("heading", { name: "Ripianifica" })).toBeVisible();
   await expect(page).toHaveURL(/dialogo=ripianifica/);
 });
 

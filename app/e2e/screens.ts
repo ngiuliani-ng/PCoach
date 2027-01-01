@@ -2,11 +2,14 @@
 import { expect, type Page } from "@playwright/test";
 import { openPeriod } from "./helpers";
 import { ATHLETE_ID, type MockState } from "./mockBackend";
+import { planState } from "./planState";
 import { seasonState } from "./seasonState";
 import { squadState } from "./squadState";
 import { livedWeek } from "./weekState";
 
 export type Screen = { name: string; url: (s: MockState) => string; prep?: (page: Page) => Promise<void>; state?: (s: MockState) => void; noSession?: boolean; next?: boolean;
+  /** Solo nell'interfaccia di prima: nella nuova c'è un'altra schermata al suo posto. */
+  old?: boolean;
   /** Lunedì mattina invece di sabato (ADR 0093): la settimana conclusa è appena finita. */
   monday?: boolean;
   /** axe guarda solo questa parte: non sa che un popover copre ciò che ha sotto, e ne misura il contrasto con il fondo sbagliato. */
@@ -21,6 +24,15 @@ const openAllSections = async (page: Page) => {
 const A = `./#/atleta/${ATHLETE_ID}`;
 const lived = (s: MockState) => { Object.assign(s, livedWeek()); };
 const season = (s: MockState) => { Object.assign(s, seasonState()); };
+const plan = (s: MockState) => { Object.assign(s, planState()); };
+const REPLAN = () => `${A}/piano?dialogo=ripianifica`;
+/** Chiede la proposta e la apre sulla prima settimana (ADR 0094). */
+const propose = async (p: Page) => {
+  await p.getByRole("button", { name: "Genera la proposta" }).click();
+  await expect(p.getByRole("heading", { name: "Proposta", exact: true })).toBeVisible();
+  const line = p.locator(".nx-plan-line").first();
+  if ((await line.getAttribute("aria-expanded")) !== "true") await line.click();
+};
 const idOf = (s: MockState, title: string) => String(s.tables.workouts.find((w) => w.title === title)!.id);
 
 /** Risposta di Claude per la sola qualita': la bici VO2max del 13 ottobre diventa 4 x 5' in soglia. */
@@ -90,13 +102,13 @@ export const SCREENS: Screen[] = [
   { name: "Pannello della seduta", url: (s) => `${A}/piano?seduta=${idOf(s, "VO2max 5 × 4'")}` },
   {
     // Ore delle ultime settimane, fasi e scelta del ciclo (ADR 0070).
-    name: "Prosegui il piano", url: () => `${A}/piano?dialogo=prosegui`,
+    name: "Prosegui il piano", old: true, url: () => `${A}/piano?dialogo=prosegui`,
     state: (s) => { s.tables.training_plans[0].weeks_meta = [{ week_start: "2026-11-02", label: "Carico 3", is_deload: false, cycle_week: 3 }]; },
     prep: async (p) => { await openPeriod(p.getByRole("dialog")); await expect(p.getByRole("button", { name: "Riparti da carico 1" })).toBeVisible(); }
   },
   {
     // Tabella dei minuti compilata dal piano, con quattro discipline e una cella cambiata (ADR 0077).
-    name: "Ripianifica", url: () => `${A}/piano?dialogo=ripianifica`,
+    name: "Ripianifica", old: true, url: () => `${A}/piano?dialogo=ripianifica`,
     state: (s) => {
       (s.tables.athletes[0].data as { disciplines: { sport: string; level: string }[] }).disciplines.push({ sport: "swimming", level: "intermedio" }, { sport: "strength", level: "intermedio" });
       const [first] = s.tables.workouts;
@@ -106,7 +118,7 @@ export const SCREENS: Screen[] = [
   },
   {
     // Solo i minuti: anteprima delle stesse sedute, tabella e spiegazione aperte (ADR 0081).
-    name: "Ripianifica, solo i minuti", url: () => `${A}/piano?dialogo=ripianifica`,
+    name: "Ripianifica, solo i minuti", old: true, url: () => `${A}/piano?dialogo=ripianifica`,
     prep: async (p) => {
       await p.getByRole("button", { name: "Solo i minuti" }).click();
       await p.getByText("Da dove vengono questi minuti").click();
@@ -116,7 +128,7 @@ export const SCREENS: Screen[] = [
   },
   {
     // Solo la qualita': struttura di prima e di dopo.
-    name: "Ripianifica, solo la qualità", url: () => `${A}/piano?dialogo=ripianifica`, state: (s) => { s.claudeResponse = QUALITY_RESPONSE; },
+    name: "Ripianifica, solo la qualità", old: true, url: () => `${A}/piano?dialogo=ripianifica`, state: (s) => { s.claudeResponse = QUALITY_RESPONSE; },
     prep: async (p) => {
       await p.getByRole("button", { name: "Solo la qualità" }).click();
       await p.getByRole("button", { name: "Genera la proposta" }).click();
@@ -125,7 +137,7 @@ export const SCREENS: Screen[] = [
   },
   {
     // Esito di «Applica e invia» con una seduta non riuscita e una da decidere (ADR 0082).
-    name: "Applica e invia, esito", url: () => `${A}/piano?dialogo=ripianifica`,
+    name: "Applica e invia, esito", old: true, url: () => `${A}/piano?dialogo=ripianifica`,
     state: (s) => { s.claudeResponse = QUALITY_RESPONSE; s.remoteEvents.set(502, "cambiato"); s.failOnceIds.add(idOf(s, "VO2max 5 × 4'")); },
     prep: async (p) => {
       await p.getByRole("button", { name: "Solo la qualità" }).click();
@@ -185,6 +197,31 @@ export const ALL_SCREENS: Screen[] = [
   { name: "Percorso", url: () => `${A}/panoramica`, state: season, monday: true, next: true, prep: async (p) => { await p.locator(".nx-week-row:visible").first().click({ timeout: 1000 }).catch(() => {}); } },
   { name: "Storico", url: () => `${A}/panoramica?vista=storico`, state: season, monday: true, next: true, prep: openAllSections },
   { name: "Storico, una settimana con un filtro", url: () => `${A}/panoramica?vista=storico&esito=in-parte&settimana=2026-10-05`, state: season, monday: true, next: true, prep: openAllSections },
+  { name: "Piano, scelte", url: REPLAN, state: plan, monday: true, next: true, prep: openAllSections },
+  { name: "Piano, sedute da tenere", url: REPLAN, state: plan, monday: true, next: true, prep: async (p) => { await p.getByRole("button", { name: "Sedute", exact: true }).click(); const line = p.locator(".nx-plan-line").first(); if ((await line.getAttribute("aria-expanded")) !== "true") await line.click(); await p.locator(".nx-row.check").nth(1).click(); } },
+  { name: "Piano, livello di uno sport", url: REPLAN, state: plan, monday: true, next: true, prep: async (p) => { await p.getByRole("button", { name: /^Corsa, minuti, sedute/ }).click(); await expect(p.getByRole("dialog")).toBeVisible(); } },
+  { name: "Piano, una cella da fissare", url: REPLAN, state: plan, monday: true, next: true, prep: async (p) => { await p.getByRole("button", { name: /^Corsa, settimana del 26 ott/ }).click(); await expect(p.getByRole("dialog")).toBeVisible(); } },
+  { name: "Piano, da generare", url: () => `${A}/piano?dialogo=genera`, monday: true, next: true, state: (s) => { plan(s); Object.assign(s.tables, { workouts: [], training_plans: [], workout_sync: [] }); } },
+  { name: "Piano, da proseguire", url: () => `${A}/piano?dialogo=prosegui`, state: plan, monday: true, next: true, prep: openAllSections },
+  { name: "Piano, in preparazione", url: REPLAN, monday: true, next: true, state: (s) => { plan(s); s.claudeGate = new Promise(() => {}); }, prep: async (p) => { await p.getByRole("button", { name: "Genera la proposta" }).click(); await expect(p.getByRole("heading", { name: "In preparazione" })).toBeVisible(); } },
+  { name: "Piano, Claude non risponde", url: REPLAN, monday: true, next: true, state: (s) => { plan(s); s.claudeError = "overloaded"; }, prep: async (p) => { await p.getByRole("button", { name: "Genera la proposta" }).click(); await expect(p.getByRole("alert")).toBeVisible(); } },
+  { name: "Piano, Claude a mano", url: REPLAN, state: plan, monday: true, next: true, prep: async (p) => { await openAllSections(p); await p.getByRole("button", { name: "Usa Claude a mano" }).click(); await expect(p.getByRole("dialog")).toBeVisible(); } },
+  { name: "Piano, proposta", url: REPLAN, state: plan, monday: true, next: true, prep: propose },
+  { name: "Piano, una seduta della proposta", url: REPLAN, state: plan, monday: true, next: true, prep: async (p) => { await propose(p); await p.locator(".nx-plan-weeks .nx-row").nth(1).click(); await expect(p.locator(".nx-session h2")).toContainText("VO2max"); } },
+  { name: "Piano, minuti di una settimana", url: REPLAN, state: plan, monday: true, next: true, prep: async (p) => { await propose(p); await p.getByRole("button", { name: "Cambia i minuti della settimana" }).click(); await expect(p.locator(".nx-session .nx-levels")).toBeVisible(); } },
+  { name: "Piano, scartare", url: REPLAN, state: plan, monday: true, next: true, prep: async (p) => { await propose(p); await p.getByRole("button", { name: "Scarta" }).click(); await expect(p.getByRole("dialog")).toBeVisible(); } },
+  { name: "Piano, riepilogo prima dell'invio", url: REPLAN, state: plan, monday: true, next: true, prep: async (p) => { await propose(p); await p.getByRole("button", { name: "Applica e invia" }).click(); await expect(p.getByRole("button", { name: "Conferma e invia" })).toBeVisible(); } },
+  {
+    name: "Piano, solo la qualità", url: REPLAN, monday: true, next: true,
+    state: (s) => { plan(s); s.claudeResponse = QUALITY_RESPONSE; },
+    prep: async (p) => { await p.getByRole("radio", { name: "Solo la qualità" }).check({ force: true }); await p.getByRole("button", { name: "Genera la proposta" }).click(); await expect(p.getByRole("heading", { name: "Modifiche", exact: true })).toBeVisible(); }
+  },
+  {
+    // Esito con un invio non riuscito.
+    name: "Piano, esito dell'invio", url: REPLAN, monday: true, next: true,
+    state: (s) => { plan(s); s.claudeResponse = QUALITY_RESPONSE; s.failOnceIds.add(String(s.tables.workouts.find((w) => w.planned_date === "2026-10-20")!.id)); },
+    prep: async (p) => { await p.getByRole("radio", { name: "Solo la qualità" }).check({ force: true }); await p.getByRole("button", { name: "Genera la proposta" }).click(); await p.getByRole("button", { name: "Applica e invia" }).click(); await p.getByRole("button", { name: "Conferma e invia" }).click(); await expect(p.getByText("l'invio non è completo")).toBeVisible(); }
+  },
   { name: "Menu degli atleti", url: () => `${A}/panoramica`, state: squad, next: true, prep: async (p) => { await p.locator(".nx-person-button").click(); await expect(p.locator(".nx-pop:popover-open")).toBeVisible(); } },
-  ...SCREENS.filter((s) => !s.noSession && s.name !== "Da fare").map((s) => ({ ...s, name: `${s.name} (nuova interfaccia)`, next: true }))
+  ...SCREENS.filter((s) => !s.noSession && !s.old && s.name !== "Da fare").map((s) => ({ ...s, name: `${s.name} (nuova interfaccia)`, next: true }))
 ];

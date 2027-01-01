@@ -142,7 +142,11 @@ App.vue
      │    │    └─ con la nuova interfaccia, al posto di settimana, pannello e «Sincronizza»:
      │    │         ├─ domain/WeekPage.vue       (la settimana; domain/SessionPanel.vue per la seduta scelta, domain/SessionShape.vue per i disegni)
      │    │         ├─ domain/SessionEditor.vue  (modifica completa a blocchi, con salvataggio automatico; domain/SessionHistory.vue per la cronologia)
-     │    │         └─ domain/SendReviewDialog.vue (riepilogo prima di ogni invio, da composables/useSendReview.ts e domain/sendReview.ts)
+     │    │         ├─ domain/SendReviewDialog.vue (riepilogo prima di ogni invio, da composables/useSendReview.ts e domain/sendReview.ts)
+     │    │         └─ domain/PlanPage.vue       (genera, prosegui, ripianifica, al posto di RegenerateDialog; logica comune in composables/usePlanMaker.ts)
+     │    │              ├─ scelte: domain/PlanMinutesRows.vue o PlanKeepWeeks.vue, accanto a PlanChoices.vue; PlanMinutesDialog.vue
+     │    │              ├─ proposta: domain/PlanProposal.vue, accanto a PlanProposalSession.vue o PlanProposalWeek.vue (da domain/planView.ts)
+     │    │              └─ finestre: domain/PlanManualDialog.vue, PlanDiscardDialog.vue, PlanApplyDialog.vue; esito in SendReport.vue
      │    ├─ con la nuova interfaccia, al posto di Panoramica, Feedback e storico, con domain/AthleteNow.vue in cima
      │    │  (conti di ogni settimana da composables/useWeekResults.ts e domain/weekResult.ts, gli stessi di Squadra e Settimana):
      │    │    ├─ domain/FeedbackPage.vue      (una settimana: domain/SessionRows.vue; messaggio in domain/FeedbackMessage.vue,
@@ -207,11 +211,12 @@ PlanTab: con modifiche non salvate alla scheda chiede «Salva e genera» oppure 
   → RegenerateDialog: data di ripartenza, settimane (il periodo finisce di domenica), minuti di ogni settimana, motivo, sedute da mantenere; usa la scheda salvata
   → storico delle ultime settimane da Intervals.icu, o dai feedback settimanali se non risponde
   → services/planPrompt.ts: istruzioni (regole fisse + preferenze del coach) e messaggio (dati calcolati)
-  → plan_generations (status proposed, con il prompt inviato)
+  → plan_generations (status proposed, con il prompt inviato); la richiesta vive in stores/planRequests.ts, non nella pagina
   → services/claude.ts → claude-proxy → api.anthropic.com
-  → modello effettivo, stop_reason e token salvati nella generazione
+  → claude-proxy scrive nella generazione risposta, modello effettivo, stop_reason e token, anche se la pagina è stata chiusa
   → risposta salvata nella generazione → domain/regeneration.ts parseProposal (date nel periodo, metrica per disciplina, sedute portate ai minuti decisi)
   → anteprima: regenerationDiff (mantenute, sostituite, aggiunte, tolte)
+  → nella nuova interfaccia, ritocchi del coach alla proposta (domain/proposalEdit.ts) e riepilogo prima di applicare e inviare
   → conferma del coach → rpc apply_plan_generation (una transazione)
   → con «Applica e invia»: approvazione, preview di tutte le settimane, apply una seduta alla volta (domain/sendPlan.ts)
 ```

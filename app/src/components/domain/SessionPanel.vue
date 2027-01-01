@@ -5,15 +5,15 @@ import { computed, onBeforeUnmount, ref, toRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router";
 import { ChevronLeft, ChevronRight, CircleAlert, Minus, Plus } from "lucide-vue-next";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
-import { blockSeconds, contentOf, hasZoneRange, stepSeconds, timeByZone, validateWorkout, workoutDistance, workoutTotals, zoneLabel, type WorkoutContent, type WorkoutStep } from "@shared/workouts/structure.ts";
+import { contentOf, hasZoneRange, timeByZone, validateWorkout, workoutDistance, workoutTotals, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { firstHighZone } from "@shared/workouts/intensity.ts";
 import { manualLoad } from "@shared/workouts/manualActivity.ts";
 import { nextMinutesStep, MINUTES_STEP, sessionMinutes, withMinutes } from "../../domain/sessionMinutes";
 import { dayText, hoursText, mainWork, minutesOf } from "../../domain/sessionText";
 import { rowWord } from "../../domain/weekRow";
 import { workoutBands } from "../../domain/weekSummary";
-import { activitySummary, formatMeters, lacksRpe, ROLE_LABELS, TARGET_LABELS } from "../../domain/workoutState";
-import { missingScaleNote, scaleFor, targetRange, thresholdLabel, zoneColor } from "../../domain/zoneTargets";
+import { activitySummary, formatMeters, lacksRpe, TARGET_LABELS } from "../../domain/workoutState";
+import { missingScaleNote, scaleFor, thresholdLabel, zoneColor } from "../../domain/zoneTargets";
 import { isActiveStatus } from "../../domain/regeneration";
 import { disciplineIcon, formatDate, formatLongDate } from "../../constants";
 import { useAthletesStore } from "../../stores/athletes";
@@ -29,6 +29,7 @@ import { inLine, savedHere } from "../../composables/useSaveLine";
 import { leaveAfter, useUnsaved } from "../../composables/useUnsaved";
 import ActivityChoiceDialog from "./ActivityChoiceDialog.vue";
 import SessionHistory from "./SessionHistory.vue";
+import SessionParts from "./SessionParts.vue";
 import SessionShape from "./SessionShape.vue";
 import MarkDoneDialog from "./MarkDoneDialog.vue";
 import AddRpe from "./AddRpe.vue";
@@ -281,14 +282,6 @@ const sources = computed(() => {
   ].filter(Boolean);
 });
 const scales = computed(() => athletes.zoneScalesAt(w.value.athlete_id, w.value.planned_date));
-const length = (s: WorkoutStep) => (s.duration.type === "distance" ? formatMeters(s.duration.meters) : s.duration.seconds < 60 ? `${s.duration.seconds} s` : s.duration.seconds % 60 ? `${Math.floor(s.duration.seconds / 60)}:${String(s.duration.seconds % 60).padStart(2, "0")} min` : hoursText(s.duration.seconds / 60));
-const zone = (s: WorkoutStep) => (s.target?.sweet_spot ? "Sweet Spot" : zoneLabel(s.target));
-const range = (s: WorkoutStep) => targetRange(s.target, w.value.discipline, w.value.primary_target, scales.value);
-const guess = (s: WorkoutStep) => (s.duration.type === "distance" ? `circa ${hoursText(stepSeconds(s, w.value.discipline, pace.value) / 60)}` : "");
-const describe = (s: WorkoutStep) => ({ what: `${length(s)} ${zone(s) || "senza zona"}`, how: [guess(s), range(s), s.cue].filter(Boolean).join(". ") });
-const parts = computed(() => (shown.value.structure?.steps ?? []).map((b) => b.kind === "step"
-  ? { name: ROLE_LABELS[b.role] ?? "", total: "", steps: [describe(b)] }
-  : { name: `${b.count} volte${b.label ? `, ${b.label}` : ""}`, total: `${hoursText(blockSeconds(b, w.value.discipline, pace.value) / 60)} in tutto`, steps: b.steps.map(describe) }));
 /** Tutti i motivi, anche quando la parola accanto al nome ne dice uno solo. */
 const reasons = computed(() => {
   if (closed.value && !row.value?.pending_delete) return [];
@@ -323,9 +316,7 @@ const reasons = computed(() => {
     <p v-if="manual && !w.completed_activity_id && hasKey" class="nx-note">Segnata a mano: il grafico del carico non la conta. <button type="button" class="nx-link" @click="registering = true">Registrala su Intervals.icu</button></p>
 
     <SessionShape :workout="shown" :scale="Math.max(minutes, w.activity_minutes ?? 0, 1)" :pace="pace" :height="170" :done="w.activity_minutes ?? counted?.minutes ?? null" :hollow="closed" fit />
-    <ol v-if="parts.length" class="nx-parts">
-      <li v-for="(p, i) in parts" :key="i"><span>{{ p.name }}<small v-if="p.total">{{ p.total }}</small></span><div><p v-for="(s, j) in p.steps" :key="j"><b>{{ s.what }}</b><small v-if="s.how">{{ s.how }}</small></p></div></li>
-    </ol>
+    <SessionParts :athlete-id="w.athlete_id" :workout="shown" :pace="pace" />
     <p v-if="w.objective" class="nx-text">{{ w.objective }}</p>
     <p v-if="w.notes_for_athlete" class="nx-text">«{{ w.notes_for_athlete }}»</p>
 
@@ -357,7 +348,7 @@ const reasons = computed(() => {
         <AddRpe v-if="done && lacksRpe(w) && hasKey" :workout-id="w.id" :title="w.title" />
       </div>
       <div>
-        <details v-if="parts.length" class="nx-fold">
+        <details v-if="shown.structure?.steps.length" class="nx-fold">
           <summary>Minuti in zona</summary>
           <p v-if="totals.length" class="nx-session-facts"><span v-for="t in totals" :key="t">{{ t }}</span></p>
           <ul class="nx-zone-times"><li v-for="z in zones" :key="z.name"><b>{{ z.name }}</b><i :style="{ width: `${z.width}%`, background: zoneColor(z.zone) }" aria-hidden="true"></i><span>{{ z.time }}</span></li></ul>

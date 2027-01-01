@@ -9,6 +9,7 @@ import { disciplineLabel, formatDate } from "../constants";
 import { alignStrength, alignWorkouts, ENDURANCE, isEasy, withMinWarmup } from "./alignMinutes";
 import type { LoadRules } from "./loadRules";
 import type { PlanWeek } from "./planWeeks";
+import type { PlanNote } from "./regeneration";
 import type { TrainingHistory } from "./trainingHistory";
 import { CAP_DAYS, kindOf, nextLevel, reachable, RUN_CAP, sportsOf, type MinutesKind, type MinutesValue, type OwnCell, type PastMinutes, type WeekMinutes } from "./weekMinutes";
 
@@ -279,6 +280,8 @@ export interface Aligned<T> {
   /** Minuti scritti da Claude, per le sedute che PCoach ha cambiato. */
   before: Map<T, number>;
   warnings: string[];
+  /** Gli stessi avvisi, con la settimana di cui parlano. */
+  notes: PlanNote[];
 }
 
 const range = (w: PlanWeek, date: string) => date >= w.from && date <= w.to;
@@ -324,7 +327,8 @@ export function alignProposal<T extends Planned & { title?: string }>(o: AlignIn
     if (Math.abs(minutesOf(w, o.pace) - was) >= 0.5) before.set(w, was);
   });
   found.push(...finalChecks({ ...o, workouts }, missing));
-  return { workouts, before, warnings: found.sort((a, b) => a.at.localeCompare(b.at)).map((f) => f.text) };
+  found.sort((a, b) => a.at.localeCompare(b.at));
+  return { workouts, before, warnings: found.map((f) => f.text), notes: found.map((f) => ({ week: weekStartISO(f.at), text: f.text })) };
 }
 
 /** Controlli sulle sedute vere, dopo il riallineamento: numero, qualita' dove non ci va, corsa troppo lunga. */

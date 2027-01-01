@@ -7,6 +7,7 @@ import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import type { LoadProgression } from "@shared/feedback/params.ts";
 import type { PlanWeek } from "./planWeeks";
+import type { PlanNote } from "./regeneration";
 
 /** Punti percentuali di tolleranza sulla variazione di volume attesa. */
 export const VOLUME_TOLERANCE_PCT = 5;
@@ -25,8 +26,8 @@ function isFull(w: PlanWeek): boolean {
  * (con le percentuali dell'atleta e una tolleranza). Tapering, gara e raccordo non si controllano. Una gara C
  * sostituisce una seduta, e di quella settimana il volume non si confronta: i minuti della gara non si conoscono.
  */
-export function weeklyIssues(weeks: PlanWeek[], workouts: Planned[], sessionsTarget: number | null | undefined, progression: LoadProgression, pace?: PaceContext | null): string[] {
-  const issues: string[] = [];
+export function weeklyNotes(weeks: PlanWeek[], workouts: Planned[], sessionsTarget: number | null | undefined, progression: LoadProgression, pace?: PaceContext | null): PlanNote[] {
+  const issues: PlanNote[] = [];
   const inWeek = (w: PlanWeek) => workouts.filter((x) => x.planned_date >= w.from && x.planned_date <= w.to);
   const minutes = (w: PlanWeek) => Math.round(inWeek(w).reduce((t, x) => t + workoutTotals(x, pace).seconds, 0) / 60);
   const regular = (w: PlanWeek) => isFull(w) && !w.race && w.phase !== "raccordo";
@@ -35,7 +36,7 @@ export function weeklyIssues(weeks: PlanWeek[], workouts: Planned[], sessionsTar
     const n = inWeek(w).length;
     const races = w.races?.length ?? 0;
     if (sessionsTarget && sessionsTarget > 0 && n + races !== sessionsTarget) {
-      issues.push(`Settimana del ${short(w.weekStart)}: ${n} ${n === 1 ? "seduta" : "sedute"}${races ? " più la gara" : ""}, l'atleta ne prevede ${sessionsTarget}.`);
+      issues.push({ week: w.weekStart, text: `Settimana del ${short(w.weekStart)}: ${n} ${n === 1 ? "seduta" : "sedute"}${races ? " più la gara" : ""}, l'atleta ne prevede ${sessionsTarget}.` });
     }
   }
 
@@ -51,8 +52,10 @@ export function weeklyIssues(weeks: PlanWeek[], workouts: Planned[], sessionsTar
       : [progression.increase_min_pct, progression.increase_max_pct];
     if (change < lo - VOLUME_TOLERANCE_PCT || change > hi + VOLUME_TOLERANCE_PCT) {
       const expected = lo === hi ? `${lo > 0 ? "+" : ""}${lo}%` : `+${lo}-${hi}%`;
-      issues.push(`Settimana del ${short(cur.weekStart)} (${cur.phase}): volume ${change > 0 ? "+" : ""}${change}% rispetto alla precedente, atteso ${expected}.`);
+      issues.push({ week: cur.weekStart, text: `Settimana del ${short(cur.weekStart)} (${cur.phase}): volume ${change > 0 ? "+" : ""}${change}% rispetto alla precedente, atteso ${expected}.` });
     }
   }
   return issues;
 }
+
+export const weeklyIssues = (...args: Parameters<typeof weeklyNotes>): string[] => weeklyNotes(...args).map((n) => n.text);

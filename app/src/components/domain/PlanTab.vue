@@ -23,6 +23,7 @@ import { intensityText, weekIntensity, workoutBands } from "../../domain/weekSum
 import { useSettingsStore } from "../../stores/settings";
 import WorkoutRow from "./WorkoutRow.vue";
 import WorkoutDrawer from "./WorkoutDrawer.vue";
+import PlanPage from "./PlanPage.vue";
 import RegenerateDialog from "./RegenerateDialog.vue";
 import SyncWeekDialog from "./SyncWeekDialog.vue";
 import SendReviewDialog from "./SendReviewDialog.vue";
@@ -64,9 +65,11 @@ function showWeek(week: string) {
 // Pannello della seduta e dialoghi nell'URL (?seduta=…, ?dialogo=…): «indietro» li chiude.
 const workoutLayer = useQueryLayer("seduta");
 // `da`: primo giorno di «Ripianifica» quando un link lo indica (ADR 0088).
-const dialogLayer = useQueryLayer("dialogo", ["da", "solo"]);
+const dialogLayer = useQueryLayer("dialogo", ["da", "solo", "voce"]);
 const replanFrom = computed(() => (typeof route.query.da === "string" && isISODate(route.query.da) ? route.query.da : null));
 const guideLayer = useQueryLayer("guida");
+/** La seduta o la settimana aperta nella pagina del piano. */
+const voiceLayer = useQueryLayer("voce");
 // Nuova interfaccia (ADR 0092): la seduta si legge nella pagina; l'editor completo e' un livello sopra.
 const editLayer = useQueryLayer("modifica");
 const weekPage = computed(() => nextUi.value && mode.value === "week");
@@ -104,6 +107,8 @@ const genKind = computed<GenerationKind>(() => DIALOG_KINDS[dialogLayer.value.va
 const dialog = computed<"regen" | "sync" | "reduce" | null>(() =>
   dialogLayer.value.value === "sincronizza" ? "sync" : dialogLayer.value.value === "riduci" && nextUi.value ? "reduce" : dialogLayer.value.value && dialogLayer.value.value in DIALOG_KINDS ? "regen" : null
 );
+/** Nella nuova interfaccia un piano si chiede e si legge a pagina intera (ADR 0094). */
+const planPage = computed(() => nextUi.value && dialog.value === "regen");
 /** «Riduci la settimana» anche da qui, quando si puo' (ADR 0083). */
 const canReduce = computed(() => nextUi.value && weekAhead({ plans: store.plans, workouts: store.workouts, start: weekStart.value, today: today.value }).state === "ok");
 const askToSave = useSavedProfile();
@@ -179,9 +184,16 @@ async function approveWeek(ids = approvableDrafts.value.map((w) => w.id)) {
   showToast(r.ok ? `${r.value === 1 ? "Una seduta approvata" : r.value + " sedute approvate"}.` : r.message, r.ok ? "info" : "error");
 }
 function onApplied(fromDate: string) {
-  dialogLayer.close();
+  const week = weekStartISO(fromDate);
   mode.value = "week";
-  weekStart.value = weekStartISO(fromDate);
+  weekStart.value = week;
+  // La pagina del piano lascia il posto alla sua prima settimana: «indietro» torna a dov'era prima.
+  if (!nextUi.value) return dialogLayer.close();
+  const show = () => void router.replace({ query: { settimana: week } });
+  if (!route.query.voce) return show();
+  // Una seduta aperta sopra la proposta ha la sua voce nella cronologia: prima si chiude quella.
+  const stop = router.afterEach(() => { stop(); show(); });
+  voiceLayer.close();
 }
 
 // ---------- Storico ----------
@@ -239,7 +251,8 @@ function rangeText(ws: string) {
 </script>
 
 <template>
-  <div class="plan-tab">
+  <PlanPage v-if="planPage" :key="genKind" :kind="genKind" :from="replanFrom" @close="dialogLayer.close()" @applied="onApplied" @go-profile="emit('go-profile', $event)" />
+  <div v-else class="plan-tab">
     <!-- Barra (ADR 0062): Settimana/Storico per primo, poi la settimana; a destra il menu «Piano» e, nella
          vista Settimana, «Sincronizza settimana», sempre presente (disattivato se non c'e' nulla da inviare).
          Nessun elemento compare o sparisce passando da una settimana all'altra. -->

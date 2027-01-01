@@ -11,7 +11,9 @@ import type { Discipline, WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { defaultTargetMetric, isDiscipline, validateWorkout } from "@shared/workouts/structure.ts";
 import type { LoadProgression } from "@shared/feedback/params.ts";
-import { weeklyIssues } from "./planChecks";
+import { weeklyNotes } from "./planChecks";
+import { applyEdits, type ProposalEdits } from "./proposalEdit";
+import type { LoadRules } from "./loadRules";
 import { zoneIssue, type ZoneDiscipline } from "./athlete";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { alignToDay, availabilityIssues, isDayKey } from "./availability";
@@ -34,11 +36,20 @@ export interface ExistingForRegen {
   completed_at: string | null;
 }
 
+/** Un avviso con la settimana di cui parla (lunedi'), o null se riguarda tutto il periodo. */
+export interface PlanNote { week: string | null; text: string }
+
 export interface Proposal {
   planName: string;
   weeksMeta: WeekMeta[];
   workouts: NewWorkout[];
   warnings: string[];
+  /** Gli avvisi settimana per settimana, senza quelli che stanno gia' scritti sulla loro seduta. */
+  notes: PlanNote[];
+  /** Il posto di ogni seduta nella risposta di Claude: li' si agganciano i ritocchi del coach (ADR 0094). */
+  index: Map<NewWorkout, number>;
+  /** Le sedute prima dei ritocchi, per posto; comprese quelle lasciate fuori. */
+  written: Map<number, NewWorkout>;
   /** Minuti scritti da Claude, per le sedute che PCoach ha portato ai minuti decisi dal coach. */
   before: Map<NewWorkout, number>;
 }
@@ -63,7 +74,9 @@ export interface ParseOptions {
   /** Scale di passo dell'atleta: durata degli step a distanza come Intervals.icu (ADR 0030). */
   pace?: PaceContext | null;
   /** Porta le sedute ai minuti decisi dal coach (ADR 0077), prima di ogni altro controllo. */
-  adjust?: (workouts: NewWorkout[]) => { workouts: NewWorkout[]; before: Map<NewWorkout, number>; warnings: string[] };
+  adjust?: (workouts: NewWorkout[]) => { workouts: NewWorkout[]; before: Map<NewWorkout, number>; warnings: string[]; notes?: PlanNote[] };
+  /** Ritocchi del coach alla proposta (ADR 0094), dopo i minuti e prima dei controlli. */
+  edits?: { list: ProposalEdits; rules: LoadRules };
 }
 
 export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { error: string } {
@@ -73,11 +86,14 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
   const r = raw as Raw;
   const toDate = periodEnd(opts.fromDate, opts.weeks);
   const warnings: string[] = [];
+  const notes: PlanNote[] = [];
+  const general = (text: string) => { warnings.push(text); notes.push({ week: null, text }); };
   let workouts: NewWorkout[] = [];
+  let index = new Map<NewWorkout, number>();
   let outOfRange = 0;
   let invalid = 0;
   let realigned = 0;
-  for (const item of r.workouts as Raw[]) {
+  for (const [at, item] of (r.workouts as Raw[]).entries()) {
     if (!item || typeof item !== "object") { invalid++; continue; }
     const rawDate = item.date;
     const discipline = item.discipline;
@@ -105,13 +121,22 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
       needs_review: null,
       change_note: null
     });
+    index.set(workouts.at(-1)!, at);
   }
-  if (realigned) warnings.push(`${realigned === 1 ? "Una seduta aveva" : `${realigned} sedute avevano`} giorno e data incoerenti: è stato tenuto il giorno della settimana.`);
-  if (outOfRange) warnings.push(`${outOfRange} sedute fuori dal periodo richiesto sono state scartate.`);
-  if (invalid) warnings.push(`${invalid} sedute senza data o disciplina valide sono state scartate.`);
+  if (realigned) general(`${realigned === 1 ? "Una seduta aveva" : `${realigned} sedute avevano`} giorno e data incoerenti: è stato tenuto il giorno della settimana.`);
+  if (outOfRange) general(`${outOfRange} sedute fuori dal periodo richiesto sono state scartate.`);
+  if (invalid) general(`${invalid} sedute senza data o disciplina valide sono state scartate.`);
   workouts.sort((a, b) => a.planned_date.localeCompare(b.planned_date));
   const adjusted = opts.adjust?.(workouts);
-  if (adjusted) workouts = adjusted.workouts;
+  if (adjusted) {
+    // Il riallineamento tiene l'ordine: il posto di ogni seduta passa alla sua copia.
+    const places = workouts.map((w) => index.get(w)!);
+    workouts = adjusted.workouts;
+    index = new Map(workouts.map((w, i) => [w, places[i]]));
+  }
+  const written = new Map(workouts.map((w) => [index.get(w)!, w]));
+  const edited = opts.edits && applyEdits(workouts, index, opts.edits.list, opts.edits.rules, opts.pace);
+  if (edited) ({ workouts, index } = edited);
 
   if (opts.constraints) {
     const fixed = opts.fixed ?? [];
@@ -155,9 +180,14 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
 
   // Settimane: numero di sedute e variazione di volume rispetto alla fase (D-02, solo avvisi).
   // Con i minuti decisi dal coach valgono i controlli del riallineamento, disciplina per disciplina.
-  if (adjusted) warnings.push(...adjusted.warnings);
-  else if (opts.planWeeks && opts.progression) {
-    warnings.push(...weeklyIssues(opts.planWeeks, [...(opts.fixed ?? []), ...workouts], opts.constraints?.sessions_per_week_target, opts.progression, opts.pace));
+  if (adjusted) {
+    warnings.push(...adjusted.warnings);
+    // Dove il coach ha cambiato una seduta i minuti della settimana li ha decisi lui.
+    notes.push(...(adjusted.notes ?? []).filter((n) => !n.week || !edited?.weeks.has(n.week)));
+  } else if (opts.planWeeks && opts.progression) {
+    const found = weeklyNotes(opts.planWeeks, [...(opts.fixed ?? []), ...workouts], opts.constraints?.sessions_per_week_target, opts.progression, opts.pace);
+    warnings.push(...found.map((n) => n.text));
+    notes.push(...found);
   }
 
   // Una voce per settimana, anche se Claude ne ripete una.
@@ -170,7 +200,7 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
   }
   weeksMeta.sort((a, b) => a.week_start.localeCompare(b.week_start));
   if (opts.planWeeks) weeksMeta = withPhases(weeksMeta, opts.planWeeks);
-  return { planName: str(r.plan_name).trim() || "Nuovo piano", weeksMeta, workouts, warnings, before: adjusted?.before ?? new Map() };
+  return { planName: str(r.plan_name).trim() || "Nuovo piano", weeksMeta, workouts, warnings, notes, index, written, before: adjusted?.before ?? new Map() };
 }
 
 export function isActiveStatus(status: string): boolean {

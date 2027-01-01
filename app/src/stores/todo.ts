@@ -9,6 +9,7 @@ import type { SyncRow } from "@shared/workouts/sync.ts";
 import type { SessionResult } from "@shared/feedback/types.ts";
 import { buildSquad, lastWeekStart, type SquadInput, type SquadRow, type WeekWorkout } from "../domain/squad";
 import type { Rows } from "../domain/sendPlan";
+import { REMEMBER_MS, requestState, type RequestRow } from "../domain/planRequest";
 import { nextUi } from "../composables/useNextUi";
 import { buildTodo, type TodoInput, TODO_FEEDBACK_WEEKS, TODO_SEND_DAYS, type AthleteTodo, type TodoCheck, type TodoPlan, type TodoReview, type TodoSync, type TodoWorkout } from "../domain/todo";
 import { useAthletesStore } from "./athletes";
@@ -16,6 +17,10 @@ import { useAthletesStore } from "./athletes";
 const rowsOf = (data: unknown[] | null): Rows => Object.fromEntries((data ?? []).map((x) => [(x as SyncRow).workout_id, x as SyncRow]));
 /** Letture partite: vale solo l'ultima, anche se una prima arriva dopo. */
 let reads = 0;
+/** Una proposta in preparazione arriva da sola: si rilegge finche' non c'e' (ADR 0094). */
+const REQUEST_POLL_MS = 15_000;
+let again: ReturnType<typeof setTimeout> | undefined;
+const REQUEST_COLUMNS = "id, athlete_id, kind, from_date, weeks, status, model, error, created_at";
 
 export const useTodoStore = defineStore("todo", {
   state: () => ({
@@ -28,6 +33,8 @@ export const useTodoStore = defineStore("todo", {
     sync: null as TodoSync | null,
     /** Settimana conclusa, per Squadra (ADR 0091); null finche' non e' letta o con l'interfaccia di prima. */
     lastWeek: null as ({ start: string } & NonNullable<SquadInput["lastWeek"]>) | null,
+    /** Piani chiesti a Claude, aperti o andati male nell'ultimo giorno (ADR 0094). */
+    requests: [] as RequestRow[],
     loaded: false,
     error: ""
   }),
@@ -50,13 +57,14 @@ export const useTodoStore = defineStore("todo", {
     },
     /** Righe di Squadra, nell'ordine in cui si guardano. */
     squad(): SquadRow[] {
-      return buildSquad({ ...this.input, lastWeek: this.lastWeek });
+      return buildSquad({ ...this.input, lastWeek: this.lastWeek, requests: this.requests, now: Date.now() });
     }
   },
   actions: {
     /** «Esci»: via i dati dalla memoria, anche quelli di una lettura già partita. */
     forget() {
       reads++;
+      clearTimeout(again);
       this.$reset();
     },
     async refresh() {
@@ -67,7 +75,7 @@ export const useTodoStore = defineStore("todo", {
       const start = lastWeekStart(today);
       const end = addDaysISO(start, 6);
       const none = Promise.resolve({ data: null, error: null });
-      const [w, s, r, c, p, approved, closed, rows, week, weekRows, judged] = await Promise.all([
+      const [w, s, r, c, p, approved, closed, rows, week, weekRows, judged, answered, asked] = await Promise.all([
         supabase.from("workouts").select("id, athlete_id, planned_date, title, status, needs_review").in("status", ["draft", "approved"]).is("completed_at", null),
         supabase.from("workout_sync").select("workout_id").eq("state", "error"),
         supabase.from("weekly_reviews").select("id, athlete_id, period_start, revision, status, error").gte("period_start", since),
@@ -80,12 +88,18 @@ export const useTodoStore = defineStore("todo", {
         supabase.from("workout_sync").select("*, workouts!inner(planned_date)").gte("workouts.planned_date", today),
         nextUi.value ? supabase.from("workouts").select("id, athlete_id, planned_date, status, completed_at, completion_outcome").in("status", ["draft", "approved"]).gte("planned_date", start).lte("planned_date", end) : none,
         nextUi.value ? supabase.from("workout_sync").select("*, workouts!inner(planned_date)").gte("workouts.planned_date", start).lte("workouts.planned_date", end) : none,
-        nextUi.value ? supabase.from("weekly_reviews").select("sessions:input->sessions").eq("period_start", start).neq("status", "superseded") : none
+        nextUi.value ? supabase.from("weekly_reviews").select("sessions:input->sessions").eq("period_start", start).neq("status", "superseded") : none,
+        // Risposta arrivata, o richiesta dell'ultimo giorno. Il testo di Claude non serve: basta sapere che c'e'.
+        nextUi.value ? supabase.from("plan_generations").select(REQUEST_COLUMNS).eq("status", "proposed").not("raw_response", "is", null).gte("from_date", today) : none,
+        nextUi.value ? supabase.from("plan_generations").select(REQUEST_COLUMNS).gte("created_at", new Date(Date.now() - REMEMBER_MS).toISOString()) : none
       ]);
       if (mine !== reads) return;
-      if ([w, s, r, c, p, approved, closed, rows, week, weekRows, judged].some((x) => x.error)) {
+      clearTimeout(again);
+      // Anche dopo una lettura non riuscita: la proposta in preparazione si aspetta ancora.
+      const waitMore = () => { if (this.requests.some((x) => requestState(x, today, Date.now()) === "waiting")) again = setTimeout(() => void this.refresh(), REQUEST_POLL_MS); };
+      if ([w, s, r, c, p, approved, closed, rows, week, weekRows, judged, answered, asked].some((x) => x.error)) {
         this.error = "Non riesco a leggere cosa c'è da fare: controlla la connessione e riprova.";
-        return;
+        return waitMore();
       }
       this.error = "";
       this.workouts = (w.data ?? []) as TodoWorkout[];
@@ -102,6 +116,10 @@ export const useTodoStore = defineStore("todo", {
         start, workouts: (week.data ?? []) as WeekWorkout[], rows: rowsOf(weekRows.data),
         judged: Object.fromEntries(((judged.data ?? []) as unknown as { sessions: SessionResult[] | null }[]).flatMap((r) => r.sessions ?? []).map((s) => [s.workout_id, s]))
       };
+      const read = (data: unknown[] | null) => (data ?? []) as Omit<RequestRow, "answered">[];
+      const written = new Set(read(answered.data).map((x) => x.id));
+      this.requests = [...new Map([...read(asked.data), ...read(answered.data)].map((x) => [x.id, { ...x, answered: written.has(x.id) }])).values()];
+      waitMore();
       this.loaded = true;
     }
   }

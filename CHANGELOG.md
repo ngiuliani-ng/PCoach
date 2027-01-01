@@ -12,6 +12,22 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Nella nuova interfaccia «Genera», «Prosegui» e «Ripianifica» sono una pagina: le settimane a sinistra, le scelte o la seduta a destra — nel dialogo la proposta era un elenco lungo, scomodo dal telefono — docs: design-ui, architettura, decisioni/0094.
+- Una proposta si ritocca prima di applicarla: giorno, durata e nota di una seduta, «Tieni quella di ora», «Escludi», e i minuti di una settimana — per una seduta sbagliata si scartava tutto — docs: design-ui, integrazioni, modello-dati, decisioni/0094.
+- Scartando una proposta si può dire perché, e il motivo compare nella nota della richiesta dopo — Claude ripeteva lo stesso errore — docs: integrazioni, modello-dati, decisioni/0094.
+- Squadra dice se una proposta è in arrivo, da leggere o non riuscita — bisognava ricordarsi di riaprire il dialogo — docs: decisioni/0094.
+- Riepilogo prima di «Applica e invia» nella nuova interfaccia, con «Toglila» per una seduta vecchia la cui sostituta non parte — il piano partiva subito, e la vecchia restava senza poterla togliere — docs: design-ui, decisioni/0094.
+- «Usa Claude a mano» anche con la chiave salvata, nella nuova interfaccia — se Claude non rispondeva non c'era un'altra strada — docs: integrazioni.
+
+### Corretto
+- Chiudendo la pagina o bloccando il telefono durante una richiesta di piano la risposta non si perde: la scrive il server — andava chiesta, e pagata, un'altra volta — docs: backend, integrazioni, sicurezza, decisioni/0094.
+- Nella nuova interfaccia, se una richiesta nuova non riesce la proposta di prima è ancora lì — si perdeva — docs: decisioni/0094.
+- Una proposta che arriva non chiude più una richiesta più recente fatta da un altro dispositivo — la seconda si perdeva — docs: decisioni/0094.
+
+### Interno
+- La logica di generazione è in `usePlanMaker`, comune al dialogo di prima e alla pagina nuova — sarebbe stata scritta due volte — docs: architettura.
+
 ## [1.39.0] — 2026-12-31
 
 Feedback, Percorso e Storico nella nuova interfaccia (interruttore spento all'inizio).

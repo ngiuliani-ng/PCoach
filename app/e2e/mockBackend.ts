@@ -20,6 +20,12 @@ function hashOf(w: Row): string {
 export interface MockState {
   tables: Record<string, Row[]>;
   claudeResponse: unknown;
+  /** Claude risponde solo quando questa promessa si risolve. */
+  claudeGate: Promise<void> | null;
+  /** Claude risponde con un errore. */
+  claudeError: string | null;
+  /** La risposta si scrive sul server ma non torna alla pagina. */
+  claudeLost: boolean;
   /** Id delle sedute la cui prima apply di sincronizzazione fallisce. */
   failOnceIds: Set<string>;
   applyCalls: { workout_id: string; op: string }[];
@@ -183,6 +189,9 @@ export function createState(): MockState {
     },
     activities: [],
     claudeResponse: null,
+    claudeGate: null,
+    claudeError: null,
+    claudeLost: false,
     failOnceIds: new Set(),
     remoteEvents: new Map([[501, "t1"], [502, "t1"], [503, "t1"]]),
     previewCalls: [],
@@ -228,6 +237,7 @@ function matches(row: Row, key: string, raw: string): boolean {
   let ok: boolean;
   switch (op) {
     case "eq": ok = String(v) === val; break;
+    case "neq": ok = String(v) !== val; break;
     case "gte": ok = String(v) >= val; break;
     case "lte": ok = String(v) <= val; break;
     case "lt": ok = String(v) < val; break;
@@ -448,7 +458,17 @@ export async function installMockBackend(page: Page, state: MockState) {
     }
     if (path.startsWith("/rest/v1/")) return handleRest(state, route, path.split("/").pop()!, url.searchParams);
     if (path === "/functions/v1/claude-proxy") {
-      return fulfillJson(route, { text: "```json\n" + JSON.stringify(state.claudeResponse) + "\n```", stop_reason: "end_turn" });
+      // Come la funzione vera (ADR 0094): la risposta si scrive nella riga della richiesta, poi torna a chi aspetta.
+      const row = state.tables.plan_generations.find((g) => g.id === (req.postDataJSON() as Row).generation_id);
+      await state.claudeGate;
+      const text = "```json\n" + JSON.stringify(state.claudeResponse) + "\n```";
+      if (state.claudeError) {
+        if (row?.status === "proposed") Object.assign(row, { status: "failed", error: state.claudeError });
+        return fulfillJson(route, { error: state.claudeError }, 529);
+      }
+      if (row?.status === "proposed") Object.assign(row, { raw_response: text, stop_reason: "end_turn", response_model: "claude-e2e" });
+      if (state.claudeLost) return route.abort();
+      return fulfillJson(route, { text, stop_reason: "end_turn", model: "claude-e2e" });
     }
     if (path === "/functions/v1/weekly-feedback") {
       const body = req.postDataJSON() as Row;

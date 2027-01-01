@@ -82,6 +82,8 @@ export interface SendInput {
   from: string;
   to: string;
   today: string;
+  /** Sostituite che il coach toglie subito, anche se la sostituta non parte (ADR 0094). */
+  removeNow?: string[];
 }
 
 /** Operazioni del periodo, settimana per settimana e con le rimozioni in fondo, e sedute che restano ferme. */
@@ -111,7 +113,7 @@ export function buildSend(i: SendInput): { steps: SendStep[]; holds: SendHold[] 
   for (const op of removals) {
     const w = byId.get(op.workoutId)!;
     if (changedRemotely(i.rows[w.id], eventOf(i.rows[w.id], i.remote))) { hold(op, "changed"); continue; }
-    const after = waitsFor(w, (id) => byId.get(id), i.rows, i.remote.missingIds);
+    const after = i.removeNow?.includes(w.id) ? null : waitsFor(w, (id) => byId.get(id), i.rows, i.remote.missingIds);
     const first = after ? sent.get(after) : undefined;
     if (after && !first) { hold(op, "waiting"); continue; }
     // Con la sostituta spostata in una settimana dopo, la rimozione parte con quella.

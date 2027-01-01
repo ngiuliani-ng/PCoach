@@ -109,3 +109,13 @@ describe("«Applica e invia» (ADR 0082)", () => {
     expect([r.create.map((x) => x.id), r.update.map((x) => x.id), r.remove]).toEqual([["mai"], ["cambiata"], ["tolta"]]);
   });
 });
+
+describe("«Toglila» nel riepilogo (ADR 0094)", () => {
+  it("la vecchia si toglie subito anche se la nuova è da verificare; quella cambiata a mano no", () => {
+    const old = w("vecchia", { status: "superseded", superseded_by: "nuova" });
+    const list = [old, w("nuova", { status: "draft", needs_review: "Troppo lunga" })];
+    expect(run(list, [row(old, 1)], { removeNow: ["vecchia"] })).toEqual({ steps: ["01-04 delete vecchia"], holds: ["review nuova"] });
+    const remote = { events: [{ id: 1, updated: "t2" }], missingIds: [] };
+    expect(run(list, [row(old, 1, { synced_hash: null } as never)], { removeNow: ["vecchia"], remote }).steps).toEqual([]);
+  });
+});

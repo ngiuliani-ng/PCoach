@@ -18,6 +18,8 @@ export interface SendRequest {
   to: string;
   /** Sedute da approvare: le nuove, o le bozze appena cambiate. */
   approve: string[];
+  /** Sedute sostituite da togliere subito dal calendario, anche se la nuova non parte. */
+  remove?: string[];
 }
 
 export function useSendPlan() {
@@ -65,7 +67,7 @@ export function useSendPlan() {
     await store.reload(); // la lettura puo' aver registrato sedute svolte
     if (store.loadError) return stop(store.loadError);
 
-    const plan = buildSend({ workouts: store.workouts, rows: store.syncRows, remote, sweetSpotReason, from: r.from, to: r.to, today: todayISO() });
+    const plan = buildSend({ workouts: store.workouts, rows: store.syncRows, remote, sweetSpotReason, from: r.from, to: r.to, today: todayISO(), removeNow: r.remove });
     state.steps = plan.steps;
     state.holds = plan.holds;
     state.phase = "sending";

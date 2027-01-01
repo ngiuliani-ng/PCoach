@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { DEFAULT_LOAD_RULES, resolveLoadRules, validateLoadRules } from "./loadRules";
 import { planWeeks, type CycleAnchor, type LoadPattern, type RaceEvent } from "./planWeeks";
-import { buildMinutes, kindOf, lightWeeksIssue, nextLevel, reachable, followsRaceA, type MinutesOptions, type MinutesValue, type PastMinutes } from "./weekMinutes";
+import { buildMinutes, kindOf, lightWeeksIssue, nextLevel, reachable, followsRaceA, weekName, type MinutesOptions, type MinutesValue, type PastMinutes } from "./weekMinutes";
 
 const progression = { increase_min_pct: 5, increase_max_pct: 10, deload_decrease_pct: 33 };
 const P3 = { load: 3, deload: 1 };
@@ -140,5 +140,14 @@ describe("regole di «Minuti e carico» (ADR 0078)", () => {
     expect(resolveLoadRules({ taper_pct: 40, race_pct: 500, light_pct: "25" })).toEqual({ ...DEFAULT_LOAD_RULES, taper_pct: 40 });
     expect(validateLoadRules(DEFAULT_LOAD_RULES)).toEqual({});
     expect(validateLoadRules({ ...DEFAULT_LOAD_RULES, light_pct: 90 })).toEqual({ light_pct: "Valore tra 5 e 60." });
+  });
+});
+
+describe("nome di una settimana (ADR 0094)", () => {
+  const week = { weekStart: "2027-01-04", phase: "carico 2 di 3" };
+  const table = (kind: string) => [{ weekStart: "2027-01-04", cells: { running: { kind } } }] as never;
+  it("la fase, o che cosa ha di speciale", () => {
+    expect([weekName(week, []), weekName(week, table("carico")), weekName(week, table("recupero")), weekName(week, table("rientro")), weekName({ ...week, phase: "" }, [])])
+      .toEqual(["Carico 2", "Carico 2", "Settimana ridotta", "Rientro", ""]);
   });
 });

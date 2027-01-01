@@ -42,7 +42,7 @@ export const router = createRouter({
 function opensOver(to: RouteLocationNormalized, from: RouteLocationNormalized): boolean {
   const changed = (key: string) => to.query[key] !== from.query[key];
   if (changed("vista") || changed("feedback") || changed("modifica")) return true;
-  return window.matchMedia("(max-width: 759px)").matches && (changed("seduta") || (to.query.vista === "storico" && changed("settimana")));
+  return window.matchMedia("(max-width: 759px)").matches && (changed("seduta") || changed("voce") || (to.query.vista === "storico" && changed("settimana")));
 }
 
 /** Scheda (atleta o bozza) mostrata da una rotta, o null se la rotta non mostra una scheda. */

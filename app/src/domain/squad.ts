@@ -9,6 +9,7 @@ import { neverHad, type SyncableWorkout } from "@shared/workouts/sync.ts";
 import { missingThresholds } from "@shared/workouts/thresholds.ts";
 import { formatDate } from "../constants";
 import { claudeErrorText } from "./claudeErrors";
+import { currentRequest, NO_ANSWER, type RequestRow } from "./planRequest";
 import { latestLoad } from "./loadChart";
 import { raceEvents } from "./planWeeks";
 import { raceChanges, raceChangesFrom } from "./raceChanges";
@@ -43,6 +44,8 @@ export interface SquadItem {
   verb: string;
   /** Qualcosa non funziona: rosso, con l'icona. */
   broken: boolean;
+  /** Ci sta lavorando Claude: si dice, ma non e' una cosa da fare. */
+  waiting?: boolean;
   /** Il giorno che riguarda: la prima seduta, o il primo giorno senza piano. */
   date: string | null;
   rank: number;
@@ -75,6 +78,10 @@ export interface WeekWorkout {
 export interface SquadInput extends TodoInput {
   /** Sedute della settimana conclusa, con ciò che è arrivato sul calendario. */
   lastWeek: { workouts: WeekWorkout[]; rows: Rows; /** Le sedute come le ha viste il feedback, per id. */ judged?: Record<string, Parameters<typeof groupOf>[1]> } | null;
+  /** Piani chiesti a Claude e non ancora chiusi, o andati male da poco (ADR 0094). */
+  requests?: RequestRow[];
+  /** Adesso, in millisecondi: dice se una richiesta aspetta ancora. */
+  now?: number;
 }
 
 type Athlete = TodoInput["athletes"][number];
@@ -97,6 +104,8 @@ export function weekSpan(start: string, brief = false): string {
   if (brief) return `${formatDate(start, false)}–${formatDate(end, false)}`;
   return `${day(start)} ${month(start)}–${day(end)} ${month(end)}`;
 }
+
+const PLAN_DIALOGS: Record<RequestRow["kind"], string> = { initial: "genera", continue: "prosegui", regenerate: "ripianifica" };
 
 /** Lunedì dell'ultima settimana conclusa. */
 export const lastWeekStart = (today: string): string => addDaysISO(weekStartISO(today), -7);
@@ -218,10 +227,25 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
     else if (!keyStops) add({ key: `review-${r.id}`, kind: "feedback", broken: true, short: "Feedback fallito", text: `${week} non preparato`, detail: r.error ? claudeErrorText(r.error) : undefined, verb: "Riprova il feedback", to: place });
   }
 
+  // Un piano gia' chiesto (ADR 0094) prende il posto della voce che lo faceva chiedere.
+  const request = currentRequest(mine(input.requests ?? []), today, input.now ?? 0);
+  if (request) {
+    const { row, state } = request;
+    const place = page(a.id, "piano", { dialogo: PLAN_DIALOGS[row.kind] });
+    const span = `${row.weeks === 1 ? "Una settimana" : `${row.weeks} settimane`} dal ${formatDate(row.from_date, false)}`;
+    if (state === "waiting") add({ key: "request", short: "Proposta in arrivo", text: "Proposta in preparazione", detail: `${span}.`, verb: "Guarda la richiesta", waiting: true, to: place });
+    else if (state === "ready") add({ key: "request", short: "Proposta da leggere", text: "Proposta da leggere", detail: `${span}.`, verb: "Leggi la proposta", date: today, to: place });
+    else if (state === "manual") add({ key: "request", short: "Risposta da incollare", text: "Risposta di Claude da incollare", detail: `${span}.`, verb: "Incolla la risposta", date: today, to: place });
+    else add({ key: "request", broken: true, short: "Proposta non riuscita", text: "Proposta non riuscita", detail: row.error ? claudeErrorText(row.error) : NO_ANSWER, verb: "Richiedi la proposta", date: today, to: place });
+  }
+
   if (input.plans) {
     const plan = input.plans.find((p) => p.athlete_id === a.id);
     const end = plan?.end_date ?? null;
-    if (!plan) {
+    const asked = !!request && request.row.kind !== "regenerate";
+    if (asked) {
+      // Gia' detto sopra.
+    } else if (!plan) {
       add({ key: "plan", short: "Piano da fare", text: "Piano da fare", detail: "Non c'è un piano.", verb: "Genera il piano", date: today, to: page(a.id, "piano"), act: page(a.id, "piano", { dialogo: "genera" }) });
     } else if (end && end <= addDaysISO(today, TODO_PLAN_DAYS)) {
       const over = end < today;
@@ -233,8 +257,8 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
     }
     const races = raceEvents(a.profile?.goals?.target_events);
     const changes = raceChanges(plan?.weeks_meta ?? [], races, today);
-    if (changes) {
-      const from = raceChangesFrom(plan?.weeks_meta ?? [], races, today)!;
+    const from = changes ? raceChangesFrom(plan?.weeks_meta ?? [], races, today)! : "";
+    if (changes && !(request?.row.kind === "regenerate" && request.row.from_date <= from)) {
       add({ key: "races", short: "Gare cambiate", text: "Gare cambiate", detail: changes, verb: "Ripianifica", date: from, to: page(a.id, "piano", { settimana: from }), act: page(a.id, "piano", { dialogo: "ripianifica", da: from }) });
     }
   }
@@ -319,7 +343,7 @@ export function squadAction(rows: SquadRow[]): SquadAction | null {
   if (unread.length) return { text: unread.length === 1 ? "Leggi il feedback" : `Leggi ${unread.length === 8 || unread.length === 11 ? "gli" : "i"} ${unread.length} feedback`, to: unread[0].act };
   const pick = (skipKey: boolean) => {
     for (const r of rows) {
-      const i = r.items.find((x) => !skipKey || x.kind !== "key");
+      const i = r.items.find((x) => !x.waiting && (!skipKey || x.kind !== "key"));
       if (i) return { text: `${callName(r, rows)}: ${lower(i.verb)}`, to: i.act };
     }
     return null;
@@ -332,11 +356,11 @@ export function squadAction(rows: SquadRow[]): SquadAction | null {
  * feedback di un altro atleta; poi il primo di Squadra che ha qualcosa.
  */
 export function nextAction(rows: SquadRow[], athleteId: string, isOpen: (i: SquadItem) => boolean): SquadAction | null {
-  const own = rows.find((r) => r.id === athleteId)?.items.find((i) => !isOpen(i));
+  const own = rows.find((r) => r.id === athleteId)?.items.find((i) => !i.waiting && !isOpen(i));
   if (own) return { text: own.verb, to: own.act };
   const others = rows.filter((r) => r.id !== athleteId);
   const next = others.find((r) => r.items.some(isUnread));
   if (next) return { text: `Prossimo: ${callName(next, rows)}`, to: next.items.find(isUnread)!.act };
-  const first = others.find((r) => r.items.length);
-  return first ? { text: `Prossimo: ${callName(first, rows)}`, to: first.items[0].to } : null;
+  const first = others.find((r) => r.items.some((i) => !i.waiting));
+  return first ? { text: `Prossimo: ${callName(first, rows)}`, to: first.items.find((i) => !i.waiting)!.to } : null;
 }

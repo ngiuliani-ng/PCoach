@@ -438,7 +438,7 @@ ${JSON.stringify(input.others.map((w) => summarize(w, input.pace)))}`;
 }
 
 /** Testo unico da incollare a mano in Claude quando la chiave non e' configurata. */
-export function promptAsText(p: PlanPrompt): string {
+export function promptAsText(p: Pick<PlanPrompt, "system" | "user">): string {
   return `${p.system}
 
 ---

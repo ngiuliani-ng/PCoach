@@ -125,7 +125,7 @@ describe("solo la qualita' (ADR 0081)", () => {
   it("identica a prima: nessuna modifica; zone oltre il sistema dell'atleta: da verificare", () => {
     const list = week();
     const same = { n: 1, title: list[0].title, objective: list[0].objective, notes: list[0].notes_for_athlete, steps: [{ kind: "step", role: "warmup", duration_sec: 900, zone: "Z2" }, { kind: "repeat", count: 5, steps: [{ kind: "step", role: "work", duration_sec: 240, zone: "Z4" }, { kind: "step", role: "recovery", duration_sec: 120, zone: "Z1" }] }, { kind: "step", role: "cooldown", duration_sec: 600, zone: "Z1" }] };
-    expect(readQuality({ workouts: [same] }, ask([list[0]]), list, opts)).toEqual({ changes: [], warnings: [] });
+    expect(readQuality({ workouts: [same] }, ask([list[0]]), list, opts)).toEqual({ changes: [], warnings: [], notes: [] });
     const over = readQuality({ workouts: [item(1, { zone: "Z6" })] }, ask([list[0]]), list, { ...opts, zoneLimits: { running: 5, cycling: 7, swimming: 7 } });
     if ("error" in over) throw new Error(over.error);
     expect(over.changes[0].neu.needs_review).toBeTruthy();

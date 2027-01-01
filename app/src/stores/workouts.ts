@@ -78,9 +78,19 @@ export interface GenerationRecord {
   /** Minuti decisi dal coach (ADR 0077); null: li ha decisi Claude. */
   targets: SavedTargets | null;
   proposal: unknown;
+  /** La risposta di Claude com'e' arrivata: la scrive il server, anche a pagina chiusa (ADR 0094). */
+  raw_response: string | null;
+  stop_reason: string | null;
+  /** null: la richiesta la porta a Claude il coach, a mano. */
+  model: string | null;
+  error: string | null;
+  system_prompt: string | null;
+  user_prompt: string | null;
   status: "proposed" | "applied" | "discarded" | "failed";
   created_at: string;
 }
+/** Le ultime richieste di un atleta, senza i testi: per sapere com'e' andata. */
+export type GenerationSummary = Omit<GenerationRecord, "proposal" | "raw_response" | "system_prompt" | "user_prompt">;
 
 /** `conflict`: la riga e' cambiata altrove (revisione superata), i dati sono stati ricaricati. */
 export type Result<T = undefined> = { ok: true; value: T; message?: string } | { ok: false; message: string; conflict?: boolean };
@@ -527,7 +537,7 @@ export const useWorkoutsStore = defineStore("workouts", {
     // ---------- Generazioni ----------
     /** Registra la richiesta prima di chiamare Claude, con il prompt esatto che verra' inviato (ADR 0020). */
     async createGeneration(g: {
-      athleteId: string; kind: GenerationKind; fromDate: string; weeks: number; reason: string; keptIds: string[]; cycleRestart: boolean; targets: SavedTargets | null; model: string;
+      athleteId: string; kind: GenerationKind; fromDate: string; weeks: number; reason: string; keptIds: string[]; cycleRestart: boolean; targets: SavedTargets | null; model: string | null;
       prompt: { system: string; user: string; version: string }; preferencesDefault: boolean; maxTokens: number;
     }): Promise<Result<string>> {
       if (!supabase) return { ok: false, message: "Supabase non configurato." };
@@ -547,19 +557,48 @@ export const useWorkoutsStore = defineStore("workouts", {
     },
 
     async saveGenerationResult(id: string, patch: {
-      raw_response?: string; proposal?: unknown; targets?: SavedTargets | null; status?: GenerationRecord["status"]; error?: string;
+      raw_response?: string; proposal?: unknown; targets?: SavedTargets | null; reason?: string; status?: GenerationRecord["status"]; error?: string;
       response_model?: string | null; response_id?: string | null; stop_reason?: string | null; usage?: unknown;
-    }) {
-      if (!supabase) return;
-      await supabase.from("plan_generations").update(patch).eq("id", id);
+    }): Promise<boolean> {
+      if (!supabase) return false;
+      // Una richiesta gia' chiusa (applicata, scartata, annullata) non si riapre e non cambia.
+      const { error } = await supabase.from("plan_generations").update(patch).eq("id", id).eq("status", "proposed");
+      return !error;
     },
 
-    /** Ultima proposta non ancora applicata ne' scartata, per riprenderla dopo un ricaricamento. */
-    async pendingGeneration(athleteId: string): Promise<GenerationRecord | null> {
+    /**
+     * Le richieste ancora aperte, dalla piu' nuova, e com'e' andata alle ultime. null se la lettura non riesce: l'errore
+     * va in `loadError`, perche' una proposta non vista sembrerebbe persa.
+     */
+    async generations(athleteId: string): Promise<{ open: GenerationRecord[]; recent: GenerationSummary[] } | null> {
+      if (!supabase) return { open: [], recent: [] };
+      const [open, recent] = await Promise.all([
+        supabase.from("plan_generations").select("*").eq("athlete_id", athleteId).eq("status", "proposed").order("created_at", { ascending: false }).limit(5),
+        supabase.from("plan_generations").select("id, athlete_id, kind, from_date, weeks, reason, kept_workout_ids, cycle_restart, targets, status, stop_reason, model, error, created_at")
+          .eq("athlete_id", athleteId).order("created_at", { ascending: false }).limit(10)
+      ]);
+      if (open.error || recent.error) {
+        this.loadError = "Non riesco a leggere la proposta: controlla la connessione e riprova.";
+        return null;
+      }
+      const newest = <T extends { created_at: string }>(rows: T[]) => rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return { open: newest((open.data ?? []) as GenerationRecord[]), recent: newest((recent.data ?? []) as unknown as GenerationSummary[]) };
+    },
+
+    /** A che punto e' una richiesta; null se non si e' potuta leggere. */
+    async generationAnswer(id: string): Promise<Pick<GenerationRecord, "status" | "raw_response" | "stop_reason" | "error"> | null> {
       if (!supabase) return null;
-      const { data } = await supabase.from("plan_generations").select("*").eq("athlete_id", athleteId)
-        .eq("status", "proposed").not("proposal", "is", null).order("created_at", { ascending: false }).limit(1);
-      return ((data ?? [])[0] as GenerationRecord) ?? null;
+      const { data, error } = await supabase.from("plan_generations").select("status, raw_response, stop_reason, error").eq("id", id).limit(1);
+      return error ? null : ((data ?? [])[0] as GenerationRecord | undefined) ?? null;
+    },
+
+    /** Una proposta nuova prende il posto di quelle aperte prima: non devono tornare quando questa si chiude. */
+    async closeOlderGenerations(athleteId: string, keepId: string) {
+      if (!supabase) return;
+      const { data } = await supabase.from("plan_generations").select("created_at").eq("id", keepId).limit(1);
+      const since = (data?.[0] as { created_at: string } | undefined)?.created_at;
+      // Una richiesta piu' nuova, fatta da un altro dispositivo, resta aperta.
+      if (since) await supabase.from("plan_generations").update({ status: "discarded" }).eq("athlete_id", athleteId).eq("status", "proposed").neq("id", keepId).lt("created_at", since);
     },
 
     /**
@@ -606,8 +645,9 @@ export const useWorkoutsStore = defineStore("workouts", {
       return { ok: false, message: "Non sono riuscito ad applicare le modifiche: nessuna seduta è cambiata." };
     },
 
-    async discardGeneration(id: string) {
-      await this.saveGenerationResult(id, { status: "discarded" });
+    /** `reason`: che cosa non andava, se il coach l'ha detto (ADR 0094). */
+    async discardGeneration(id: string, reason?: string | null): Promise<boolean> {
+      return this.saveGenerationResult(id, { status: "discarded", ...(reason ? { error: reason } : {}) });
     }
   }
 });

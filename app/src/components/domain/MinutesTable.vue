@@ -7,7 +7,7 @@ import type { Discipline } from "@shared/workouts/structure.ts";
 import { DAY_LABELS, disciplineLabel, formatDate } from "../../constants";
 import type { PlanWeek } from "../../domain/planWeeks";
 import { hasLong, type MinutesTargets } from "../../domain/minutesPlan";
-import type { WeekMinutes } from "../../domain/weekMinutes";
+import { weekName, type WeekMinutes } from "../../domain/weekMinutes";
 
 const props = defineProps<{ disciplines: Discipline[]; weeks: PlanWeek[]; table: WeekMinutes[]; targets: MinutesTargets }>();
 /** Il coach ha cambiato livello, sedute o giorno del lungo: la proposta di PCoach non li tocca piu'. */
@@ -19,13 +19,7 @@ const cellOf = (weekStart: string, d: Discipline) => props.table.find((w) => w.w
 const name = (d: Discipline) => disciplineLabel(d);
 const lower = (d: Discipline) => name(d).toLowerCase();
 
-const NAMES: Record<string, string> = { recupero: "Settimana ridotta", rientro: "Rientro", iniziata: "Settimana iniziata" };
-function phaseOf(w: PlanWeek): string {
-  const kinds = Object.values(props.table.find((x) => x.weekStart === w.weekStart)?.cells ?? {}).map((c) => c.kind);
-  const special = kinds.find((k) => NAMES[k]);
-  const phase = w.phase.replace(/ di \d+$/, "");
-  return special ? NAMES[special] : phase.charAt(0).toUpperCase() + phase.slice(1);
-}
+const phaseOf = (w: PlanWeek) => weekName(w, props.table);
 
 function read(event: Event): number | null {
   const raw = (event.target as HTMLInputElement).value.trim();

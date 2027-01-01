@@ -205,3 +205,35 @@ describe("pulsante principale", () => {
     expect(nextAction(buildSquad(input()), "A", () => false)).toBeNull();
   });
 });
+
+describe("Squadra: piani chiesti a Claude (ADR 0094)", () => {
+  const NOW = Date.parse("2026-10-10T08:30:00Z");
+  const request = (athlete_id: string, over: Record<string, unknown> = {}) => ({ id: `g${athlete_id}`, athlete_id, kind: "continue", from_date: "2026-10-12", weeks: 4, status: "proposed", model: "m", error: null, created_at: "2026-10-10T08:29:00Z", answered: false, ...over }) as never;
+  const plans = [{ athlete_id: "B", end_date: "2026-12-20", weeks_meta: [] }] as never;
+
+  it("in preparazione: si dice al posto di «Piano da fare», ma non è una cosa da fare", () => {
+    const rows = buildSquad(input({ plans, requests: [request("A")], now: NOW }));
+    expect(rows.find((r) => r.id === "A")!.items).toMatchObject([{ short: "Proposta in arrivo", waiting: true, detail: "4 settimane dal 12 ott." }]);
+    expect(squadAction(rows)).toBeNull();
+    expect(nextAction(rows, "A", () => false)).toBeNull();
+    expect(nextAction(rows, "B", () => false)).toBeNull();
+  });
+
+  it("da leggere: porta alla proposta, dopo i feedback", () => {
+    const rows = buildSquad(input({ plans, requests: [request("A", { answered: true })], now: NOW, reviews: [review("r", "B", "2026-09-28")] }));
+    expect(rows.map((r) => r.items[0].short)).toEqual(["Feedback", "Proposta da leggere"]);
+    expect(rows[1].items[0]).toMatchObject({ rank: 3, act: { params: { id: "A", tab: "piano" }, query: { dialogo: "prosegui" } } });
+    expect(squadAction([rows[1]])!.text).toBe("Giulia: leggi la proposta");
+  });
+
+  it("non riuscita: rossa, con il motivo; quella a mano aspetta la risposta", () => {
+    const [failed] = itemsOf({ plans, requests: [request("A", { status: "failed", error: "Claude non ha risposto in tempo." })], now: NOW });
+    expect(failed).toMatchObject({ short: "Proposta non riuscita", broken: true, detail: "Claude non ha risposto in tempo." });
+    expect(shorts(itemsOf({ plans, requests: [request("A", { model: null })], now: NOW }))).toEqual(["Risposta da incollare"]);
+  });
+
+  it("«Ripianifica» non nasconde un piano che finisce", () => {
+    const ending = [{ athlete_id: "A", end_date: "2026-10-11", weeks_meta: [] }] as never;
+    expect(shorts(itemsOf({ plans: ending, requests: [request("A", { kind: "regenerate", answered: true })], now: NOW }))).toEqual(["Proposta da leggere", "Piano finisce l'11"]);
+  });
+});
