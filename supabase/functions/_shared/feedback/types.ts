@@ -6,10 +6,13 @@ import type { Verdict } from "./verdict.ts";
 import type { RepsResult } from "./reps.ts";
 import type { Meter } from "./yardstick.ts";
 
-export const ANALYSIS_VERSION = "1.10.0";
+export const ANALYSIS_VERSION = "1.11.0";
 
 /** Perche' due settimane non si confrontano quando la prima e' vuota (ADR 0093). */
 export const NOTHING_BEFORE = "nella settimana prima non risultano attività";
+
+/** `skip_reason` di una settimana senza sedute da contare perche' l'atleta era assente (ADR 0097). */
+export const AWAY = "away";
 
 export interface Period {
   start: string; // lunedi'
@@ -45,6 +48,8 @@ export interface PlannedWorkout {
   /** Origine e attivita' di una seduta gia' svolta: servono a correggere un abbinamento automatico (ADR 0090). */
   completion_source?: string | null;
   completed_activity_id?: string | null;
+  /** Tenuta o accorciata dal coach in un'assenza: conta anche se quel giorno l'atleta non c'era (ADR 0097). */
+  absence_id?: string | null;
   /** L'atleta non l'aveva sul calendario per quel giorno (assigned.ts): conta solo se ha un'attivita' certa. */
   not_on_calendar?: boolean;
   /** Spostata in PCoach senza inviarla: l'altro giorno in cui puo' essere stata fatta (assigned.ts). */

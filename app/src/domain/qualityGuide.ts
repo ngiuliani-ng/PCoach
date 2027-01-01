@@ -84,7 +84,7 @@ const DONE_ENOUGH = 0.6;
 export function cautiousWeeks(weeks: PlanWeek[], plans: PlanWithWeeks[], history: TrainingHistory | null): { settimana: string; dopo: string }[] {
   // Il motivo va detto: senza, Claude scriveva all'atleta di «giorni saltati» dopo uno scarico.
   const light = (w: { phase?: string; isDeload: boolean }) =>
-    w.phase === "raccordo" ? "una settimana leggera" : w.phase === "gara" || w.phase === "tapering" ? "una gara" : w.isDeload ? "una settimana di scarico" : null;
+    w.phase === "raccordo" ? "una settimana leggera" : w.phase === "gara" || w.phase === "tapering" ? "una gara" : w.phase === "pausa" ? "una settimana di pausa" : w.isDeload ? "una settimana di scarico" : null;
   const reason = (w: PlanWeek, i: number): string | null => {
     if (!w.phase.startsWith("carico")) return null;
     if (i > 0) return light(weeks[i - 1]);

@@ -1,4 +1,5 @@
 // Conseguenze della scheda sulle sedute gia' in piano e sulla generazione (ADR 0076). Funzioni pure.
+import type { TimeOff } from "@shared/workouts/absences.ts";
 import { daysBetween, addDaysISO } from "@shared/workouts/calendar.ts";
 import { flattenSteps, peakZone, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { entryOf, type LogEntry, type PaceContext } from "@shared/workouts/thresholds.ts";
@@ -13,10 +14,10 @@ type Planned = Pick<WorkoutContent, "planned_date" | "discipline" | "structure" 
  * Sedute da svolgere che non stanno piu' nei giorni o nelle durate dell'atleta dopo una modifica della scheda, con
  * il motivo. Quelle che non ci stavano gia' prima le ha accettate il coach; quelle gia' da verificare restano com'erano.
  */
-export function unfitWorkouts(before: Constraints, after: Constraints, workouts: Planned[], today: string, pace?: PaceContext | null): { id: string; reason: string }[] {
+export function unfitWorkouts(before: Constraints, after: Constraints, workouts: Planned[], today: string, pace: PaceContext | null | undefined, off: TimeOff): { id: string; reason: string }[] {
   const list = workouts.filter((w) => (w.status === "draft" || w.status === "approved") && w.planned_date >= today);
-  const was = availabilityIssues(list, before, pace);
-  const is = availabilityIssues(list, after, pace);
+  const was = availabilityIssues(list, before, pace, off);
+  const is = availabilityIssues(list, after, pace, off);
   return list.flatMap((w, i) => {
     const reason = is.get(i);
     return reason && reason !== was.get(i) && !w.completed_at && !w.needs_review ? [{ id: w.id, reason }] : [];

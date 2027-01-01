@@ -17,6 +17,8 @@ import type { GuideKey } from "../../help/guide";
 import { isNamedPart, PART_TITLES, partOfError, partOfSection, raceOfPart, rowOfPart, sportOfPart, sportsWithThreshold, thresholdCell, type NamedPart } from "../../domain/profileView";
 import { useAthletesStore } from "../../stores/athletes";
 import PartGuide from "./PartGuide.vue";
+import AbsenceFlow from "./AbsenceFlow.vue";
+import ProfileAbsencesPart from "./ProfileAbsencesPart.vue";
 import ProfileDaysPart from "./ProfileDaysPart.vue";
 import ProfileMorePart from "./ProfileMorePart.vue";
 import ProfileRacePart from "./ProfileRacePart.vue";
@@ -74,7 +76,7 @@ watch(part, async (now) => { if (now && asked.value) { await nextTick(); if (!do
 // Sul telefono, chiusa una parte, si riparte dalla riga che l'aveva aperta.
 watch(part, async (now, before) => { if (now || !before) return; await nextTick(); document.querySelector<HTMLElement>(`.nx-week-list [data-part="${before}"]`)?.focus({ preventScroll: true }); });
 const GUIDE: Record<NamedPart, GuideKey[]> = {
-  obiettivo: ["profilo-obiettivi"], giorni: ["profilo-vincoli"], sapere: ["profilo-stato", "profilo-note"], discipline: ["profilo-discipline"],
+  obiettivo: ["profilo-obiettivi"], giorni: ["profilo-vincoli"], assenze: [], sapere: ["profilo-stato", "profilo-note"], discipline: ["profilo-discipline"],
   metodologia: ["profilo-metodologia"], dati: ["profilo-identita"], intervals: ["profilo-intervals"], gestione: []
 };
 const guides = computed<GuideKey[]>(() => (sport.value ? ["profilo-soglie"] : race.value !== null ? ["profilo-obiettivi"] : isNamedPart(part.value) ? GUIDE[part.value] : []));
@@ -139,9 +141,11 @@ onMounted(() => {
         <ProfileThresholdPart v-if="sport" :key="`${athletes.currentId}-${sport}`" :sport="sport" :errors="errors" :alignment="alignment" @open="open" />
         <ProfileRacePart v-else-if="race !== null" :key="`gara-${race}`" :index="race" :errors="errors" @removed="onRemovedRace" />
         <ProfileDaysPart v-else-if="part === 'giorni'" :errors="errors" />
-        <ProfileMorePart v-else-if="isNamedPart(part)" :part="part as Exclude<NamedPart, 'giorni'>" :errors="errors" :key-text="keyText" :key-invalid="keyInvalid" :name-missing="nameMissing" @export="emit('export')" @remove="emit('remove')" />
+        <ProfileAbsencesPart v-else-if="part === 'assenze'" :athlete-id="athletes.currentId!" :has-key="hasKey" />
+        <ProfileMorePart v-else-if="isNamedPart(part)" :part="part as Exclude<NamedPart, 'giorni' | 'assenze'>" :errors="errors" :key-text="keyText" :key-invalid="keyInvalid" :name-missing="nameMissing" @export="emit('export')" @remove="emit('remove')" />
         <PartGuide v-if="guides.length" :key="part" :guides="guides" />
       </template>
     </div>
+    <AbsenceFlow v-if="athletes.currentId" :key="athletes.currentId" :athlete-id="athletes.currentId" />
   </section>
 </template>

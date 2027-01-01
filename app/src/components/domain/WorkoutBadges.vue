@@ -5,6 +5,7 @@
 import { computed } from "vue";
 import type { SyncRow } from "@shared/workouts/sync.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
+import { useAbsencesStore } from "../../stores/absences";
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { isActiveStatus } from "../../domain/regeneration";
 import { execBadgeText, execState, STATE_LABELS } from "../../domain/workoutState";
@@ -18,6 +19,7 @@ import { Ban, Check, CircleCheck, CircleDashed, Cloud, CloudOff, Gauge, PencilLi
 // «Annullata» o «Sostituita» piu' cio' che chiede un'azione (ADR 0056, 0062). Il pannello mostra tutti i badge.
 const props = defineProps<{ workout: WorkoutRecord; sync?: SyncRow | null; row?: boolean; plannedSeconds?: number }>();
 const store = useWorkoutsStore();
+const offStore = useAbsencesStore();
 const ROW_HIDDEN = new Set(["approved", "locked", "synced"]);
 
 type Badge = { key: string; text: string; tone: "warn" | "err" | "neutral" | "plain"; icon: unknown };
@@ -42,8 +44,9 @@ const badges = computed<Badge[]>(() => {
   if (s === "pending_delete") out.push({ key: "s", text: "Da rimuovere da Intervals.icu", tone: "warn", icon: CloudOff });
   if (s === "removed") out.push({ key: "s", text: "Rimossa da Intervals.icu", tone: "plain", icon: CloudOff });
   if (s === "unlinked") out.push({ key: "s", text: "Scollegata da Intervals.icu", tone: "plain", icon: CloudOff });
-  const e = execState(w, today, neverSent);
-  const execText = execBadgeText(w, today, props.row ? props.plannedSeconds : undefined, neverSent);
+  const away = offStore.isOut(w);
+  const e = execState(w, today, neverSent, away);
+  const execText = execBadgeText(w, today, props.row ? props.plannedSeconds : undefined, neverSent, away);
   if (execText) out.push({ key: "e", text: execText, tone: e === "done" ? "neutral" : "plain", icon: e === "done" ? CircleCheck : CircleDashed });
   if (!props.row) return out;
   if (!isActiveStatus(w.status)) return out.filter((b) => b.key === w.status || b.tone === "warn" || b.tone === "err");

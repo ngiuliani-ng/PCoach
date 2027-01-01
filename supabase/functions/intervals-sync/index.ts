@@ -20,6 +20,7 @@
 // per eventi creati dalla stessa applicazione OAuth; con le chiavi API personali PCoach memorizza
 // l'id dell'evento e opera per id. external_id resta valorizzato per la riconciliazione.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import { absenceHash, type AbsenceRow, absenceToSend, attemptHash, removeAbsence, sendAbsence } from "../_shared/workouts/absenceEvent.ts";
 import { addDaysISO, isISODate, todayISO } from "../_shared/workouts/calendar.ts";
 import { buildIntervalsEvent, externalIdFor, intervalsPayloadHash, remoteEventHash, workoutDocIssue } from "../_shared/workouts/intervals.ts";
 import { type IcuCall, icuRequest } from "../_shared/workouts/icuClient.ts";
@@ -490,6 +491,48 @@ async function sportApply(db: SupabaseClient, athleteId: string, discipline: Zon
   return jsonResponse({ ok: true, settings: saved[0] });
 }
 
+/**
+ * Porta un'assenza sul calendario, o la toglie (ADR 0097). Si rilegge la riga: vale cio' che c'e' nel database, non cio' che
+ * la pagina crede. Se non riesce l'assenza resta valida in PCoach, e si riprova.
+ */
+async function absenceApply(db: SupabaseClient, athleteId: string, absenceId: string, timezone: string) {
+  const { data } = await db.from("athlete_absences").select("*").eq("id", absenceId).eq("athlete_id", athleteId).maybeSingle();
+  if (!data) return jsonResponse({ ok: true, outcome: "none" });
+  const row = data as AbsenceRow;
+  if (!absenceToSend(row, todayISO(timezone))) return jsonResponse({ ok: true, outcome: "none" });
+  const apiKey = await athleteKey(db, athleteId);
+  if (!apiKey) return jsonResponse({ error: "Questo atleta non ha una chiave Intervals.icu." }, 400);
+  const save = (patch: Partial<AbsenceRow>) => db.from("athlete_absences").update(patch).eq("id", absenceId);
+
+  if (row.pending_delete) {
+    const gone = await removeAbsence(icuFor(apiKey), row);
+    if (!gone.ok) {
+      await save({ last_error: gone.error });
+      return jsonResponse({ ok: false, error: gone.error });
+    }
+    await db.from("athlete_absences").delete().eq("id", absenceId);
+    return jsonResponse({ ok: true, outcome: "deleted" });
+  }
+  // Prima di creare si segna che l'esito non si sa: se ci si interrompe, al prossimo tentativo si cerca meglio.
+  // Tolta nel frattempo da un'altra finestra: non si crea niente. Da qui in poi chi la toglie la trova segnata, e toglie anche l'evento.
+  if (row.remote_event_id == null) {
+    const { data: marked, error } = await save({ sync_state: "error", last_error: "Non si sa se è arrivata: riprova.", remote_hash: attemptHash(row) }).select("id");
+    if (error) return jsonResponse({ ok: false, error: "Non riesco a salvare lo stato dell'assenza: riprova." });
+    if (!marked?.length) return jsonResponse({ ok: true, outcome: "none" });
+  }
+  const sent = await sendAbsence(icuFor(apiKey), row);
+  if (!sent.ok) {
+    await save({ sync_state: "error", last_error: sent.error, ...(sent.missing ? { remote_event_id: null, remote_hash: null, adopted: false } : sent.id != null ? { remote_event_id: sent.id } : {}) });
+    return jsonResponse({ ok: false, error: sent.error });
+  }
+  if (sent.id == null) {
+    await save({ remote_hash: null, sync_state: null, last_error: null });
+    return jsonResponse({ ok: true, outcome: "none" });
+  }
+  await save({ remote_event_id: sent.id, remote_hash: absenceHash(row), sync_state: "synced", last_error: null });
+  return jsonResponse({ ok: true, outcome: row.remote_event_id == null ? "created" : "updated" });
+}
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const sendIdOf = (body: Record<string, unknown>) => (typeof body.send_id === "string" && UUID.test(body.send_id) ? body.send_id : null);
 
@@ -533,6 +576,13 @@ Deno.serve(async (req: Request) => {
       const { data: settings } = await db.from("app_settings").select("weekly_feedback_timezone").eq("id", 1).maybeSingle();
       const timezone = (settings as { weekly_feedback_timezone?: string } | null)?.weekly_feedback_timezone || "Europe/Rome";
       return await locked(db, athleteId, sendIdOf(body), () => apply(db, athleteId, workoutId, op, revision, timezone));
+    }
+    if (body.action === "absence_apply") {
+      if (typeof body.absence_id !== "string" || !UUID.test(body.absence_id)) return jsonResponse({ error: "Assenza mancante." }, 400);
+      const absenceId = body.absence_id;
+      const { data: settings } = await db.from("app_settings").select("weekly_feedback_timezone").eq("id", 1).maybeSingle();
+      const timezone = (settings as { weekly_feedback_timezone?: string } | null)?.weekly_feedback_timezone || "Europe/Rome";
+      return await locked(db, athleteId, sendIdOf(body), () => absenceApply(db, athleteId, absenceId, timezone));
     }
     if (body.action === "send_done") {
       const sendId = sendIdOf(body);

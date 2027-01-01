@@ -12,6 +12,27 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Assenze: dal, al, tipo e quanto si allena; PCoach propone che cosa fare di ogni seduta di quei giorni e il coach conferma — andavano tolte una per una, e niente ricordava perché — docs: modello-dati, backend, design-ui, decisioni/0097.
+- Limiti con una scadenza, per tutto uno sport o per una sua parte — stavano solo nelle note — docs: modello-dati, design-ui, decisioni/0097.
+- L'assenza di due o più giorni va sul calendario di Intervals.icu come «Assente», e quelle scritte dall'atleta si possono aggiungere o ignorare — il calendario e PCoach dicevano cose diverse — docs: integrazioni, decisioni/0097.
+- Rientro: «Rientra lunedì 18?», con le sedute dei primi giorni da rendere facili o l'assenza da allungare — dopo una malattia si ripartiva dalla seduta che capitava — docs: design-ui, decisioni/0097.
+- «Torna com'era» su una settimana ridotta — le ripetute tolte andavano riscritte — docs: design-ui, decisioni/0097.
+- «Assente» fra i filtri dello Storico, e in Squadra quando torna chi è assente — si vedeva solo una settimana non svolta — docs: design-ui.
+
+### Modificato
+- Il piano toglie i minuti dei giorni assenti e non li recupera; dopo una pausa il rientro prudente è già acceso, sport per sport, e il ciclo riparte da carico 1 se il coach non sceglie «Prosegue» — ripartiva come se niente fosse — docs: integrazioni, design-ui, decisioni/0097.
+- Una seduta in un giorno assente e senza attività non conta, in nessuna pagina e nel feedback — risultava non svolta — docs: modello-dati, integrazioni, decisioni/0097.
+- Una settimana di assenza non ha feedback, e due settimane non si confrontano se un'assenza ha tolto più di un quinto dei minuti — il messaggio chiedeva conto delle sedute mancate — docs: backend, integrazioni, decisioni/0097.
+
+### Sicurezza
+- Il tipo di assenza resta al coach: a Claude e su Intervals.icu arriva solo «assente», e si cancella 90 giorni dopo la fine — può essere un dato di salute — docs: sicurezza, decisioni/0097.
+
+### Interno
+- Migrazione `0028` con `save_absence`: assenza e sedute si salvano insieme, o niente — docs: backend.
+- Una funzione sola dice quanto tempo c'è in un giorno (`_shared/workouts/absences.ts`), per Claude, controlli, minuti e feedback — docs: architettura, decisioni/0097.
+- Prove nuove: `absences.spec.ts` nel browser; `absences`, `absenceEvent` e `absencePlan` fra le unitarie.
+
 ## [1.42.0] — 2027-01-01
 
 Un valore diverso da Intervals.icu ferma solo le sedute che lo usano, il coach sceglie quale vale, e l'FTP sui rulli è una percentuale di quello di strada.

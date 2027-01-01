@@ -13,6 +13,7 @@
 import { addDaysISO } from "../workouts/calendar.ts";
 import { resolveModel } from "../claude/models.ts";
 import { type Completion, completionsFrom, type Correction, correctionsFrom } from "./completion.ts";
+import type { Absent } from "./absent.ts";
 import { type AnalysisInput, buildFeedbackInput, type FeedbackInput, filesToRead } from "./contract.ts";
 import { buildFeedbackPrompt, buildFeedbackSchema, DEFAULT_FEEDBACK_STYLE, type FeedbackOutput, type FeedbackSchema, validateFeedbackOutput } from "./output.ts";
 import { loadProgressionOf, resolveFeedbackParams } from "./params.ts";
@@ -21,7 +22,7 @@ import { methodologyOf, resolveMethodology } from "../workouts/methodology.ts";
 import { type IcuSportSettings, resolveZoneModels } from "../workouts/zoneModels.ts";
 import { latestValues, paceContextOf } from "../workouts/thresholds.ts";
 import { inScheduleWindow, localDayHour, reviewPeriod, safeTimeZone } from "./period.ts";
-import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawStream, RawWellness } from "./types.ts";
+import { AWAY, type CoachChange, type Period, type PlannedWorkout, type PlanWindow, type RawActivity, type RawStream, type RawWellness } from "./types.ts";
 
 export type ReviewStatus = "pending" | "analyzed" | "draft" | "approved" | "skipped" | "analysis_failed" | "generation_failed" | "superseded";
 
@@ -96,6 +97,8 @@ export interface FeedbackStore {
   athleteProfile(id: string): Promise<Profile | null>;
   /** Sedute approvate del periodo e dei giorni intorno, come le aveva l'atleta sul calendario (assigned.ts, ADR 0090). */
   approvedWorkouts(athleteId: string, period: Period, today: string): Promise<PlannedWorkout[]>;
+  /** Assenze e limiti fra due date, con le sedute che servono a dire quanto si e' perso. Mai il tipo di assenza (ADR 0097). */
+  absent(athleteId: string, from: string, to: string): Promise<Absent>;
   draftCount(athleteId: string, period: Period): Promise<number>;
   coachChanges(athleteId: string, period: Period): Promise<CoachChange[]>;
   plans(athleteId: string, from: string, to: string): Promise<PlanWindow[]>;
@@ -177,7 +180,8 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
   if (!acts.ok) return fail(`Intervals.icu (attività): ${acts.error}`);
   if (!well.ok) return fail(`Intervals.icu (benessere): ${well.error}`);
 
-  const [drafts, changes, plans] = await Promise.all([
+  const [absent, drafts, changes, plans] = await Promise.all([
+    store.absent(row.athlete_id, prevStart, period.end),
     store.draftCount(row.athlete_id, period),
     store.coachChanges(row.athlete_id, period),
     store.plans(row.athlete_id, prevStart, period.end)
@@ -210,6 +214,7 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
     pace: paceContextOf(profile.physiological_thresholds, zoneModels),
     zone_models: zoneModels,
     yardstick: { profile, settings: sports.data },
+    absent,
     params: resolveFeedbackParams(settings.feedback_params)
   };
   let input = buildFeedbackInput(analysis);
@@ -227,6 +232,12 @@ export async function analyze(deps: Deps, row: ReviewRow, settings: FeedbackSett
   // `acts` comprende la settimana prima, che qui non si abbina: un'attivita' di allora non e' «sparita».
   const read = acts.data.filter((a) => inPeriod(a.start_date_local?.slice(0, 10)));
   for (const c of correctionsFrom(input.sessions, workouts, read, period, today)) await store.correctCompletion(c);
+
+  // Assente, e nessuna seduta che conti: niente feedback, anche se ha fatto qualche attivita' sua.
+  if (!input.sessions.length && input.excluded.away) {
+    await store.update(row.id, "pending", { status: "skipped", skip_reason: AWAY, error: null });
+    return "skipped";
+  }
 
   await store.update(row.id, "pending", {
     status: "analyzed", input, metrics: input.metrics, analysis_version: input.analysis_version,
@@ -314,8 +325,9 @@ export async function processReview(deps: Deps, id: string, note = ""): Promise<
 }
 
 const SKIPPED = "In quella settimana nessuna seduta è arrivata all'atleta: niente da valutare.";
+const SKIPPED_AWAY = "In quella settimana l'atleta era assente: niente da valutare.";
 /** Motivo leggibile di una rigenerazione che non ha dato un messaggio. */
-const failureOf = (row: ReviewRow | null) => row?.error ?? (row?.status === "skipped" ? SKIPPED : "Il messaggio non è pronto.");
+const failureOf = (row: ReviewRow | null) => row?.error ?? (row?.status === "skipped" ? (row.skip_reason === AWAY ? SKIPPED_AWAY : SKIPPED) : "Il messaggio non è pronto.");
 
 /**
  * «Rigenera» del coach, con la nuova versione gia' creata, o «Riprova» su una rigenerazione fallita. Senza un messaggio

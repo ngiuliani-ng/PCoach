@@ -4,14 +4,14 @@ import type { FeedbackInput } from "@shared/feedback/contract.ts";
 import { adherenceOf } from "@shared/feedback/adherence.ts";
 import { judgeSession, sessionRpe, type Verdict, type VerdictKind } from "@shared/feedback/verdict.ts";
 import { resolveFeedbackParams } from "@shared/feedback/params.ts";
-import { NOTHING_BEFORE, type SessionResult } from "@shared/feedback/types.ts";
+import { AWAY, NOTHING_BEFORE, type SessionResult } from "@shared/feedback/types.ts";
 
 /** Stato di una settimana come lo legge il coach: badge della scheda e tooltip dell'andamento. */
-export function reviewStatusLabel(r: { status: string }): string {
+export function reviewStatusLabel(r: { status: string; skip_reason?: string | null }): string {
   if (r.status === "draft") return "Da approvare";
   if (r.status === "approved") return "Approvato";
   if (r.status === "pending" || r.status === "analyzed") return "In preparazione";
-  if (r.status === "skipped") return "Nessuna seduta da valutare";
+  if (r.status === "skipped") return r.skip_reason === AWAY ? "Assente, niente da valutare" : "Nessuna seduta da valutare";
   return "Non riuscito";
 }
 

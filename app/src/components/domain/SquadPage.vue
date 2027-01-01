@@ -70,7 +70,7 @@ const cell = (n: number | undefined) => n || "";
         </thead>
         <tbody role="rowgroup">
           <tr v-for="(r, i) in rows" :key="r.id" role="row" :class="{ 'starts-group': startsGroup(i), quiet: !r.items.length }">
-            <th scope="row" role="rowheader" class="c-name"><RouterLink class="nx-cover" :to="goTo(r)">{{ r.name }}</RouterLink></th>
+            <th scope="row" role="rowheader" class="c-name"><RouterLink class="nx-cover" :to="goTo(r)">{{ r.name }}</RouterLink><small v-if="r.away" class="nx-gone">{{ r.away }}</small></th>
             <td role="cell" class="c-n big">{{ cell(r.week?.done) }}</td>
             <td role="cell" class="c-n big">{{ cell(r.week?.partial) }}</td>
             <td role="cell" class="c-n c-missing big">{{ cell(r.week?.missing) }}</td>
@@ -91,7 +91,7 @@ const cell = (n: number | undefined) => n || "";
                   <RouterLink v-for="l in item.links" :key="l.text" :to="l.to" class="nx-one"><span>{{ l.text }}<small v-if="l.detail">{{ l.detail }}</small></span></RouterLink>
                 </template>
               </PopMenu>
-              <span v-if="r.race" class="nx-race-short">gara <b>{{ r.race.long }}</b></span>
+              <span v-if="r.race && !r.away" class="nx-race-short">gara <b>{{ r.race.long }}</b></span>
             </td>
           </tr>
         </tbody>

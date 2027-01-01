@@ -14,6 +14,10 @@ import { executionTally, tallyDetail } from "../../domain/workoutState";
 import { isActiveStatus, type WeekMeta } from "../../domain/regeneration";
 import { zoneLimits } from "../../domain/athlete";
 import { disciplineIcon, disciplineLabel } from "../../constants";
+import { absenceOn } from "@shared/workouts/absences.ts";
+import { absenceToSend } from "@shared/workouts/absenceEvent.ts";
+import { returnQuestion, returnToConfirm } from "../../domain/absenceChanges";
+import { useAbsencesStore } from "../../stores/absences";
 import { useAthletesStore } from "../../stores/athletes";
 import { useReviewsStore } from "../../stores/reviews";
 import { useSettingsStore } from "../../stores/settings";
@@ -28,6 +32,9 @@ import SessionShape from "./SessionShape.vue";
 const props = defineProps<{ weekStart: string; meta: WeekMeta | null; plan: string | null; selected: string | null }>();
 const emit = defineEmits<{
   (e: "show-week", week: string): void; (e: "open", id: string): void; (e: "back"): void; (e: "edit", id: string): void; (e: "send", only?: string): void; (e: "approve", ids: string[]): void;
+  /** Un'assenza da cambiare, o nuova da quel giorno. */
+  (e: "absence", id: string | null, date?: string): void;
+  (e: "return", id: string): void;
 }>();
 const store = useWorkoutsStore();
 const athletes = useAthletesStore();
@@ -48,8 +55,14 @@ const listed = computed(() => inWeek.value
   .sort((a, b) => a.planned_date.localeCompare(b.planned_date) || a.slot - b.slot));
 const days = computed(() => Array.from({ length: 7 }, (_, i) => {
   const date = addDaysISO(from.value, i);
-  return { date, items: listed.value.filter((w) => w.planned_date === date) };
+  return { date, items: listed.value.filter((w) => w.planned_date === date), away: absenceOn(off.value, date) };
 }));
+/** Assenze dell'atleta (ADR 0097): il giorno dice «Assente», e una seduta tenuta si vede lo stesso. */
+const absences = useAbsencesStore();
+const off = computed(() => absences.offOf(athletes.currentId));
+/** Il rientro da confermare si chiede nella Settimana in cui si torna, o in quella aperta adesso. */
+const returns = computed(() => off.value.absences.flatMap((a) => { const back = returnToConfirm(a, today.value, off.value.absences); return back && ((back >= from.value && back <= to.value) || isNow.value) ? [{ id: a.id, back }] : []; }));
+const awayCount = computed(() => days.value.filter((d) => d.away && d.away.max_minutes === null).length);
 const scale = computed(() => weekScale(listed.value.flatMap((w) => [minutesOf(w, pace.value), doneOf(w) ?? 0])));
 
 /** Le sedute come contano nel Feedback e nel Percorso (ADR 0093). */
@@ -60,12 +73,12 @@ const word = (w: WorkoutRecord) => rowWord(w, store.syncRows[w.id], today.value,
 /** Minuti svolti: quelli scritti sulla seduta, o quelli che sa il feedback. */
 const doneOf = (w: WorkoutRecord) => w.activity_minutes ?? nowOf.value.get(w.id)?.minutes ?? null;
 /** Disegno vuoto: niente di svolto, o non si sa. */
-const HOLLOW = new Set(["senza attività", "mai inviata", "senza dati"]);
+const HOLLOW = new Set(["senza attività", "mai inviata", "senza dati", "assente"]);
 /** «Svolta» la dicono gia' la barra e i minuti: si legge solo dal lettore di schermo. */
 const quiet = (w: WorkoutRecord) => word(w)?.text === "svolta";
 
 // ---------- Riassunto ----------
-const tally = computed(() => ({ ...executionTally(active.value, today.value, store.neverSent), ...result.value?.counts, ...(result.value ? { due: result.value.due } : {}) }));
+const tally = computed(() => ({ ...executionTally(active.value, today.value, store.neverSent, absences.isOut), ...result.value?.counts, ...(result.value ? { due: result.value.due } : {}) }));
 const total = computed(() => active.value.reduce((t, w) => t + minutesOf(w, pace.value), 0));
 const shares = computed(() => weekIntensity(active.value, (w) => workoutBands(w, settings.settings.zone_models, zoneLimits(profile.value)), () => pace.value));
 const isNow = computed(() => from.value === weekStartISO(today.value));
@@ -96,10 +109,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 // ---------- Pulsante ----------
 const hasKey = computed(() => !!profile.value?.integrations?.intervals_icu_api_key?.trim());
 const pending = computed(() => pendingReview(store.workouts, store.syncRows, from.value, to.value, today.value).rows);
+/** Assenze non ancora sul calendario, o ancora da togliere. */
+const waiting = computed(() => absences.absences.filter((a) => a.athlete_id === athletes.currentId && absenceToSend(a, today.value) && (a.pending_delete || (a.start_date <= to.value && a.end_date >= from.value))).length);
 /** Senza chiave non si invia nulla: le bozze si approvano e basta. */
 const toApprove = computed(() => pending.value.filter((r) => r.approve).map((r) => r.workoutId));
 const label = computed(() => {
-  if (hasKey.value) return sendLabel(pending.value);
+  if (hasKey.value) return sendLabel(pending.value, waiting.value);
   const drafts = toApprove.value.length;
   return drafts ? (drafts === 1 ? "Approva la seduta" : `Approva ${drafts} sedute`) : null;
 });
@@ -128,14 +143,17 @@ useShellAction(computed(() => !!label.value));
             <p>Il disegno è largo quanto dura la seduta e alto quanto la zona. La barra scura sotto dice i minuti svolti.</p>
           </PopMenu>
         </span>
+        <span v-if="awayCount">{{ awayCount === 1 ? "1 giorno assente" : `${awayCount} giorni assente` }}</span>
         <div class="nx-week-menu"><slot name="menu" /></div>
       </div>
+      <p v-for="r in returns" :key="r.id" class="nx-note nx-return">{{ returnQuestion(r.back, today) }} <button type="button" class="nx-link" @click="emit('return', r.id)">Conferma o allunga</button></p>
       <slot name="note" />
-      <p v-if="!listed.length" class="nx-empty">Nessuna seduta in questa settimana.</p>
+      <p v-if="!listed.length && !days.some((d) => d.away)" class="nx-empty">Nessuna seduta in questa settimana.</p>
       <ol v-else class="nx-days-list">
-        <li v-for="d in days" :key="d.date" :class="{ today: d.date === today, empty: !d.items.length }">
+        <li v-for="d in days" :key="d.date" :class="{ today: d.date === today, empty: !d.items.length && !d.away }">
           <p class="nx-day"><template v-if="d.date === today">oggi</template><template v-else>{{ dayText(d.date).split(" ")[0] }}</template><b>{{ dayText(d.date).split(" ")[1] }}</b></p>
           <div class="nx-day-items">
+            <button v-if="d.away" type="button" class="nx-away" @click="emit('absence', d.away.id)">{{ d.away.max_minutes === null ? "Assente" : `Al massimo ${d.away.max_minutes} min` }}</button>
             <button v-for="w in d.items" :key="w.id" type="button" class="nx-row" :class="{ removed: !isActiveStatus(w.status) }" :aria-current="shown?.id === w.id ? 'true' : undefined" @click="emit('open', w.id)">
               <SessionShape :workout="w" :scale="scale" :pace="pace" :height="30" :done="doneOf(w)" :hollow="!isActiveStatus(w.status) || HOLLOW.has(word(w)?.text ?? '')" />
               <span class="nx-row-text">
@@ -147,6 +165,7 @@ useShellAction(computed(() => !!label.value));
           </div>
         </li>
       </ol>
+      <p class="nx-week-foot"><button type="button" class="nx-link" @click="emit('absence', null, isNow ? today : from)">Aggiungi assenza</button></p>
     </div>
     <div v-if="shown" class="nx-week-side">
       <SessionPanel :key="shown.id" :workout-id="shown.id" :previous="near(-1)" :next="near(1)" :back="weekSpan(from, true)" @open="emit('open', $event)" @back="emit('back')" @edit="emit('edit', shown.id)" @send="emit('send', $event)" />

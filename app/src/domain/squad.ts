@@ -4,6 +4,10 @@
 // A pari livello prima la data più vicina, poi ciò che non funziona, poi il nome. Funzioni pure, provate in squad.test.ts.
 import type { RouteLocationRaw } from "vue-router";
 import { addDaysISO, daysBetween, weekdayName, weekStartISO } from "@shared/workouts/calendar.ts";
+import { absenceOn, isAway, outOfCount, type Limit, type TimeOff } from "@shared/workouts/absences.ts";
+import type { Discipline } from "@shared/workouts/structure.ts";
+import { absenceToSend, type AbsenceRow, type FoundAbsence } from "@shared/workouts/absenceEvent.ts";
+import { daysSpan, returnToConfirm } from "./absenceChanges";
 import { neverHad, type SyncableWorkout } from "@shared/workouts/sync.ts";
 import { disciplineOfProblem, MISSING_THRESHOLD, missingThresholdSports, usesZones } from "@shared/workouts/icuDiff.ts";
 import { formatDate } from "../constants";
@@ -62,6 +66,8 @@ export interface SquadRow {
   week: { done: number; partial: number; missing: number } | null;
   /** `since`: la data del dato, solo se non è recente. */
   form: { value: number; since: string | null } | null;
+  /** «torna lun 18», o «al massimo 45 min», se oggi è assente. */
+  away: string | null;
   /** `label` nella colonna («48», «domani», «B dom»); `long` per il telefono («48 g»). */
   race: { label: string; long: string } | null;
 }
@@ -70,6 +76,9 @@ export interface WeekWorkout {
   id: string;
   athlete_id: string;
   planned_date: string;
+  discipline: Discipline;
+  /** Tenuta dal coach in un'assenza: conta (ADR 0097). */
+  absence_id?: string | null;
   status: SyncableWorkout["status"];
   completed_at: string | null;
   completion_outcome: string | null;
@@ -80,6 +89,8 @@ export interface SquadInput extends TodoInput {
   lastWeek: { workouts: WeekWorkout[]; rows: Rows; /** Le sedute come le ha viste il feedback, per id. */ judged?: Record<string, Parameters<typeof groupOf>[1]> } | null;
   /** Piani chiesti a Claude e non ancora chiusi, o andati male da poco (ADR 0094). */
   requests?: RequestRow[];
+  /** Assenze di tutti, con quelle trovate sui loro calendari (ADR 0097). */
+  off?: { absences: AbsenceRow[]; found: Record<string, FoundAbsence[]>; limits?: (Limit & { athlete_id: string })[] };
   /** Adesso, in millisecondi: dice se una richiesta aspetta ancora. */
   now?: number;
 }
@@ -90,6 +101,8 @@ const page = (id: string, tab: string, query?: Record<string, string>): RouteLoc
 const many = (n: number, one: string, more: string) => (n === 1 ? one : `${n} ${more}`);
 /** «mar 13 ott». */
 const dayText = (date: string) => `${weekdayName(date).slice(0, 3)} ${formatDate(date, false)}`;
+/** «lun 18». */
+const shortDay = (date: string) => `${weekdayName(date).slice(0, 3)} ${Number(date.slice(8))}`;
 const earliest = (dates: (string | null | undefined)[]) => dates.filter((d): d is string => !!d).sort()[0] ?? null;
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 /** «il 18», «l'8», «l'11». */
@@ -216,6 +229,30 @@ function itemsOf(a: Athlete, input: SquadInput): SquadItem[] {
       links: weeks.length < 2 ? undefined : weeks.map((w) => ({ text: `Settimana ${weekSpan(w)}`, to: page(a.id, "piano", { settimana: w, dialogo: "sincronizza" }) }))
     }, true);
   }
+  // Assenze (ADR 0097): non arrivate sul calendario, da decidere, e il rientro da confermare.
+  const absences = mine(input.off?.absences ?? []);
+  const late = keyStops ? [] : absences.filter((x) => absenceToSend(x, today));
+  if (late.length) {
+    const first = late.map((x) => (x.start_date < today ? today : x.start_date)).sort()[0];
+    const failedToo = late.some((x) => x.last_error);
+    add({
+      key: "absence-unsent", broken: failedToo, short: failedToo ? "Assenza non partita" : "Assenza da inviare", text: many(late.length, failedToo ? "Un'assenza non arrivata sul calendario" : "Un'assenza da inviare", "assenze da inviare"),
+      detail: late.map((x) => daysSpan(x.start_date, x.end_date)).join("; "), verb: "Invia l'assenza", date: first, to: page(a.id, "piano", { settimana: weekStartISO(first) }), act: page(a.id, "piano", { settimana: weekStartISO(first), dialogo: "sincronizza" })
+    }, true);
+  }
+  for (const f of input.off?.found[a.id] ?? []) {
+    const touched = workouts.filter((w) => w.planned_date >= f.start_date && w.planned_date <= f.end_date);
+    // Senza sedute in quei giorni si vede solo nella Scheda.
+    if (!touched.length) continue;
+    add({
+      key: `absence-found-${f.id}`, short: "Assenza da decidere", text: `Assente sul suo calendario, ${daysSpan(f.start_date, f.end_date)}`, detail: `In quei giorni: ${many(touched.length, "una seduta", "sedute")}.`,
+      verb: "Decidi sull'assenza", date: touched[0].planned_date, to: page(a.id, "profilo", { parte: "assenze" })
+    }, true);
+  }
+  for (const x of absences) {
+    const back = returnToConfirm(x, today, absences);
+    if (back) add({ key: `return-${x.id}`, short: `Rientro ${shortDay(back)}`, text: `Rientro ${shortDay(back)}`, detail: "Da confermare, o da allungare.", verb: "Conferma il rientro", date: back, to: page(a.id, "piano", { settimana: weekStartISO(back) }), act: page(a.id, "piano", { settimana: weekStartISO(back), dialogo: "rientro", assenza: x.id }) });
+  }
   const toVerify = workouts.filter((w) => w.needs_review);
   if (toVerify.length) {
     add({
@@ -318,6 +355,17 @@ function raceOf(a: Athlete, today: string): SquadRow["race"] {
 /** «gara A fra 48 giorni», «gara A domani», «gara B dom». */
 export const raceText = (race: SquadRow["race"]): string => !race ? "" : /^\d+$/.test(race.label) ? `gara A fra ${race.label} giorni` : `gara ${race.label.startsWith("B ") ? "" : "A "}${race.label}`;
 
+/** Dove si torna ad allenarsi: due assenze attaccate contano come una. */
+function awayOf(a: Athlete, { off, today }: SquadInput): string | null {
+  const mine = (off?.absences ?? []).filter((x) => x.athlete_id === a.id && !x.pending_delete);
+  const now = absenceOn({ absences: mine, limits: [] }, today);
+  if (!now) return null;
+  if (now.max_minutes !== null) return `al massimo ${now.max_minutes} min`;
+  let back = addDaysISO(today, 1);
+  while (isAway({ absences: mine, limits: [] }, back)) back = addDaysISO(back, 1);
+  return `torna ${shortDay(back)}`;
+}
+
 function formOf(a: Athlete, today: string): SquadRow["form"] {
   const log = (a.profile as { training_status?: { load_metrics_log?: { date?: string; tsb?: number | null }[] } } | null)?.training_status?.load_metrics_log;
   const last = latestLoad(log, today);
@@ -327,15 +375,16 @@ function formOf(a: Athlete, today: string): SquadRow["form"] {
 function weekOf(a: Athlete, input: SquadInput): SquadRow["week"] {
   if (!input.lastWeek) return null;
   const { workouts, rows, judged } = input.lastWeek;
+  const mine: TimeOff = { absences: (input.off?.absences ?? []).filter((x) => x.athlete_id === a.id && !x.pending_delete), limits: (input.off?.limits ?? []).filter((x) => x.athlete_id === a.id) };
   // Senza chiave il piano arriva all'atleta per altre vie, e le sedute contano (ADR 0090).
-  const groups = workouts.filter((w) => w.athlete_id === a.id).map((w) => groupOf(w, judged?.[w.id], input.today, hasKey(a) && neverHad(w, rows[w.id], input.today)).group);
+  const groups = workouts.filter((w) => w.athlete_id === a.id).map((w) => groupOf(w, judged?.[w.id], input.today, hasKey(a) && neverHad(w, rows[w.id], input.today), outOfCount(mine, w)).group);
   const n = (g: string) => groups.filter((x) => x === g).length;
   return { done: n("done"), partial: n("partial"), missing: n("missing") };
 }
 
 export function buildSquad(input: SquadInput): SquadRow[] {
   return input.athletes
-    .map((a) => ({ id: a.id, name: a.name, firstName: firstNameOf(a), items: itemsOf(a, input), week: weekOf(a, input), form: formOf(a, input.today), race: raceOf(a, input.today) }))
+    .map((a) => ({ id: a.id, name: a.name, firstName: firstNameOf(a), items: itemsOf(a, input), week: weekOf(a, input), form: formOf(a, input.today), away: awayOf(a, input), race: raceOf(a, input.today) }))
     .sort((x, y) => compareItems(x.items[0], y.items[0]) || x.name.localeCompare(y.name, "it"));
 }
 

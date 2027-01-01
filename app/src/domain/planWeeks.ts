@@ -121,7 +121,7 @@ export interface PlanWeek {
   /** Primo e ultimo giorno della settimana dentro il periodo pianificato. */
   from: string;
   to: string;
-  /** "carico 2 di 3", "scarico", "raccordo", "tapering", "gara", oppure "" senza uno schema riconoscibile. */
+  /** "carico 2 di 3", "scarico", "raccordo", "tapering", "gara", "pausa", oppure "" senza uno schema riconoscibile. */
   phase: string;
   isDeload: boolean;
   cycleWeek: number | null;
@@ -129,6 +129,12 @@ export interface PlanWeek {
   race?: RaceEvent;
   /** Settimane mancanti alla settimana di gara, per il tapering (1 = quella prima della gara). */
   weeksToRace?: number;
+  /** Settimana toccata da un'assenza: i giorni in cui non si allena (0 se e' solo piu' corta; ADR 0097). */
+  away?: number;
+  /** Dopo una pausa il ciclo prosegue, per scelta del coach. */
+  wentOn?: boolean;
+  /** Settimana di pausa che sarebbe stata uno scarico. */
+  wasDeload?: boolean;
   /** Tutte le gare della settimana, dalla piu' importante, comprese le C che non ne cambiano la fase. */
   races?: RaceEvent[];
 }
@@ -141,15 +147,19 @@ export interface PlanWeek {
  *
  * Gare (D-03, ADR 0075): la settimana che contiene una gara e' «gara», le `taperWeeks` precedenti sono
  * «tapering». In quelle settimane il ciclo e' sospeso (non avanza); dopo una gara di priorita' A riparte da
- * «carico 1». Una gara C non cambia la fase. Una gara A gia' passata fra l'ancora e l'inizio del periodo fa ripartire il ciclo.
+ * «carico 1». Una settimana di `pauses` (assenza lunga, ADR 0097) e' «pausa», e anche dopo si riparte da «carico 1», pure se e'
+ * gia' passata. Una gara C non cambia la fase. Una gara A gia' passata fra l'ancora e l'inizio del periodo fa ripartire il ciclo.
  */
-export function planWeeks(fromDate: string, weeks: number, pattern: LoadPattern | null, anchor: CycleAnchor | null = null, races: RaceEvent[] = []): PlanWeek[] {
+export function planWeeks(fromDate: string, weeks: number, pattern: LoadPattern | null, anchor: CycleAnchor | null = null, races: RaceEvent[] = [], pauses: string[] = []): PlanWeek[] {
   const toDate = periodEnd(fromDate, weeks);
   const firstMonday = weekStartISO(fromDate);
   const offset = dayIndex(fromDate) <= 3 ? 1 : 0;
   let base = anchor ?? { weekStart: offset ? firstMonday : addDaysISO(firstMonday, 7), cycleWeek: 1 };
   const pastA = races.filter((r) => r.priority === "A" && anchor && weekStartISO(r.date) > anchor.weekStart && weekStartISO(r.date) < firstMonday).at(-1);
   if (pastA) base = { weekStart: addDaysISO(weekStartISO(pastA.date), 7), cycleWeek: 1 };
+  // `anchor` puo' essere la settimana da ripianificare, scritta prima dell'assenza: conta la pausa, se non e' gia' chiusa (`openPauses`).
+  const pastPause = pauses.filter((m) => anchor && m < firstMonday && (!pastA || m >= base.weekStart)).at(-1);
+  if (pastPause) base = { weekStart: addDaysISO(pastPause, 7), cycleWeek: 1 };
   let paused = 0;
   const result: PlanWeek[] = [];
   for (let start = firstMonday; start <= toDate; start = addDaysISO(start, 7)) {
@@ -165,6 +175,15 @@ export function planWeeks(fromDate: string, weeks: number, pattern: LoadPattern 
         base = { weekStart: addDaysISO(start, 7), cycleWeek: 1 };
         paused = 0;
       }
+      continue;
+    }
+    if (pauses.includes(start) && pattern) {
+      // Che settimana sarebbe stata: le ferie in uno scarico non chiedono un rientro prudente.
+      const length = pattern.load + pattern.deload;
+      const pos = (((base.cycleWeek - 1 + daysBetween(base.weekStart, start) / 7 - paused) % length) + length) % length;
+      result.push({ ...range, phase: "pausa", isDeload: true, cycleWeek: null, ...(pos >= pattern.load ? { wasDeload: true } : {}) });
+      base = { weekStart: addDaysISO(start, 7), cycleWeek: 1 };
+      paused = 0;
       continue;
     }
     let phase = "";
@@ -227,6 +246,7 @@ export function continueFromDate(planEnd: string | null | undefined, activeDates
 /** Variazione di carico attesa in una settimana, con le percentuali scelte per l'atleta. */
 export function loadChangeText(w: PlanWeek, p: LoadProgression): string {
   if (w.phase === "raccordo") return "settimana leggera";
+  if (w.phase === "pausa") return "settimana con più giorni di assenza: il ciclo riparte da quella dopo";
   if (w.race && w.phase === "gara") return `settimana della gara «${w.race.name}» (${w.race.date}, priorità ${w.race.priority})`;
   if (w.race && w.phase === "tapering") {
     const left = `${w.weeksToRace} ${w.weeksToRace === 1 ? "settimana" : "settimane"} alla settimana della gara «${w.race.name}» (${w.race.date})`;
@@ -251,8 +271,9 @@ export function withPhases(fromClaude: StoredWeekMeta[], all: PlanWeek[]): Store
   return all.map((w) => {
     const claude = fromClaude.find((m) => m.week_start === w.weekStart);
     const label = claude?.label || (w.phase ? w.phase[0].toUpperCase() + w.phase.slice(1) : "");
-    const base = { week_start: w.weekStart, label, phase: w.phase, ...(w.races?.length ? { race_date: w.races[0].date } : {}) };
+    const base = { week_start: w.weekStart, label, phase: w.phase, ...(w.races?.length ? { race_date: w.races[0].date } : {}), ...(w.wentOn ? { went_on: true } : {}) };
     if (w.race) return { ...base, is_deload: true };
+    if (w.phase === "pausa") return { ...base, is_deload: !!w.wasDeload };
     return w.cycleWeek === null
       ? { ...base, is_deload: claude?.is_deload ?? false }
       : { ...base, is_deload: w.isDeload, cycle_week: w.cycleWeek };

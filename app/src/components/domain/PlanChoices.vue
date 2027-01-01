@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Le scelte prima di chiedere un piano (ADR 0094): che cosa rifare, il periodo, una settimana di carico e una nota. Il
 // resto sta in «Altre scelte», che dice accanto che cosa e' acceso.
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { CircleAlert, Info, Minus, Plus } from "lucide-vue-next";
 import type { Discipline } from "@shared/workouts/structure.ts";
 import { confirmDialog } from "../../composables/useConfirmDialog";
@@ -10,12 +10,14 @@ import { WEEK_CHOICES, type PlanMaker } from "../../composables/usePlanMaker";
 import { DAY_LABELS, disciplineIcon, disciplineLabel, formatDate, todayISO } from "../../constants";
 import type { ReplanScope } from "../../domain/replanScope";
 import { hoursText } from "../../domain/sessionText";
+import { useAbsencesStore } from "../../stores/absences";
 import { useSettingsStore } from "../../stores/settings";
 import PopMenu from "../ui/PopMenu.vue";
 
 const props = defineProps<{ m: PlanMaker }>();
 const emit = defineEmits<{ (e: "sport", sport: Discipline): void; (e: "go-profile", section: string): void }>();
 const settings = useSettingsStore();
+const absences = useAbsencesStore();
 const guide = useQueryLayer("guida");
 const SCOPES: [ReplanScope, string][] = [["all", "Tutto"], ["minutes", "Solo i minuti"], ["quality", "Solo la qualità"]];
 const STEP = 10;
@@ -44,9 +46,12 @@ const totals = computed(() => props.m.planned.flatMap((w) => {
 
 /** Solo quelle che si vedono: cambiando periodo le altre aspettano. */
 const fixed = computed(() => Object.values(props.m.targets.own).flatMap((x) => Object.keys(x ?? {})).filter((start) => props.m.planned.some((w) => w.weekStart === start)).length);
+/** PCoach ha acceso qualcosa da solo: si vede senza cercarlo. Scelto all'apertura, poi lo apre e lo chiude il coach. */
+const chosenForYou = ref(props.m.canGoOn || (props.m.targets.comeback && !props.m.targets.comebackOwn));
+const returning = computed(() => new Intl.ListFormat("it").format((Object.keys(props.m.absent.returns) as Discipline[]).map((d) => disciplineLabel(d).toLowerCase())));
 const restarting = computed(() => props.m.restart && props.m.canRestart && props.m.scoped !== "quality");
 const on = computed(() => [
-  restarting.value ? "ciclo da carico 1" : "", props.m.targets.comeback && props.m.scoped !== "quality" ? "rientro prudente" : "",
+  restarting.value || (props.m.canGoOn && !props.m.targets.goOn && props.m.scoped !== "quality") ? "ciclo da carico 1" : "", props.m.targets.comeback && props.m.scoped !== "quality" ? "rientro prudente" : "",
   fixed.value && props.m.scoped !== "quality" ? (fixed.value === 1 ? "1 valore fissato" : `${fixed.value} valori fissati`) : ""
 ].filter(Boolean).join(", "));
 function free() {
@@ -55,6 +60,7 @@ function free() {
 async function restartAll() {
   if (await confirmDialog("Ricominciare da capo? Periodo, minuti, nota e sedute da tenere tornano quelli proposti.", { confirmLabel: "Ricomincia", cancelLabel: "Continua così" })) props.m.reset();
 }
+const longPause = computed(() => (props.m.levelEdited ? "" : (Object.keys(props.m.absent.returns) as Discipline[]).filter((d) => !props.m.targets.level[d] && props.m.absent.returns[d]!.some((r) => r.long)).map((d) => disciplineLabel(d).toLowerCase()).join(", ")));
 const light = computed(() => 100 - settings.savedLoadRules.light_pct);
 </script>
 
@@ -67,6 +73,8 @@ const light = computed(() => 100 - settings.savedLoadRules.light_pct);
       <p>I soli minuti non {{ m.raceDay.length === 1 ? "la tolgono" : "le tolgono" }}. <button type="button" class="nx-link" @click="m.scope = 'all'">Rifai tutto</button></p>
     </div>
     <div v-if="m.replan && m.planOver" class="nx-alert"><b>Dopo domenica il piano finisce</b><p><button type="button" class="nx-link" @click="m.switchToContinue()">Prosegui il piano</button></p></div>
+    <div v-if="m.absencesUnread" class="nx-alert"><b>Non riesco a leggere assenze e limiti</b><p>Il piano non ne terrebbe conto. <button type="button" class="nx-link" @click="absences.refresh()">Riprova</button></p></div>
+    <div v-if="longPause" class="nx-alert"><b>Pausa lunga: scegli il livello</b><p>Dopo quattro settimane ferme i minuti di prima non valgono più ({{ longPause }}).</p></div>
     <div v-if="m.oldThreshold" class="nx-alert"><b>{{ m.oldThreshold }}</b><p>Zone, passi e watt partono da lì. <button type="button" class="nx-link" @click="emit('go-profile', 'sec-soglie')">Apri le soglie</button></p></div>
     <div v-if="m.patternMissing" class="nx-alert"><b>Schema di carico non riconosciuto</b><p>Le settimane restano senza fase e i minuti li decide Claude. <button type="button" class="nx-link" @click="emit('go-profile', 'sec-metodologia')">Scegli lo schema</button></p></div>
 
@@ -120,10 +128,19 @@ const light = computed(() => 100 - settings.savedLoadRules.light_pct);
     <p v-if="m.scoped === 'minutes' && !m.canGenerate && !m.raceDay.length" class="nx-note">Servono i minuti di almeno uno sport e una seduta da svolgere nel periodo.</p>
     <p v-if="m.scoped === 'quality' && !m.canGenerate" class="nx-note">Nel periodo non c'è qualità da riscrivere: scegli «Tutto» o cambia periodo.</p>
 
-    <details class="nx-fold">
+    <details class="nx-fold" :open="chosenForYou">
       <summary>Altre scelte<small v-if="on">{{ on }}</small></summary>
       <div class="nx-more-choices">
-        <fieldset v-if="m.canRestart && m.scoped !== 'quality'" class="nx-pick">
+        <fieldset v-if="(m.canGoOn || m.targets.goOn) && m.scoped !== 'quality'" class="nx-pick">
+          <legend>Dopo la pausa
+            <PopMenu kind="info" trigger-class="nx-info" label="Il ciclo dopo una pausa"><template #trigger><Info :size="16" aria-hidden="true" /></template><p>Con almeno 4 giorni di assenza e più di metà dei minuti persi la settimana è una pausa, e quella dopo riparte da carico 1.</p></PopMenu>
+          </legend>
+          <div class="nx-choices">
+            <label><input v-model="m.targets.goOn" type="radio" name="piano-pausa" :value="undefined" /><span>Riparte da carico 1</span></label>
+            <label><input v-model="m.targets.goOn" type="radio" name="piano-pausa" :value="true" /><span>Prosegue</span></label>
+          </div>
+        </fieldset>
+        <fieldset v-else-if="m.canRestart && m.scoped !== 'quality'" class="nx-pick">
           <legend>Ciclo
             <PopMenu kind="info" trigger-class="nx-info" label="Il ciclo di carico e scarico"><template #trigger><Info :size="16" aria-hidden="true" /></template><p>Di solito le settimane di carico e di scarico proseguono da dove erano arrivate. Lo schema si sceglie nella Scheda.</p></PopMenu>
           </legend>
@@ -133,8 +150,8 @@ const light = computed(() => 100 - settings.savedLoadRules.light_pct);
           </div>
           <p v-if="restarting && m.after.length" class="nx-note">Le settimane dopo il {{ formatDate(m.endDate, false) }} tengono le fasi di prima.</p>
         </fieldset>
-        <div v-if="m.scoped !== 'quality' && m.phases.length"><label class="nx-check"><input v-model="m.targets.comeback" type="checkbox" />Rientro prudente</label>
-          <PopMenu kind="info" trigger-class="nx-info" label="Rientro prudente"><template #trigger><Info :size="16" aria-hidden="true" /></template><p>Riparte dal {{ light }}% senza qualità e torna ai tuoi minuti con al massimo il {{ settings.savedLoadRules.comeback_growth_pct }}% in più a settimana. La palestra non cambia.</p></PopMenu>
+        <div v-if="m.scoped !== 'quality' && m.phases.length" class="nx-check-line"><label class="nx-check"><input type="checkbox" :checked="m.targets.comeback" @change="m.setComeback(($event.target as HTMLInputElement).checked)" />Rientro prudente</label>
+          <PopMenu kind="info" trigger-class="nx-info" label="Rientro prudente"><template #trigger><Info :size="16" aria-hidden="true" /></template><p>Riparte dal {{ light }}% senza qualità e torna ai tuoi minuti con al massimo il {{ settings.savedLoadRules.comeback_growth_pct }}% in più a settimana. La palestra non cambia.</p><p v-if="m.absent.days">Pausa di {{ m.absent.days }} giorni: riguarda {{ returning }}.</p></PopMenu>
         </div>
         <div class="nx-command-row">
           <button v-if="fixed && m.scoped !== 'quality'" type="button" class="nx-link" @click="free">Togli i minuti fissati</button>

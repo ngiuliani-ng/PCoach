@@ -14,6 +14,8 @@ import {
 import { type Completion, completionColumns, type Correction, NO_COMPLETION } from "../_shared/feedback/completion.ts";
 import { AROUND_DAYS, readAssigned, SENT_COLUMNS, type SentRow, sentRows, VERSION_COLUMNS, VERSION_EVENTS, type VersionEvent } from "../_shared/feedback/assigned.ts";
 import type { CoachChange, Period, PlannedWorkout, PlanWindow, RawActivity, RawStream, RawWellness } from "../_shared/feedback/types.ts";
+import { type Absent, type AbsentSession, NOT_ABSENT } from "../_shared/feedback/absent.ts";
+import type { Absence, Limit, TimeOff } from "../_shared/workouts/absences.ts";
 import { addDaysISO } from "../_shared/workouts/calendar.ts";
 import type { IcuSportSettings } from "../_shared/workouts/zoneModels.ts";
 import { PCOACH_VERSION } from "../_shared/version.ts";
@@ -32,7 +34,7 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 const REVIEW_COLUMNS = "id, athlete_id, period_start, period_end, revision, status, skip_reason, attempts, error, input, output, output_text, coach_text, approved_at, locked_until, created_at";
-const WORKOUT_COLUMNS = "id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, completed_activity_id, completion_source, activity_choice, workout_sync(" + SENT_COLUMNS + ")";
+const WORKOUT_COLUMNS = "id, revision, planned_date, slot, discipline, title, objective, duration_min, structure, primary_target, completed_at, completed_activity_id, completion_source, activity_choice, absence_id, workout_sync(" + SENT_COLUMNS + ")";
 
 // ---------- Database ----------
 class SupabaseStore implements FeedbackStore {
@@ -130,6 +132,22 @@ class SupabaseStore implements FeedbackStore {
     }, period, today);
     if (!assigned) throw new Error("Lettura delle versioni delle sedute non riuscita.");
     return assigned;
+  }
+
+  async absent(athleteId: string, from: string, to: string): Promise<Absent> {
+    const inside = (table: string, columns: string) => this.db.from(table).select(columns).eq("athlete_id", athleteId).lte("start_date", to).gte("end_date", from);
+    const [absences, limits] = await Promise.all([inside("athlete_absences", "id, start_date, end_date, max_minutes").eq("pending_delete", false), inside("athlete_limits", "id, disciplines, avoid, start_date, end_date")]);
+    if (absences.error || limits.error) throw new Error("Lettura delle assenze non riuscita.");
+    const off: TimeOff = {
+      absences: ((absences.data ?? []) as unknown as Omit<Absence, "kind">[]).map((a) => ({ ...a, kind: null })),
+      limits: (limits.data ?? []) as unknown as Limit[]
+    };
+    if (!off.absences.length && !off.limits.length) return NOT_ABSENT;
+    const { data, error } = await this.db.from("workouts").select("id, planned_date, discipline, structure, duration_min, status, completed_at, absence_id")
+      .eq("athlete_id", athleteId).in("status", ["approved", "cancelled"]).gte("planned_date", from).lte("planned_date", to);
+    if (error) throw new Error("Lettura delle sedute non riuscita.");
+    // Tolte per altri motivi non c'entrano con l'assenza.
+    return { off, sessions: ((data ?? []) as AbsentSession[]).filter((w) => w.status === "approved" || w.absence_id) };
   }
 
   async draftCount(athleteId: string, period: Period): Promise<number> {

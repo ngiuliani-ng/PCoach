@@ -1,5 +1,6 @@
 // «Ripianifica» mirata (ADR 0081): solo i minuti, senza Claude, o solo la qualita'. Si cambiano le stesse sedute, con la
 // loro cronologia: giorno, disciplina e tutto cio' che non e' stato chiesto restano. Funzioni pure.
+import { NO_TIME_OFF, type TimeOff } from "@shared/workouts/absences.ts";
 import { weekStartISO } from "@shared/workouts/calendar.ts";
 import { contentOf, defaultTargetMetric, validateWorkout, workoutTotals, type Discipline, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { weekPlanOf, type PlanWithWeeks, type StoredMinutes, type StoredWeekMeta } from "@shared/workouts/planWeek.ts";
@@ -11,6 +12,7 @@ import { zoneIssue, type ZoneDiscipline } from "./athlete";
 import { availabilityIssues, isDayIssue } from "./availability";
 import { alignProposal, type AlignInput, type MinutesTargets } from "./minutesPlan";
 import { withPhases, type PlanWeek, type RaceEvent } from "./planWeeks";
+import { isEasySport } from "./weekMinutes";
 import { isQuality } from "./qualityGuide";
 import type { ProposalEdits } from "./proposalEdit";
 import type { PlanNote } from "./regeneration";
@@ -66,6 +68,7 @@ export interface MinutesOnlyInput extends Pick<AlignInput<WorkoutContent>, "targ
   workouts: EditableWorkout[];
   races: RaceEvent[];
   constraints?: AthleteTrainingProfile["constraints"] | null;
+  off?: TimeOff;
 }
 
 /** Sedute da svolgere nel giorno di una gara: i soli minuti non bastano, vanno tolte. */
@@ -79,12 +82,12 @@ export function minutesOnly(o: MinutesOnlyInput): UpdatePreview {
   const fixed = o.workouts.filter((w) => !canEdit(w)).map(plain);
   const noQuality = (w: WorkoutContent) => {
     const row = o.table.find((x) => x.weekStart === weekStartISO(w.planned_date));
-    return !!row?.noQuality && !!row.cells[w.discipline] && (ENDURANCE as string[]).includes(w.discipline) && !!w.structure && !isEasy(w);
+    return !!row && isEasySport(row, w.discipline) && !!row.cells[w.discipline] && (ENDURANCE as string[]).includes(w.discipline) && !!w.structure && !isEasy(w);
   };
   const start = editable.map((w) => (noQuality(w) ? toEasy(w, o.pace) : plain(w)));
   const aligned = alignProposal({ workouts: start, fixed, targets: o.targets, weeks: o.weeks, table: o.table, rules: o.rules, dayMax: o.dayMax, runs: o.runs, pace: o.pace });
   // Il motivo «da verificare» cambia solo se riguarda la durata del giorno: gli altri li ha visti il coach.
-  const issuesOf = (list: WorkoutContent[]) => (o.constraints ? availabilityIssues([...fixed, ...list], o.constraints, o.pace) : new Map<number, string>());
+  const issuesOf = (list: WorkoutContent[]) => (o.constraints || o.off ? availabilityIssues([...fixed, ...list], o.constraints, o.pace, o.off ?? NO_TIME_OFF) : new Map<number, string>());
   const now = issuesOf(aligned.workouts);
   const changes = editable.flatMap((old, i): WorkoutUpdate[] => {
     const neu = aligned.workouts[i];

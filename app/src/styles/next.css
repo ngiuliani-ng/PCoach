@@ -425,6 +425,7 @@
 .next-ui .nx-editor [aria-invalid] { border-color: var(--red); }
 .nx-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 14px; }
 .nx-check { display: inline-flex; align-items: center; gap: 9px; min-height: var(--touch); cursor: pointer; }
+.nx-check-line { display: flex; align-items: center; }
 .next-ui .nx-check input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--ink); }
 .nx-canvas { display: flex; align-items: flex-start; gap: 3px; }
 .nx-group { --one: min(44px, calc((100% - 3px * var(--gaps)) / var(--parts))); display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 0; min-width: calc(var(--one) * var(--n)); }
@@ -1079,3 +1080,32 @@ div.nx-row.check .nx-shape { opacity: 0.45; }
   .nx-dialog > footer:has(.solid + .nx-button) { flex-wrap: wrap; }
   .nx-dialog > footer .solid:has(+ .nx-button) { flex-basis: 100%; }
 }
+
+/* Assenze e limiti (ADR 0097) */
+.nx-absence-form { display: grid; gap: 20px; padding-bottom: 8px; }
+.nx-absence-form .nx-pick { margin: 0; }
+.nx-absence-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+.nx-absence-week { padding-top: 14px; }
+.nx-absence-week h3 { padding-bottom: 8px; }
+.nx-absence-rows, .nx-absence-notes, .nx-away-lines { margin: 0; padding: 0; list-style: none; }
+.nx-absence-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px); gap: 6px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.nx-absence-rows > li:last-child { border-bottom: 1px solid var(--line); }
+.nx-absence-notes { display: grid; gap: 4px; padding-top: 14px; color: var(--gray); font-size: var(--t-small); }
+.nx-absence-notes:empty { display: none; }
+.nx-away-lines { padding-bottom: 12px; }
+.nx-away { min-height: var(--touch); padding: 4px 0; border: 0; background: none; color: var(--gray); font: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px; cursor: pointer; }
+.nx-away:hover { color: var(--ink); }
+.nx-week-foot { margin: 0; padding-top: 12px; }
+@media (max-width: 560px) {
+  .nx-absence-rows > li { grid-template-columns: minmax(0, 1fr); }
+}
+.nx-off-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.nx-off-list li { border-bottom: 1px solid var(--line); }
+.nx-off-list button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; width: 100%; min-height: var(--touch); padding: 10px 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.nx-off-list button:hover b { text-decoration: underline; text-underline-offset: 4px; }
+.nx-off-list span { color: var(--gray); }
+.nx-off-list small { margin-left: auto; font-weight: 600; }
+.nx-off-list small.bad { color: var(--red); }
+.nx-off-found { display: block; font-weight: 600; }
+.nx-return-pause { padding-top: 14px; }
+.nx-gone { display: block; color: var(--gray); font-weight: 400; font-size: var(--t-small); }

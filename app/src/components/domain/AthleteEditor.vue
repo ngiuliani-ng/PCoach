@@ -9,6 +9,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useAthletesStore } from "../../stores/athletes";
+import { useAbsencesStore } from "../../stores/absences";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useSettingsStore } from "../../stores/settings";
 import { useReviewsStore } from "../../stores/reviews";
@@ -66,6 +67,7 @@ import { Download, Trash2 } from "lucide-vue-next";
 
 const athletes = useAthletesStore();
 const workouts = useWorkoutsStore();
+const offStore = useAbsencesStore();
 const reviewsStore = useReviewsStore();
 const route = useRoute();
 const router = useRouter();
@@ -271,7 +273,7 @@ const weekWorkouts = computed(() => {
 });
 const weekNow = computed(() => {
   const pace = athletes.currentId ? athletes.paceContexts[athletes.currentId] : null;
-  return weekProgress(weekWorkouts.value, today.value, () => pace, workouts.neverSent);
+  return weekProgress(weekWorkouts.value, today.value, () => pace, workouts.neverSent, offStore.isOut);
 });
 // Barra mini in scala sulle sedute di oggi (ADR 0055).
 const todayScale = computed(() => miniBarScaleSeconds(todayWorkouts.value, athletes.currentId ? athletes.paceContexts[athletes.currentId] : null));

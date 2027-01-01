@@ -9,8 +9,12 @@ export interface StoredMinutes {
   long: number | null;
   /** Tipo di settimana per i minuti: "carico", "scarico", "rientro", "iniziata", "ridotta"... */
   kind: string;
-  /** Settimana di carico con una gara C: i minuti senza togliere il lungo. Settimana ridotta: quelli di prima. */
-  full?: { total: number; long: number | null };
+  /** Settimana di carico con una gara C: i minuti senza togliere il lungo. Settimana ridotta: quelli di prima, con il loro tipo. */
+  full?: { total: number; long: number | null; kind?: string };
+  /** Quota tolta per i giorni assenti (0-1), gia' calata da `total` (ADR 0097). */
+  lost?: number;
+  /** Rientro dopo una pausa: il carico a cui sta tornando. Ripianificando si riparte da questo. */
+  level?: { total: number; long: number | null };
 }
 
 /** Settimana di un piano salvato (training_plans.weeks_meta). */
@@ -28,6 +32,8 @@ export interface StoredWeekMeta {
   minutes?: Record<string, StoredMinutes>;
   /** Ridotta dal coach dal feedback (ADR 0083): non conta come carico per i piani dopo. */
   reduced?: { on: string; kept_quality: boolean };
+  /** Dopo una pausa il coach ha fatto proseguire il ciclo: non si ripropone di ripartire (ADR 0097). */
+  went_on?: boolean;
 }
 
 export interface PlanWithWeeks {

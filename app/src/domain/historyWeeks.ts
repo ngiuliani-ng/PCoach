@@ -28,6 +28,7 @@ export const OUTCOME_FILTERS: (HistoryFilter & { always?: boolean })[] = [
   { key: "chiuse", label: "Annullate o sostituite", always: true, test: (i) => !i.now },
   { key: "diverse", label: "Diverse dal previsto", test: (i) => i.now?.group === "done" && / previsto$/.test(i.now.word) },
   { key: "senza-dati", label: "Senza dati", test: group("nodata") },
+  { key: "assente", label: "Assente", test: group("away") },
   { key: "mai-inviate", label: "Mai inviate", test: (i) => i.now?.group === "unsent" && i.status === "approved" },
   { key: "in-programma", label: "In programma", test: group("pending") },
   { key: "bozze", label: "Bozze", test: (i) => i.status === "draft" },

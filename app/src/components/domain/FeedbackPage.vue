@@ -121,7 +121,7 @@ const toWeek = (week: string) => ({ name: "athlete", params: { id: props.athlete
               <template #trigger><Info :size="16" aria-hidden="true" /></template>
               <p>In parte: molto più corta del previsto. Senza attività: non è arrivato niente, può averla fatta senza registrarla.</p>
               <p>Facile: conta l'RPE. Qualità: conta la media di ogni ripetuta, o i minuti in zona.</p>
-              <p>Quelle mai inviate e senza dati non contano, né qui né nelle ore.</p>
+              <p>Quelle mai inviate, senza dati o in un giorno assente non contano, né qui né nelle ore.</p>
             </PopMenu>
           </span>
         </div>

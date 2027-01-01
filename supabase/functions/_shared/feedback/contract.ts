@@ -1,11 +1,13 @@
 // Contratto feedback_input (ADR 0019): tutto cio' che il modello riceve e che si salva con la
 // valutazione per poterla riprodurre. Ogni numero e' calcolato qui, con numeratori e
 // denominatori espliciti; il modello non ricalcola nulla.
+import { awayDays } from "../workouts/absences.ts";
 import { addDaysISO, daysBetween, weekdayName } from "../workouts/calendar.ts";
 import type { Discipline, TargetMetric, WorkoutStep } from "../workouts/structure.ts";
 import { flattenSteps, timeByZone } from "../workouts/structure.ts";
 import { weekMetaOf, type StoredWeekMeta } from "../workouts/planWeek.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
+import { type Absent, lostToAbsence, NOT_ABSENT } from "./absent.ts";
 import { matchWeek } from "./match.ts";
 import { judgeSession } from "./verdict.ts";
 import { measureReps, needsFile } from "./reps.ts";
@@ -61,6 +63,8 @@ export interface AnalysisInput {
   zone_models?: ZoneModels | null;
   /** Scheda e impostazioni di Intervals.icu, per il metro di ogni attivita' (ADR 0096). Senza, non si controlla. */
   yardstick?: Omit<YardstickContext, "models">;
+  /** Assenze delle due settimane (ADR 0097). Senza, l'atleta c'era sempre. */
+  absent?: Absent;
 }
 
 const ENDURANCE: Discipline[] = ["running", "cycling", "swimming"];
@@ -154,9 +158,11 @@ export function buildFeedbackInput(a: AnalysisInput) {
   const models = a.zone_models ?? resolveZoneModels(null);
   const current = normalizeActivities(a.activities, a.period).map((x) => (a.yardstick && x.status === "ok" ? { ...x, off: offYardstick(x, { ...a.yardstick, models }) } : x));
   const previous = normalizeActivities(a.activities, { start: prevStart, end: prevEnd });
-  const { sessions: matched, activities, neverSent } = matchWeek({ workouts: a.workouts, others: a.others, activities: current, today: a.today, params: p, pace: a.pace, inPlan });
+  const absent = a.absent ?? NOT_ABSENT;
+  const { sessions: matched, activities, neverSent, away } = matchWeek({ workouts: a.workouts, others: a.others, activities: current, today: a.today, params: p, pace: a.pace, inPlan, off: absent.off });
   const actById = new Map(current.map((x) => [x.id, x]));
-  const had = a.workouts.filter((w) => !neverSent.includes(w.id));
+  const had = a.workouts.filter((w) => !neverSent.includes(w.id) && !away.includes(w.id));
+  const daysAway = awayDays(absent.off, a.period.start, a.period.end).length;
   // Giudizio di ogni seduta dal suo scopo (ADR 0083), con l'RPE della sua attivita' piu' lunga.
   const sessions = matched.map((m): SessionResult => {
     const acts = m.activity_ids.map((id) => actById.get(id)).filter((x) => !!x);
@@ -248,6 +254,8 @@ export function buildFeedbackInput(a: AnalysisInput) {
   const prevMeta = weekMetaOf(a.plans, prevStart);
   const raceWeek = a.athlete.event_dates.some((d) => d >= prevStart && d <= a.period.end);
   const complete = a.today > a.period.end;
+  const doneIds = new Set(matched.filter((s) => s.activity_ids.length && ["completed", "over", "partial", "short"].includes(s.outcome)).map((s) => s.workout_id));
+  const wasAway = lostToAbsence(absent, a.period.start, curMeta, a.pace, doneIds) || lostToAbsence(absent, prevStart, prevMeta, a.pace);
   const twoWeeks = Array.from({ length: 14 }, (_, i) => addDaysISO(prevStart, i));
   const partlyOutsidePlan = twoWeeks.some((d) => !inPlan(d));
   let expected: { min_pct: number; max_pct: number } | null = null;
@@ -255,6 +263,7 @@ export function buildFeedbackInput(a: AnalysisInput) {
   if (raceWeek) comparison_reason = "gara in una delle due settimane: confronto non significativo";
   else if (!complete) comparison_reason = "settimana non ancora conclusa: confronto non significativo";
   else if (partlyOutsidePlan) comparison_reason = "una delle due settimane è in parte fuori dal piano: confronto non significativo";
+  else if (wasAway) comparison_reason = "giorni di assenza in una delle due settimane: confronto non significativo";
   else if (curMeta && prevMeta && plannedChange(curMeta, prevMeta) !== null) {
     // Minuti decisi dal coach in entrambe le settimane (ADR 0077): l'attesa e' quella variazione, non quella della fase.
     const change = plannedChange(curMeta, prevMeta)!;
@@ -279,12 +288,12 @@ export function buildFeedbackInput(a: AnalysisInput) {
   const prevTotal = totalOf(prevObserved);
   const changePct = prevTotal > 0 ? round(((curTotal - prevTotal) / prevTotal) * 100) : null;
   // Senza niente prima non c'e' una percentuale: il motivo e' questo, non la fase delle due settimane (ADR 0093).
-  if (!raceWeek && complete && !partlyOutsidePlan && prevTotal === 0) comparison_reason = NOTHING_BEFORE;
+  if (!raceWeek && complete && !partlyOutsidePlan && !wasAway && prevTotal === 0) comparison_reason = NOTHING_BEFORE;
   const trend = {
     previous_week: prevStart,
     current_phase: curMeta ? { label: curMeta.label, is_deload: curMeta.is_deload, cycle_week: curMeta.cycle_week ?? null } : null,
     previous_phase: prevMeta ? { label: prevMeta.label, is_deload: prevMeta.is_deload, cycle_week: prevMeta.cycle_week ?? null } : null,
-    comparable: !raceWeek && complete && !partlyOutsidePlan && prevTotal > 0,
+    comparable: !raceWeek && complete && !partlyOutsidePlan && !wasAway && prevTotal > 0,
     comparison_reason,
     endurance_minutes: { current: curTotal, previous: prevTotal, change_pct: changePct },
     expected_change_pct: expected,
@@ -363,6 +372,7 @@ export function buildFeedbackInput(a: AnalysisInput) {
 
   const level = past > 0 && unknown === past ? "insufficient" : unavailable || unknown || !complete ? "partial" : "complete";
   const limitations: string[] = [];
+  if (daysAway) limitations.push(`L'atleta era assente ${daysAway === 1 ? "un giorno" : `${daysAway} giorni`}: le sedute di quei giorni non contano. Il motivo non è noto: non chiederlo e non supporlo.`);
   if (!response.available) limitations.push("Mancano dati su come l'atleta ha risposto (RPE, benessere): nessuna conclusione sul recupero; si può chiedere.");
   if (unavailable) limitations.push("Alcune attività non sono leggibili via API: le sedute di quei giorni non si possono valutare.");
   if (sessionCounts.ambiguous) limitations.push("Alcune sedute non sono attribuibili con certezza alle attività svolte.");
@@ -388,8 +398,8 @@ export function buildFeedbackInput(a: AnalysisInput) {
     plan: { plan_ids: a.plans.map((x) => x.id), week_meta: curMeta },
     sessions: sessions as SessionResult[],
     coach_changes: a.coach_changes,
-    /** Non contate: bozze, e sedute approvate che l'atleta non ha mai avuto sul calendario (ADR 0090). */
-    excluded: { draft: a.excluded_drafts, never_sent: neverSent.length },
+    /** Non contate: bozze, sedute approvate che l'atleta non ha mai avuto sul calendario (ADR 0090), e quelle dei giorni assenti. */
+    excluded: { draft: a.excluded_drafts, never_sent: neverSent.length, away: away.length },
     activities: activities.map((r) => {
       const x = actById.get(r.activity_id);
       return {

@@ -1,11 +1,13 @@
-// Edge Function athlete-checks (ADR 0037): ogni 30 minuti pg_cron la chiama con la service-role key e,
+// Edge Function athlete-checks (ADR 0037, 0097): ogni 30 minuti pg_cron la chiama con la service-role key e,
 // per ogni atleta con la chiave Intervals.icu:
 // - controlla chiave, zone e soglie rispetto alla scheda e salva il risultato in athlete_checks, letto
 //   dalla pagina «Da fare» e dal contatore della barra laterale;
 // - aggiorna il carico (CTL, ATL, TSB) nella scheda senza cambiare updated_at, cosi' chi sta modificando
-//   la scheda non vede «modificata altrove». La scrittura vale solo se nessuno ha salvato nel frattempo.
+//   la scheda non vede «modificata altrove». La scrittura vale solo se nessuno ha salvato nel frattempo;
+// - legge le assenze che l'atleta ha scritto sul calendario, e toglie il tipo da quelle finite da 90 giorni.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
-import { todayISO } from "../_shared/workouts/calendar.ts";
+import { type AbsenceRow, type FoundAbsence, foundAbsences, readAbsences } from "../_shared/workouts/absenceEvent.ts";
+import { addDaysISO, todayISO } from "../_shared/workouts/calendar.ts";
 import { athleteCheck, pickZones } from "../_shared/workouts/athleteChecks.ts";
 import { mergeLoadMetrics, syncWindowStart, type IcuWellness, type LoadMetricsEntry } from "../_shared/workouts/loadMetrics.ts";
 import type { ProfileLike } from "../_shared/workouts/thresholds.ts";
@@ -51,22 +53,53 @@ interface Summary {
   loadSkipped: number;
 }
 
+/** Giorni in avanti in cui si cercano le assenze dell'atleta, e giorni dopo i quali il tipo di un'assenza si cancella. */
+const AHEAD_DAYS = 120;
+/** Giorni indietro: un'assenza gia' cominciata ha l'inizio nel passato. */
+const BACK_DAYS = 42;
+const KEEP_KIND_DAYS = 90;
+
+/** Assenze che l'atleta ha messo da se' sul calendario: le decide il coach, qui si segnano soltanto. */
+async function readCalendar(db: SupabaseClient, athleteId: string, apiKey: string, today: string) {
+  const events = await readAbsences(async (_method, path) => {
+    const res = await icuGet(apiKey, path);
+    return res.ok ? { ok: true, status: 200, data: res.data } : { ok: false, status: res.status, error: "", uncertain: false };
+  }, addDaysISO(today, -BACK_DAYS), addDaysISO(today, AHEAD_DAYS));
+  const [{ data: mine, error }, { data: check, error: unread }] = await Promise.all([
+    db.from("athlete_absences").select("*").eq("athlete_id", athleteId), db.from("athlete_checks").select("absences_found, absences_ignored").eq("athlete_id", athleteId).maybeSingle()
+  ]);
+  if (error || unread) return;
+  const before = (check as { absences_found?: FoundAbsence[] } | null)?.absences_found ?? [];
+  if (!events) {
+    // Senza lettura resta cio' che si sapeva, tranne le assenze finite: contengono il tipo.
+    const left = before.filter((f) => f.end_date >= today);
+    if (left.length < before.length) await db.from("athlete_checks").update({ absences_found: left }).eq("athlete_id", athleteId);
+    return;
+  }
+  const rows = (mine ?? []) as AbsenceRow[];
+  const ignored = ((check as { absences_ignored?: number[] } | null)?.absences_ignored ?? []);
+  await db.from("athlete_checks").update({ absences_found: foundAbsences(events, rows, ignored, today) }).eq("athlete_id", athleteId);
+}
+
 async function checkAthlete(db: SupabaseClient, row: { id: string; data: Profile; updated_at: string }, today: string, summary: Summary, models: ZoneModels) {
   const profile = row.data;
   const apiKey = profile?.integrations?.intervals_icu_api_key?.trim();
   if (!apiKey) {
-    await db.from("athlete_checks").upsert(athleteCheck(row.id, profile, false, null, null, new Date(), models));
+    await db.from("athlete_checks").upsert({ ...athleteCheck(row.id, profile, false, null, null, new Date(), models), absences_found: [] });
     return;
   }
   const settings = await icuGet(apiKey, "/sport-settings");
   const check = athleteCheck(row.id, profile, true, settings.ok ? pickZones(settings.data) : null, settings.ok ? null : settings.status, new Date(), models);
-  await db.from("athlete_checks").upsert(check);
+  // Con una chiave che non vale non si sa piu' che cosa c'e' sul calendario.
+  await db.from("athlete_checks").upsert({ ...check, ...(check.key_status === "invalid" ? { absences_found: [] } : {}) });
   summary.checked++;
   if (check.key_status === "invalid") {
     summary.invalidKeys++;
     return;
   }
   if (check.key_status === "unreachable") summary.unreachable++;
+
+  await readCalendar(db, row.id, apiKey, today);
 
   // Carico: stessa finestra e stessa unione dell'app (_shared/workouts/loadMetrics.ts).
   const currentLog = profile.training_status?.load_metrics_log ?? [];
@@ -109,6 +142,9 @@ Deno.serve(async (req: Request) => {
     } catch {
       today = todayISO("Europe/Rome"); // fuso salvato non valido: come il feedback, si usa Europe/Rome
     }
+    // Il tipo serve al rientro: 90 giorni dopo la fine dell'assenza si cancella, le date restano (ADR 0097).
+    // Prima degli atleti: cosi' non salta se il giro si interrompe.
+    await db.from("athlete_absences").update({ kind: null }).lt("end_date", addDaysISO(today, -KEEP_KIND_DAYS)).not("kind", "is", null);
     const { data: rows, error } = await db.from("athletes").select("id, data, updated_at");
     if (error) return jsonResponse({ error: "Lettura degli atleti non riuscita." }, 500);
     const summary: Summary = { athletes: rows?.length ?? 0, checked: 0, invalidKeys: 0, unreachable: 0, loadUpdated: 0, loadSkipped: 0 };

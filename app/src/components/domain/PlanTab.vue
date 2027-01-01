@@ -7,6 +7,7 @@ import { useRoute, useRouter } from "vue-router";
 import { addDaysISO, isISODate, weekStartISO } from "@shared/workouts/calendar.ts";
 import { localSyncState } from "@shared/workouts/sync.ts";
 import { validateWorkout, workoutTotals } from "@shared/workouts/structure.ts";
+import { useAbsencesStore } from "../../stores/absences";
 import { useWorkoutsStore, type GenerationKind, type WorkoutRecord } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
 import { showToast } from "../../composables/useToast";
@@ -26,17 +27,19 @@ import WorkoutDrawer from "./WorkoutDrawer.vue";
 import PlanPage from "./PlanPage.vue";
 import RegenerateDialog from "./RegenerateDialog.vue";
 import SyncWeekDialog from "./SyncWeekDialog.vue";
+import AbsenceFlow from "./AbsenceFlow.vue";
 import SendReviewDialog from "./SendReviewDialog.vue";
 import WeekPage from "./WeekPage.vue";
 import SessionEditor from "./SessionEditor.vue";
 import ReduceWeekDialog from "./ReduceWeekDialog.vue";
 import DisclosureMenu from "../ui/DisclosureMenu.vue";
 import LoadError from "../ui/LoadError.vue";
-import { CalendarPlus, CalendarSync, CheckCheck, ChevronLeft, ChevronRight, CloudUpload, History, Info, Sparkles, TrendingDown } from "lucide-vue-next";
+import { CalendarPlus, CalendarSync, CheckCheck, ChevronLeft, ChevronRight, CloudUpload, History, Info, Sparkles, TrendingDown, Undo2 } from "lucide-vue-next";
 
 const emit = defineEmits<{ (e: "go-profile", section: string): void }>();
 
 const store = useWorkoutsStore();
+const offStore = useAbsencesStore();
 const athletes = useAthletesStore();
 const settings = useSettingsStore();
 
@@ -65,7 +68,7 @@ function showWeek(week: string) {
 // Pannello della seduta e dialoghi nell'URL (?seduta=…, ?dialogo=…): «indietro» li chiude.
 const workoutLayer = useQueryLayer("seduta");
 // `da`: primo giorno di «Ripianifica» quando un link lo indica (ADR 0088).
-const dialogLayer = useQueryLayer("dialogo", ["da", "solo", "voce"]);
+const dialogLayer = useQueryLayer("dialogo", ["da", "solo", "voce", "assenza"]);
 const replanFrom = computed(() => (typeof route.query.da === "string" && isISODate(route.query.da) ? route.query.da : null));
 const guideLayer = useQueryLayer("guida");
 /** La seduta o la settimana aperta nella pagina del piano. */
@@ -104,13 +107,18 @@ watch(openId, (id) => {
 }, { immediate: true });
 const DIALOG_KINDS: Record<string, GenerationKind> = { genera: "initial", prosegui: "continue", ripianifica: "regenerate" };
 const genKind = computed<GenerationKind>(() => DIALOG_KINDS[dialogLayer.value.value ?? ""] ?? "initial");
+/** Un'assenza da cambiare, o nuova da quel giorno (ADR 0097): le finestre sono in AbsenceFlow. */
+const openAbsence = (id: string | null, date?: string) => void router.push({ query: { ...route.query, dialogo: "assenza", assenza: id ?? date } });
+const openReturn = (id: string) => void router.push({ query: { ...route.query, dialogo: "rientro", assenza: id } });
 const dialog = computed<"regen" | "sync" | "reduce" | null>(() =>
-  dialogLayer.value.value === "sincronizza" ? "sync" : dialogLayer.value.value === "riduci" && nextUi.value ? "reduce" : dialogLayer.value.value && dialogLayer.value.value in DIALOG_KINDS ? "regen" : null
+  dialogLayer.value.value === "sincronizza" ? "sync" : (dialogLayer.value.value === "riduci" || dialogLayer.value.value === "intera") && nextUi.value ? "reduce" : dialogLayer.value.value && dialogLayer.value.value in DIALOG_KINDS ? "regen" : null
 );
 /** Nella nuova interfaccia un piano si chiede e si legge a pagina intera (ADR 0094). */
 const planPage = computed(() => nextUi.value && dialog.value === "regen");
 /** «Riduci la settimana» anche da qui, quando si puo' (ADR 0083). */
-const canReduce = computed(() => nextUi.value && weekAhead({ plans: store.plans, workouts: store.workouts, start: weekStart.value, today: today.value }).state === "ok");
+const ahead = computed(() => weekAhead({ plans: store.plans, workouts: store.workouts, start: weekStart.value, today: today.value }));
+const canReduce = computed(() => nextUi.value && ahead.value.state === "ok");
+const canRestore = computed(() => nextUi.value && ahead.value.state === "reduced" && ahead.value.editable.length > 0 && today.value <= ahead.value.end);
 const askToSave = useSavedProfile();
 async function openGeneration(kind: GenerationKind) {
   if (!(await askToSave())) return;
@@ -150,7 +158,7 @@ const pace = computed(() => (athletes.currentId ? athletes.paceContexts[athletes
 const weekScale = computed(() => miniBarScaleSeconds(activeInWeek.value, pace.value));
 const weekSeconds = computed(() => activeInWeek.value.reduce((sum, w) => sum + workoutTotals(w, athletes.paceContexts[w.athlete_id]).seconds, 0));
 // Riepilogo della settimana (ADR 0056, 0062): svolte e intensita' prevista nei tre domini.
-const weekTally = computed(() => executionTally(activeInWeek.value, today.value, store.neverSent));
+const weekTally = computed(() => executionTally(activeInWeek.value, today.value, store.neverSent, offStore.isOut));
 const limits = computed(() => zoneLimits(athletes.currentId ? athletes.athletes[athletes.currentId] : null));
 const weekShares = computed(() =>
   weekIntensity(activeInWeek.value, (w) => workoutBands(w, settings.settings.zone_models, limits.value), () => pace.value)
@@ -216,7 +224,7 @@ const FILTER_GROUPS: { label: string; filters: Filter[] }[] = [
     { key: "planned", label: "In programma", test: (w) => execState(w, today.value) === "planned" || execState(w, today.value) === "today" },
     { key: "done", label: "Svolte", test: (w) => execState(w, today.value) === "done" && !isPartlyDone(w) },
     { key: "partial", label: "Svolte in parte", test: (w) => isPartlyDone(w) },
-    { key: "unrecorded", label: "Non registrate", test: (w) => execState(w, today.value, store.neverSent(w)) === "unrecorded" },
+    { key: "unrecorded", label: "Non registrate", test: (w) => execState(w, today.value, store.neverSent(w), offStore.isOut(w)) === "unrecorded" },
     { key: "unsent", label: "Mai inviate", test: (w) => w.status === "approved" && execState(w, today.value, store.neverSent(w)) === "unsent" }
   ] },
   { label: "Chiuse", filters: [{ key: "closed", label: "Annullate o sostituite", test: (w) => !isActiveStatus(w.status) }] }
@@ -238,7 +246,7 @@ const historyGroups = computed(() => {
       groups.get(ws)!.push(w);
     });
   // Svolte della settimana su tutte le sue sedute del piano scelto, non solo su quelle del filtro (ADR 0056).
-  const tally = (ws: string) => executionTally(historyBase.value.filter((w) => weekStartISO(w.planned_date) === ws), today.value, store.neverSent);
+  const tally = (ws: string) => executionTally(historyBase.value.filter((w) => weekStartISO(w.planned_date) === ws), today.value, store.neverSent, offStore.isOut);
   return [...groups.entries()].map(([ws, items]) => ({ ws, items, scale: miniBarScaleSeconds(items, pace.value), tally: tally(ws) }));
 });
 function planLabel(p: (typeof store.plans)[number]) {
@@ -289,7 +297,7 @@ function rangeText(ws: string) {
     <p v-else-if="store.loading && !hasAnything" class="helper-text">Carico le sedute…</p>
 
     <SessionEditor v-else-if="weekPage && openId && editLayer.value.value" :key="openId" :workout-id="openId" @back="editLayer.close()" @send="openReview($event)" />
-    <WeekPage v-else-if="weekPage && hasAnything" :week-start="weekStart" :meta="weekMeta" :plan="weekPlan?.name ?? null" :selected="openId" @show-week="showWeek" @open="workoutLayer.open($event)" @back="workoutLayer.close()" @edit="openEditor" @send="openReview($event)" @approve="approveWeek">
+    <WeekPage v-else-if="weekPage && hasAnything" :week-start="weekStart" :meta="weekMeta" :plan="weekPlan?.name ?? null" :selected="openId" @show-week="showWeek" @open="workoutLayer.open($event)" @back="workoutLayer.close()" @edit="openEditor" @send="openReview($event)" @approve="approveWeek" @absence="openAbsence" @return="openReturn">
       <template #menu>
         <DisclosureMenu label="Piano" class="plan-menu">
           <template v-if="hasActiveWorkouts">
@@ -298,6 +306,7 @@ function rangeText(ws: string) {
           </template>
           <button v-else type="button" class="secondary" @click="openGeneration('initial')"><Sparkles :size="16" aria-hidden="true" />Genera il piano</button>
           <button v-if="canReduce" type="button" class="secondary" @click="dialogLayer.open('riduci')"><TrendingDown :size="16" aria-hidden="true" />Riduci la settimana</button>
+          <button v-if="canRestore" type="button" class="secondary" @click="dialogLayer.open('intera')"><Undo2 :size="16" aria-hidden="true" />Torna com'era</button>
           <button v-if="hasKey && upcomingDrafts.length" type="button" class="secondary" @click="approveWeek(upcomingDrafts)"><CheckCheck :size="16" aria-hidden="true" />{{ upcomingDrafts.length === 1 ? "Approva la bozza senza inviare" : `Approva le ${upcomingDrafts.length} bozze senza inviare` }}</button>
           <button v-if="hasKey && inWeek.length" type="button" class="secondary" @click="openReview()"><CloudUpload :size="16" aria-hidden="true" />Controlla il calendario</button>
           <button type="button" class="secondary" @click="openHistory"><History :size="16" aria-hidden="true" />Storico</button>
@@ -407,7 +416,8 @@ function rangeText(ws: string) {
     <WorkoutDrawer v-if="openId && !weekPage" :key="openId" :workout-id="openId" @close="workoutLayer.close()" @open="workoutLayer.open($event)" />
     <RegenerateDialog v-if="dialog === 'regen'" :key="genKind" :kind="genKind" :from="replanFrom" @close="dialogLayer.close()" @applied="onApplied" />
     <SendReviewDialog v-if="dialog === 'sync' && nextUi && athletes.currentId" :athlete-id="athletes.currentId" :from="weekStart" :to="weekEnd" :only="sendOnly" @close="dialogLayer.close()" />
-    <ReduceWeekDialog v-else-if="dialog === 'reduce' && athletes.currentId" :athlete-id="athletes.currentId" :start="weekStart" @close="dialogLayer.close()" />
+    <ReduceWeekDialog v-else-if="dialog === 'reduce' && athletes.currentId" :athlete-id="athletes.currentId" :start="weekStart" :undo="dialogLayer.value.value === 'intera'" @close="dialogLayer.close()" />
     <SyncWeekDialog v-else-if="dialog === 'sync'" :week-start="weekStart" @close="dialogLayer.close()" />
+    <AbsenceFlow v-if="nextUi && athletes.currentId" :key="athletes.currentId" :athlete-id="athletes.currentId" />
   </div>
 </template>

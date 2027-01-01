@@ -2,6 +2,7 @@
 // cambiati, poi con un cambio del numero di zone si chiede conferma, e dopo il salvataggio le sedute che non vanno piu'
 // bene (altre zone, giorni o durate) diventano «Da verificare». Ogni salvataggio della scheda passa da qui.
 import { ref } from "vue";
+import { useAbsencesStore } from "../stores/absences";
 import { useAthletesStore } from "../stores/athletes";
 import { useWorkoutsStore } from "../stores/workouts";
 import { todayISO } from "@shared/workouts/calendar.ts";
@@ -65,7 +66,7 @@ export function useZoneChange() {
     const limits = athletes.athletes[athleteId]?.constraints;
     // Giorni o durate cambiati e sedute non lette, o di un altro atleta aperto nel frattempo: resta da fare.
     if (!workouts.isLoadedFor(athleteId) && !sameData(before, limits)) return fail();
-    const list = workouts.isLoadedFor(athleteId) ? unfitWorkouts(before, limits, workouts.workouts, today, athletes.paceContexts[athleteId]) : [];
+    const list = workouts.isLoadedFor(athleteId) ? unfitWorkouts(before, limits, workouts.workouts, today, athletes.paceContexts[athleteId], useAbsencesStore().offOf(athleteId)) : [];
     const unfit = list.length ? await workouts.markUnfit(list) : null;
     if (unfit && !unfit.ok) return fail();
     const { [athleteId]: _done, ...rest } = unmarked.value;

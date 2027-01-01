@@ -7,13 +7,17 @@ import type { Alignment } from "@shared/workouts/icuDiff.ts";
 import { buildReview, inOrder, reviewAfterFixes, reviewSignature, reviewWeeks, type Choice, type Review, type ReviewDecision, type ReviewRow } from "../domain/sendReview";
 import { eventOf } from "../domain/sendPlan";
 import { applyOperation, finishSend, previewWeek, writeToIntervals, type ApplyOp } from "../services/intervalsSync";
+import { absenceToSend, type AbsenceRow } from "@shared/workouts/absenceEvent.ts";
+import { useAbsencesStore } from "../stores/absences";
 import { useWorkoutsStore } from "../stores/workouts";
 import { todayISO } from "../constants";
 
 /** Dopo questi errori di fila ci si ferma: Intervals.icu non risponde, e ogni tentativo puo' durare decine di secondi. */
 const MAX_FAILURES = 3;
 
-export interface ReviewRequest { athleteId: string; from: string; to: string; only?: string[]; exact?: boolean }
+export interface ReviewRequest { athleteId: string; from: string; to: string; only?: string[]; exact?: boolean;
+  /** Il coach ha gia' confermato queste modifiche in un'altra finestra: se non c'e' altro da decidere, partono. */
+  confirmed?: boolean }
 export interface RowOutcome { state: "run" | "ok" | "ko"; error?: string; warning?: string | null }
 type Step = Pick<ReviewRow, "workoutId" | "kind" | "op" | "after" | "approve"> & { moveTo?: string; cancel?: boolean };
 
@@ -33,6 +37,9 @@ export function useSendReview() {
     /** Fra la lettura e la conferma qualcosa e' cambiato: non e' partito nulla. */
     recheck: false,
     outcomes: {} as Record<string, RowOutcome>,
+    /** Assenze da portare sul calendario, o da togliere (ADR 0097), con il loro esito. */
+    absences: [] as AbsenceRow[],
+    absenceOutcomes: {} as Record<string, RowOutcome>,
     total: 0,
     /** Motivo per cui non si e' potuto leggere, o per cui l'invio si e' fermato. */
     message: ""
@@ -44,6 +51,9 @@ export function useSendReview() {
   const busy = computed(() => state.phase === "checking" || state.phase === "sending");
   const done = computed(() => Object.values(state.outcomes).filter((o) => o.state === "ok").length);
   const failed = computed(() => Object.keys(state.outcomes).filter((id) => state.outcomes[id].state === "ko"));
+  const failedAbsences = computed(() => state.absences.filter((a) => state.absenceOutcomes[a.id]?.state === "ko"));
+  /** Da mandare con questo riepilogo: quelle del periodo, e quelle da togliere. Una seduta scelta da sola parte da sola. */
+  const waitingAbsences = (r: ReviewRequest) => (r.only && !r.confirmed ? [] : useAbsencesStore().absences.filter((a) => a.athlete_id === r.athleteId && absenceToSend(a, todayISO()) && (a.pending_delete || (a.start_date <= r.to && a.end_date >= r.from))));
   const revisionOf = (id: string) => store.byId(id)?.revision;
   /** Versione di ogni seduta confermata dal coach: «Riprova» manda solo quelle. */
   let confirmed: Record<string, number | undefined> = {};
@@ -75,9 +85,15 @@ export function useSendReview() {
 
   async function open(r: ReviewRequest) {
     request = r;
-    Object.assign(state, { phase: "reading", part: EMPTY, all: null, partOnly: false, choices: {}, recheck: false, outcomes: {}, total: 0, message: "" });
-    const next = await read();
-    if (next) Object.assign(state, { ...next, phase: "review" });
+    Object.assign(state, { phase: "reading", part: EMPTY, all: null, partOnly: false, choices: {}, recheck: false, outcomes: {}, absences: [], absenceOutcomes: {}, total: 0, message: "" });
+    // Aperto da un link, le assenze possono non essere ancora lette.
+    const off = useAbsencesStore();
+    const [next] = await Promise.all([read(), off.loaded ? null : off.refresh()]);
+    if (!next || request !== r) return;
+    state.absences = waitingAbsences(r);
+    Object.assign(state, { ...next, phase: "review" });
+    const { rows, decisions, holds } = next.part;
+    if (r.confirmed && !next.all && !decisions.length && !holds.length && (rows.length || state.absences.length)) await send(steps.value);
   }
 
   const OPS: Record<ReviewDecision["kind"], ApplyOp> = { changed: "overwrite", missing: "recreate", removal: "delete", leftover: "delete", waiting: "delete" };
@@ -97,7 +113,7 @@ export function useSendReview() {
 
   /** `partOnly`: le sedute ferme per un valore diverso restano ferme, e Intervals.icu non si tocca. */
   async function confirm(partOnly = false) {
-    if (state.phase !== "review" || !(partOnly ? partCount.value : steps.value.length)) return;
+    if (state.phase !== "review" || (!(partOnly ? partCount.value : steps.value.length) && !state.absences.length)) return;
     state.phase = "checking";
     const before = signature(state);
     const next = await read();
@@ -158,15 +174,33 @@ export function useSendReview() {
       inARow = res.ok ? 0 : inARow + 1;
       if (inARow === MAX_FAILURES) stopped = `Mi sono fermato dopo ${MAX_FAILURES} errori di fila: Intervals.icu non accetta gli invii in questo momento.`;
     }
+    if (!stopped) await sendAbsences();
     await finishSend(request!.athleteId, sendId);
     await store.reload();
     Object.assign(state, { message: stopped, phase: "done" });
   }
 
+  /** Le assenze partono dopo le sedute: se una non riesce, le sedute sono gia' a posto. */
+  async function sendAbsences() {
+    for (const a of state.absences) {
+      if (state.absenceOutcomes[a.id]?.state === "ok") continue;
+      state.absenceOutcomes[a.id] = { state: "run" };
+      const problem = await useAbsencesStore().send(request!.athleteId, a.id, sendId);
+      state.absenceOutcomes[a.id] = problem ? { state: "ko", error: problem } : { state: "ok" };
+    }
+  }
+
   /** Riparte solo cio' che non e' partito, com'era confermato. Se e' cambiato o c'e' da decidere, si torna all'elenco. */
   async function retry() {
     const ids = failed.value;
-    if (state.phase !== "done" || !ids.length) return;
+    if (state.phase !== "done" || (!ids.length && !failedAbsences.value.length)) return;
+    if (!ids.length) {
+      state.phase = "sending";
+      await sendAbsences();
+      await finishSend(request!.athleteId, sendId);
+      state.phase = "done";
+      return;
+    }
     request = { ...request!, only: ids, exact: true };
     state.phase = "checking";
     const next = await read();
@@ -179,6 +213,6 @@ export function useSendReview() {
   }
 
   const reopen = () => (request ? open(request) : Promise.resolve());
-  return { state, review, steps, partCount, busy, done, failed, open, reopen, confirm, retry };
+  return { state, review, steps, partCount, busy, done, failed, failedAbsences, open, reopen, confirm, retry };
 }
 export type SendReview = ReturnType<typeof useSendReview>;

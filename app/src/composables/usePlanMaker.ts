@@ -4,14 +4,16 @@
 // Con `next`: le scelte restano nella scheda del browser anche uscendo, la richiesta continua a pagina chiusa, la
 // proposta si puo' ritoccare seduta per seduta e resta li' finche' non ne arriva un'altra.
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch, type UnwrapNestedRefs } from "vue";
+import { timeOn } from "@shared/workouts/absences.ts";
 import { DAY_KEYS, dayKey, daysBetween, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { Discipline } from "@shared/workouts/structure.ts";
 import { PLAN_MAX_TOKENS } from "@shared/claude/request.ts";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
 import { withMethodology } from "@shared/workouts/methodology.ts";
 import { currentThresholds } from "@shared/workouts/thresholds.ts";
-import { addDaysISO, DEFAULT_PLAN_PREFERENCES, formatDate, todayISO } from "../constants";
+import { addDaysISO, DEFAULT_PLAN_PREFERENCES, formatDate, todayISO, fromTo } from "../constants";
 import { hasFtp, zoneLimits } from "../domain/athlete";
+import { absencePlan, NO_ABSENCES } from "../domain/absencePlan";
 import { rulesByDay } from "../domain/availability";
 import { claudeErrorText } from "../domain/claudeErrors";
 import { alignProposal, capNotes, earlierInWeek, emptyTargets, hasLong, hasMinutes, impossibleMinutes, leftInWeek, minutesForPrompt, proposeLevel, runsBefore, storedMinutes, type LevelProposal, type MinutesTargets } from "../domain/minutesPlan";
@@ -25,12 +27,14 @@ import { raceChanges } from "../domain/raceChanges";
 import { buildApplyPayload, changedAfterRequest, defaultKeep, isActiveStatus, isForcedKeep, parseProposal, regenerationCandidates, regenerationDiff, workoutsAfterPeriod, type DiffDay, type PlanNote, type Proposal, type WorkoutChange } from "../domain/regeneration";
 import { buildUpdatePayload, minutesOnly, onRaceDay, qualityToRewrite, readQuality, updatedWeeks, type ReplanScope, type RequestedWorkout, type SavedTargets, type UpdatePreview as Updates } from "../domain/replanScope";
 import { activitiesFromIntervals, activitiesFromReviews, historyStart, HISTORY_WEEKS, trainingHistory, type TrainingHistory } from "../domain/trainingHistory";
-import { buildMinutes, explainWeek, followsRaceA, lightWeeksIssue } from "../domain/weekMinutes";
+import { weekMetaOf } from "@shared/workouts/planWeek.ts";
+import { buildMinutes, explainWeek, followsRaceA, isEasyWeek, lightWeeksIssue } from "../domain/weekMinutes";
 import { intensityText, weekIntensity, workoutBands } from "../domain/weekSummary";
 import type { NewWorkout } from "../domain/workoutDraft";
 import { copyToClipboardFallback, extractJsonBlock } from "../services/claude";
 import { fetchActivities } from "../services/intervals";
 import { buildPlanPrompt, buildQualityPrompt, promptAsText, REVIEW_WEEKS, reviewFacts, workoutsBeforePeriod } from "../services/planPrompt";
+import { useAbsencesStore } from "../stores/absences";
 import { useAthletesStore } from "../stores/athletes";
 import { usePlanRequestsStore } from "../stores/planRequests";
 import { useReviewsStore } from "../stores/reviews";
@@ -60,8 +64,6 @@ export interface PlanMakerInput {
 }
 
 export const dayLabel = (date: string) => new Intl.DateTimeFormat("it-IT", { weekday: "long" }).format(new Date(date + "T12:00:00"));
-/** «dal 5 ott», «dall'8 ott», «al 1 nov», «all'11 nov». */
-export const fromTo = (date: string, prep: "dal" | "al") => (["8", "11"].includes(String(Number(date.slice(8)))) ? (prep === "dal" ? "dall'" : "all'") : `${prep} `) + formatDate(date, false);
 
 export function usePlanMaker(input: PlanMakerInput) {
   const next = !!input.next;
@@ -157,7 +159,7 @@ export function usePlanMaker(input: PlanMakerInput) {
   }
   const draft = computed(() => JSON.stringify({
     kind: kind.value, link: input.from ?? null, fromDate: fromDate.value, weeks: weeks.value, restart: restart.value, scope: scope.value, reason: reason.value, keep: keep.value,
-    levelEdited: levelEdited.value, targets: levelEdited.value ? targets : { own: targets.own, comeback: targets.comeback }
+    levelEdited: levelEdited.value, targets: levelEdited.value ? targets : { own: targets.own, comeback: targets.comeback, comebackOwn: targets.comebackOwn, goOn: targets.goOn }
   }));
   /** Le scelte proposte all'apertura: solo cio' che il coach ha cambiato si ricorda. */
   const startDraft = ref("");
@@ -173,7 +175,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     reason.value = saved.reason;
     keep.value = saved.keep;
     levelEdited.value = saved.levelEdited;
-    Object.assign(targets, saved.levelEdited ? { ...emptyTargets(), ...saved.targets } : { own: saved.targets.own ?? {}, comeback: !!saved.targets.comeback });
+    Object.assign(targets, saved.levelEdited ? { ...emptyTargets(), ...saved.targets } : { own: saved.targets.own ?? {}, comeback: !!saved.targets.comeback, comebackOwn: saved.targets.comebackOwn, goOn: saved.targets.goOn });
   }
   /** «Ricomincia da capo»: le scelte tornano quelle proposte. */
   function reset() {
@@ -183,7 +185,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     scope.value = "all";
     reason.value = "";
     levelEdited.value = false;
-    Object.assign(targets, emptyTargets());
+    Object.assign(targets, emptyTargets(), { comebackOwn: undefined, goOn: undefined });
     applyLevel();
     startDraft.value = draft.value;
     forgetChoices(id, input.kind);
@@ -194,7 +196,8 @@ export function usePlanMaker(input: PlanMakerInput) {
   // si arriva prima dei dati: calcolarli subito darebbe «domani» come partenza di «Prosegui» e
   // nessuna seduta bloccata da mantenere.
   // Anche le Impostazioni: senza, minuti, zone e metodologia sarebbero quelli di partenza e non quelli scelti.
-  const dataReady = computed(() => store.isLoadedFor(id) && settings.ready);
+  const offStore = useAbsencesStore();
+  const dataReady = computed(() => store.isLoadedFor(id) && settings.ready && (offStore.loaded || !!offStore.error));
   const initialized = ref(false);
   let initializing = false;
   const onReady = async (ok: boolean) => {
@@ -226,7 +229,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     restart.value = r.cycle_restart;
     // I minuti con cui era stata chiesta, senza riproporre un livello.
     const { scope: savedScope, items, skipped: savedSkipped, edits: savedEdits, ...minutes } = r.targets ?? ({} as Partial<SavedTargets>);
-    Object.assign(targets, emptyTargets(), minutes);
+    Object.assign(targets, emptyTargets(), { comebackOwn: undefined, goOn: undefined }, minutes);
     scope.value = savedScope ?? "all";
     requested.value = items ?? [];
     skipped.value = savedSkipped ?? [];
@@ -322,12 +325,14 @@ export function usePlanMaker(input: PlanMakerInput) {
   // Scale di passo dell'atleta: durata degli step a distanza come Intervals.icu (ADR 0030).
   const pace = computed(() => athletes.paceContexts[id] ?? null);
   const limits = computed(() => zoneLimits(profile.value));
+  /** Assenze e limiti (ADR 0097): nel calendario per Claude, nei controlli e nei minuti. */
+  const off = computed(() => useAbsencesStore().offOf(id));
   const progression = computed(() => loadProgressionOf(profile.value.methodology_preferences));
 
   // Vincoli dell'atleta e sedute mantenute: la proposta viene ricontrollata contro entrambi.
   function parseOptions(from: string, w: number) {
     return {
-      fromDate: from, weeks: w, hasFtp: hasFtp(profile.value), constraints: profile.value.constraints, fixed: staying.value,
+      fromDate: from, weeks: w, hasFtp: hasFtp(profile.value), constraints: profile.value.constraints, off: off.value, fixed: staying.value,
       planWeeks: weeksOfPlan(from, w), progression: progression.value, zoneLimits: limits.value, pace: pace.value,
       ...(hasEdits(edits.value) ? { edits: { list: edits.value, rules: settings.savedLoadRules } } : {}),
       ...(minutesOn.value ? { adjust: (workouts: Parameters<typeof alignProposal<NewWorkout>>[0]["workouts"]) => alignProposal({
@@ -353,9 +358,23 @@ export function usePlanMaker(input: PlanMakerInput) {
   // il ciclo prosegue da quello dei piani salvati (ripianificazione o finestra successiva), oppure riparte
   // da «carico 1» se lo sceglie il coach.
   const pattern = computed(() => parseLoadPattern(profile.value.methodology_preferences?.load_deload_pattern));
-  function weeksOfPlan(from: string, w: number, fromStart = restart.value) {
-    return planWeeks(from, w, pattern.value, fromStart ? null : cycleAnchor(store.plans, from), races.value);
+  function weeksOfPlan(from: string, w: number, fromStart = restart.value, goOn = !!targets.goOn) {
+    const list = planWeeks(from, w, pattern.value, fromStart ? null : cycleAnchor(store.plans, from), races.value, goOn ? [] : absent.value.pauses);
+    const { pauses, losses } = absent.value;
+    // «Prosegue» si segna sulla settimana dopo ogni pausa: una pausa che arriva piu' tardi si chiede di nuovo.
+    const after = new Set(goOn ? pauses.map((p) => list.find((x) => x.weekStart > p && !pauses.includes(x.weekStart))?.weekStart) : []);
+    return list.map((x) => { const l = losses.get(x.weekStart); return { ...x, ...(l ? { away: l.days } : {}), ...(after.has(x.weekStart) || weekMetaOf(store.plans, x.weekStart)?.went_on ? { wentOn: true } : {}) }; });
   }
+  /** Assenze nel periodo e poco prima: minuti persi, settimane di pausa, sport che ripartono piu' piano (ADR 0097). */
+  /** Assenze e limiti non letti: il piano li ignorerebbe senza dirlo. */
+  const absencesUnread = computed(() => !offStore.loaded && !!offStore.error);
+  const absent = computed(() => (fromDate.value ? absencePlan({
+    off: off.value, plans: store.plans, workouts: store.workouts, disciplines: disciplines.value, fromDate: fromDate.value, endDate: endDate.value, activeDays: activeDays.value,
+    longDay: targets.longDay, races: races.value, rules: settings.savedLoadRules, pace: pace.value
+  }) : NO_ABSENCES));
+  /** Una pausa cambia le fasi: il coach puo' far proseguire il ciclo lo stesso. */
+  const canGoOn = computed(() => !!fromDate.value && !restart.value && restartChanges(weeksOfPlan(fromDate.value, weeks.value, false, true), weeksOfPlan(fromDate.value, weeks.value, false, false)));
+  function setComeback(on: boolean) { targets.comeback = on; targets.comebackOwn = true; }
   const races = computed(() => raceEvents(profile.value.goals?.target_events));
   /** Perche' «Da fare» chiede di ripianificare: qui si ripete (ADR 0088). */
   const raceNote = computed(() => (replan.value ? raceChanges(store.activePlan?.weeks_meta ?? [], races.value, todayISO()) : null));
@@ -398,24 +417,29 @@ export function usePlanMaker(input: PlanMakerInput) {
   const levelEdited = ref(false);
   const disciplines = computed(() => ORDER.filter((d) => profile.value.disciplines?.some((x) => x.sport === d)));
   const dayRules = computed(() => rulesByDay(profile.value.constraints));
-  const dayMax = (date: string) => dayRules.value[dayKey(date)]?.maxMinutes ?? null;
+  const dayMax = (date: string) => timeOn(off.value, date, dayRules.value[dayKey(date)]).maxMinutes;
   const activeDays = computed(() => DAY_KEYS.map((_, i) => i).filter((i) => dayRules.value[DAY_KEYS[i]]?.available !== false));
   const runs = computed(() => (fromDate.value ? runsBefore(fromDate.value, todayISO(), history.value, store.workouts, pace.value) : []));
   const level = computed<LevelProposal>(() => proposeLevel({
     replan: replan.value, weeks: planned.value, disciplines: disciplines.value, plans: store.plans, workouts: store.workouts, history: history.value,
-    progression: progression.value, afterRaceA: followsRaceA(planned.value, races.value), today: todayISO(), pace: pace.value
+    progression: progression.value, afterRaceA: followsRaceA(planned.value, races.value), today: todayISO(), pace: pace.value,
+    absent: targets.goOn ? { ...absent.value, pauses: [] } : absent.value
   }));
   /** Nella nuova interfaccia le celle fissate dal coach restano: sono sue, qualunque periodo guardi. */
   function applyLevel() {
-    const { own, comeback } = targets;
-    Object.assign(targets, { ...emptyTargets(), comeback }, copyOf(level.value.targets), next ? { own } : {});
+    const { own, comebackOwn, goOn } = targets;
+    // Dopo una pausa il rientro si accende da solo, finche' il coach non decide lui.
+    const comeback = next && !comebackOwn ? absent.value.prudent : targets.comeback;
+    Object.assign(targets, { ...emptyTargets(), comeback, comebackOwn, goOn }, copyOf(level.value.targets), next ? { own } : {});
   }
-  watch([fromDate, weeks, restart, kind], () => { if (initialized.value && !levelEdited.value && step.value === "params") applyLevel(); });
+  // Cambiando periodo puo' non esserci piu' un rientro: il segno che ha messo PCoach segue, quello del coach resta.
+  watch(() => absent.value.prudent, (on) => { if (next && initialized.value && !targets.comebackOwn && step.value === "params") targets.comeback = on; });
+  watch([fromDate, weeks, restart, kind, () => targets.goOn, () => offStore.loaded], () => { if (initialized.value && !levelEdited.value && step.value === "params") applyLevel(); });
   const tableOf = (list: typeof planned.value, own = targets.own) => buildMinutes({
     weeks: list, level: targets.level, lastLoad: level.value.lastLoad,
     progression: progression.value, rules: settings.savedLoadRules, races: races.value, runs: runs.value, activeDays: activeDays.value,
     longestDay: Object.fromEntries(disciplines.value.filter(hasLong).map((d) => [d, targets.longDay[d] === undefined ? null : dayRules.value[DAY_KEYS[targets.longDay[d]!]]?.maxMinutes ?? null])),
-    comeback: targets.comeback, left: list[0]?.from > list[0]?.weekStart ? leftInWeek(fromDate.value, store.workouts, pace.value) : null, own
+    comeback: targets.comeback, returns: Object.fromEntries(Object.entries(absent.value.returns).map(([d, list]) => [d, list.map((r) => r.back)])), losses: absent.value.losses, left: list[0]?.from > list[0]?.weekStart ? leftInWeek(fromDate.value, store.workouts, pace.value) : null, own
   });
   const minutesTable = computed(() => tableOf(planned.value));
   /** Una cella come la calcola PCoach, senza cio' che ci ha fissato il coach, e perche'. */
@@ -457,7 +481,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     const mine = copyOf(targets) as MinutesTargets;
     if (scoped.value === "quality") return { ...mine, scope: "quality", items: requested.value, skipped: skipped.value };
     if (hasEdits(edits.value)) return { ...mine, edits: copyOf(edits.value) };
-    return hasMinutes(targets) ? mine : null;
+    return hasMinutes(targets) || targets.goOn ? mine : null;
   };
   /** Consegna la nota ancora in scrittura, se c'e'. */
   let deliver: (() => boolean) | null = null;
@@ -491,7 +515,7 @@ export function usePlanMaker(input: PlanMakerInput) {
       return minutesOnly({
         // Quelle che il coach tiene valgono come bloccate: i minuti si trovano con le altre.
         workouts: candidates.value.map((w) => (isStill(w) && !w.locked ? { ...w, locked: true } : w)), targets, weeks: planned.value, table: minutesTable.value, rules: settings.savedLoadRules, dayMax,
-        runs: runs.value, pace: pace.value, races: races.value, constraints: profile.value.constraints
+        runs: runs.value, pace: pace.value, races: races.value, constraints: profile.value.constraints, off: off.value
       });
     }
     if (scoped.value !== "quality" || !rawProposal.value) return null;
@@ -528,7 +552,7 @@ export function usePlanMaker(input: PlanMakerInput) {
   /** La proposta non segue la metodologia dell'atleta: un avviso, decide il coach. Con i soli minuti la qualita' e' quella di prima. */
   const methodNote = computed<PlanNote | null>(() => {
     if (!planAfter.value.length || scoped.value === "minutes") return null;
-    const loads = methodWeeks(planned.value, (start) => minutesOn.value && !!minutesTable.value.find((w) => w.weekStart === start)?.noQuality);
+    const loads = methodWeeks(planned.value, (start) => minutesOn.value && isEasyWeek(minutesTable.value.find((w) => w.weekStart === start)));
     const inLoads = planAfter.value.filter((w) => loads.some((x) => x.weekStart === weekStartISO(w.planned_date)));
     const model = profile.value.methodology_preferences?.intensity_distribution_model;
     // Anche la sola disciplina della gara: l'alta messa in bici non prepara una gara di corsa.
@@ -580,7 +604,7 @@ export function usePlanMaker(input: PlanMakerInput) {
     const had = store.workouts.filter((x) => !store.neverSent(x));
     const choicesNow = {
       weeks: w, fromDate: fromDate.value, reason: reason.value, ...workoutsBeforePeriod(had, fromDate.value), history: history.value,
-      planWeeks: weeksOfPlan(fromDate.value, w), pace: pace.value, zoneModels: settings.settings.zone_models, rules: settings.savedLoadRules, season: season.value, cautious: cautiousWeeks(planned.value, store.plans, history.value), quality: lastQuality(had, fromDate.value, todayISO())
+      planWeeks: weeksOfPlan(fromDate.value, w), off: off.value, pace: pace.value, zoneModels: settings.settings.zone_models, rules: settings.savedLoadRules, season: season.value, cautious: cautiousWeeks(planned.value, store.plans, history.value), quality: lastQuality(had, fromDate.value, todayISO())
     };
     const rewrite = scoped.value === "quality" ? rewritable.value : [];
     requested.value = rewrite.map(({ id: workoutId, revision }) => ({ id: workoutId, revision }));
@@ -848,7 +872,7 @@ export function usePlanMaker(input: PlanMakerInput) {
   return {
     next, athleteId, profile, kind, replan, scope, scoped, requested, skipped, edits, step, fromDate, weeks, reason, restart, keep, generationId, rawProposal, proposal,
     pastedText, promptText, applying, starting, resumed, changedSince, failure, waiting, endDate, candidates, after, isKept, isStill, keptIds, keptWorkouts, stayingIds, staying, planOver,
-    setDefaultPeriod, switchToContinue, touched, reset, dataReady, initialized, setFromDate, pace, limits, progression, pattern, patternMissing, races, raceNote, planned, phases, canRestart,
+    setDefaultPeriod, switchToContinue, touched, reset, dataReady, initialized, absencesUnread, setFromDate, pace, limits, progression, pattern, patternMissing, races, raceNote, planned, phases, canRestart, canGoOn, absent, setComeback,
     recentWeeks, oldThreshold, history, targets, levelEdited, disciplines, dayMax, level, applyLevel, minutesTable, calculated, minutesOn, plannedMinutes, runsKnown, minutesNotes, minutesIssues, lightWeeks,
     rewritable, raceDay, updates, chosen, toggleSkip, planAfter, warnings, notes, hardWeeks, intensity, periodText, canGenerate, generate, copyPrompt, handleResponse, diff,
     hasKey, apply, applyUpdates, applyAny, canApply, sendState, sending, canRetry, retry, changeChoices, backToProposal, drop, discardFor, cancelRequest, flush, onFlush, edited, busy, isApplied

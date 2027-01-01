@@ -186,9 +186,9 @@ export function pendingReview(workouts: SendableWorkout[], rows: Rows, from: str
   return buildReview({ workouts, rows, remote: { events, missingIds: [] } as RemoteSnapshot, sent: {}, alignment: null, from, to, today, only });
 }
 
-/** Testo del pulsante; null se non c'e' nulla da inviare. */
-export function sendLabel(rows: Pick<ReviewRow, "kind" | "approve">[]): string | null {
-  const n = rows.length;
+/** Testo del pulsante; null se non c'e' nulla da inviare. `absences`: quelle non ancora sul calendario (ADR 0097). */
+export function sendLabel(rows: Pick<ReviewRow, "kind" | "approve">[], absences = 0): string | null {
+  const n = rows.length + absences;
   if (!n) return null;
   const verb = rows.some((r) => r.approve) ? "Approva e invia" : "Invia";
   if (n === 1) return verb;

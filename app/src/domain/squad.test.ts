@@ -18,6 +18,7 @@ const zoned = (id: string, planned_date: string, discipline: "running" | "cyclin
 const biker = () => [athlete("A", "Giulia Ferri", { disciplines: [{ sport: "running" }, { sport: "cycling" }], physiological_thresholds: { running: { thresholds_log: [{ date: "2026-09-01", threshold_pace_per_km: "4:46" }] }, cycling: { thresholds_log: [{ date: "2026-09-01", ftp_watts: 250 }] } } })];
 const input = (over: Partial<SquadInput> = {}): SquadInput => ({ athletes: [athlete("A", "Giulia Ferri"), athlete("B", "Marco Testa")], workouts: [], syncErrors: new Set(), reviews: [], today: TODAY, lastWeek: null, ...over });
 const approved = (id: string, athlete_id: string, planned_date: string, over: Record<string, unknown> = {}) => ({ ...w(id, athlete_id, planned_date), discipline: "running", objective: null, notes_for_athlete: null, duration_min: 45, structure: null, primary_target: "none", revision: 1, completed_at: null, superseded_by: null, ...over }) as never;
+const absence = (id: string, start_date: string, end_date: string, over: Record<string, unknown> = {}) => ({ id, athlete_id: "A", kind: "away", start_date, end_date, max_minutes: null, remote_event_id: null, adopted: false, synced_hash: null, last_error: null, pending_delete: false, return_checked_at: null, ...over }) as never;
 const itemsOf = (over: Partial<SquadInput>, id = "A") => buildSquad(input(over)).find((r) => r.id === id)!.items;
 const shorts = (items: SquadItem[]) => items.map((i) => i.short);
 
@@ -181,7 +182,7 @@ describe("Squadra: numeri della riga", () => {
   });
 
   it("settimana conclusa: una seduta mai arrivata sul calendario non conta come saltata (ADR 0090)", () => {
-    const done = (id: string, completion_outcome: string | null, status = "approved") => ({ id, athlete_id: "A", planned_date: "2026-09-29", status: status as never, completed_at: completion_outcome ? "2026-09-29T18:00:00Z" : null, completion_outcome });
+    const done = (id: string, completion_outcome: string | null, status = "approved") => ({ id, athlete_id: "A", discipline: "running" as const, planned_date: "2026-09-29", status: status as never, completed_at: completion_outcome ? "2026-09-29T18:00:00Z" : null, completion_outcome });
     const synced = { workout_id: "c", state: "synced", synced_revision: 1, synced_date: "2026-09-29", remote_event_id: 5 } as never;
     const workouts = [done("a", "completed"), done("b", "partial"), done("c", null), done("d", null)];
     expect(one({}, { lastWeek: { workouts, rows: { c: synced } } }).week).toEqual({ done: 1, partial: 1, missing: 1 });
@@ -192,12 +193,41 @@ describe("Squadra: numeri della riga", () => {
     expect(one({}).week).toBeNull();
   });
 
+  it("le sedute di un giorno assente non contano, quella tenuta dal coach sì", () => {
+    const day = (id: string, planned_date: string, absence_id: string | null = null) => ({ id, athlete_id: "A", planned_date, discipline: "running", absence_id, status: "approved", completed_at: null, completion_outcome: null }) as never;
+    const workouts = [day("a", "2026-09-29"), day("b", "2026-10-01"), day("c", "2026-10-02", "x")];
+    const off = { found: {}, absences: [absence("x", "2026-10-01", "2026-10-02")] };
+    expect(one({ integrations: {} }, { lastWeek: { workouts, rows: {} }, off }).week).toEqual({ done: 0, partial: 0, missing: 2 });
+  });
+
   it("nomi delle settimane", () => {
     expect(weekSpan("2026-10-05")).toBe("5–11 ottobre");
     expect(weekSpan("2026-09-28")).toBe("28 settembre–4 ottobre");
     expect(weekSpan("2026-09-28", true)).toBe("28 set–4 ott");
     expect(lastWeekStart(TODAY)).toBe("2026-09-28");
     expect(lastWeekStart("2026-10-12")).toBe("2026-10-05");
+  });
+});
+
+describe("assenze in Squadra (ADR 0097)", () => {
+  const off = (over: object) => ({ absences: [], found: {}, ...over }) as NonNullable<SquadInput["off"]>;
+  const row = (o: NonNullable<SquadInput["off"]>, over: Partial<SquadInput> = {}) => buildSquad(input({ off: o, ...over })).find((r) => r.id === "A")!;
+
+  it("accanto al nome: quando torna, o quanto tempo ha", () => {
+    expect(row(off({ absences: [absence("x", "2026-10-09", "2026-10-11"), absence("y", "2026-10-12", "2026-10-13")] })).away).toBe("torna mer 14");
+    expect(row(off({ absences: [absence("x", TODAY, TODAY, { max_minutes: 45 })] })).away).toBe("al massimo 45 min");
+    expect(row(off({ absences: [absence("x", "2026-10-11", "2026-10-12")] })).away).toBeNull();
+  });
+
+  it("da inviare, da decidere, rientro da confermare", () => {
+    const sent = { remote_event_id: 9, synced_hash: "h" };
+    expect(row(off({ absences: [absence("x", "2026-10-12", "2026-10-13")] })).items).toMatchObject([{ key: "absence-unsent", short: "Assenza da inviare" }]);
+    expect(row(off({ absences: [absence("x", "2026-10-12", "2026-10-13", { last_error: "503" })] })).items[0]).toMatchObject({ short: "Assenza non partita", broken: true });
+    const found = { A: [{ id: 7, kind: "away" as const, start_date: "2026-10-12", end_date: "2026-10-13" }] };
+    expect(row(off({ found })).items).toEqual([]);
+    expect(row(off({ found }), { workouts: [w("s", "A", "2026-10-12", { status: "draft" })] }).items.map((i) => i.key)).toContain("absence-found-7");
+    const back = row(off({ absences: [absence("x", "2026-10-01", "2026-10-11", { kind: "illness", ...sent })] })).items.find((i) => i.key === "return-x");
+    expect(back).toMatchObject({ short: "Rientro lun 12", verb: "Conferma il rientro" });
   });
 });
 

@@ -23,14 +23,14 @@ function isFull(w: PlanWeek): boolean {
 /**
  * Avvisi sulle settimane complete del periodo: numero di sedute diverso da quello indicato per
  * l'atleta, e variazione di volume fra due settimane consecutive del ciclo fuori da quella attesa
- * (con le percentuali dell'atleta e una tolleranza). Tapering, gara e raccordo non si controllano. Una gara C
+ * (con le percentuali dell'atleta e una tolleranza). Tapering, gara, raccordo e settimane con un'assenza non si controllano. Una gara C
  * sostituisce una seduta, e di quella settimana il volume non si confronta: i minuti della gara non si conoscono.
  */
 export function weeklyNotes(weeks: PlanWeek[], workouts: Planned[], sessionsTarget: number | null | undefined, progression: LoadProgression, pace?: PaceContext | null): PlanNote[] {
   const issues: PlanNote[] = [];
   const inWeek = (w: PlanWeek) => workouts.filter((x) => x.planned_date >= w.from && x.planned_date <= w.to);
   const minutes = (w: PlanWeek) => Math.round(inWeek(w).reduce((t, x) => t + workoutTotals(x, pace).seconds, 0) / 60);
-  const regular = (w: PlanWeek) => isFull(w) && !w.race && w.phase !== "raccordo";
+  const regular = (w: PlanWeek) => isFull(w) && !w.race && w.phase !== "raccordo" && w.away === undefined;
 
   for (const w of weeks.filter(regular)) {
     const n = inWeek(w).length;

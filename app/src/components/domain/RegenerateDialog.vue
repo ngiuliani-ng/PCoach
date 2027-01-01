@@ -9,9 +9,9 @@ import { ChevronLeft, ChevronRight, CloudUpload, LoaderCircle, RotateCcw, Sparkl
 import { workoutTotals } from "@shared/workouts/structure.ts";
 import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useModalFocus } from "../../composables/useModalFocus";
-import { dayLabel, fromTo as article, usePlanMaker, WEEK_CHOICES } from "../../composables/usePlanMaker";
+import { dayLabel, usePlanMaker, WEEK_CHOICES } from "../../composables/usePlanMaker";
 import { showToast } from "../../composables/useToast";
-import { addDaysISO, formatDate, todayISO } from "../../constants";
+import { addDaysISO, formatDate, todayISO, fromTo as article } from "../../constants";
 import { diffCounts, isForcedKeep } from "../../domain/regeneration";
 import type { ReplanScope } from "../../domain/replanScope";
 import { formatMinutes } from "../../domain/workoutState";

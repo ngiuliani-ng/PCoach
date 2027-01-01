@@ -41,7 +41,7 @@ const mostlyMissed = computed(() => {
   const s = props.review.input?.metrics?.sessions;
   return !!s && s.past > 0 && (s.completed + s.moved) / s.past < 0.5;
 });
-const NAMES: Record<string, string> = { scarico: "di scarico", tapering: "di tapering", gara: "di gara", raccordo: "leggera" };
+const NAMES: Record<string, string> = { scarico: "di scarico", tapering: "di tapering", gara: "di gara", raccordo: "leggera", pausa: "di pausa" };
 const nameOf = (phase: string) => NAMES[phase] ?? "leggera";
 const askToSave = useSavedProfile();
 /** Dalla settimana che inizia, non dal lunedi' prossimo (ADR 0088). */

@@ -1,3 +1,4 @@
+import { NO_TIME_OFF } from "@shared/workouts/absences.ts";
 import { describe, expect, it } from "vitest";
 import { blankProfile } from "../constants";
 import { oldThresholds, unfitWorkouts } from "./profileWarnings";
@@ -17,14 +18,14 @@ describe("giorni o durate cambiati con un piano in corso (ADR 0076)", () => {
   ];
 
   it("segna solo le sedute da svolgere che non ci stanno piu'", () => {
-    expect(unfitWorkouts(before, before, list, TODAY)).toEqual([]);
-    expect(unfitWorkouts(before, change("lunedi", { max_duration_minutes: 60 }), list, TODAY)).toEqual([{ id: "lunga", reason: "Il lunedì l'atleta ha al massimo 60 minuti: le sedute del giorno ne fanno 90." }]);
-    expect(unfitWorkouts(before, change("lunedi", { active: false }), list, TODAY).map((x) => x.id)).toEqual(["lunga", "corta"]);
+    expect(unfitWorkouts(before, before, list, TODAY, null, NO_TIME_OFF)).toEqual([]);
+    expect(unfitWorkouts(before, change("lunedi", { max_duration_minutes: 60 }), list, TODAY, null, NO_TIME_OFF)).toEqual([{ id: "lunga", reason: "Il lunedì l'atleta ha al massimo 60 minuti: le sedute del giorno ne fanno 90." }]);
+    expect(unfitWorkouts(before, change("lunedi", { active: false }), list, TODAY, null, NO_TIME_OFF).map((x) => x.id)).toEqual(["lunga", "corta"]);
   });
 
   it("una seduta che non ci stava gia' prima l'ha accettata il coach", () => {
     const tight = change("lunedi", { active: false });
-    expect(unfitWorkouts(tight, { ...tight, sessions_per_week_target: 3 }, list, TODAY)).toEqual([]);
+    expect(unfitWorkouts(tight, { ...tight, sessions_per_week_target: 3 }, list, TODAY, null, NO_TIME_OFF)).toEqual([]);
   });
 });
 

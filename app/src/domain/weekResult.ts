@@ -12,8 +12,9 @@ import { verdictOf } from "./feedbackText";
 import { dayText, hoursText } from "./sessionText";
 import { execState, isPartlyDone } from "./workoutState";
 
-/** "nodata": c'e' un'attivita' ma e' vuota o non si sa di quale seduta sia. "unsent": l'atleta non l'ha mai avuta. */
-export type SessionGroup = "done" | "partial" | "missing" | "nodata" | "pending" | "unsent";
+/** "nodata": c'e' un'attivita' ma e' vuota o non si sa di quale seduta sia. "unsent": l'atleta non l'ha mai avuta. "away": era
+ * assente, e il coach non l'ha tenuta. */
+export type SessionGroup = "done" | "partial" | "missing" | "nodata" | "pending" | "unsent" | "away";
 
 export interface LiveWorkout extends Pick<WorkoutContent, "discipline" | "structure" | "title"> {
   id: string;
@@ -48,7 +49,7 @@ export interface SessionNow {
 
 export interface ExtraActivity { id: string; date: string; discipline: string; label: string; minutes: number }
 
-export interface WeekCounts { done: number; partial: number; missing: number; nodata: number; pending: number; unsent: number }
+export interface WeekCounts { done: number; partial: number; missing: number; nodata: number; pending: number; unsent: number; /** Giorni assente della settimana, anche senza sedute. */ away?: number }
 
 export interface WeekResult {
   sessions: SessionNow[];
@@ -83,7 +84,7 @@ function doneWord(v: Verdict | null, over: boolean): string {
   return v?.kind === "no_data" || v?.kind === "not_judged" ? "senza giudizio" : "";
 }
 
-const OUTCOME_WORDS: Partial<Record<SessionGroup, string>> = { partial: "in parte", missing: "senza attività", nodata: "senza dati", pending: "in programma", unsent: "mai inviata" };
+const OUTCOME_WORDS: Partial<Record<SessionGroup, string>> = { partial: "in parte", missing: "senza attività", nodata: "senza dati", pending: "in programma", unsent: "mai inviata", away: "assente" };
 
 type JudgedSession = Pick<SessionResult, "outcome" | "confidence">;
 /**
@@ -91,12 +92,12 @@ type JudgedSession = Pick<SessionResult, "outcome" | "confidence">;
  * feedback: un'attivita' abbinata senza certezza, che sulla seduta non si scrive (ADR 0090), dati che non si leggono,
  * un'attivita' che non si sa di quale seduta sia.
  */
-export function groupOf(w: Pick<LiveWorkout, "status" | "planned_date" | "completed_at" | "completion_outcome">, s: JudgedSession | null | undefined, today: string, neverSent: boolean): { group: SessionGroup; asJudged: boolean } {
-  const e = execState(w, today, neverSent);
-  const now: SessionGroup = e === "done" ? (isPartlyDone(w) ? "partial" : "done") : e === "unsent" || (e === "unrecorded" && w.status === "draft") ? "unsent" : e === "unrecorded" ? "missing" : "pending";
+export function groupOf(w: Pick<LiveWorkout, "status" | "planned_date" | "completed_at" | "completion_outcome">, s: JudgedSession | null | undefined, today: string, neverSent: boolean, away = false): { group: SessionGroup; asJudged: boolean } {
+  const e = execState(w, today, neverSent, away);
+  const now: SessionGroup = e === "done" ? (isPartlyDone(w) ? "partial" : "done") : e === "unsent" || (e === "unrecorded" && w.status === "draft") ? "unsent" : e === "away" ? "away" : e === "unrecorded" ? "missing" : "pending";
   if (!s) return { group: now, asJudged: false };
   const then = GROUPS[s.outcome];
-  const asJudged = then === now || (now === "missing" && (then === "nodata" || s.confidence === "medium")) || (now === "unsent" && then !== "done" && then !== "partial") || (s.outcome === "moved" && !w.completed_at);
+  const asJudged = then === now || ((now === "missing" || now === "away") && (then === "nodata" || s.confidence === "medium")) || (now === "unsent" && then !== "done" && then !== "partial") || (s.outcome === "moved" && !w.completed_at);
   return { group: asJudged ? then : now, asJudged };
 }
 
@@ -111,6 +112,9 @@ export interface WeekResultInput {
   params: FeedbackParams;
   minutesOf: (w: LiveWorkout) => number;
   neverSent: (w: LiveWorkout) => boolean;
+  /** La seduta e' in un giorno assente e non conta; quanti giorni assente ha la settimana (ADR 0097). */
+  away?: (w: LiveWorkout) => boolean;
+  daysAway?: number;
 }
 
 export function weekResult(o: WeekResultInput): WeekResult {
@@ -122,7 +126,7 @@ export function weekResult(o: WeekResultInput): WeekResult {
   const sessions = [...live.map((w) => fromLive(w, judged.get(w.id) ?? null, o)), ...(o.find ? [] : away)].sort((a, b) => a.date.localeCompare(b.date));
   const gone = o.find ? away.map((s) => ({ ...s, word: goneWord(o.find!(s.id)), changed: true })) : [];
   const n = (g: SessionGroup) => sessions.filter((s) => s.group === g).length;
-  const counts: WeekCounts = { done: n("done"), partial: n("partial"), missing: n("missing"), nodata: n("nodata"), pending: n("pending"), unsent: n("unsent") };
+  const counts: WeekCounts = { done: n("done"), partial: n("partial"), missing: n("missing"), nodata: n("nodata"), pending: n("pending"), unsent: n("unsent"), ...(o.daysAway ? { away: o.daysAway } : {}) };
   const due = counts.done + counts.partial + counts.missing;
   const counted = sessions.filter((s) => s.group === "done" || s.group === "partial" || s.group === "missing");
   const readable = due > 0 && (counts.nodata / (due + counts.nodata)) * 100 <= o.params.unknown_max_share_pct;
@@ -172,7 +176,7 @@ function serverWouldSee(w: LiveWorkout, period: { start: string; end: string }):
 }
 
 function fromLive(w: LiveWorkout, s: SessionResult | null, o: WeekResultInput): SessionNow {
-  const { group: now, asJudged } = groupOf(w, s, o.today, o.neverSent(w));
+  const { group: now, asJudged } = groupOf(w, s, o.today, o.neverSent(w), o.away?.(w));
   const planned = s?.planned_minutes ?? o.minutesOf(w);
   const base = { id: w.id, date: w.planned_date, discipline: w.discipline, title: w.title || disciplineLabel(w.discipline), planned };
   if (s && asJudged) {
@@ -222,11 +226,15 @@ export function sessionNote(s: Pick<SessionNow, "detail" | "rpe">): string {
   return [rest, s.rpe !== null && !/\bRPE \d/.test(rest) ? `RPE ${s.rpe}` : ""].filter(Boolean).join(", ");
 }
 
+/** «assente tutta la settimana», «2 giorni assente». */
+export const awayText = (days: number): string => (days >= 7 ? "assente tutta la settimana" : days === 1 ? "1 giorno assente" : `${days} giorni assente`);
+
 /** Cio' che «7 di 10 svolte» non dice: «2 in parte, 1 senza attività, 1 senza dati». */
 export function restText(c: WeekCounts): string {
   return [
     c.partial && `${c.partial} in parte`, c.missing && `${c.missing} senza attività`, c.nodata && `${c.nodata} senza dati`,
-    c.unsent && `${c.unsent} mai ${c.unsent === 1 ? "inviata" : "inviate"}`, c.pending && `${c.pending} in programma`
+    c.unsent && `${c.unsent} mai ${c.unsent === 1 ? "inviata" : "inviate"}`, c.pending && `${c.pending} in programma`,
+    c.away && awayText(c.away)
   ].filter(Boolean).join(", ");
 }
 

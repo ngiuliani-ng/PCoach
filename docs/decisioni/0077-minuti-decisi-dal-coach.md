@@ -2,7 +2,7 @@
 
 **Quando leggerlo**: prima di cambiare la tabella dei minuti (`domain/weekMinutes.ts`), il livello proposto (`domain/minutesPlan.ts`), il riallineamento delle sedute (`domain/alignMinutes.ts`) o le regole sul volume nel prompt.
 
-**Stato**: attiva. Supera [0022](0022-gare-tapering-controlli-proposta.md), punto 3, dove i minuti sono decisi, e il punto 3 di [0070](0070-ultime-settimane-e-fasi-in-un-disegno.md): con i minuti il disegno mostra ore, non un ordine.
+**Stato**: attiva. Supera [0022](0022-gare-tapering-controlli-proposta.md), punto 3, dove i minuti sono decisi, e il punto 3 di [0070](0070-ultime-settimane-e-fasi-in-un-disegno.md): con i minuti il disegno mostra ore, non un ordine. I minuti dei giorni assenti e il rientro sport per sport sono in [0097](0097-assenze-limiti-rientro.md).
 
 ## Contesto
 

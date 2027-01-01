@@ -6,6 +6,7 @@
 //    (mantenute, sostituite, aggiunte, tolte), cioe' cio' che il coach vede prima di applicare.
 // 3. buildApplyPayload: l'input della funzione SQL apply_plan_generation, che applica tutto
 //    in un'unica transazione. Le sedute dopo il periodo restano come sono (ADR 0073).
+import { NO_TIME_OFF, type TimeOff } from "@shared/workouts/absences.ts";
 import { dayKey, isISODate, weekStartISO } from "@shared/workouts/calendar.ts";
 import type { Discipline, WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
@@ -63,6 +64,8 @@ export interface ParseOptions {
   hasFtp: boolean;
   /** Vincoli dell'atleta: le sedute che non li rispettano arrivano "da verificare". */
   constraints?: AthleteTrainingProfile["constraints"] | null;
+  /** Assenze e limiti (ADR 0097). */
+  off?: TimeOff;
   /** Sedute mantenute nel periodo: contano per la durata massima del giorno. */
   fixed?: Pick<WorkoutContent, "planned_date" | "discipline" | "structure" | "duration_min">[];
   /** Settimane del periodo con le fasi del ciclo: scarico e settimana del ciclo vengono da qui. */
@@ -138,9 +141,9 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
   const edited = opts.edits && applyEdits(workouts, index, opts.edits.list, opts.edits.rules, opts.pace);
   if (edited) ({ workouts, index } = edited);
 
-  if (opts.constraints) {
+  if (opts.constraints || opts.off) {
     const fixed = opts.fixed ?? [];
-    const issues = availabilityIssues([...fixed, ...workouts], opts.constraints, opts.pace);
+    const issues = availabilityIssues([...fixed, ...workouts], opts.constraints, opts.pace, opts.off ?? NO_TIME_OFF);
     let flagged = 0;
     workouts.forEach((w, i) => {
       const issue = issues.get(fixed.length + i);

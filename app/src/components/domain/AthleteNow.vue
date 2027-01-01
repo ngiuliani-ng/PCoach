@@ -8,6 +8,9 @@ import { bodyChanges } from "../../domain/feedbackText";
 import { raceText, weekSpan } from "../../domain/squad";
 import { formatDate, formatSigned } from "../../constants";
 import { useWeekResults } from "../../composables/useWeekResults";
+import { useToday } from "../../composables/useToday";
+import { limitText, limitWhen } from "../../domain/absenceChanges";
+import { useAbsencesStore } from "../../stores/absences";
 import { useReviewsStore } from "../../stores/reviews";
 import { useTodoStore } from "../../stores/todo";
 import { useWorkoutsStore } from "../../stores/workouts";
@@ -32,7 +35,17 @@ const week = computed(() => {
 const harder = computed(() => start.value === openWeek.value ? 0 : resultOf(start.value)?.sessions.filter((s) => /più dura/.test(s.word)).length ?? 0);
 const body = computed(() => bodyChanges(reviewOf.value.get(start.value)?.input));
 const race = computed(() => raceText(row.value?.race ?? null));
-const shown = computed(() => !!(week.value || row.value?.form || race.value || body.value.length || harder.value));
+/** Assente, o con un limite: cio' che vale oggi, con il resto in Scheda (ADR 0097). */
+const today = useToday();
+const offNow = computed(() => {
+  const o = useAbsencesStore().offOf(props.athleteId);
+  const away = row.value?.away;
+  return [...(away ? [away.startsWith("torna") ? `assente, ${away}` : away] : []), ...o.limits.filter((l) => l.start_date <= today.value && l.end_date >= today.value).map((l) => `${lower(limitText(l))} ${limitWhen(l, today.value)}`)];
+});
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+const off = computed(() => offNow.value[0] ?? "");
+const offMore = computed(() => Math.max(0, offNow.value.length - 1));
+const shown = computed(() => !!(week.value || row.value?.form || race.value || off.value || body.value.length || harder.value));
 </script>
 
 <template>
@@ -42,6 +55,7 @@ const shown = computed(() => !!(week.value || row.value?.form || race.value || b
     <span v-if="row?.form">forma <b>{{ formatSigned(row.form.value) }}</b><span v-if="row.form.since" class="nx-gray"> al {{ formatDate(row.form.since, false) }}</span></span>
     <span v-for="b in body" :key="b.name">{{ b.name }} <b>{{ b.change }}</b></span>
     <span v-if="race"><b>{{ race }}</b></span>
+    <span v-if="off"><b>{{ off }}</b><span v-if="offMore" class="nx-gray"> +{{ offMore }}</span></span>
     <PopMenu kind="info" trigger-class="nx-info" label="Come si legge questa riga">
       <template #trigger><Info :size="16" aria-hidden="true" /></template>
       <p>Forma: sopra zero è riposato, sotto zero ha caricato da poco.</p>

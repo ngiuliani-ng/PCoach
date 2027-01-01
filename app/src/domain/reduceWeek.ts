@@ -1,9 +1,10 @@
 // «Riduci la settimana» (ADR 0083): dal feedback, le sedute da oggi a domenica calano della quota di una settimana
 // ridotta (Impostazioni). La qualita' diventa facile, salvo «Tieni la qualita'». Si cambiano le stesse sedute, come in
 // «Ripianifica» › «Solo i minuti». Funzioni pure.
+import { isAway, type TimeOff } from "@shared/workouts/absences.ts";
 import { addDaysISO, daysBetween } from "@shared/workouts/calendar.ts";
 import { weekPlanOf, type PlanWithWeeks, type StoredMinutes, type StoredWeekMeta } from "@shared/workouts/planWeek.ts";
-import { workoutTotals, type Discipline } from "@shared/workouts/structure.ts";
+import { contentOf, workoutTotals, type Discipline, type WorkoutContent } from "@shared/workouts/structure.ts";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import { formatDate } from "../constants";
 import { ENDURANCE, EASY_MIN, fitMinutes } from "./alignMinutes";
@@ -22,7 +23,7 @@ type Plan = PlanWithWeeks & { id: string };
 const r5 = (n: number) => Math.round(n / 5) * 5;
 const isActive = (w: WeekWorkout) => w.status === "draft" || w.status === "approved";
 const minutesOf = (w: WeekWorkout, pace?: PaceContext | null) => workoutTotals(w, pace).seconds / 60;
-const LIGHT = ["scarico", "raccordo", "tapering", "gara"];
+const LIGHT = ["scarico", "raccordo", "tapering", "gara", "pausa"];
 
 /** Perche' «Riduci» non si offre; "ok" se si puo'. */
 export type ReduceState = "ok" | "light" | "reduced" | "none";
@@ -62,20 +63,22 @@ export interface Reduction {
   warnings: string[];
 }
 
+/** Una seduta com'e' in una settimana ridotta; null se resta com'e'. */
+export function reduceSession(old: WorkoutContent, o: Pick<ReduceInput, "keepQuality" | "rules" | "pace">): WorkoutContent | null {
+  const before = workoutTotals(old, o.pace).seconds / 60;
+  const toZ2 = isQuality(old) && !o.keepQuality;
+  // Chi e' gia' a 20' resta com'e', ma la qualita' diventa facile lo stesso.
+  const wanted = before <= EASY_MIN ? Math.round(before) : Math.max(EASY_MIN, r5(before * (1 - o.rules.light_pct / 100)));
+  if (!(ENDURANCE as string[]).includes(old.discipline) || !old.structure?.steps.length || (before <= wanted + 0.5 && !toZ2)) return null;
+  const content = JSON.parse(JSON.stringify(contentOf(old))) as WorkoutContent;
+  const neu = toZ2 ? toEasy(content, o.pace, wanted) : fitMinutes(content, wanted, o.rules, o.pace).workout;
+  return Math.round(workoutTotals(neu, o.pace).seconds / 60) >= Math.round(before) && !toZ2 ? null : neu;
+}
+
 export function reduceWeek(o: ReduceInput): Reduction {
-  const k = 1 - o.rules.light_pct / 100;
   const changes = o.week.editable.flatMap((old): WorkoutUpdate[] => {
-    const before = minutesOf(old, o.pace);
-    const toZ2 = isQuality(old) && !o.keepQuality;
-    // Chi e' gia' a 20' resta com'e', ma la qualita' diventa facile lo stesso.
-    const wanted = before <= EASY_MIN ? Math.round(before) : Math.max(EASY_MIN, r5(before * k));
-    if (!old.structure?.steps.length || (before <= wanted + 0.5 && !toZ2)) return [];
-    const { planned_date, discipline, title, objective, notes_for_athlete, duration_min, structure, primary_target } = JSON.parse(JSON.stringify(old)) as WeekWorkout;
-    const content = { planned_date, discipline, title, objective, notes_for_athlete, duration_min, structure, primary_target };
-    const neu = toZ2 ? toEasy(content, o.pace, wanted) : fitMinutes(content, wanted, o.rules, o.pace).workout;
-    const after = Math.round(workoutTotals(neu, o.pace).seconds / 60);
-    if (after >= Math.round(before) && !toZ2) return [];
-    return [{ old, neu: { ...neu, needs_review: old.needs_review }, before: Math.round(before), after }];
+    const neu = reduceSession(old, o);
+    return neu ? [{ old, neu: { ...neu, needs_review: old.needs_review }, before: Math.round(minutesOf(old, o.pace)), after: Math.round(workoutTotals(neu, o.pace).seconds / 60) }] : [];
   });
   const byId = new Map(changes.map((c) => [c.old.id, c.after]));
   const now = (w: WeekWorkout) => byId.get(w.id) ?? minutesOf(w, o.pace);
@@ -98,7 +101,8 @@ function reducedMeta(o: ReduceInput, changes: WorkoutUpdate[], now: (w: WeekWork
     const cut = changes.filter((c) => c.old.discipline === d).reduce((t, c) => t + c.before - c.after, 0);
     minutes[d] = {
       total: Math.max(0, r5(was.total - cut)), long: was.long === null ? null : Math.min(was.long, r5(Math.max(...mine.map(now)))),
-      kind: "ridotta", full: was.full ?? { total: was.total, long: was.long }
+      kind: "ridotta", full: was.full ?? { total: was.total, long: was.long, ...(was.kind ? { kind: was.kind } : {}) },
+      ...(was.lost ? { lost: was.lost } : {}), ...(was.level ? { level: was.level } : {})
     };
   }
   return { ...meta, minutes, reduced: { on: o.today, kept_quality: o.keepQuality } };
@@ -119,8 +123,52 @@ function longRuns(o: ReduceInput, now: (w: WeekWorkout) => number): string[] {
 }
 
 export function reducePayload(athleteId: string, r: Reduction, planId: string | null): UpdatePayload {
-  return { ...buildUpdatePayload(athleteId, "minutes", null, r.changes, r.meta && planId ? [{ plan_id: planId, meta: r.meta }] : []), note: "Settimana ridotta" };
+  return { ...buildUpdatePayload(athleteId, "minutes", null, r.changes, r.meta && planId ? [{ plan_id: planId, meta: r.meta }] : []), note: REDUCED_NOTE };
 }
+
+// ---------- «Torna com'era» (ADR 0097) ----------
+
+/** Nota con cui la cronologia ricorda una riduzione: da li' si ritrova com'era ogni seduta. */
+export const REDUCED_NOTE = "Settimana ridotta";
+export interface ReduceEvent { workout_id: string; revision: number; before: Partial<WorkoutContent> | null }
+
+export interface Restoration {
+  /** `old`: com'e' adesso; `neu`: com'era prima di «Riduci». */
+  changes: WorkoutUpdate[];
+  /** Cambiate dopo la riduzione, o in un giorno in cui adesso non si allena: restano. */
+  kept: WeekWorkout[];
+  meta: StoredWeekMeta | null;
+}
+/** Rimette solo le sedute rimaste come le aveva lasciate «Riduci», mai quelle svolte. I minuti si sommano dalle sedute. */
+export function restoreWeek(o: { week: ReturnType<typeof weekAhead>; events: ReduceEvent[]; off: TimeOff; pace?: PaceContext | null }): Restoration {
+  const last = new Map<string, ReduceEvent>();
+  for (const e of o.events) if (e.before && e.revision >= (last.get(e.workout_id)?.revision ?? 0)) last.set(e.workout_id, e);
+  const reduced = o.week.active.filter((w) => w.planned_date >= o.week.from && !w.completed_at && last.has(w.id));
+  const same = (w: WeekWorkout) => canEdit(w) && last.get(w.id)!.revision === w.revision && !isAway(o.off, w.planned_date, w.discipline);
+  const changes = reduced.filter(same).map((old): WorkoutUpdate => {
+    const neu = { ...contentOf(old), ...last.get(old.id)!.before, planned_date: old.planned_date, discipline: old.discipline } as WorkoutContent;
+    return { old, neu: { ...neu, needs_review: old.needs_review }, before: Math.round(minutesOf(old, o.pace)), after: Math.round(workoutTotals(neu, o.pace).seconds / 60) };
+  });
+  const kept = reduced.filter((w) => !same(w));
+  const meta = o.week.meta;
+  if (!meta || !changes.length) return { changes, kept, meta: null };
+  const minutes: Record<string, StoredMinutes> = { ...meta.minutes };
+  for (const [d, m] of Object.entries(minutes)) {
+    if (m.kind !== "ridotta" || !m.full) continue;
+    const mine = changes.filter((c) => c.old.discipline === d);
+    const total = m.total + mine.reduce((t, c) => t + c.after - c.before, 0);
+    // Con una gara C i minuti pieni restano quelli di prima ancora.
+    const raceWeek = total < m.full.total && !kept.some((w) => w.discipline === d);
+    minutes[d] = {
+      total, long: m.long === null ? null : Math.max(m.long, ...mine.map((c) => r5(c.after))), kind: m.full.kind ?? "carico",
+      ...(raceWeek ? { full: { total: m.full.total, long: m.full.long } } : {}), ...(m.lost ? { lost: m.lost } : {}), ...(m.level ? { level: m.level } : {})
+    };
+  }
+  const { reduced: _reduced, ...rest } = meta;
+  return { changes, kept, meta: { ...rest, ...(meta.minutes ? { minutes } : {}) } };
+}
+export const restorePayload = (athleteId: string, r: Restoration, planId: string | null): UpdatePayload =>
+  ({ ...buildUpdatePayload(athleteId, "minutes", null, r.changes, r.meta && planId ? [{ plan_id: planId, meta: r.meta }] : []), note: "Tornata com'era" });
 
 // ---------- Frase per l'atleta ----------
 
@@ -131,6 +179,8 @@ export const reducedNote = (keptQuality: boolean) => keptQuality
 const NOTES = [reducedNote(true), reducedNote(false)];
 
 export const withoutNote = (text: string) => NOTES.reduce((t, n) => t.replace(`${n}\n\n`, "").replace(`\n\n${n}`, ""), text);
+/** Il messaggio dice che la settimana e' ridotta. */
+export const saysReduced = (text: string) => NOTES.some((n) => text.includes(n));
 /** Il messaggio con la frase prima della firma, una volta sola. */
 export function withNote(text: string, keptQuality: boolean): string {
   const clean = withoutNote(text).trimEnd();

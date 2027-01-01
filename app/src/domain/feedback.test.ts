@@ -54,6 +54,48 @@ function input(workouts: PlannedWorkout[], activities: RawActivity[], extra: Par
 
 const outcome = (r: ReturnType<typeof buildFeedbackInput>, id: string) => r.sessions.find((s) => s.workout_id === id)!;
 
+describe("giorni assenti (ADR 0097)", () => {
+  const away = (from: string, to: string) => ({ absences: [{ id: "a", kind: null, start_date: from, end_date: to, max_minutes: null }], limits: [] });
+  const gone = (date: string, minutes: number, over: object = {}) => ({ id: `g${date}`, planned_date: date, discipline: "running" as const, structure: { version: 2 as const, steps: [steady(minutes)] }, duration_min: null, status: "cancelled", completed_at: null, absence_id: "a", ...over });
+  const two = [wk("a", "2026-10-13", "running", 40), wk("b", "2026-10-15", "running", 50)];
+
+  it("una seduta senza attività in un giorno assente non conta, una svolta o tenuta dal coach sì", () => {
+    const absent = { off: away("2026-10-15", "2026-10-17"), sessions: [] };
+    const r = buildFeedbackInput(input([...two, wk("c", "2026-10-16", "running", 30), wk("d", "2026-10-17", "running", 30, { absence_id: "a" })], [act("x", "2026-10-13T08:00:00", "running", 40), act("y", "2026-10-16T08:00:00", "running", 30)], { absent }));
+    expect(r.sessions.map((s) => [s.workout_id, s.outcome])).toEqual([["a", "completed"], ["c", "completed"], ["d", "not_recorded"]]);
+    expect([r.excluded.away, r.metrics.completion_rate.numerator, r.metrics.completion_rate.denominator]).toEqual([1, 2, 3]);
+    expect(r.limitations[0]).toBe("L'atleta era assente 3 giorni: le sedute di quei giorni non contano. Il motivo non è noto: non chiederlo e non supporlo.");
+  });
+
+  it("un altro sport in quel giorno è un'attività sua, non una seduta sostituita", () => {
+    const r = buildFeedbackInput(input(two, [act("x", "2026-10-13T08:00:00", "running", 40), act("y", "2026-10-15T08:00:00", "cycling", 60)], { absent: { off: away("2026-10-15", "2026-10-15"), sessions: [] } }));
+    expect(r.metrics.sessions).toMatchObject({ assigned: 1, substituted: 0, extra: 1 });
+  });
+
+  it("con un limite su uno sport escono dai conti solo le sue sedute", () => {
+    const off = { absences: [], limits: [{ id: "l", disciplines: ["running" as const], avoid: null, start_date: "2026-10-15", end_date: "2026-10-31" }] };
+    const r = buildFeedbackInput(input([...two, wk("c", "2026-10-15", "cycling", 60)], [], { absent: { off, sessions: [] } }));
+    expect(r.sessions.map((s) => s.workout_id)).toEqual(["a", "c"]);
+  });
+
+  it("persi più di un quinto dei minuti, le due settimane non si confrontano", () => {
+    const acts = [act("p", "2026-10-06T08:00:00", "running", 90), act("x", "2026-10-13T08:00:00", "running", 40)];
+    const trend = (lost: number) => buildFeedbackInput(input([two[0]], acts, { absent: { off: away("2026-10-15", "2026-10-15"), sessions: [gone("2026-10-15", lost), gone("2026-10-13", 100 - lost, { status: "approved", absence_id: null })] } })).metrics.trend;
+    expect([trend(20).comparable, trend(21).comparable]).toEqual([true, false]);
+    expect(trend(50).comparison_reason).toContain("giorni di assenza");
+    // Ripianificata con l'assenza gia' scritta non c'e' niente da togliere: lo dice la quota salvata con i minuti.
+    const decided = (lost?: number) => buildFeedbackInput(input([two[0]], acts, { absent: { off: away("2026-10-15", "2026-10-15"), sessions: [gone("2026-10-13", 40, { status: "approved", absence_id: null })] }, plans: [{ id: "p", status: "active", start_date: "2026-10-05", end_date: "2026-10-18", created_at: "2026-10-01T00:00:00Z", weeks_meta: [
+      { week_start: "2026-10-05", label: "", is_deload: false }, { week_start: "2026-10-12", label: "", is_deload: false, minutes: { running: { total: 100, long: null, kind: "carico", full: { total: 200, long: 90 }, ...(lost ? { lost } : {}) } } }] }] })).metrics.trend.comparison_reason;
+    expect([decided(0.3)?.includes("giorni di assenza"), decided()?.includes("giorni di assenza")]).toEqual([true, false]);
+    // Una seduta svolta e non ancora segnata non e' persa.
+    const done = buildFeedbackInput(input([two[0], wk("b", "2026-10-15", "running", 50)], [...acts, act("y", "2026-10-15T08:00:00", "running", 50)], { absent: { off: away("2026-10-15", "2026-10-15"), sessions: [gone("2026-10-15", 50, { id: "b", status: "approved", absence_id: null }), gone("2026-10-13", 40, { id: "a", status: "approved", absence_id: null })] } }));
+    expect(done.metrics.trend.comparable).toBe(true);
+    // Anche se l'assenza era nella settimana prima.
+    const before = buildFeedbackInput(input([two[0]], acts, { absent: { off: away("2026-10-08", "2026-10-09"), sessions: [gone("2026-10-08", 60), gone("2026-10-06", 90, { status: "approved", absence_id: null })] } }));
+    expect(before.metrics.trend.comparable).toBe(false);
+  });
+});
+
 describe("periodo e finestra", () => {
   it("valuta la settimana che contiene ieri: di lunedi' quella appena conclusa", () => {
     expect(reviewPeriod("2026-10-19")).toEqual(PERIOD);

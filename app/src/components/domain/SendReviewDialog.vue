@@ -6,6 +6,8 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { ArrowRight, Check, CircleAlert, LoaderCircle, X } from "lucide-vue-next";
 import type { Choice, ReviewDecision, ReviewHold, ReviewRow } from "../../domain/sendReview";
 import { availabilityIssues } from "../../domain/availability";
+import { useAbsencesStore } from "../../stores/absences";
+import { daysSpan } from "../../domain/absenceChanges";
 import { dayText, hoursText, mainWork, minutesOf, versionChanges } from "../../domain/sessionText";
 import { weekScale } from "../../domain/sessionShape";
 import { isActiveStatus } from "../../domain/regeneration";
@@ -18,11 +20,11 @@ import { useSendReview } from "../../composables/useSendReview";
 import { diffName, UNREAD_SETTINGS } from "@shared/workouts/icuDiff.ts";
 import SessionShape from "./SessionShape.vue";
 
-const props = defineProps<{ athleteId: string; from: string; to: string; only?: string[] }>();
+const props = defineProps<{ athleteId: string; from: string; to: string; only?: string[]; /** Gia' confermato in un'altra finestra (ADR 0097). */ confirmed?: boolean }>();
 const emit = defineEmits<{ (e: "close"): void }>();
 const store = useWorkoutsStore();
 const athletes = useAthletesStore();
-const { state, review, steps, partCount, busy, done, failed, open, reopen, confirm, retry } = useSendReview();
+const { state, review, steps, partCount, busy, done, failed, failedAbsences, open, reopen, confirm, retry } = useSendReview();
 
 const root = ref<HTMLElement | null>(null);
 const heading = ref<HTMLElement | null>(null);
@@ -30,7 +32,7 @@ useModalFocus(root, () => { if (!busy.value) emit("close"); }, heading);
 // Mentre invia la finestra resta aperta, anche con «indietro».
 onBeforeRouteUpdate((to) => to.query.dialogo !== undefined || !busy.value);
 onBeforeRouteLeave(() => !busy.value);
-onMounted(() => void open({ athleteId: props.athleteId, from: props.from, to: props.to, only: props.only }));
+onMounted(() => void open({ athleteId: props.athleteId, from: props.from, to: props.to, only: props.only, confirmed: props.confirmed }));
 
 const today = useToday();
 const name = computed(() => athletes.athletes[props.athleteId]?.identity?.nome?.trim() || "l'atleta");
@@ -47,9 +49,12 @@ const scale = computed(() => weekScale([...review.value.rows, ...review.value.de
 
 const title = computed(() => {
   const { rows } = review.value;
+  const away = state.absences.length;
+  if (state.phase === "done" && !rows.length && !done.value && !failed.value.length && away) return failedAbsences.value.length ? "Assenza non partita" : "Calendario aggiornato";
   if (state.phase === "done") return `${done.value === 1 ? "1 inviata" : `${done.value} inviate`}${failed.value.length ? `, ${failed.value.length === 1 ? "1 non partita" : `${failed.value.length} non partite`}` : ""}`;
   if (state.phase === "reading") return `Leggo il calendario di ${name.value}`;
   if (state.phase === "error") return "Calendario non letto";
+  if (!rows.length && away) return `Un'assenza per ${name.value}`;
   if (!rows.length) return review.value.decisions.length ? `Da decidere per ${name.value}` : "Niente da inviare";
   // Le stesse parole del pulsante che apre la finestra: «sedute» se ce n'e' di nuove, «modifiche» se no.
   const fresh = rows.filter((r) => r.kind === "new").length;
@@ -61,7 +66,7 @@ const changes = (r: ReviewRow) => (r.kind === "changed" && r.before ? versionCha
 /** Limiti dell'atleta superati: si leggono, e la conferma li accetta. */
 const issues = computed(() => {
   const active = store.workouts.filter((x) => isActiveStatus(x.status));
-  const found = availabilityIssues(active, athletes.athletes[props.athleteId]?.constraints, pace.value);
+  const found = availabilityIssues(active, athletes.athletes[props.athleteId]?.constraints, pace.value, useAbsencesStore().offOf(props.athleteId));
   return new Map([...found].map(([i, text]) => [active[i].id, text]));
 });
 const issueOf = (r: ReviewRow) => (r.kind === "removed" ? undefined : issues.value.get(r.workoutId));
@@ -153,6 +158,18 @@ const lacking = computed(() => { const h = review.value.holds.find((x) => x.reas
           <p v-for="d in fixing" :key="d.discipline + d.value" class="nx-total">{{ diffName(d) }} <s>{{ d.intervals ?? "nessun valore" }}</s> <ArrowRight :size="16" aria-label="diventa" /> <b>{{ d.pcoach }}</b></p>
         </section>
 
+        <ul v-if="state.absences.length" class="nx-away-lines">
+          <li v-for="a in state.absences" :key="a.id">
+            <p><b>{{ a.max_minutes ? "Poco tempo" : "Assente" }}</b>, <s v-if="a.pending_delete">{{ daysSpan(a.start_date, a.end_date) }}</s><template v-else>{{ daysSpan(a.start_date, a.end_date) }}</template></p>
+            <p v-if="state.absenceOutcomes[a.id]" class="nx-outcome" :class="state.absenceOutcomes[a.id].state">
+              <LoaderCircle v-if="state.absenceOutcomes[a.id].state === 'run'" class="spin" :size="18" aria-hidden="true" />
+              <Check v-else-if="state.absenceOutcomes[a.id].state === 'ok'" :size="18" aria-hidden="true" />
+              <CircleAlert v-else :size="18" aria-hidden="true" />
+              {{ state.absenceOutcomes[a.id].state === "run" ? "Invio" : state.absenceOutcomes[a.id].state === "ok" ? "Fatto" : state.absenceOutcomes[a.id].error }}
+            </p>
+          </li>
+        </ul>
+
         <ul v-if="lines.length" class="nx-lines">
           <li v-for="{ id, gone, row: r, answer: chosen } in lines" :key="id">
             <SessionShape :workout="w(id)" :scale="scale" :pace="pace" :height="30" :hollow="gone" />
@@ -194,15 +211,15 @@ const lacking = computed(() => { const h = review.value.holds.find((x) => x.reas
 
       <footer>
         <template v-if="state.phase === 'review'">
-          <button type="button" class="nx-button solid" :disabled="!steps.length" @click="onConfirm()">{{ fixing.length ? `Aggiorna Intervals.icu e invia${steps.length > 1 ? ` ${steps.length}` : ""}` : "Conferma e invia" }}</button>
+          <button type="button" class="nx-button solid" :disabled="!steps.length && !state.absences.length" @click="onConfirm()">{{ fixing.length ? `Aggiorna Intervals.icu e invia${steps.length > 1 ? ` ${steps.length}` : ""}` : "Conferma e invia" }}</button>
           <button v-if="fixing.length && partCount" type="button" class="nx-button" @click="onConfirm(true)">Invia solo {{ partCount }}</button>
           <button v-else type="button" class="nx-button" @click="emit('close')">Annulla</button>
         </template>
         <button v-else-if="state.phase === 'checking'" type="button" class="nx-button solid" disabled>Ricontrollo</button>
         <p v-else-if="state.phase === 'sending'" class="nx-progress" role="status">Invio {{ Math.min(Object.keys(state.outcomes).length || 1, state.total) }} di {{ state.total }}</p>
         <template v-else-if="state.phase === 'done'">
-          <button v-if="failed.length" type="button" class="nx-button solid" @click="retry">Riprova {{ failed.length === 1 ? "1 seduta" : `${failed.length} sedute` }}</button>
-          <button type="button" class="nx-button" :class="{ solid: !failed.length }" @click="emit('close')">Chiudi</button>
+          <button v-if="failed.length || failedAbsences.length" type="button" class="nx-button solid" @click="retry">Riprova{{ !failed.length ? " l'assenza" : failed.length === 1 ? " 1 seduta" : ` ${failed.length} sedute` }}</button>
+          <button type="button" class="nx-button" :class="{ solid: !failed.length && !failedAbsences.length }" @click="emit('close')">Chiudi</button>
         </template>
         <template v-else-if="state.phase === 'error'">
           <button type="button" class="nx-button solid" @click="reopen">Riprova</button>

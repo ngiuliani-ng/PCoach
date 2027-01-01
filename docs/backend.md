@@ -30,13 +30,15 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
 - `0024`: funzione `update_workouts`, per «Ripianifica» solo i minuti o solo la qualità ([decisioni/0081](decisioni/0081-ripianifica-mirata.md)).
 - `0025`: colonna `workout_sync.remote_hash`, per riconoscere gli eventi cambiati a mano ([decisioni/0082](decisioni/0082-applica-e-invia.md));
 - `0026`: funzione `restore_weekly_review`, che rimette il feedback di prima se «Rigenera» non riesce ([decisioni/0089](decisioni/0089-una-sola-creazione-e-messaggio-che-resta.md));
-- `0027`: tabella `send_locks` e funzione `take_send_lock`, un invio alla volta per atleta; evento `activities_corrected` nella cronologia ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md)).
+- `0027`: tabella `send_locks` e funzione `take_send_lock`, un invio alla volta per atleta; evento `activities_corrected` nella cronologia ([decisioni/0090](decisioni/0090-vale-cio-che-era-sul-calendario.md));
+- `0028`: tabelle `athlete_absences` e `athlete_limits`, colonne `workouts.absence_id`, `athlete_checks.absences_found` e `absences_ignored`, funzione `save_absence` ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md)).
 
 - **`athletes`**: `id` (text, chiave primaria: l'identificativo di 8 caratteri generato dall'app), `data` (jsonb, l'intero `AthleteTrainingProfile` — vedi [modello-dati.md](modello-dati.md)), `updated_at` (timestamptz, usato per il controllo di concorrenza ottimistico).
 - **`app_settings`**: riga singola (`id = 1`), contiene configurazione globale del coach: `claude_api_key` (scritta dall'app solo quando il coach ne inserisce una nuova, mai riletta: l'app sa solo se c'è, con `claude_key_configured()`), `claude_model` (uno dei modelli ammessi), preferenze del piano e tono del feedback (vuoti = predefiniti nel codice), `weekly_feedback_*` (timezone, giorno, ora), `load_rules` (regole di «Minuti e carico» e, in `methodology`, la metodologia per tutti gli atleti che non ne hanno una loro, [decisioni/0095](decisioni/0095-scheda-e-impostazioni-da-leggere.md); jsonb; i valori assenti o non validi prendono il predefinito), `feedback_params` (soglie dell'analisi del feedback, jsonb; i valori assenti prendono i predefiniti di `_shared/feedback/params.ts`, le chiavi sconosciute si ignorano), `zone_models` (modelli di zone a 5 e 7 zone per allineare Intervals.icu a PCoach, da cui vengono anche i domini d'intensità, [decisioni/0050](decisioni/0050-solo-5-e-7-zone-e-intensita-dai-modelli.md); jsonb; i valori assenti o non validi prendono i predefiniti di `_shared/workouts/zoneModels.ts`; la chiave `sweet_spot`, `{min, max}` in % intere dell'FTP, sono i limiti dello Sweet Spot, [decisioni/0063](decisioni/0063-sweet-spot-come-target-della-bici.md); `indoor_pct`, da 0 a 30, è quanto vale in meno l'FTP sui rulli per tutti, 5 se manca, [decisioni/0096](decisioni/0096-quale-valore-vale.md)).
 - **`training_plans`, `plan_generations`, `workouts`, `workout_sync`, `workout_events`**: le sedute e ciò che le riguarda. Colonne, vincoli e stati in [modello-dati.md § Sedute e piani](modello-dati.md#sedute-e-piani).
 - **`weekly_reviews`**: le valutazioni settimanali. Colonne e stati in [modello-dati.md § Valutazioni settimanali](modello-dati.md#valutazioni-settimanali).
 - **`athlete_checks`**: l'ultimo controllo di ogni atleta su Intervals.icu. Colonne in [modello-dati.md § Controlli su Intervals.icu](modello-dati.md#controlli-su-intervalsicu).
+- **`athlete_absences`, `athlete_limits`**: assenze e limiti. Colonne e regole in [modello-dati.md § Assenze e limiti](modello-dati.md#assenze-e-limiti).
 
 ## Funzioni SQL del feedback
 
@@ -90,6 +92,12 @@ Lo schema è versionato in `supabase/migrations/`, da eseguire in ordine numeric
   Rifiuta tutto se una seduta è svolta, bloccata, non attiva o a un'altra revisione (`stale_workouts`), se una settimana non è nel piano (`week_not_found`) o se la generazione non è `proposed`.
 
   Ripeterla è innocuo.
+- **`save_absence(p jsonb)`**: salva un'assenza o un limite insieme alle sedute che cambia, in un'unica transazione, e restituisce quante sedute. Contenuto di `p`:
+  - `athlete_id`, `note` (per la cronologia), `create` se è nuova, `remove` se si toglie;
+  - una sola fra `absence` e `limit`;
+  - `items`: `id`, `revision`, `was` (lo stato che il coach ha visto), stato nuovo, giorno, posto, contenuto, `needs_review` e `absence_id` delle sedute.
+
+  Rifiuta tutto se una seduta è svolta, sostituita, di un altro atleta, a un'altra revisione o in un altro stato (`stale_workouts`), se ciò che si cambia non c'è più o è già da togliere (`absence_not_found`, `limit_not_found`) o se ce n'è un'altra con le stesse date (`athlete_absences_once`). Togliendo un'assenza già sul calendario, o che potrebbe esserci, la riga resta con `pending_delete`. Un'assenza dell'atleta aggiunta esce da `absences_found`; tolta, entra in `absences_ignored`.
 - **`claude_key_configured()`**: `true` se la chiave di Claude è salvata, senza restituirla.
 
 ## Autenticazione e RLS
@@ -98,7 +106,7 @@ Supabase Auth a singolo utente coach (vedi [sicurezza.md](sicurezza.md) per setu
 
 - `private.is_coach()`: funzione SQL `security definer` con `search_path` vuoto, che confronta `auth.uid()` con l'UUID letterale dell'utente coach (incollato in `0001` al posto del placeholder `INCOLLA-QUI-UUID-UTENTE-COACH`). Vive nello schema `private`, che non è esposto da PostgREST: non esiste un endpoint `/rest/v1/rpc/is_coach` e nessun client può chiamarla direttamente. `EXECUTE` è revocato a `public` e `anon` e concesso solo ad `authenticated` (con `USAGE` sullo schema `private`), perché le policy RLS sono valutate con i privilegi del chiamante. Motivazione in [decisioni/0012-is-coach-schema-privato.md](decisioni/0012-is-coach-schema-privato.md).
 - RLS abilitata su `athletes` e `app_settings`, con 4 policy ciascuna (select/insert/update/delete, tutte `to authenticated using/with check (private.is_coach())`).
-- RLS abilitata anche sulle tabelle delle sedute e su `weekly_reviews`. `training_plans`, `plan_generations`, `workouts`, `workout_sync`, `weekly_reviews`, `athlete_checks` e `send_locks` hanno una policy `for all` con `private.is_coach()`. `workout_events` ha solo select e insert: la cronologia non si modifica né si cancella, se non a cascata con la seduta. Nessuna policy per il ruolo `anon`: con RLS abilitata, Postgres nega di default ogni richiesta priva di policy applicabile.
+- RLS abilitata anche sulle tabelle delle sedute e su `weekly_reviews`. `training_plans`, `plan_generations`, `workouts`, `workout_sync`, `weekly_reviews`, `athlete_checks`, `send_locks`, `athlete_absences` e `athlete_limits` hanno una policy `for all` con `private.is_coach()`. `workout_events` ha solo select e insert: la cronologia non si modifica né si cancella, se non a cascata con la seduta. Nessuna policy per il ruolo `anon`: con RLS abilitata, Postgres nega di default ogni richiesta priva di policy applicabile.
 - Il JWT del coach autenticato è allegato automaticamente dal client `supabase-js`: nessuna modifica è stata necessaria alle query esistenti per abilitare RLS (vedi [decisioni/0010-autenticazione-coach-rls-reale.md](decisioni/0010-autenticazione-coach-rls-reale.md)).
 
 ## Concorrenza ottimistica: `syncLoadMetrics`
@@ -147,6 +155,7 @@ Scrive le sedute sul calendario Intervals.icu dell'atleta, registra come attivit
   - salva subito l'esito in `workout_sync` e in `workout_events`.
 
   Risponde `{ ok, outcome, warning }` oppure `{ ok: false, error }`.
+- **Richiesta `{ action: "absence_apply", athlete_id, absence_id, send_id }`** ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md)): porta l'assenza sul calendario, ne aggiorna l'evento o lo toglie, secondo la riga riletta dal database, con lo stesso blocco delle sedute. Regole in [integrazioni.md](integrazioni.md#intervalsicu-assenze). Salva l'esito in `athlete_absences` e risponde `{ ok: true, outcome }` (`created`, `updated`, `deleted`, `none`) oppure `{ ok: false, error }`. Se non riesce l'assenza vale comunque in PCoach.
 - **Richiesta `{ action: "send_done", athlete_id, send_id }`**: libera il blocco dell'invio appena finito.
 - **Richiesta `{ action: "zones_read", athlete_id }`**: legge `GET /sport-settings` e risponde `{ settings }` con, per ogni sport, solo `id`, `types`, `ftp`, `indoor_ftp`, `lthr`, `max_hr`, `threshold_pace`, `power_zones`, `hr_zones`, `pace_zones`, `sweet_spot_min` e `sweet_spot_max`. Non scrive nulla.
 - **Richiesta `{ action: "sport_apply", athlete_id, discipline, values, seen }`** ([decisioni/0096](decisioni/0096-quale-valore-vale.md)), con `values` fra `threshold`, `indoor`, `zones`, `bounds` e `sweet_spot`, e `seen` i due valori letti dal coach per ciascuno. Legge la scheda salvata, i modelli di `app_settings.zone_models` e `GET /sport-settings`:
@@ -184,7 +193,8 @@ Adattatore della pipeline in `supabase/functions/_shared/feedback/pipeline.ts`, 
    - costruisce il contratto `feedback_input` ([integrazioni.md § Claude (feedback settimanale)](integrazioni.md#claude-feedback-settimanale));
    - per le sole sedute con ripetute da misurare legge il file dell'attività (`/activity/{id}/streams.json`: tempo, potenza, distanza) e rifà l'analisi con quello; se non si legge la valutazione prosegue, senza quel giudizio ([decisioni/0084](decisioni/0084-ripetute-lette-dal-file.md));
    - segna come svolte le sedute abbinate con confidenza `confirmed` o `high`, e corregge quelle riconosciute da sole;
-   - se nessuna seduta approvata è arrivata all'atleta la valutazione diventa `skipped`;
+   - legge assenze e limiti delle due settimane, mai il tipo di assenza;
+   - se nessuna seduta approvata è arrivata all'atleta, o se era assente e nessuna conta, la valutazione diventa `skipped`, senza chiamare Claude;
    - un errore di Intervals.icu lascia la riga `pending` con il tentativo contato, e dopo 3 tentativi la porta in `analysis_failed`.
 2. **Testo** (`analyzed` → `draft`):
    - chiamata a Claude con output strutturato e `max_tokens` 4000 ([integrazioni.md](integrazioni.md#claude-feedback-settimanale));
@@ -207,6 +217,9 @@ Controllo periodico degli atleti ([decisioni/0037](decisioni/0037-controllo-peri
 Per ogni atleta, uno alla volta:
 1. senza chiave Intervals.icu salva `key_status: none`;
 2. legge `/sport-settings` e salva in `athlete_checks` l'esito (`athleteCheck`, `_shared/workouts/athleteChecks.ts`): `invalid` su 401/403, `unreachable` se Intervals.icu non risponde, altrimenti `valid` con soglie, zone e Sweet Spot diversi (`icuDiffs`);
-3. con una chiave valida legge wellness e attività (finestra `syncWindowStart`), unisce il log (`mergeLoadMetrics`, `_shared/workouts/loadMetrics.ts`) e, se qualcosa cambia, aggiorna `athletes.data` **senza cambiare `updated_at`**, con la condizione `updated_at = valore letto`: se il coach ha salvato nel frattempo, la scrittura si salta.
+3. con una chiave valida legge wellness e attività (finestra `syncWindowStart`), unisce il log (`mergeLoadMetrics`, `_shared/workouts/loadMetrics.ts`) e, se qualcosa cambia, aggiorna `athletes.data` **senza cambiare `updated_at`**, con la condizione `updated_at = valore letto`: se il coach ha salvato nel frattempo, la scrittura si salta;
+4. legge dal calendario le assenze da 42 giorni prima, per quelle già cominciate, a 120 dopo, e segna in `athlete_checks.absences_found` quelle che PCoach non ha o ha con altre date; senza una chiave valida svuota l'elenco ([integrazioni.md](integrazioni.md#intervalsicu-assenze)).
+
+Prima degli atleti toglie il tipo dalle assenze finite da più di 90 giorni.
 
 Risponde con un riepilogo (atleti, controllati, chiavi non valide, non raggiungibili, carichi aggiornati o saltati), che resta in `net._http_response`. Un errore su un atleta non ferma gli altri. Anche `intervals-sync` (`zones_read`) salva lo stesso esito in `athlete_checks`, con RLS del coach, quando la scheda controlla zone e soglie.

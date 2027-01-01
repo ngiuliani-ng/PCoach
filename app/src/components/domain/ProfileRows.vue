@@ -5,6 +5,8 @@ import { computed, ref } from "vue";
 import { Plus } from "lucide-vue-next";
 import { addDaysISO, weekStartISO } from "@shared/workouts/calendar.ts";
 import { DISCIPLINE_ICONS, disciplineLabel, formatDate, INTENSITY_OPTIONS, LEVEL_OPTIONS, LIFESTYLE_FACTOR_OPTIONS, OBJECTIVE_OPTIONS } from "../../constants";
+import { daysSpan, limitText, limitWhen } from "../../domain/absenceChanges";
+import { useAbsencesStore } from "../../stores/absences";
 import { useAthletesStore } from "../../stores/athletes";
 import { useWorkoutsStore } from "../../stores/workouts";
 import { useMethodology } from "../../composables/useMethodology";
@@ -67,6 +69,13 @@ const factors = computed(() => (p.value.training_status?.lifestyle_factors ?? []
 const notes = computed(() => [p.value.training_status?.lifestyle_factors_note, p.value.notes_free_text].map((t) => t?.trim()).filter(Boolean));
 const levels = computed(() => [...new Set(p.value.disciplines.map((d) => labelOf(LEVEL_OPTIONS, d.level).toLowerCase()))].filter(Boolean));
 const person = computed(() => { const i = p.value.identity; return [typeof i.birth_year === "number" ? `${Number(today.value.slice(0, 4)) - i.birth_year} anni` : "", i.weight_kg ? `${String(i.weight_kg).replace(".", ",")} kg` : ""].filter(Boolean).join(", "); });
+// ---------- Assenze e limiti ----------
+const store = useAbsencesStore();
+const off = computed(() => { const o = store.offOf(athletes.currentId); return [
+  ...o.absences.filter((a) => a.end_date >= today.value).map((a) => ({ key: a.id, text: daysSpan(a.start_date, a.end_date), note: a.max_minutes ? `al massimo ${a.max_minutes} min` : "assente" })),
+  ...o.limits.filter((l) => l.end_date >= today.value).map((l) => ({ key: l.id, text: limitText(l), note: limitWhen(l, today.value) }))
+]; });
+const foundCount = computed(() => store.found[athletes.currentId ?? ""]?.length ?? 0);
 const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
 </script>
 
@@ -110,6 +119,12 @@ const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
         </li>
       </ol>
       <span class="nx-gray">{{ sessions ? `${sessions} ${sessions === 1 ? "seduta" : "sedute"} a settimana` : "sedute a settimana: le decide Claude" }}</span>
+    </FactRow>
+
+    <FactRow name="Assenze e limiti" part="assenze" :tall="off.length > 1" :open="open === 'assenze'" @open="emit('open', $event)">
+      <div v-if="off.length" class="nx-told"><p v-for="x in off" :key="x.key"><b>{{ x.text }}</b> <span v-if="x.note" class="nx-gray">{{ x.note }}</span></p></div>
+      <span v-else class="nx-gray">nessuno</span>
+      <small v-if="foundCount" class="nx-off-found">{{ foundCount === 1 ? "1 solo sul suo calendario" : `${foundCount} solo sul suo calendario` }}</small>
     </FactRow>
 
     <FactRow name="Da sapere" part="sapere" :tall="!!notes.length" :open="open === 'sapere'" :changed="changed.has('sapere')" :wrong="wrong.has('sapere')" @open="emit('open', $event)">

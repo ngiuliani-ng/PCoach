@@ -6,6 +6,7 @@ import { Minus, Plus } from "lucide-vue-next";
 import { DAY_LABELS, formatDate } from "../../constants";
 import { useToday } from "../../composables/useToday";
 import { unfitWorkouts } from "../../domain/profileWarnings";
+import { useAbsencesStore } from "../../stores/absences";
 import { useAthletesStore } from "../../stores/athletes";
 import { useWorkoutsStore } from "../../stores/workouts";
 import FormField from "../ui/FormField.vue";
@@ -31,7 +32,7 @@ function setDay(d: (typeof limits.value.days_available)[number], on: boolean) {
 const unfit = computed(() => {
   const id = athletes.currentId;
   if (!id || !workouts.isLoadedFor(id)) return [];
-  const ids = new Set(unfitWorkouts(athletes.athletes[id]?.constraints, limits.value, workouts.workouts, today.value, athletes.paceContexts[id]).map((u) => u.id));
+  const ids = new Set(unfitWorkouts(athletes.athletes[id]?.constraints, limits.value, workouts.workouts, today.value, athletes.paceContexts[id], useAbsencesStore().offOf(id)).map((u) => u.id));
   return workouts.workouts.filter((w) => ids.has(w.id));
 });
 const unfitText = computed(() => {

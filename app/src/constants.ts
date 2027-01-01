@@ -201,6 +201,8 @@ export function formatDate(value: string | null | undefined, withYear = true): s
     : { day: "numeric", month: "short" }
   ).format(d);
 }
+/** «dal 5 ott», «dall'8 ott», «al 1 nov», «all'11 nov», «il 4 gen», «l'8 gen». */
+export const fromTo = (date: string, prep: "dal" | "al" | "il") => (["8", "11"].includes(String(Number(date.slice(8)))) ? { dal: "dall'", al: "all'", il: "l'" }[prep] : `${prep} `) + formatDate(date, false);
 
 /** Data per esteso con il giorno della settimana: «Sabato 29 novembre 2026». */
 export function formatLongDate(value: string | null | undefined): string {

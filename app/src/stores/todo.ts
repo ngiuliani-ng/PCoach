@@ -12,6 +12,7 @@ import type { Rows } from "../domain/sendPlan";
 import { REMEMBER_MS, requestState, type RequestRow } from "../domain/planRequest";
 import { nextUi } from "../composables/useNextUi";
 import { buildTodo, type TodoInput, TODO_FEEDBACK_WEEKS, TODO_SEND_DAYS, type AthleteTodo, type TodoCheck, type TodoPlan, type TodoReview, type TodoSync, type TodoWorkout } from "../domain/todo";
+import { useAbsencesStore } from "./absences";
 import { useAthletesStore } from "./athletes";
 
 const rowsOf = (data: unknown[] | null): Rows => Object.fromEntries((data ?? []).map((x) => [(x as SyncRow).workout_id, x as SyncRow]));
@@ -57,7 +58,8 @@ export const useTodoStore = defineStore("todo", {
     },
     /** Righe di Squadra, nell'ordine in cui si guardano. */
     squad(): SquadRow[] {
-      return buildSquad({ ...this.input, lastWeek: this.lastWeek, requests: this.requests, now: Date.now() });
+      const { absences, found, limits } = useAbsencesStore();
+      return buildSquad({ ...this.input, off: { absences, found, limits }, lastWeek: this.lastWeek, requests: this.requests, now: Date.now() });
     }
   },
   actions: {
@@ -72,6 +74,7 @@ export const useTodoStore = defineStore("todo", {
       const since = addDaysISO(weekStartISO(todayISO()), -7 * (TODO_FEEDBACK_WEEKS + 1));
       const today = todayISO();
       const mine = ++reads;
+      void useAbsencesStore().refresh();
       const start = lastWeekStart(today);
       const end = addDaysISO(start, 6);
       const none = Promise.resolve({ data: null, error: null });
@@ -86,7 +89,7 @@ export const useTodoStore = defineStore("todo", {
           .eq("status", "approved").is("completed_at", null).gte("planned_date", today).lte("planned_date", addDaysISO(today, TODO_SEND_DAYS)),
         supabase.from("workouts").select("id, athlete_id, status, superseded_by").in("status", ["superseded", "cancelled"]).gte("planned_date", today),
         supabase.from("workout_sync").select("*, workouts!inner(planned_date)").gte("workouts.planned_date", today),
-        nextUi.value ? supabase.from("workouts").select("id, athlete_id, planned_date, status, completed_at, completion_outcome").in("status", ["draft", "approved"]).gte("planned_date", start).lte("planned_date", end) : none,
+        nextUi.value ? supabase.from("workouts").select("id, athlete_id, planned_date, discipline, absence_id, status, completed_at, completion_outcome").in("status", ["draft", "approved"]).gte("planned_date", start).lte("planned_date", end) : none,
         nextUi.value ? supabase.from("workout_sync").select("*, workouts!inner(planned_date)").gte("workouts.planned_date", start).lte("workouts.planned_date", end) : none,
         nextUi.value ? supabase.from("weekly_reviews").select("sessions:input->sessions").eq("period_start", start).neq("status", "superseded") : none,
         // Risposta arrivata, o richiesta dell'ultimo giorno. Il testo di Claude non serve: basta sapere che c'e'.

@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
   /** Percorso del campo nei controlli (domain/profileErrors.ts): dopo un salvataggio rifiutato il fuoco va qui. */
   path?: string;
   rows?: number;
+  maxlength?: number;
   min?: string;
   max?: string;
   /** Il nome si legge gia' accanto: qui resta per i lettori di schermo. */
@@ -47,7 +48,7 @@ const described = computed(() => (props.error ? `${id}-errore` : undefined));
     <select v-if="type === 'select'" :id="id" :value="text" :data-path="path" :disabled="disabled" @change="onInput"><option v-for="[v, l] in options" :key="v" :value="v">{{ l }}</option></select>
     <textarea v-else-if="type === 'area'" :id="id" :value="text" :rows="rows" :data-path="path" :placeholder="placeholder" :aria-invalid="!!error" :aria-describedby="described" @input="onInput"></textarea>
     <span v-else class="nx-field-in">
-      <input :id="id" :type="type === 'number' ? 'text' : type" :inputmode="type === 'number' ? 'decimal' : undefined" :value="text" :min="min" :max="max" :data-path="path" :placeholder="placeholder"
+      <input :id="id" :type="type === 'number' ? 'text' : type" :inputmode="type === 'number' ? 'decimal' : undefined" :value="text" :min="min" :max="max" :maxlength="maxlength" :data-path="path" :placeholder="placeholder"
         :disabled="disabled" autocomplete="off" :aria-invalid="!!error" :aria-describedby="described" @input="onInput" />
       <small v-if="unit" aria-hidden="true">{{ unit }}</small>
     </span>

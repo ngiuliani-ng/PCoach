@@ -4,6 +4,7 @@
 // o "in programma". Nei casi che le regole non separano l'esito e' "ambiguo".
 import { addDaysISO, daysBetween, weekdayName } from "../workouts/calendar.ts";
 import { flattenSteps, peakZone, timeByZone, workoutTotals } from "../workouts/structure.ts";
+import { outOfCount, type TimeOff } from "../workouts/absences.ts";
 import { isEasy } from "../workouts/easy.ts";
 import type { PaceContext } from "../workouts/thresholds.ts";
 import { LOW_MAX } from "../workouts/intensity.ts";
@@ -29,6 +30,8 @@ export interface MatchInput {
   pace?: PaceContext | null;
   /** true se il giorno e' coperto da un piano. */
   inPlan: (date: string) => boolean;
+  /** Assenze e limiti: una seduta di quei giorni senza attivita' non conta (ADR 0097). */
+  off?: TimeOff;
 }
 
 export interface MatchResult {
@@ -36,6 +39,8 @@ export interface MatchResult {
   sessions: SessionResult[];
   activities: ActivityResult[];
   neverSent: string[];
+  /** In un giorno assente e senza attivita': anche queste fuori da `sessions`. */
+  away: string[];
 }
 
 function plannedOf(w: PlannedWorkout, pace?: PaceContext | null) {
@@ -234,7 +239,8 @@ export function matchWeek(input: MatchInput): MatchResult {
   // seduta davvero spostata si sposta di data in PCoach o su Intervals.icu e vale R1 o R2.
 
   // R6: sostituzione con un'altra disciplina nello stesso giorno (non conta come completata).
-  for (const w of workouts.filter((x) => isFree(x) && !hidden(x) && x.planned_date < today)) {
+  const absent = (w: PlannedWorkout) => !!input.off && outOfCount(input.off, w);
+  for (const w of workouts.filter((x) => isFree(x) && !hidden(x) && !absent(x) && x.planned_date < today)) {
     const a = usable.find((x) => freeActs.has(x.id) && x.date === w.planned_date && x.discipline !== w.discipline);
     if (!a) continue;
     freeActs.delete(a.id);
@@ -244,12 +250,14 @@ export function matchWeek(input: MatchInput): MatchResult {
 
   // R7: sedute rimaste senza attivita'. Quella di un giorno passato che l'atleta non ha mai avuto non e' mancata.
   const neverSent = new Set(workouts.filter((w) => isFree(w) && hidden(w) && w.planned_date < today).map((w) => w.id));
+  const away = new Set<string>();
   for (const w of workouts.filter((x) => isFree(x) && !neverSent.has(x.id))) {
     const unavailableSameDay = input.activities.some(
       (a) => a.status === "unavailable" && a.date === w.planned_date && (a.discipline === w.discipline || a.discipline === "other")
     );
     const outcome: SessionOutcome = w.planned_date >= today ? "pending" : unavailableSameDay ? "data_unavailable" : "not_recorded";
-    results.set(w.id, { ...base(w), outcome });
+    if (outcome === "not_recorded" && absent(w)) away.add(w.id);
+    else results.set(w.id, { ...base(w), outcome });
   }
 
   const matchedBy = new Map<string, string>();
@@ -266,7 +274,7 @@ export function matchWeek(input: MatchInput): MatchResult {
     if (a.discipline === "other") return { ...common, classification: "other" };
     return { ...common, classification: input.inPlan(a.date) ? "extra" : "out_of_plan" };
   });
-  return { sessions: workouts.filter((w) => !neverSent.has(w.id)).map((w) => results.get(w.id)!), activities, neverSent: [...neverSent] };
+  return { sessions: workouts.filter((w) => !neverSent.has(w.id) && !away.has(w.id)).map((w) => results.get(w.id)!), activities, neverSent: [...neverSent], away: [...away] };
 }
 
 /** Lunedi'-domenica come elenco di date, per comodita' dei chiamanti. */

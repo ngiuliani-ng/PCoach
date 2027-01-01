@@ -6,12 +6,13 @@ import { workoutTotals, type Discipline, type WorkoutContent } from "@shared/wor
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 import type { LoadProgression } from "@shared/feedback/params.ts";
 import { disciplineLabel, formatDate } from "../constants";
+import { REPEAT_SHARE, type AbsencePlan } from "./absencePlan";
 import { alignStrength, alignWorkouts, ENDURANCE, isEasy, withMinWarmup } from "./alignMinutes";
 import type { LoadRules } from "./loadRules";
 import type { PlanWeek } from "./planWeeks";
 import type { PlanNote } from "./regeneration";
 import type { TrainingHistory } from "./trainingHistory";
-import { CAP_DAYS, kindOf, nextLevel, reachable, RUN_CAP, sportsOf, type MinutesKind, type MinutesValue, type OwnCell, type PastMinutes, type WeekMinutes } from "./weekMinutes";
+import { CAP_DAYS, isEasySport, isEasyWeek, kindOf, nextLevel, reachable, RUN_CAP, sportsOf, type MinutesKind, type MinutesValue, type OwnCell, type PastMinutes, type WeekMinutes } from "./weekMinutes";
 
 /** Cio' che decide il coach, salvato in plan_generations.targets per riprendere una proposta. */
 export interface MinutesTargets {
@@ -23,6 +24,10 @@ export interface MinutesTargets {
   /** Celle cambiate, per disciplina e lunedi' della settimana. */
   own: Partial<Record<Discipline, Record<string, OwnCell>>>;
   comeback: boolean;
+  /** Il rientro l'ha scelto il coach: PCoach non lo accende e non lo spegne piu' (ADR 0097). */
+  comebackOwn?: boolean;
+  /** Dopo una pausa il ciclo prosegue invece di ripartire da carico 1. */
+  goOn?: boolean;
 }
 export const emptyTargets = (): MinutesTargets => ({ level: {}, sessions: {}, longDay: {}, own: {}, comeback: false });
 
@@ -39,7 +44,7 @@ const VALID_WEEKS = 4;
 const MIN_VALID_WEEKS = 2;
 
 type Planned = Pick<WorkoutContent, "planned_date" | "discipline" | "structure" | "duration_min">;
-type Session = Planned & { status: string; completed_at: string | null };
+type Session = Planned & { status: string; completed_at: string | null; absence_id?: string | null };
 
 const r5 = (n: number) => Math.round(n / 5) * 5;
 const minutesOf = (w: Planned, pace?: PaceContext | null) => workoutTotals(w, pace).seconds / 60;
@@ -68,6 +73,8 @@ export interface LevelInput {
   afterRaceA: boolean;
   today: string;
   pace?: PaceContext | null;
+  /** Assenze: settimane toccate, pause e rientri (ADR 0097). */
+  absent?: AbsencePlan;
 }
 
 /** Livello, sedute e giorno del lungo proposti: dal piano se l'atleta lo sta seguendo, altrimenti da cio' che ha svolto. */
@@ -79,55 +86,90 @@ export function proposeLevel(o: LevelInput): LevelProposal {
   if (!o.weeks.length) return out;
   const start = o.weeks[0].weekStart;
   const active = o.workouts.filter((w) => w.status === "draft" || w.status === "approved");
-  const plannedIn = (weekStart: string, d: Discipline) => active.filter((w) => w.discipline === d && weekStartISO(w.planned_date) === weekStart);
+  // Le sedute tolte da un'assenza dicono ancora com'era la settimana.
+  const removed = o.workouts.filter((w) => w.status === "cancelled" && w.absence_id);
+  const plannedIn = (weekStart: string, d: Discipline, all = false) => (all ? [...active, ...removed] : active).filter((w) => w.discipline === d && weekStartISO(w.planned_date) === weekStart);
   const kinds = o.weeks.map((w, i) => kindOf(w, o.weeks[i - 1], o.afterRaceA));
   const first = o.weeks.findIndex((w, i) => kinds[i] === "carico" && isFull(w));
   const known = knownWeeks(o.plans);
   const isLoad = (m: StoredWeekMeta | null) => !!m && !m.is_deload && !m.reduced;
   // Settimane di carico con sedute in piano prima del periodo, dalla piu' recente.
+  const lostIn = (weekStart: string, d: Discipline) => o.absent?.losses.get(weekStart)?.share[d] ?? 0;
+  const pauses = o.absent?.pauses ?? [];
+  const firstDay = (first >= 0 ? o.weeks[first] : o.weeks.at(-1)!).to;
+  /** Le settimane con giorni assenti non dicono com'e' un carico normale: valgono come leggere. */
+  const whole = (d: Discipline) => known.map((m) => (lostIn(m.week_start, d) ? { ...m, is_deload: true } : m));
   const loadsBefore = known.filter((m) => m.week_start < start && isLoad(m)).reverse();
 
   for (const d of o.disciplines) {
-    const fromSessions = (weekStart: string): MinutesValue | null => {
+    const fromSessions = (weekStart: string, all = false): MinutesValue | null => {
       // Sedute senza una durata calcolabile (una lezione di nuoto senza step) non dicono «zero minuti».
-      const list = plannedIn(weekStart, d).map((w) => minutesOf(w, o.pace)).filter((m) => m >= 1);
+      const list = plannedIn(weekStart, d, all).map((w) => minutesOf(w, o.pace)).filter((m) => m >= 1);
       return list.length ? { total: r5(list.reduce((t, m) => t + m, 0)), long: hasLong(d) ? r5(Math.max(...list)) : null } : null;
     };
-    const lastPlanned = loadsBefore.find((m) => plannedIn(m.week_start, d).length)?.week_start ?? null;
-    const past: PastMinutes[] = known.filter((m) => m.week_start < start && m.minutes?.[d])
-      .map((m) => ({ kind: m.minutes![d].kind as MinutesKind, cycleWeek: m.cycle_week ?? null, value: m.minutes![d].full ?? m.minutes![d] }));
+    // Dopo quattro settimane ferme i minuti di prima non dicono piu' il livello: lo sceglie il coach.
+    const longPause = o.absent?.returns[d]?.filter((r) => r.long && r.back <= firstDay).at(-1);
+    const since = longPause ? weekStartISO(longPause.back) : "";
+    if (longPause && !known.some((m) => m.week_start >= since && m.minutes?.[d]?.level)) { note(d, "pausa lunga, scegli il livello"); continue; }
+    const lastPlanned = loadsBefore.find((m) => !lostIn(m.week_start, d) && plannedIn(m.week_start, d).length)?.week_start ?? null;
+    const before = known.filter((m) => m.week_start < start && m.week_start >= since && m.minutes?.[d]);
+    // Una pausa fuori dai piani conta lo stesso: dopo si riparte dal primo carico del ciclo.
+    const past: PastMinutes[] = [...before.map((m) => ({ at: m.week_start, kind: pauses.includes(m.week_start) ? "pausa" : m.minutes![d].kind as MinutesKind, cycleWeek: m.cycle_week ?? null, value: m.minutes![d].full ?? m.minutes![d], repeat: lostIn(m.week_start, d) > REPEAT_SHARE })),
+      ...pauses.filter((p) => p >= since && p < start && !before.some((m) => m.week_start === p)).map((p) => ({ at: p, kind: "pausa" as const, cycleWeek: null, value: { total: 0, long: null } }))].sort((a, b) => a.at.localeCompare(b.at));
+    /** Il rientro cominciato prima del periodo, se dopo non c'e' ancora stato un carico intero: il livello a cui stava tornando. */
+    const going = before.filter((m) => m.minutes![d].level || m.minutes![d].kind === "carico").at(-1)?.minutes![d].level;
+    /** Fra l'ultimo carico e il primo del periodo c'e' una pausa: si riparte dal primo carico del ciclo interrotto. */
+    const lastLoad = known.filter((m) => m.week_start < start && m.minutes?.[d]?.kind === "carico" && !pauses.includes(m.week_start)).at(-1)?.week_start;
+    const afterPause = first >= 0 && !!lastLoad && pauses.some((m) => m > lastLoad && m < o.weeks[first].weekStart);
 
     let level: MinutesValue | null = null;
     let reference: string | null = lastPlanned; // settimana da cui vengono numero di sedute e giorno del lungo
-    if (o.replan) {
-      const here = first >= 0 ? o.weeks[first].weekStart : null;
+    let asPlanned = false; // comprese le sedute tolte dall'assenza
+    const here = first >= 0 ? o.weeks[first].weekStart : null;
+    // Una settimana di rientro ha meno minuti del carico a cui torna: ripianificando vale quello.
+    const back = o.replan ? known.find((m) => m.week_start === here)?.minutes?.[d]?.level : undefined;
+    if (back) {
+      level = { total: back.total, long: back.long };
+      reference = here && !lostIn(here, d) && plannedIn(here, d).length ? here : lastPlanned;
+      note(d, "il livello a cui sta tornando");
+    } else if (o.replan && !afterPause) {
       // Una settimana ridotta dal coach non dice il livello: vale quello che aveva prima (ADR 0083).
       const full = known.find((m) => m.week_start === here && m.reduced)?.minutes?.[d]?.full;
-      level = full ? { total: full.total, long: full.long } : here ? fromSessions(here) : null;
-      if (level) reference = here;
+      // Con un'assenza le sedute tolte non ci sono piu': vale il carico deciso per quella settimana.
+      const decided = here && lostIn(here, d) ? known.find((m) => m.week_start === here)?.minutes?.[d] : undefined;
+      const was = full ?? (decided?.kind === "carico" ? decided.full ?? decided : undefined);
+      // Ripianificata con l'assenza gia' scritta, le sedute perse non ci sono mai state: il loro numero viene da un'altra settimana.
+      const lost = !!here && lostIn(here, d) > 0;
+      asPlanned = lost && !decided?.full;
+      level = was ? { total: was.total, long: was.long } : here ? fromSessions(here, asPlanned) : null;
+      if (level && here && (!lost || (asPlanned && plannedIn(here, d, true).length))) reference = here;
       if (full) note(d, "i minuti prima della riduzione");
+      else if (was || (level && lost)) note(d, "i minuti già in piano, senza contare l'assenza");
       else if (level) {
         note(d, "i minuti già in piano");
         out.sums.push(`${disciplineLabel(d)}: ${sumText(plannedIn(here!, d).map((w) => minutesOf(w, o.pace)).filter((m) => m >= 1), level.total)}, le sedute in piano nella settimana del ${formatDate(here!, false)}.`);
       }
     }
-    if (!level && past.some((w) => w.kind === "carico")) {
-      const share = doneShare(d, known, o.history, o.today);
-      if (share === null || share >= KEEP_GROWING) {
-        const lead: PastMinutes[] = o.weeks.slice(0, Math.max(first, 0)).map((w, i) => ({ kind: isFull(w) ? kinds[i] : "iniziata", cycleWeek: w.cycleWeek, value: { total: 0, long: null } }));
+    if (!level && (going || past.some((w) => w.kind === "carico"))) {
+      const share = doneShare(d, known.filter((m) => !lostIn(m.week_start, d)), o.history, o.today);
+      if (going && (share === null || share >= KEEP_GROWING)) {
+        level = { total: going.total, long: going.long };
+        note(d, "il livello a cui stava tornando");
+      } else if (share === null || share >= KEEP_GROWING) {
+        const lead: PastMinutes[] = o.weeks.slice(0, Math.max(first, 0)).map((w, i) => ({ kind: isFull(w) || kinds[i] === "pausa" ? kinds[i] : "iniziata", cycleWeek: w.cycleWeek, value: { total: 0, long: null } }));
         const last = past.filter((w) => w.kind === "carico").at(-1)!.value;
         const next = first >= 0 ? nextLevel([...past, ...lead], o.weeks[first].cycleWeek!, o.progression) : last;
         level = next && { total: r5(next.total), long: next.long === null ? null : r5(next.long) };
-        note(d, share === null ? "continua dal piano" : `svolto il ${Math.round(share * 100)}% del previsto, continua dal piano`);
+        note(d, afterPause ? "dal primo carico del ciclo interrotto" : share === null ? "continua dal piano" : `svolto il ${Math.round(share * 100)}% del previsto, continua dal piano`);
       }
     }
     // Le settimane leggere in apertura calano dall'ultimo carico, se il livello viene dal piano.
     if (level && first >= 0) {
-      const before = past.filter((w) => w.kind === "carico").at(-1)?.value ?? (lastPlanned ? fromSessions(lastPlanned) : null);
-      if (before) out.lastLoad[d] = before;
+      const last = past.filter((w) => w.kind === "carico").at(-1)?.value ?? (lastPlanned && lastPlanned >= since ? fromSessions(lastPlanned) : null);
+      if (last) out.lastLoad[d] = last;
     }
     if (!level) {
-      const valid = validWeeks(d, known, o.history);
+      const valid = validWeeks(d, whole(d), o.history);
       if (valid.length >= MIN_VALID_WEEKS) {
         const mine = valid.map((w) => w.disciplines[d]!);
         level = { total: r5(mine.reduce((t, w) => t + w.minutes!, 0) / mine.length), long: hasLong(d) ? r5(Math.max(...mine.map((w) => w.longest!))) : null };
@@ -142,8 +184,8 @@ export function proposeLevel(o: LevelInput): LevelProposal {
     out.targets.level[d] = level;
 
     const list: { date: string; minutes: number }[] = reference
-      ? plannedIn(reference, d).map((w) => ({ date: w.planned_date, minutes: minutesOf(w, o.pace) }))
-      : recentSessions(d, known, o.history);
+      ? plannedIn(reference, d, asPlanned && reference === here).map((w) => ({ date: w.planned_date, minutes: minutesOf(w, o.pace) }))
+      : recentSessions(d, whole(d), o.history);
     if (list.length) {
       out.targets.sessions[d] = list.length;
       if (hasLong(d)) out.targets.longDay[d] = dayIndex([...list].sort((a, b) => Math.round(b.minutes) - Math.round(a.minutes) || b.date.localeCompare(a.date))[0].date);
@@ -203,7 +245,9 @@ export function sessionsIn(t: MinutesTargets, week: PlanWeek, d: Discipline, tab
   const cell = table.find((w) => w.weekStart === week.weekStart)?.cells[d];
   if (!n || !cell || !isFull(week) || week.phase === "raccordo") return null;
   if (cell.total === 0) return 0;
-  return Math.max(0, n - (week.races ?? []).filter((r) => sportsOf(r).includes(d)).length);
+  const row = table.find((w) => w.weekStart === week.weekStart);
+  const gone = row?.lost?.[d] ?? Math.round(n * (row?.lostShare?.[d] ?? 0));
+  return Math.max(gone ? 1 : 0, n - gone - (week.races ?? []).filter((r) => sportsOf(r).includes(d)).length);
 }
 
 /** Minuti che non si possono raggiungere con le sedute e il lungo decisi, da dire prima di generare. */
@@ -247,11 +291,11 @@ export function minutesForPrompt(t: MinutesTargets, weeks: PlanWeek[], table: We
       const row = table.find((x) => x.weekStart === w.weekStart)!;
       return {
         settimana: w.weekStart,
-        ...(row.noQuality ? { senza_qualita: true } : {}),
+        ...(isEasyWeek(row) ? { senza_qualita: true } : {}),
         ...Object.fromEntries((Object.keys(row.cells) as Discipline[]).map((d) => {
           const c = row.cells[d]!;
           const n = sessionsIn(t, w, d, table);
-          return [d, { minuti: c.total, ...(c.long ? { lungo_min: c.long } : {}), ...(n !== null ? { sedute: n } : {}) }];
+          return [d, { minuti: c.total, ...(c.long ? { lungo_min: c.long } : {}), ...(n !== null ? { sedute: n } : {}), ...(!isEasyWeek(row) && isEasySport(row, d) ? { senza_qualita: true } : {}) }];
         }))
       };
     }),
@@ -342,9 +386,9 @@ function finalChecks<T extends Planned & { title?: string }>(o: AlignInput<T>, m
       const n = all.filter((x) => x.discipline === d && range(w, x.planned_date)).length;
       if (wanted !== null && n !== wanted && !missing.has(w.weekStart + d)) out.push({ at: w.weekStart, text: `${week(w.weekStart)}, ${lower(d)}: ${n} ${n === 1 ? "seduta" : "sedute"} invece di ${wanted}.` });
     }
-    if (row?.noQuality) {
-      const hard = o.workouts.filter((x) => (ENDURANCE as string[]).includes(x.discipline) && row.cells[x.discipline] && range(w, x.planned_date) && !isEasy(x));
-      if (hard.length) out.push({ at: w.weekStart, text: `${week(w.weekStart)}: è una settimana senza qualità, ma ${hard.map((x) => `«${x.title ?? disciplineLabel(x.discipline)}»`).join(", ")} ${hard.length === 1 ? "ha" : "hanno"} lavoro oltre la Z2.` });
+    if (row && (row.noQuality || row.easySports?.length)) {
+      const hard = o.workouts.filter((x) => (ENDURANCE as string[]).includes(x.discipline) && isEasySport(row, x.discipline) && row.cells[x.discipline] && range(w, x.planned_date) && !isEasy(x));
+      if (hard.length) out.push({ at: w.weekStart, text: `${week(w.weekStart)}: è una settimana senza qualità${isEasyWeek(row) ? "" : ` per ${new Intl.ListFormat("it").format(row.easySports!.map(lower))}`}, ma ${hard.map((x) => `«${x.title ?? disciplineLabel(x.discipline)}»`).join(", ")} ${hard.length === 1 ? "ha" : "hanno"} lavoro oltre la Z2.` });
     }
   }
   // Senza corse nei 30 giorni prima del periodo non c'e' un riferimento, come nella tabella.
@@ -365,7 +409,7 @@ function finalChecks<T extends Planned & { title?: string }>(o: AlignInput<T>, m
 export function storedMinutes(row: WeekMinutes, earlier: Partial<Record<Discipline, number>> = {}): Record<string, StoredMinutes> {
   return Object.fromEntries((Object.keys(row.cells) as Discipline[]).map((d) => {
     const c = row.cells[d]!;
-    return [d, { total: c.total + (c.kind === "iniziata" ? Math.round(earlier[d] ?? 0) : 0), long: c.long, kind: c.kind, ...(c.full ? { full: c.full } : {}) }];
+    return [d, { total: c.total + (c.kind === "iniziata" ? Math.round(earlier[d] ?? 0) : 0), long: c.long, kind: c.kind, ...(c.full ? { full: c.full } : {}), ...(c.level ? { level: c.level } : {}), ...(c.cut && !c.own ? { lost: Math.round(c.cut * 100) / 100 } : {}) }];
   }));
 }
 

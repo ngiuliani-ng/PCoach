@@ -35,7 +35,7 @@ interface Row { key: string; date: string; live: WorkoutRecord | null; disciplin
 const rows = computed<Row[]>(() => [
   ...props.sessions.map((s): Row => ({
     key: s.id, date: s.date, live: store.byId(s.id) ?? null, discipline: s.discipline, title: s.title, word: s.word, note: sessionNote(s), minutes: s.minutes, planned: s.planned || null,
-    hollow: s.group === "missing" || s.group === "unsent" || s.group === "nodata", now: s, removed: false
+    hollow: s.group === "missing" || s.group === "unsent" || s.group === "nodata" || s.group === "away", now: s, removed: false
   })),
   ...(props.closed ?? []).map((w): Row => ({ key: w.id, date: w.planned_date, live: w, discipline: w.discipline, title: w.title, word: w.status === "cancelled" ? "annullata" : "sostituita", note: "", minutes: null, planned: null, hollow: true, now: null, removed: true })),
   ...(props.extras ?? []).map((a): Row => ({ key: a.id, date: a.date, live: null, discipline: a.discipline, title: a.label, word: "in più", note: "", minutes: a.minutes, planned: null, hollow: false, now: null, removed: false }))

@@ -25,13 +25,14 @@ export function miniBarScaleSeconds(
 
 /** "unrecorded": data passata e nessuna attivita' registrata. Non vuol dire "non svolta": il
  * sistema sa solo che non c'e' un'attivita' abbinata (dato mancante, non prestazione negativa). */
-export type ExecState = "done" | "unrecorded" | "unsent" | "today" | "planned";
+export type ExecState = "done" | "unrecorded" | "unsent" | "away" | "today" | "planned";
 
-/** "unsent": giorno passato, ma la seduta non e' mai arrivata all'atleta (`neverSent` dello store, ADR 0090). */
-export function execState(w: { status: string; planned_date: string; completed_at: string | null }, today: string, neverSent = false): ExecState | null {
+/** "unsent": giorno passato, ma la seduta non e' mai arrivata all'atleta (`neverSent` dello store, ADR 0090). "away": l'atleta era assente
+ * e il coach non l'ha tenuta (`isOut` dello store delle assenze, ADR 0097). */
+export function execState(w: { status: string; planned_date: string; completed_at: string | null }, today: string, neverSent = false, away = false): ExecState | null {
   if (!isActiveStatus(w.status)) return null;
   if (w.completed_at) return "done";
-  if (w.planned_date < today) return neverSent ? "unsent" : "unrecorded";
+  if (w.planned_date < today) return neverSent ? "unsent" : away ? "away" : "unrecorded";
   if (w.planned_date === today) return "today";
   return "planned";
 }
@@ -55,10 +56,12 @@ export function execBadgeText(
   w: { status: string; planned_date: string; completed_at: string | null; completion_outcome?: string | null; activity_minutes?: number | null },
   today: string,
   plannedSeconds?: number,
-  neverSent = false
+  neverSent = false,
+  away = false
 ): string | null {
-  const e = execState(w, today, neverSent);
+  const e = execState(w, today, neverSent, away);
   if (e === "unsent") return "Mai inviata";
+  if (e === "away") return "Assente";
   if (e === "unrecorded") return "Non registrata";
   if (e !== "done") return null;
   const label = isPartlyDone(w) ? "Svolta in parte" : "Svolta";
@@ -73,8 +76,8 @@ export function execBadgeText(
 /** Seduta che a oggi conta nel totale di «Svolte»: svolta, oppure approvata con la data passata. Quella di oggi non ancora
  * svolta si dice a parte; una bozza passata o una seduta mai inviata l'atleta non l'ha mai avuta, e non conta, come nel
  * feedback (ADR 0088, 0090). */
-export function isDue(w: { status: string; planned_date: string; completed_at: string | null }, today: string, neverSent = false): boolean {
-  const e = execState(w, today, neverSent);
+export function isDue(w: { status: string; planned_date: string; completed_at: string | null }, today: string, neverSent = false, away = false): boolean {
+  const e = execState(w, today, neverSent, away);
   return e === "done" || (e === "unrecorded" && w.status !== "draft");
 }
 
@@ -87,13 +90,13 @@ type Tallied = { status: string; planned_date: string; completed_at: string | nu
  * Sedute svolte per intero fra quelle previste fino a ieri, piu' quelle di oggi gia' svolte: la stessa regola del
  * feedback, in ogni schermata (ADR 0088). «In parte» e «senza attivita'» sono contate a parte; le future no.
  */
-export function executionTally<W extends Tallied>(workouts: W[], today: string, neverSent: (w: W) => boolean = () => false): ExecutionTally {
+export function executionTally<W extends Tallied>(workouts: W[], today: string, neverSent: (w: W) => boolean = () => false, away: (w: W) => boolean = () => false): ExecutionTally {
   const t: ExecutionTally = { done: 0, partial: 0, missing: 0, due: 0, today: 0, unsent: 0 };
   for (const w of workouts) {
-    const e = execState(w, today, neverSent(w));
+    const e = execState(w, today, neverSent(w), away(w));
     if (e === "today") t.today++;
     if (e === "unsent") t.unsent++;
-    if (!isDue(w, today, neverSent(w))) continue;
+    if (!isDue(w, today, neverSent(w), away(w))) continue;
     t.due++;
     if (e === "unrecorded") t.missing++;
     else if (isPartlyDone(w)) t.partial++;

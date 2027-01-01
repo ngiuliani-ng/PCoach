@@ -78,7 +78,19 @@ Il nuoto non ha un sistema di zone proprio nella scheda: le sue sedute e il suo 
 - **Ripetute lette dal file**: una ripetuta accorciata risulta sotto la zona, perché la media comprende il recupero; quelle in più non si contano; di corsa, in salita e in discesa il passo inganna. Ripetute sotto il minuto e nuoto restano ai minuti in zona ([decisioni/0084](decisioni/0084-ripetute-lette-dal-file.md)).
 - **Soglia vecchia**: il giudizio della qualità dipende dalle zone; più sedute di fila sotto o sopra il previsto possono voler dire che la soglia va aggiornata.
 - **Corse fuori dal piano**: l'avviso del 110% di «Riduci» guarda solo le sedute in piano.
-- **La settimana ridotta non torna indietro con un pulsante**: per riportarla ai minuti di prima si usa «Ripianifica» › «Solo i minuti»; le ripetute tolte vanno riscritte.
+- **«Torna com'era»**, solo nella nuova interfaccia, rimette le sedute rimaste come le ha lasciate «Riduci»: quelle svolte, cambiate dopo o in un giorno assente restano come sono.
+
+## Assenze e limiti
+
+Limiti noti ([decisioni/0097](decisioni/0097-assenze-limiti-rientro.md)):
+- **Ultimo giorno su Intervals.icu**: la fine esclusa si ricava dalle risposte, non dalla documentazione. Da guardare sul calendario vero alla prima assenza di due giorni.
+- **Solo una parte di uno sport**: PCoach non sa quali sedute contengono ciò che si evita. Le elenca, e le cambia il coach.
+- **Seduta solo accorciata**: i minuti tolti non entrano nella quota del 20% che il feedback usa per non confrontare due settimane.
+- **Settimana già iniziata**: nel piano non si tolgono minuti, perché contano le sedute ancora in programma.
+- **Assenza trovata sul calendario**: compare al controllo dopo, entro 30 minuti, e fino a 120 giorni avanti.
+- **Assenza dell'atleta cambiata da tutti e due**: cambiandola in PCoach le date dell'evento si riscrivono senza rileggerle. Una modifica dell'atleta si vede solo al controllo dopo e, se il coach la ignora, non si segnala più.
+- **Pausa lunga con il rientro prudente spento**: il livello scelto non si ricorda, e ripianificando si chiede di nuovo.
+- **Interfaccia di prima**: le assenze valgono nei controlli, nei conti e per Claude, ma si scrivono e si leggono solo nella nuova.
 
 ## Pagina «Da fare»
 

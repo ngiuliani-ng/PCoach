@@ -5,6 +5,7 @@ import {
   approveReview, type Deps, finishRegeneration, type FeedbackSettings, type FeedbackStore, type LlmResult, MAX_ATTEMPTS, processReview,
   type Profile, type ReviewRow, type ReviewStatus, runScheduled
 } from "@shared/feedback/pipeline.ts";
+import { type Absent, NOT_ABSENT } from "@shared/feedback/absent.ts";
 import type { Correction } from "@shared/feedback/completion.ts";
 import { localDayHour } from "@shared/feedback/period.ts";
 import type { Period, PlannedWorkout, RawActivity, RawStream } from "@shared/feedback/types.ts";
@@ -85,6 +86,8 @@ class MemoryStore implements FeedbackStore {
   }
   async athleteProfile() { return this.profile; }
   async approvedWorkouts() { return this.workouts; }
+  away: Absent = NOT_ABSENT;
+  async absent() { return this.away; }
   async draftCount() { return 0; }
   async coachChanges() { return []; }
   async plans() { return [{ id: "p1", start_date: "2026-10-01", end_date: null, status: "active", created_at: "2026-09-30T10:00:00Z", weeks_meta: [] }]; }
@@ -267,6 +270,19 @@ describe("pipeline del feedback", () => {
     both.workouts = [workout(), never];
     await runScheduled(deps(both).d);
     expect(both.rows[0].input).toMatchObject({ excluded: { draft: 0, never_sent: 1 }, metrics: { sessions: { assigned: 1, completed: 1, not_recorded: 0 } } });
+  });
+
+  it("assente e nessuna seduta da contare: niente feedback e nessuna chiamata a Claude, anche con un'attività sua (ADR 0097)", async () => {
+    const off = { absences: [{ id: "a", kind: null, start_date: PERIOD.start, end_date: PERIOD.end, max_minutes: null }], limits: [] };
+    const store = new MemoryStore();
+    store.away = { off, sessions: [] };
+    await runScheduled(deps(store, { activity: { type: "Ride", paired_event_id: null }, llm: [{ ok: false, error: "non doveva essere chiamato", transient: false }] }).d);
+    expect(store.rows[0]).toMatchObject({ status: "skipped", skip_reason: "away", error: null });
+    // Se la seduta l'ha fatta lo stesso, il feedback si scrive.
+    const did = new MemoryStore();
+    did.away = { off, sessions: [] };
+    await runScheduled(deps(did).d);
+    expect(did.rows[0]).toMatchObject({ status: "draft", input: { metrics: { sessions: { completed: 1 } } } });
   });
 
   it("la seduta riconosciuta con l'attività sbagliata si corregge (ADR 0090)", async () => {

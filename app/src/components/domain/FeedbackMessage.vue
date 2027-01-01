@@ -4,10 +4,11 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { Check, CircleAlert, Copy, Info, LoaderCircle } from "lucide-vue-next";
+import { AWAY } from "@shared/feedback/types.ts";
 import { addDaysISO } from "@shared/workouts/calendar.ts";
 import { formatDate } from "../../constants";
 import { claudeErrorText, keptReason } from "../../domain/claudeErrors";
-import { reducedNote, withNote, type weekAhead } from "../../domain/reduceWeek";
+import { reducedNote, saysReduced, withNote, withoutNote, type weekAhead } from "../../domain/reduceWeek";
 import { approvedBefore, messageState, messageText, notSent, previousText } from "../../domain/reviewMessage";
 import type { SessionNow } from "../../domain/weekResult";
 import { copyToClipboardFallback } from "../../services/claude";
@@ -143,12 +144,18 @@ const layer = useQueryLayer("dialogo");
 const reduced = computed(() => props.next?.meta?.reduced ?? null);
 /** Ridotta, ma il messaggio non lo dice: anche se e' gia' approvato. */
 const unsaid = computed(() => hasText.value && !!reduced.value && !text.value.includes(reducedNote(reduced.value.kept_quality)));
+/** Il messaggio dice che e' ridotta, ma e' tornata com'era: approvato, l'atleta l'ha gia' letto e va detto a parte. */
+const outdated = computed(() => hasText.value && !!props.next && !reduced.value && saysReduced(text.value));
+function dropNote() {
+  reviews.editText(r.value.id, withoutNote(text.value));
+  void reviews.flushText(r.value.id);
+}
 function addNote(keptQuality: boolean, row = r.value) {
   if (row.status !== "draft" && row.status !== "approved") return;
   reviews.editText(row.id, withNote(reviews.texts[row.id] ?? messageText(row), keptQuality));
   void reviews.flushText(row.id);
 }
-const LIGHT: Record<string, string> = { scarico: "di scarico", tapering: "di tapering", gara: "di gara" };
+const LIGHT: Record<string, string> = { scarico: "di scarico", tapering: "di tapering", gara: "di gara", pausa: "di pausa" };
 const lightText = computed(() => {
   const meta = props.next?.meta;
   if (props.next?.state === "reduced") return `La settimana che inizia è già ridotta: l'hai fatto il ${formatDate(meta!.reduced!.on, false)}${meta!.reduced!.kept_quality ? ", tenendo la qualità" : ""}.`;
@@ -197,7 +204,8 @@ useShellAction(computed(() => !!main.value));
       <div class="nx-command-row"><button type="button" class="nx-button" @click="refreshNow">Aggiorna ora</button></div>
     </div>
     <div v-else-if="review.status === 'skipped'">
-      <p>Nessuna seduta da valutare: in questa settimana non ne è arrivata nessuna all'atleta.</p>
+      <p v-if="review.skip_reason === AWAY">Era assente: niente da valutare.</p>
+      <p v-else>Nessuna seduta da valutare: in questa settimana non ne è arrivata nessuna all'atleta.</p>
       <div class="nx-command-row"><button type="button" class="nx-button" :disabled="blocked" @click="checkAgain"><LoaderCircle v-if="busy" :size="18" class="spin" aria-hidden="true" />Controlla di nuovo</button></div>
     </div>
     <div v-else-if="isFailed">
@@ -214,6 +222,10 @@ useShellAction(computed(() => !!main.value));
       <div v-if="unsaid" class="nx-alert" role="note">
         <b>La settimana che inizia è ridotta: il messaggio non lo dice</b>
         <button type="button" class="nx-link" :disabled="busy" @click="addNote(reduced!.kept_quality)">Aggiungi la frase</button>
+      </div>
+      <div v-if="outdated" class="nx-alert" role="note">
+        <b>La settimana non è più ridotta{{ review.status === "approved" ? ": dillo" : ": il messaggio lo dice ancora" }}</b>
+        <button type="button" class="nx-link" :disabled="busy" @click="dropNote">Togli la frase</button>
       </div>
       <div v-if="notCopied" class="nx-alert" role="alert"><b>Non copiato</b><p>Il browser non lo permette. Il testo è selezionato: copialo da lì.</p></div>
       <textarea id="testo-messaggio" ref="field" v-model="text" rows="4" aria-label="Messaggio per l'atleta" :readonly="busy || !!reviews.loadError" @blur="reviews.flushText(review.id)"></textarea>

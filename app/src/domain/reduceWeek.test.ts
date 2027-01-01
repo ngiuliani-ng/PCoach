@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { Discipline, WorkoutBlock, WorkoutStep } from "@shared/workouts/structure.ts";
+import { contentOf, type Discipline, type WorkoutBlock, type WorkoutStep } from "@shared/workouts/structure.ts";
 import type { StoredWeekMeta } from "@shared/workouts/planWeek.ts";
 import { DEFAULT_LOAD_RULES } from "./loadRules";
 import { proposeLevel } from "./minutesPlan";
 import { planWeeks } from "./planWeeks";
 import { updatedWeeks } from "./replanScope";
 import { structureText } from "./qualityGuide";
-import { reducedNote, reducePayload, reduceWeek, weekAhead, withNote, withoutNote, type WeekWorkout } from "./reduceWeek";
+import { NO_TIME_OFF } from "@shared/workouts/absences.ts";
+import { reducedNote, reducePayload, reduceWeek, restorePayload, restoreWeek, saysReduced, weekAhead, withNote, withoutNote, type WeekWorkout } from "./reduceWeek";
 
 const START = "2027-01-04";
 const st = (role: WorkoutStep["role"], zone: number, minutes: number): WorkoutStep => ({ kind: "step", role, duration: { type: "time", seconds: minutes * 60 }, target: { zone } });
@@ -110,5 +111,46 @@ describe("«Riduci la settimana» (ADR 0083)", () => {
     expect(withNote(once, true)).not.toContain(reducedNote(false));
     expect(withoutNote(once)).toBe(text);
     expect(withNote("Senza firma", true)).toBe(`Senza firma\n\n${reducedNote(true)}`);
+  });
+});
+
+describe("«Torna com'era» (ADR 0097)", () => {
+  /** La settimana dopo «Riduci», con la cronologia che ne resta. */
+  const done = () => {
+    const before = [quality(), gym(), easy(), long()];
+    const r = reduce(before);
+    const changed = new Map(r.changes.map((c) => [c.old.id, c]));
+    const now = before.map((x) => { const c = changed.get(x.id); return c ? { ...x, ...c.neu, revision: 3 } as WeekWorkout : x; });
+    const events = r.changes.map((c) => ({ workout_id: c.old.id, revision: 3, before: contentOf(c.old) }));
+    const mine = plans();
+    mine[0].weeks_meta[0] = r.meta as never;
+    return { now, events, plans: mine };
+  };
+  const back = (s: ReturnType<typeof done>, off = NO_TIME_OFF, today = START) => restoreWeek({ week: weekAhead({ plans: s.plans, workouts: s.now, start: START, today }), events: s.events, off });
+
+  it("rimette sedute e minuti com'erano, e la settimana non è più ridotta", () => {
+    const r = back(done());
+    expect(r.changes.map((c) => [c.neu.title, c.before, c.after])).toEqual([["ripetute", 45, 60], ["facile", 30, 40], ["lungo", 60, 80]]);
+    expect(r.kept).toEqual([]);
+    expect(r.meta?.reduced).toBeUndefined();
+    expect(r.meta?.minutes).toEqual({ running: { total: 180, long: 80, kind: "carico" } });
+    const sent = restorePayload("A", r, "p1");
+    expect([sent.note, sent.items.length]).toEqual(["Tornata com'era", 3]);
+    expect(sent.items[0]).toMatchObject({ id: "ripetute", revision: 3, title: "ripetute" });
+  });
+
+  it("una seduta cambiata dopo, svolta o in un giorno assente resta com'è", () => {
+    const s = done();
+    s.now.find((x) => x.id === "facile")!.revision = 4;
+    Object.assign(s.now.find((x) => x.id === "ripetute")!, { completed_at: "2027-01-05T10:00:00Z" });
+    const r = back(s);
+    expect([r.changes.map((c) => c.old.id), r.kept.map((w) => w.id)]).toEqual([["lungo"], ["facile"]]);
+    expect(r.meta?.minutes?.running).toMatchObject({ total: 155, long: 80 });
+    const away = back(s, { limits: [], absences: [{ id: "a", kind: "away", start_date: "2027-01-10", end_date: "2027-01-10", max_minutes: null }] });
+    expect([away.changes, away.meta, away.kept.map((w) => w.id)]).toEqual([[], null, ["facile", "lungo"]]);
+  });
+
+  it("riconosce la frase nel messaggio", () => {
+    expect([saysReduced(withNote("Ciao.\n\nCoach", true)), saysReduced("Ciao.")]).toEqual([true, false]);
   });
 });

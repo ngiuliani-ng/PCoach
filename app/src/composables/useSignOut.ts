@@ -3,6 +3,7 @@
 import { nextTick } from "vue";
 import { confirmLeaveProfile, confirmLeaveSettings } from "../router";
 import { forgetChoices } from "./planChoices";
+import { useAbsencesStore } from "../stores/absences";
 import { useAthletesStore } from "../stores/athletes";
 import { useAuthStore } from "../stores/auth";
 import { usePlanRequestsStore } from "../stores/planRequests";
@@ -15,7 +16,7 @@ export async function signOut() {
   if (!(await confirmLeaveProfile()) || !(await confirmLeaveSettings())) return;
   await useAuthStore().signOut();
   await nextTick();
-  for (const store of [useAthletesStore(), useTodoStore(), useSettingsStore()]) store.forget();
+  for (const store of [useAthletesStore(), useTodoStore(), useSettingsStore(), useAbsencesStore()]) store.forget();
   forgetChoices();
   for (const store of [useWorkoutsStore(), useReviewsStore(), usePlanRequestsStore()]) store.$reset();
 }

@@ -27,6 +27,16 @@ describe("esiti di una settimana (ADR 0093)", () => {
     expect([r.minutes, r.planned, r.adherence]).toEqual([65, 135, 33]);
   });
 
+  it("in un giorno assente la seduta non conta, e la settimana dice quanti giorni (ADR 0097)", () => {
+    const o = { workouts: [w("a", "2026-10-05", done()), w("b", "2026-10-06"), w("c", "2026-10-07")], find: () => undefined, period: { start: "2026-10-05", end: "2026-10-11" }, today: "2026-10-14", params: DEFAULT_FEEDBACK_PARAMS, minutesOf: () => 45, neverSent: () => false };
+    const r = weekResult({ ...o, away: (x) => x.id === "c", daysAway: 2 });
+    expect([doneText(r), restText(r.counts), r.planned, word(r, "c")]).toEqual(["1 di 2 svolte", "1 senza attività, 2 giorni assente", 90, "assente"]);
+    expect(restText(weekResult({ ...o, workouts: [], daysAway: 7 }).counts)).toBe("assente tutta la settimana");
+    // Il feedback diceva «senza attività»; l'assenza scritta dopo cambia il conto, un dato che non si legge resta com'e'.
+    expect(groupOf(w("c", "2026-10-07"), { outcome: "not_recorded", confidence: null }, "2026-10-14", false, true)).toEqual({ group: "away", asJudged: false });
+    expect(groupOf(w("c", "2026-10-07"), { outcome: "data_unavailable", confidence: null }, "2026-10-14", false, true).group).toBe("nodata");
+  });
+
   it("una sola parola per seduta: più lunga e più dura insieme, RPE che manca, bozza passata", () => {
     const r = run([
       w("lunga", "2026-10-05", done(70, { completion_outcome: "over", activity_rpe: 6 })), w("senza", "2026-10-06", done(45, { activity_rpe: null })),

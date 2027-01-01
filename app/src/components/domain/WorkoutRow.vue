@@ -6,6 +6,7 @@
 import { computed } from "vue";
 import type { SyncRow } from "@shared/workouts/sync.ts";
 import { validateWorkout, workoutDistance, workoutTotals } from "@shared/workouts/structure.ts";
+import { useAbsencesStore } from "../../stores/absences";
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import { useAthletesStore } from "../../stores/athletes";
 import { disciplineIcon, disciplineLabel, formatDate, todayISO } from "../../constants";
@@ -21,6 +22,7 @@ const emit = defineEmits<{ (e: "open", id: string): void; (e: "approve", id: str
 
 const athletes = useAthletesStore();
 const store = useWorkoutsStore();
+const offStore = useAbsencesStore();
 const pace = computed(() => athletes.paceContexts[props.workout.athlete_id] ?? null);
 const totals = computed(() => workoutTotals(props.workout, pace.value));
 const barScale = computed(() => (props.scaleSeconds ? totals.value.seconds / props.scaleSeconds : 1));
@@ -40,7 +42,7 @@ const rowName = computed(() => {
   const parts = [`Apri ${w.title || "Seduta senza nome"}`, dayText.value];
   if (w.status === "cancelled") parts.push(STATE_LABELS.cancelled.toLowerCase());
   if (w.status === "superseded") parts.push(STATE_LABELS.superseded.toLowerCase());
-  const exec = execBadgeText(w, todayISO(), totals.value.seconds, store.neverSent(w));
+  const exec = execBadgeText(w, todayISO(), totals.value.seconds, store.neverSent(w), offStore.isOut(w));
   if (exec) parts.push(exec.toLowerCase());
   if (w.completed_at && w.activity_rpe != null) parts.push(`RPE ${w.activity_rpe}, ${rpeLabel(w.activity_rpe).toLowerCase()}`.replace(/, $/, ""));
   return parts.join(", ");

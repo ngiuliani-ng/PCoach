@@ -6,6 +6,7 @@ import { buildIntervalsEvent, intervalsPayloadHash } from "../../supabase/functi
 import type { WorkoutContent } from "../../supabase/functions/_shared/workouts/structure.ts";
 import { type Alignment, alignmentOf, type DiffValue, sportUpdate } from "../../supabase/functions/_shared/workouts/icuDiff.ts";
 import type { ProfileLike } from "../../supabase/functions/_shared/workouts/thresholds.ts";
+import { absenceHash, type AbsenceRow, absenceToSend } from "../../supabase/functions/_shared/workouts/absenceEvent.ts";
 import { type IcuSportSettings, resolveZoneModels, sportSettingsFor } from "../../supabase/functions/_shared/workouts/zoneModels.ts";
 import type { ZoneDiscipline } from "../../supabase/functions/_shared/workouts/zones.ts";
 import { PCOACH_VERSION } from "../../supabase/functions/_shared/version.ts";
@@ -51,6 +52,9 @@ export interface MockState {
   /** Scritture delle impostazioni, ed eventuale errore di Intervals.icu. */
   sportApplyCalls: Row[];
   sportApplyError: string | null;
+  /** Assenze portate sul calendario (ADR 0097), ed eventuale errore di Intervals.icu. */
+  absenceApplyCalls: string[];
+  absenceApplyError: string | null;
   /** Attivita' su Intervals.icu dell'atleta (GET /activities). */
   activities: Row[];
   /** Eventi sul calendario Intervals.icu, id → `updated`; cambiarne uno simula una modifica fatta a mano. */
@@ -214,6 +218,8 @@ export function createState(): MockState {
     settingsUnread: false,
     sportApplyCalls: [],
     sportApplyError: null,
+    absenceApplyCalls: [],
+    absenceApplyError: null,
     changedOnceIds: new Set(),
     pairedEvents: new Set(),
     sendBusy: false,
@@ -271,9 +277,9 @@ function recordChoice(state: MockState, before: Row, after: Row) {
 
 const contentOf = (w: Row) => Object.fromEntries(CONTENT.map((k) => [k, w[k] ?? null]));
 /** Versione della seduta nella cronologia, come il trigger workouts_audit (migrazione 0004). */
-export function recordVersion(state: MockState, after: Row, type: "created" | "edited" | "moved", before: Row | null = null) {
+export function recordVersion(state: MockState, after: Row, type: "created" | "edited" | "moved", before: Row | null = null, note: string | null = null) {
   state.tables.workout_events.unshift({
-    id: state.tables.workout_events.length + 1, workout_id: after.id, athlete_id: after.athlete_id, at: new Date().toISOString(), revision: after.revision, note: null,
+    id: state.tables.workout_events.length + 1, workout_id: after.id, athlete_id: after.athlete_id, at: new Date().toISOString(), revision: after.revision, note,
     type, before: before && contentOf(before), after: contentOf(after)
   });
 }
@@ -368,6 +374,37 @@ async function handleRest(state: MockState, route: Route, table: string, params:
   return fulfillJson(route, { message: "metodo non gestito" }, 405);
 }
 
+/** `save_absence` (ADR 0097): l'assenza o il limite con le sue sedute, o niente. Il motivo se qualcosa non torna. */
+function saveAbsence(state: MockState, p: Row): string | null {
+  const items = p.items as Row[];
+  const rows = items.map((i) => state.tables.workouts.find((w) => w.id === i.id && w.revision === i.revision && w.status === i.was && !w.completed_at));
+  if (rows.some((r) => !r)) return "stale_workouts";
+  const table = p.absence ? "athlete_absences" : "athlete_limits";
+  const item = (p.absence ?? p.limit) as Row;
+  const all = (state.tables[table] ??= []);
+  const old = all.find((x) => x.id === item.id);
+  const check = (state.tables.athlete_checks ?? []).find((c) => c.athlete_id === p.athlete_id) as Row | undefined;
+  const event = old?.adopted ? old.remote_event_id : item.remote_event_id;
+  if (!p.remove && !p.create && !old) return p.absence ? "absence_not_found" : "limit_not_found";
+  if (check && event != null && !p.remove) check.absences_found = (check.absences_found as Row[]).filter((f) => f.id !== event);
+  if (check && event != null && p.remove) check.absences_ignored = [...new Set([...(check.absences_ignored as unknown[]), event])];
+  if (p.remove) {
+    if (old && !old.adopted && (old.remote_event_id != null || old.sync_state === "error")) old.pending_delete = true;
+    else state.tables[table] = all.filter((x) => x !== old);
+  } else if (p.absence && all.some((x) => x !== old && x.athlete_id === p.athlete_id && !x.pending_delete && x.start_date === item.start_date && x.end_date === item.end_date)) return "athlete_absences_once";
+  else if (old) Object.assign(old, item, { return_checked_at: old.end_date === item.end_date ? old.return_checked_at : null });
+  else all.push({ athlete_id: p.athlete_id, ...(p.absence ? { remote_event_id: null, remote_hash: null, sync_state: null, last_error: null, return_checked_at: null, adopted: item.remote_event_id != null, pending_delete: false } : {}), ...item });
+  items.forEach((i, n) => {
+    const { id: _id, revision, was: _was, ...content } = i;
+    const before = { ...rows[n]! };
+    const changed = CONTENT.some((k) => k in content && JSON.stringify(content[k]) !== JSON.stringify(before[k]));
+    Object.assign(rows[n]!, content, { revision: Number(revision) + (changed ? 1 : 0), change_note: p.note });
+    const s = state.tables.workout_sync.find((x) => x.workout_id === i.id);
+    if (s && s.remote_event_id != null) s.pending_delete = content.status === "cancelled";
+  });
+  return null;
+}
+
 /** `update_workouts` (ADR 0081): tutte le sedute e le settimane, o nessuna. Null se qualcosa e' cambiato. */
 function updateWorkouts(state: MockState, p: Row): number | null {
   const items = p.items as Row[];
@@ -375,7 +412,9 @@ function updateWorkouts(state: MockState, p: Row): number | null {
   if (rows.some((r) => !r)) return null;
   items.forEach((i, n) => {
     const { id: _id, revision, ...content } = i;
+    const before = { ...rows[n]! };
     Object.assign(rows[n]!, content, { revision: Number(revision) + 1, change_note: p.note });
+    recordVersion(state, rows[n]!, "edited", before, p.note as string | null);
   });
   for (const w of p.weeks as { plan_id: string; meta: Row }[]) {
     const plan = state.tables.training_plans.find((x) => x.id === w.plan_id)!;
@@ -457,6 +496,10 @@ export async function installMockBackend(page: Page, state: MockState) {
         const n = updateWorkouts(state, body.p);
         return n === null ? fulfillJson(route, { message: "stale_workouts" }, 400) : fulfillJson(route, n);
       }
+      if (name === "save_absence") {
+        const error = saveAbsence(state, body.p);
+        return error ? fulfillJson(route, { message: error }, 400) : fulfillJson(route, (body.p.items as Row[]).length);
+      }
       if (name === "claude_key_configured") return fulfillJson(route, true);
       return fulfillJson(route, null);
     }
@@ -536,6 +579,15 @@ export async function installMockBackend(page: Page, state: MockState) {
         });
         const alignment: Alignment = alignmentOf(profileRow(state, body.athlete_id), state.settingsUnread ? null : state.icuSportSettings as unknown as IcuSportSettings[], modelsOf(state));
         return fulfillJson(route, { remote: { events, missingIds: [] }, completed: 0, alignment });
+      }
+      if (body.action === "absence_apply") {
+        state.absenceApplyCalls.push(String(body.absence_id));
+        if (state.absenceApplyError) return fulfillJson(route, { ok: false, error: state.absenceApplyError });
+        const a = (state.tables.athlete_absences ?? []).find((x) => x.id === body.absence_id) as unknown as AbsenceRow | undefined;
+        if (!a || !absenceToSend(a, TODAY)) return fulfillJson(route, { ok: true, outcome: "none" });
+        if (a.pending_delete) state.tables.athlete_absences = state.tables.athlete_absences.filter((x) => x.id !== a.id);
+        else Object.assign(a, { remote_event_id: a.remote_event_id ?? 900 + seq++, remote_hash: absenceHash(a), sync_state: "synced", last_error: null });
+        return fulfillJson(route, { ok: true, outcome: "created" });
       }
       if (body.action === "send_done") {
         state.sendDone.push(String(body.send_id));

@@ -24,6 +24,7 @@ import { TARGET_LABELS, activitySummary, formatMinutes, formatMeters, execState,
 import { hasFtp, zoneIssue, zoneLimits, type ZoneDiscipline } from "../../domain/athlete";
 import { isActiveStatus } from "../../domain/regeneration";
 import { availabilityIssues } from "../../domain/availability";
+import { useAbsencesStore } from "../../stores/absences";
 import { targetRange } from "../../domain/zoneTargets";
 import { eventDetail, eventLabel, eventNote } from "../../domain/workoutEvents";
 import { workoutBands } from "../../domain/weekSummary";
@@ -200,7 +201,7 @@ const currentZoneIssue = computed(() => zoneIssue(draft, limits.value));
 // attive del giorno) e sistema di zone.
 function availabilityIssue(): string | null {
   const sameDay = store.workouts.filter((w) => w.id !== props.workoutId && w.planned_date === draft.planned_date && (w.status === "draft" || w.status === "approved"));
-  return availabilityIssues([...sameDay, draft], athletes.athletes[original.value.athlete_id]?.constraints, pace.value).get(sameDay.length) ?? currentZoneIssue.value;
+  return availabilityIssues([...sameDay, draft], athletes.athletes[original.value.athlete_id]?.constraints, pace.value, useAbsencesStore().offOf(original.value.athlete_id)).get(sameDay.length) ?? currentZoneIssue.value;
 }
 
 async function save(approve: boolean) {
@@ -310,7 +311,7 @@ const historySummary = computed(() => {
   const count = events.value.length === 1 ? "1 evento" : `${events.value.length} eventi`;
   return `${count}, ultimo: ${eventLabel(last)} il ${formatDate(last.at, false)}`;
 });
-const exec = computed(() => execState(original.value, todayISO(), store.neverSent(original.value)));
+const exec = computed(() => execState(original.value, todayISO(), store.neverSent(original.value), useAbsencesStore().isOut(original.value)));
 </script>
 
 <template>
@@ -442,6 +443,7 @@ const exec = computed(() => execState(original.value, todayISO(), store.neverSen
                 </p>
               </template>
               <p v-else-if="exec === 'unsent'" class="drawer-done">Quel giorno l'atleta non l'aveva sul calendario: non conta. Se l'ha svolta lo stesso, scegli l'attività o segnala come svolta.</p>
+              <p v-else-if="exec === 'away'" class="drawer-done">Quel giorno l'atleta era assente: non conta. Se l'ha svolta lo stesso, scegli l'attività o segnala come svolta.</p>
               <p v-else class="drawer-done">Non risulta svolta su Intervals.icu.</p>
             </section>
           </template>

@@ -18,6 +18,7 @@ export function rowWord(w: SyncableWorkout & { completion_outcome?: string | nul
   // Una bozza passata non e' mai arrivata all'atleta: non e' «senza attivita'».
   if (w.planned_date < today) {
     if (group === "done") return word("svolta", "plain");
+    if (group === "away") return word("assente", "plain");
     if (group === "partial" || group === "nodata") return word(group === "partial" ? "in parte" : "senza dati");
     return word((group ? group === "unsent" : w.status === "draft" || neverSent) ? "mai inviata" : "senza attività");
   }

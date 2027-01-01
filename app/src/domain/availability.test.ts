@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NO_TIME_OFF } from "@shared/workouts/absences.ts";
 import { alignToDay, availabilityIssues, isDayIssue, planningCalendar } from "./availability";
 import { parseProposal } from "./regeneration";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
@@ -46,7 +47,7 @@ describe("controllo della disponibilita'", () => {
       planned_date: date, discipline: "running" as const, duration_min: null,
       structure: { version: 2 as const, steps: [{ kind: "step" as const, role: "steady" as const, duration: { type: "time" as const, seconds: min * 60 }, target: { zone: 2 } }] }
     });
-    const issues = availabilityIssues([content("2026-10-18", 60), content("2026-10-15", 30), content("2026-10-15", 30), content("2026-10-17", 90)], constraints);
+    const issues = availabilityIssues([content("2026-10-18", 60), content("2026-10-15", 30), content("2026-10-15", 30), content("2026-10-17", 90)], constraints, null, NO_TIME_OFF);
     expect(issues.get(0)).toBe("La domenica non è un giorno disponibile per l'atleta.");
     expect(issues.get(1)).toMatch(/al massimo 40 minuti: le sedute del giorno ne fanno 60/);
     expect(issues.get(2)).toBeDefined();

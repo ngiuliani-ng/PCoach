@@ -225,6 +225,8 @@ test("Impostazioni: la metodologia per tutti arriva agli atleti che non ne hanno
   await page.getByRole("combobox", { name: "Distribuzione dell'intensità" }).selectOption("piramidale");
   await save(page).click();
   await expect.poll(() => settings(s).load_rules?.methodology?.intensity_distribution_model).toBe("piramidale");
+  // Finche' il salvataggio non e' finito, uscire chiede conferma.
+  await expect(save(page)).toHaveCount(0);
   await page.goto(P);
   await expect(page.locator(".nx-week-list").getByText("Piramidale")).toBeVisible();
 });

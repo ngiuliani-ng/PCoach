@@ -65,6 +65,8 @@ const shape = (w: PlanWeek) => {
 const single = computed(() => props.m.disciplines.length === 1);
 const freeText = computed(() => (props.m.scoped === "minutes" ? "come ora" : "Claude"));
 
+const isCut = (w: PlanWeek) => Object.values(props.m.minutesTable.find((x) => x.weekStart === w.weekStart)?.cells ?? {}).some((c) => c.cut);
+
 interface Note { text: string; info: string }
 const open = ref<string | null>(null);
 function notesOf(w: PlanWeek): Note[] {
@@ -75,6 +77,10 @@ function notesOf(w: PlanWeek): Note[] {
     ...(m.lightWeeks?.start === w.weekStart && m.scoped !== "quality" ? [{
       text: `${m.lightWeeks.light} settimane leggere su ${m.lightWeeks.total}`,
       info: `Fra lo scarico e il tapering c'è al massimo una settimana di carico. Puoi alzare i minuti dello scarico${m.canRestart && !m.restart ? " o far ripartire il ciclo da carico 1" : ""}.`
+    }] : []),
+    ...(w.away !== undefined ? [{
+      text: w.away ? (w.away === 1 ? "1 giorno assente" : `${w.away} giorni assente`) : "giorni più corti o con un limite",
+      info: w.from > w.weekStart ? "Contano le sedute ancora in programma." : isCut(w) ? "Tolti i minuti che di solito cadono in quei giorni: non si recuperano." : "I minuti non calano: in quei giorni di solito non ha sedute."
     }] : []),
     ...(was ? [{ text: was.charAt(0).toUpperCase() + was.slice(1), info: `Diventa tapering per «${w.race?.name}», ${day(w.race!.date)}.` }] : []),
     ...(run?.long && (run.capped || run.aboveCap) ? [{

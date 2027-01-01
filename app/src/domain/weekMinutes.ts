@@ -4,6 +4,7 @@ import { addDaysISO, daysBetween, weekStartISO } from "@shared/workouts/calendar
 import type { Discipline } from "@shared/workouts/structure.ts";
 import type { LoadProgression } from "@shared/feedback/params.ts";
 import type { LoadRules } from "./loadRules";
+import { REPEAT_SHARE, type WeekLoss } from "./absencePlan";
 import type { PlanWeek, RaceEvent } from "./planWeeks";
 
 export interface MinutesValue {
@@ -13,7 +14,7 @@ export interface MinutesValue {
 }
 
 /** Che settimana e' per i minuti; «iniziata» se il periodo comincia a meta'. Vuota senza uno schema di carico. */
-export type MinutesKind = "carico" | "scarico" | "tapering" | "gara" | "recupero" | "rientro" | "raccordo" | "iniziata" | "ridotta" | "";
+export type MinutesKind = "carico" | "scarico" | "tapering" | "gara" | "recupero" | "rientro" | "raccordo" | "iniziata" | "ridotta" | "pausa" | "";
 
 export interface MinutesCell extends MinutesValue {
   kind: MinutesKind;
@@ -25,16 +26,35 @@ export interface MinutesCell extends MinutesValue {
   aboveCap?: boolean;
   /** Cambiata dal coach. */
   own?: boolean;
-  /** Settimana di carico con una gara C: i minuti senza togliere il lungo, base per i carichi dopo. */
+  /** Settimana di carico con una gara C, o con giorni assenti: i minuti interi, base per i carichi dopo. */
   full?: MinutesValue;
+  /** Quota tolta per i giorni assenti (0-1), gia' calata (ADR 0097). */
+  cut?: number;
+  /** Rientro dopo una pausa: il carico a cui sta tornando. */
+  level?: MinutesValue;
+  /** Da dove viene il numero, per spiegarlo. */
+  how?: How;
 }
+/** Livello deciso, +x% sul carico prima, stesso carico di prima, dopo una pausa, primo del ciclo nuovo, e i due passi del rientro. */
+type How = "level" | "grow" | "repeat" | "paused" | "cycle" | "back" | "back-load" | "step";
 
 export interface WeekMinutes {
   weekStart: string;
   /** Settimana senza lavoro di qualita': dopo una gara A e all'inizio di un rientro. */
   noQuality: boolean;
+  /** Sport senza qualita' in una settimana in cui gli altri ce l'hanno: il rientro di uno non ferma gli altri (ADR 0097). */
+  easySports?: Discipline[];
+  /** Sedute che cadevano nei giorni assenti, per sport. */
+  lost?: Partial<Record<Discipline, number>>;
+  /** Quota persa dove non si sa quante sedute erano: se ne stima il numero. */
+  lostShare?: Partial<Record<Discipline, number>>;
   cells: Partial<Record<Discipline, MinutesCell>>;
 }
+
+/** In quella settimana lo sport non ha lavoro di qualita'. */
+export const isEasySport = (row: WeekMinutes | undefined, d: Discipline): boolean => !!row && (row.noQuality || !!row.easySports?.includes(d));
+/** Nessuno sport di resistenza ha lavoro di qualita'. */
+export const isEasyWeek = (row: WeekMinutes | undefined): boolean => !!row && (row.noQuality || (!!row.easySports?.length && (Object.keys(row.cells) as Discipline[]).every((d) => d === "strength" || row.easySports!.includes(d))));
 
 /** Cella cambiata dal coach; null = nessun vincolo per quella settimana. */
 export type OwnCell = { total?: number | null; long?: number | null };
@@ -56,6 +76,10 @@ export interface MinutesOptions {
   longestDay?: Partial<Record<Discipline, number | null>>;
   /** Rientro prudente: riparte ridotto e senza qualita', poi cresce per gradi fino al livello. Non riguarda la palestra. */
   comeback?: boolean;
+  /** Dopo una pausa, i giorni in cui ogni sport riparte, in ordine: gli altri non rallentano (ADR 0097). */
+  returns?: Partial<Record<Discipline, string[]>>;
+  /** Quanto si perde per le assenze, per lunedi' della settimana. */
+  losses?: Map<string, WeekLoss>;
   /** Settimana iniziata: minuti delle sedute ancora in programma, lungo compreso. Senza, si va in proporzione ai giorni. */
   left?: Partial<Record<Discipline, MinutesValue>> | null;
   /** Celle cambiate dal coach, per lunedi' della settimana. Restano fisse e fanno da base per i carichi dopo. */
@@ -75,6 +99,8 @@ const lighter = (a: MinutesValue, b: MinutesValue): MinutesValue => ({ total: Ma
 const RACE_SPORTS: Record<string, Discipline[]> = { running: ["running"], cycling: ["cycling"], swimming: ["swimming"], triathlon: ["running", "cycling", "swimming"] };
 /** Discipline di una gara: una, tre per il triathlon, nessuna per «altro». */
 export const sportsOf = (r: RaceEvent): Discipline[] => RACE_SPORTS[r.discipline ?? ""] ?? [];
+/** Da dove viene il prossimo carico. */
+const origin = (m: Memory): How => (!m.load ? "level" : m.open ? (m.repeat ? "repeat" : "grow") : m.paused ? "paused" : "cycle");
 const withoutLong = (v: MinutesValue): MinutesValue => {
   const total = v.total - (v.long ?? 0);
   return total < RACE_MIN ? { total: 0, long: null } : { total, long: null };
@@ -86,7 +112,7 @@ function isRaceA(w: PlanWeek | undefined): boolean {
 
 /** Tipo di una settimana. `afterRaceA`: quella prima del periodo era di una gara A. */
 export function kindOf(w: PlanWeek, prev: PlanWeek | undefined, afterRaceA = false): MinutesKind {
-  if (w.phase === "raccordo" || w.phase === "scarico" || w.phase === "tapering" || w.phase === "gara") return w.phase;
+  if (w.phase === "raccordo" || w.phase === "scarico" || w.phase === "tapering" || w.phase === "gara" || w.phase === "pausa") return w.phase;
   if (prev ? isRaceA(prev) : afterRaceA) return "recupero";
   return w.cycleWeek ? "carico" : "";
 }
@@ -97,25 +123,33 @@ export function followsRaceA(weeks: PlanWeek[], races: RaceEvent[]): boolean {
 }
 
 /** Che cosa serve ricordare per calcolare la settimana di carico seguente. */
-interface Memory { load: MinutesValue | null; first: MinutesValue | null; open: boolean; raced: boolean }
+interface Memory {
+  load: MinutesValue | null; first: MinutesValue | null; open: boolean; raced: boolean;
+  /** Troppi minuti persi: il carico dopo ripete lo stesso gradino. */
+  repeat?: boolean;
+  /** Dopo una pausa si riparte dal primo carico del ciclo interrotto. */
+  paused?: boolean;
+}
 const EMPTY: Memory = { load: null, first: null, open: false, raced: false };
 
 /** Prossimo carico: nello stesso ciclo cresce sull'ultimo; un ciclo nuovo riparte un gradino sopra il primo
- * carico del ciclo prima; dopo una gara A mai sopra l'ultimo carico. Null senza un carico precedente. */
+ * carico del ciclo prima; dopo una gara A mai sopra l'ultimo carico, dopo una pausa dal primo carico di prima. Null senza un carico precedente. */
 function nextLoad(m: Memory, up: number): MinutesValue | null {
   if (!m.load || !m.first) return null;
-  if (m.open) return by(m.load, up);
+  if (m.open) return m.repeat ? m.load : by(m.load, up);
+  if (m.paused) return m.first;
   const v = by(m.first, up);
   return m.raced && v.total > m.load.total ? m.load : v;
 }
 /** Una settimana nuova: il ciclo si chiude a «carico 1» e dopo una gara A. */
 function enter(m: Memory, kind: MinutesKind, cycleWeek: number | null): Memory {
   if (kind === "recupero") return { ...m, open: false, raced: true };
+  if (kind === "pausa") return { ...m, open: false, paused: true };
   return cycleWeek === 1 ? { ...m, open: false } : m;
 }
 /** Il primo carico di un ciclo cominciato a meta' (o dopo il recupero) si ricava all'indietro. */
-const loaded = (m: Memory, v: MinutesValue, cycleWeek: number | null, up: number): Memory =>
-  ({ load: v, first: m.open ? m.first : by(v, 1 / up ** ((cycleWeek ?? 1) - 1)), open: true, raced: false });
+const loaded = (m: Memory, v: MinutesValue, cycleWeek: number | null, up: number, repeat = false): Memory =>
+  ({ load: v, first: m.open ? m.first : by(v, 1 / up ** ((cycleWeek ?? 1) - 1)), open: true, raced: false, repeat });
 
 export function buildMinutes(o: MinutesOptions): WeekMinutes[] {
   const { rules } = o;
@@ -140,7 +174,20 @@ export function buildMinutes(o: MinutesOptions): WeekMinutes[] {
     let m = EMPTY;
     let done: number | null = null; // lungo dell'ultimo carico come scritto in tabella, tetto compreso
     let back: MinutesValue | null = null; // ultima settimana del rientro, finche' non torna al livello
-    let returning = !!o.comeback && d !== "strength";
+    const dated = !!o.comeback && Object.keys(o.returns ?? {}).length > 0;
+    let returning = !!o.comeback && !dated && d !== "strength";
+    /** Rientro dopo una pausa: dal giorno in cui si torna, qualunque sia la fase. */
+    const queue = dated ? [...(o.returns![d] ?? [])] : [];
+    let coming: string | null = null;
+    while (queue.length && queue[0] < o.weeks[0].weekStart) coming = queue.shift()!;
+    const pace = 1 + rules.comeback_growth_pct / 100;
+    if (coming) {
+      // Gia' cominciato: i gradini delle settimane intere fatte prima del piano contano.
+      const firstFull = weekStartISO(addDaysISO(coming, 6));
+      const steps = daysBetween(firstFull, o.weeks[0].weekStart) / 7;
+      if (steps > 0) back = by(level, Math.min(1, light * pace ** (steps - 1)));
+      if (light * pace ** Math.max(0, steps) >= 1) { back = null; coming = null; }
+    }
     const runs = d === "running" ? [...(o.runs ?? [])] : [];
     // Senza corse nei 30 giorni prima del periodo, il livello scelto dal coach non ha un tetto.
     const known = runs.some((x) => x.date >= addDaysISO(o.weeks[0].weekStart, -CAP_DAYS));
@@ -149,19 +196,22 @@ export function buildMinutes(o: MinutesOptions): WeekMinutes[] {
       const kind = kinds[i];
       let own = kind; // tipo per questa disciplina: il rientro non riguarda le altre
       m = enter(m, kind, w.cycleWeek);
-      const base = back ?? m.load ?? o.lastLoad?.[d] ?? level;
+      // Dopo un'altra pausa il rientro ricomincia.
+      while (queue.length && queue[0] <= addDaysISO(w.weekStart, 6)) { coming = queue.shift()!; back = null; }
+      const base = (coming ? null : back) ?? m.load ?? o.lastLoad?.[d] ?? level;
       // Le settimane leggere calano dal lungo vero; i carichi puntano a quello senza tetto, e ci arrivano per gradi.
       const load = done !== null && base.long !== null ? { ...base, long: Math.min(base.long, done) } : base;
       const next = grows(d) ? nextLoad(m, up) ?? level : level;
       const first = m.load === null;
+      let how: How | undefined = kind === "carico" ? origin(m) : undefined;
       let v: MinutesValue;
       if (kind === "carico" && returning) {
         const step: MinutesValue = back ? by(back, 1 + rules.comeback_growth_pct / 100) : by(level, light);
         // Una settimana iniziata non consuma il gradino: la prima intera e' ancora ridotta.
-        if (started) { v = by(level, light); own = "rientro"; out[i].noQuality = true; }
+        if (started) { v = by(level, light); own = "rientro"; how = "back"; out[i].noQuality = true; }
         else if (step.total >= level.total - 2.5) { v = level; back = null; returning = false; }
-        else { if (!back) out[i].noQuality = true; v = back = step; own = "rientro"; }
-      } else if (kind === "carico") v = next;
+        else { if (!back) out[i].noQuality = true; how = back ? "step" : "back"; v = back = step; own = "rientro"; }
+      } else if (kind === "carico" || kind === "pausa") v = next;
       else if (kind === "scarico" || kind === "raccordo") v = by(load, deload);
       else if (kind === "tapering") v = by(load, 1 - (w.race?.taperDecreasePct ?? rules.taper_pct) / 100);
       else if (kind === "recupero") v = by(next, light);
@@ -175,23 +225,51 @@ export function buildMinutes(o: MinutesOptions): WeekMinutes[] {
         if (v.total < RACE_MIN) v = { total: 0, long: null };
       } else return;
 
+      if (coming) {
+        // La settimana in cui si torna, se non e' intera, non consuma il gradino; una settimana di pausa nemmeno.
+        const whole = coming <= w.weekStart && !started && kind !== "pausa";
+        const step = whole && back ? by(back, pace) : by(next, light);
+        if (whole && step.total >= next.total - 2.5) { back = null; coming = null; }
+        else {
+          if (!back) out[i].easySports = [...(out[i].easySports ?? []), d];
+          if (step.total < v.total) how = whole && back ? "step" : m.load ? "back-load" : "back";
+          v = lighter(v, step);
+          if (whole) back = step;
+          if (kind === "carico") own = "rientro";
+        }
+        if (kind === "gara" && w.race?.priority !== "C") { back = null; coming = null; }
+      }
+
       // Settimana iniziata: le sedute ancora in programma, o in proporzione ai giorni rimasti e senza un lungo imposto.
       if (started) {
         const days = o.activeDays ?? [0, 1, 2, 3, 4, 5, 6];
-        const left = days.filter((x) => x >= daysBetween(w.weekStart, w.from)).length;
+        const gone = o.losses?.get(w.weekStart)?.gone[d] ?? [];
+        const left = days.filter((x) => x >= daysBetween(w.weekStart, w.from) && !gone.includes(x)).length;
         v = o.left ? o.left[d] ?? { total: 0, long: null } : { total: days.length ? (v.total * left) / days.length : 0, long: null };
       }
       // Gara C: la settimana tiene la sua fase, la gara prende il posto del lungo.
       const calculated = v;
       const raceC = !started && kind !== "gara" && (w.races ?? []).some((r) => r !== w.race && sportsOf(r).includes(d));
       if (raceC) v = withoutLong(v);
+      // Giorni assenti: la quota che avevano in una settimana normale. In una settimana iniziata le sedute tolte non ci sono gia' piu'.
+      const loss = started ? undefined : o.losses?.get(w.weekStart);
+      // Il lungo lo sostituisce la gara: il suo giorno, se e' assente, non si perde una seconda volta.
+      const long = level.long !== null && (raceC || (kind === "gara" && sportsOf(w.race!).includes(d))) ? loss?.long[d] : undefined;
+      const share = Math.max(0, (loss?.share[d] ?? 0) - (long?.lost ?? 0));
+      const lost = long ? (long.weight < 1 ? Math.min(1, share / (1 - long.weight)) : 0) : share;
+      const cut = lost > 0 && v.total > 0;
+      if (cut) v = { total: v.total * (1 - lost), long: loss!.noLong.includes(d) || v.long === null || v.long >= v.total * (1 - lost) ? null : v.long };
+      const sessions = (loss?.sessions[d] ?? 0) - Math.min(1, long?.sessions ?? 0);
+      if (sessions > 0) out[i].lost = { ...out[i].lost, [d]: sessions };
+      else if (cut && loss!.unknown.includes(d)) out[i].lostShare = { ...out[i].lostShare, [d]: lost };
 
       const mine = o.own?.[d]?.[w.weekStart];
       if (mine) {
         v = { total: mine.total === undefined || mine.total === null ? v.total : mine.total, long: mine.long === undefined ? v.long : mine.long };
         if (back && own === "rientro" && v.total > 0) back = v;
       }
-      const cell: MinutesCell = { kind: started ? "iniziata" : own, total: r5(v.total), long: null, ...(mine ? { own: true } : {}) };
+      const cell: MinutesCell = { kind: started ? "iniziata" : own, total: r5(v.total), long: null, ...(mine ? { own: true } : {}), ...(cut ? { cut: lost } : {}), ...(how ? { how } : {}) };
+      if (dated && own === "rientro") cell.level = { total: r5(next.total), long: next.long === null ? null : r5(next.long) };
       if (v.long !== null) cell.long = Math.min(r5(v.long), longestDay, cell.total);
       if (d === "running") {
         const from = addDaysISO(w.weekStart, 6 - CAP_DAYS);
@@ -207,8 +285,8 @@ export function buildMinutes(o: MinutesOptions): WeekMinutes[] {
       }
       if ((own === "carico" || own === "rientro") && !started) done = cell.capped ? cell.long : null;
       // Una cella a 0 o vuota e' un'eccezione di quella settimana; con una gara C conta il carico intero.
-      if (own === "carico" && !started) m = loaded(m, raceC || mine?.total === null || v.total <= 0 ? calculated : v, w.cycleWeek, up);
-      if (raceC && own === "carico") cell.full = { total: r5(calculated.total), long: calculated.long === null ? null : r5(calculated.long) };
+      if (own === "carico" && !started) m = loaded(m, raceC || (cut && !mine) || mine?.total === null || v.total <= 0 ? calculated : v, w.cycleWeek, up, share > REPEAT_SHARE);
+      if ((raceC || cut) && own === "carico") cell.full = { total: r5(calculated.total), long: calculated.long === null ? null : r5(calculated.long) };
       if (mine?.total !== null) out[i].cells[d] = cell;
     });
   }
@@ -223,18 +301,21 @@ export function explainWeek(o: { table: WeekMinutes[]; weeks: PlanWeek[]; index:
   const cells = o.table[o.index]?.cells ?? {};
   for (const d of Object.keys(cells) as Discipline[]) {
     const c = cells[d]!;
-    const before = o.table.slice(0, o.index).map((x) => x.cells[d]?.kind).filter((k) => k === "carico" || k === "rientro").at(-1);
     const race = w.race && sportsOf(w.race).includes(d);
     let why = "";
     if (c.own) why = "l'hai decisa tu";
     else if (c.kind === "iniziata") why = "le sedute ancora in programma, o la parte che resta della settimana";
-    else if (c.kind === "carico") why = !before || before === "rientro" ? "il livello che hai deciso" : !grows(d) ? "il livello: nuoto e palestra non crescono" : w.cycleWeek !== 1 ? `${up} sul carico prima` : `${up} sul primo carico del ciclo prima${o.table[o.index - 1]?.cells[d]?.kind === "recupero" ? ", mai oltre l'ultimo carico" : ""}`;
+    else if (c.how === "back") why = `−${o.rules.light_pct}% sul livello, senza qualità`;
+    else if (c.how === "back-load") why = `−${o.rules.light_pct}% sul carico che verrebbe, senza qualità`;
+    else if (c.how === "step") why = `al massimo +${o.rules.comeback_growth_pct}% sulla settimana prima`;
+    else if (c.kind === "carico") why = c.how === "level" ? "il livello che hai deciso" : !grows(d) ? "il livello: nuoto e palestra non crescono" : c.how === "repeat" ? "come il carico prima, in cui si è perso più di un quinto dei minuti" : c.how === "paused" ? "come il primo carico del ciclo interrotto dalla pausa" : c.how === "grow" ? `${up} sul carico prima` : `${up} sul primo carico del ciclo prima${o.table[o.index - 1]?.cells[d]?.kind === "recupero" ? ", mai oltre l'ultimo carico" : ""}`;
     else if (c.kind === "scarico" || c.kind === "raccordo") why = `−${o.progression.deload_decrease_pct}% sull'ultimo carico`;
     else if (c.kind === "tapering") why = `−${w.race?.taperDecreasePct ?? o.rules.taper_pct}% sull'ultimo carico`;
     else if (c.kind === "recupero") why = `−${o.rules.light_pct}% sul carico che verrebbe, senza qualità`;
-    else if (c.kind === "rientro") why = before ? `al massimo +${o.rules.comeback_growth_pct}% sulla settimana prima` : `−${o.rules.light_pct}% sul livello, senza qualità`;
     else if (c.kind === "gara") why = isRaceA(w) ? `−${o.rules.race_pct}% sull'ultimo carico, gara esclusa` : race ? "l'ultimo carico meno il lungo, che è la gara" : "come l'ultimo carico";
-    if (c.full && !c.own) why += ", meno il lungo, che è la gara";
+    else if (c.kind === "pausa") why = "il carico previsto";
+    if (c.full && !c.cut && !c.own) why += ", meno il lungo, che è la gara";
+    if (c.cut && !c.own) why += ", meno i minuti che di solito cadono nei giorni assenti";
     if (c.capped) why += "; lungo fermato al 110% del più lungo dei 30 giorni prima";
     const same = out.find((x) => x.why === why);
     if (same) same.disciplines.push(d);
@@ -253,14 +334,14 @@ export function weekName(w: Pick<PlanWeek, "weekStart" | "phase">, table: WeekMi
   return special ? NAMES[special]! : phase.charAt(0).toUpperCase() + phase.slice(1);
 }
 
-export interface PastMinutes { kind: MinutesKind; cycleWeek: number | null; value: MinutesValue }
+export interface PastMinutes { kind: MinutesKind; cycleWeek: number | null; value: MinutesValue; /** Persi per un'assenza piu' di un quinto dei minuti. */ repeat?: boolean }
 
 /** Livello proposto dopo un piano con i minuti salvati: quello che la tabella avrebbe dato continuando. */
 export function nextLevel(past: PastMinutes[], cycleWeek: number, p: LoadProgression): MinutesValue | null {
   let m = EMPTY;
   for (const w of past) {
     m = enter(m, w.kind, w.cycleWeek);
-    if (w.kind === "carico") m = loaded(m, w.value, w.cycleWeek, growth(p));
+    if (w.kind === "carico") m = loaded(m, w.value, w.cycleWeek, growth(p), w.repeat);
   }
   return nextLoad(enter(m, "carico", cycleWeek), growth(p));
 }

@@ -1,6 +1,7 @@
 // Costruzione pura (testabile) del prompt della generazione (ADR 0020): regole fisse e formato nel
 // codice, preferenze metodologiche del coach, dati dell'atleta e calendario calcolati da PCoach.
 import { addDaysISO, todayISO, TRAINING_PLAN_JSON_SHAPE } from "../constants";
+import type { TimeOff } from "@shared/workouts/absences.ts";
 import { weekStartISO } from "@shared/workouts/calendar.ts";
 import { hasFtp, yearsOfPractice, zoneLimits, type ZoneDiscipline } from "../domain/athlete";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
@@ -214,6 +215,8 @@ export interface PlanPromptInput {
   fromDate: string;
   /** Settimane del piano con la fase del ciclo, riportate nel calendario. */
   planWeeks?: PlanWeek[];
+  /** Assenze e limiti, riportati nel calendario senza il motivo (ADR 0097). */
+  off?: TimeOff;
   reason: string;
   /** Sedute che restano nel periodo (svolte o mantenute dal coach). */
   fixed: PromptWorkout[];
@@ -249,6 +252,7 @@ export const PLAN_PROMPT_VERSION = "3.0.0";
 // Due varianti (ADR 0077): con i minuti decisi dal coach escono sedute a settimana e percentuali di carico, che
 // direbbero altro; con la tabella vuota restano le regole con cui Claude sceglie da solo il volume.
 const FREE_VOLUME_RULES = `- Rispetta il numero di sedute a settimana dell'atleta (constraints.sessions_per_week_target), se indicato.
+- Una settimana con date "assente": true ha meno sedute e meno minuti: non recuperarli negli altri giorni. Dopo sette o più di queste date di fila la prima settimana è più leggera e senza qualità.
 - Rispetta la fase di ogni settimana e la variazione di carico indicate nel calendario ("fase", "variazione_carico"), in ogni disciplina: le percentuali sono quelle scelte dal coach per questo atleta.
 - Le settimane con fase "tapering" o "gara" preparano la gara indicata nel calendario: rispetta la variazione di carico indicata.
 - Per il volume di partenza conta ciò che l'atleta ha fatto davvero: guarda "storico_allenamento" (minuti, km e seduta più lunga di ogni settimana, attività fuori piano comprese), non i minuti previsti. Una settimana con "dati": "mancanti", o una disciplina senza minuti, vuol dire che non ci sono attività registrate, non che l'atleta non si sia allenato. Senza storico parti prudente e segui le indicazioni del coach.`;
@@ -257,7 +261,7 @@ const MINUTES_RULES = `- I minuti li ha già decisi il coach: in "Minuti decisi 
 - La seduta più lunga di una disciplina va nel suo giorno, in "giorno_del_lungo", anche se "attivita_prevista" dice altro; nessun'altra seduta di quella disciplina è più lunga.
 - Una disciplina che non compare fra i minuti non ha vincoli: decidi tu se e quanto usarla, guardando "storico_allenamento" e "attivita_prevista".
 - Rispetta la fase di ogni settimana ("fase"): decide la qualità, non i minuti. Nel tapering tieni lo stesso numero di sedute e una qualità breve; nella settimana di una gara A una qualità breve, lontana dalla gara; i due giorni prima di una gara B sono facili.
-- Una settimana con "senza_qualita": true ha solo lavoro in Z1-Z2: nessuna ripetuta, soglia o Sweet Spot.
+- Una settimana, o uno sport di una settimana, con "senza_qualita": true ha solo lavoro in Z1-Z2: nessuna ripetuta, soglia o Sweet Spot.
 - "storico_allenamento" dice com'è andata, non quanto fare. Una settimana con "dati": "mancanti" vuol dire che non ci sono attività registrate, non che l'atleta non si sia allenato.`;
 
 // Come scegliere la qualita' (ADR 0080): valgono per il piano intero e per la sola qualita'.
@@ -275,6 +279,7 @@ const planRules = (withMinutes: boolean) => `Sei un coach esperto di allenamento
 
 Regole:
 - Usa solo le date del calendario con "disponibile": true. Non pianificare nulla nelle altre.
+- Se una data ha "evita", rispetta ciò che dice per quello sport: "tutto lo sport" vuol dire nessuna seduta di quello sport in quella data.
 - La somma delle durate delle sedute di un giorno non deve superare "durata_massima_min" di quel giorno.
 - "attivita_prevista" è l'attività prevista di norma quel giorno della settimana: usala come preferenza per disciplina e tipo di seduta, salvo indicazioni diverse del coach.
 ${withMinutes ? MINUTES_RULES : FREE_VOLUME_RULES}
@@ -335,7 +340,7 @@ export function buildPlanPrompt(profile: AthleteTrainingProfile, input: PlanProm
   const name = promptName(profile);
   const system = withPreferences(input.minutes ? PLAN_RULES_WITH_MINUTES : PLAN_RULES, profile, preferences);
   // Il giorno della settimana di ogni data e' calcolato qui: Claude lo sbaglia.
-  const calendar = planningCalendar(profile.constraints, input.fromDate, toDate, input.planWeeks, input.minutes ? undefined : loadProgressionOf(profile.methodology_preferences));
+  const calendar = planningCalendar(profile.constraints, input.fromDate, toDate, input.planWeeks, input.minutes ? undefined : loadProgressionOf(profile.methodology_preferences), input.off);
   const context = promptContext(profile, input);
   // Con i minuti decisi il totale delle sedute della scheda direbbe altro: valgono quelle per disciplina.
   if (input.minutes && context.constraints) context.constraints = { ...context.constraints, sessions_per_week_target: undefined };
@@ -409,7 +414,7 @@ export interface QualityPromptInput extends Omit<PlanPromptInput, "minutes" | "f
 export function buildQualityPrompt(profile: AthleteTrainingProfile, input: QualityPromptInput, preferences: string): PlanPrompt {
   const minutes = (w: PromptWorkout) => Math.round(workoutTotals(w, input.pace).seconds / 60);
   const all = [...input.rewrite, ...input.others];
-  const calendar = planningCalendar(profile.constraints, input.fromDate, periodEnd(input.fromDate, input.weeks), input.planWeeks);
+  const calendar = planningCalendar(profile.constraints, input.fromDate, periodEnd(input.fromDate, input.weeks), input.planWeeks, undefined, input.off);
   const rewrite = input.rewrite.map((w, i) => {
     const day = calendar.find((d) => d.data === w.planned_date);
     const week = all.filter((x) => x.discipline === w.discipline && weekStartISO(x.planned_date) === weekStartISO(w.planned_date));

@@ -45,7 +45,7 @@ app/
     composables/ Logica riutilizzabile con stato reattivo (toast, dialog di conferma, stato mobile sidebar, invio del piano, livelli nella query dell'URL, ...)
     constants.ts Opzioni condivise tra componenti (discipline, obiettivi, ...), prompt predefiniti e helper di presentazione (formatDate, formatSigned, icone ed etichette delle discipline)
     domain/      Funzioni pure delle sedute (e test dei moduli condivisi del feedback): calendario e vincoli di disponibilità, settimane e ciclo di carico, minuti di ogni settimana e riallineamento delle sedute, storico di allenamento, avvisi sul piano, invio di un periodo a Intervals.icu, lettura della proposta di Claude e differenze di una rigenerazione, stati derivati
-    stores/      Pinia: athletes.ts (schede atleti, CRUD, polling), workouts.ts (sedute, piani e stato di sincronizzazione dell'atleta aperto), reviews.ts (valutazioni settimanali dell'atleta aperto), todo.ts (cosa c'è da fare per tutti gli atleti), settings.ts (impostazioni globali del coach), auth.ts (sessione del coach)
+    stores/      Pinia: athletes.ts (schede atleti, CRUD, polling), workouts.ts (sedute, piani e stato di sincronizzazione dell'atleta aperto), reviews.ts (valutazioni settimanali dell'atleta aperto), todo.ts (cosa c'è da fare per tutti gli atleti), absences.ts (assenze e limiti di tutti gli atleti), settings.ts (impostazioni globali del coach), auth.ts (sessione del coach)
     services/    Accesso a sistemi esterni: supabase.ts, intervals.ts (lettura del carico), intervalsSync.ts (Edge Function intervals-sync), feedback.ts (azioni del coach sulla Edge Function weekly-feedback), claude.ts, planPrompt.ts
     help/        fieldHelp.ts: testi d'aiuto dei campi, con cosa va a Claude; guide.ts: la guida di ogni gruppo di dati e «Come si fa un piano» (verificati da fieldHelp.test.ts)
     version.ts   Versione, commit e data della build (iniettati da vite.config.ts, ADR 0036)
@@ -92,6 +92,7 @@ supabase/
   migrations/0025_impronta_evento_remoto.sql  impronta dell'evento su Intervals.icu dopo l'invio
   migrations/0026_rigenera_non_riuscito.sql  restore_weekly_review: il feedback di prima torna se «Rigenera» non riesce
   migrations/0027_un_invio_alla_volta.sql  send_locks e take_send_lock: un invio alla volta per atleta; attività corretta nella cronologia
+  migrations/0028_assenze_e_limiti.sql  athlete_absences, athlete_limits e save_absence: assenze e limiti salvati insieme alle loro sedute
 .github/workflows/deploy.yml  Build + pubblicazione su GitHub Pages
 ```
 
@@ -251,6 +252,15 @@ PlanTab → SyncWeekDialog → Edge Function intervals-sync (preview): eventi de
   → conferma del coach → nuova lettura: se è cambiato qualcosa si torna all'anteprima → intervals-sync (apply) una seduta alla volta → workout_sync + workout_events
 ```
 Dettagli e regole in [integrazioni.md](integrazioni.md#intervalsicu-sincronizzazione-delle-sedute).
+
+**Assenza o limite** (nuova interfaccia, [decisioni/0097](decisioni/0097-assenze-limiti-rientro.md))
+```
+Settimana, Scheda o Squadra → AbsenceFlow (?dialogo=assenza | limite | rientro) → AbsenceDialog o ReturnDialog
+  → absenceRows, restoreRows, returnRows (domain/absenceChanges.ts): una proposta per seduta, decide il coach
+  → save_absence: assenza e sedute insieme, tutto o niente
+  → SendReviewDialog: le sedute con intervals-sync (apply), poi l'assenza (absence_apply)
+```
+Quanto tempo c'è in un giorno e che cosa conta lo dice un modulo solo, `_shared/workouts/absences.ts`. Quanto cambia un piano lo calcola `domain/absencePlan.ts`; `_shared/feedback/absent.ts` dice quali settimane il feedback non confronta.
 
 **Feedback settimanale**
 ```

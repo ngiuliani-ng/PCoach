@@ -4,6 +4,7 @@
 // Revisione e cronologia le gestisce il database (trigger in 0004_workouts.sql).
 import { defineStore } from "pinia";
 import { supabase } from "../services/supabase";
+import { REDUCED_NOTE, type ReduceEvent } from "../domain/reduceWeek";
 import { contentChanged, neverHad, type SyncRow, type SyncableWorkout } from "@shared/workouts/sync.ts";
 import { contentOf, type WorkoutContent } from "@shared/workouts/structure.ts";
 import { CHANGE_TYPES, type ApplyPayload, type WeekMeta, type WorkoutChange } from "../domain/regeneration";
@@ -32,6 +33,8 @@ export interface WorkoutRecord extends SyncableWorkout, Partial<ActivitySnapshot
   completion_ratio: number | null;
   /** Attivita' scelte dal coach (ADR 0066); null: abbinamento automatico. */
   activity_choice: ActivityChoice | null;
+  /** Assenza o limite che l'ha tolta o accorciata (ADR 0097): serve a rimetterla. */
+  absence_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -96,7 +99,7 @@ export type GenerationSummary = Omit<GenerationRecord, "proposal" | "raw_respons
 export type Result<T = undefined> = { ok: true; value: T; message?: string } | { ok: false; message: string; conflict?: boolean };
 
 const WORKOUT_COLUMNS =
-  "id, athlete_id, plan_id, generation_id, planned_date, slot, discipline, title, objective, notes_for_athlete, duration_min, structure, primary_target, status, superseded_by, locked, needs_review, completed_at, completed_activity_id, completion_source, completion_outcome, completion_ratio, activity_minutes, activity_meters, activity_load, activity_rpe, activity_choice, revision, created_at, updated_at";
+  "id, athlete_id, plan_id, generation_id, planned_date, slot, discipline, title, objective, notes_for_athlete, duration_min, structure, primary_target, status, superseded_by, locked, needs_review, completed_at, completed_activity_id, completion_source, completion_outcome, completion_ratio, activity_minutes, activity_meters, activity_load, activity_rpe, activity_choice, absence_id, revision, created_at, updated_at";
 
 /** Oltre questo tempo una generazione senza proposta non ricevera' piu' risposta (proxy: 150 s). */
 const ORPHAN_MINUTES = 30;
@@ -330,14 +333,14 @@ export const useWorkoutsStore = defineStore("workouts", {
     },
 
     /** Primo slot libero nel giorno, escludendo la seduta stessa. */
-    freeSlot(date: string, excludeId?: string): number {
+    freeSlot(date: string, excludeId?: string, given?: ReadonlySet<number>): number {
       const used = new Set(
         this.workouts
           .filter((w) => w.id !== excludeId && w.planned_date === date && (w.status === "draft" || w.status === "approved"))
           .map((w) => w.slot)
       );
       let slot = 0;
-      while (used.has(slot)) slot++;
+      while (used.has(slot) || given?.has(slot)) slot++;
       return slot;
     },
 
@@ -528,6 +531,13 @@ export const useWorkoutsStore = defineStore("workouts", {
     },
 
     /** null se non si e' potuta leggere: non e' «nessun evento». */
+    /** Com'erano le sedute prima di «Riduci», dalla loro cronologia; null se non si e' potuto leggere. */
+    async reductions(ids: string[]): Promise<ReduceEvent[] | null> {
+      if (!supabase || !ids.length) return [];
+      const { data, error } = await supabase.from("workout_events").select("workout_id, revision, before").in("workout_id", ids).eq("note", REDUCED_NOTE);
+      return error ? null : ((data ?? []) as ReduceEvent[]);
+    },
+
     async events(id: string): Promise<WorkoutEventRecord[] | null> {
       if (!supabase) return null;
       const { data, error } = await supabase.from("workout_events").select("*").eq("workout_id", id).order("at", { ascending: false }).order("id", { ascending: false });
