@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [2.4.0] — 2027-01-02
+
+Il dislivello nelle gare.
+
 ### Aggiunto
 - Una gara ha il dislivello, facoltativo: si vede accanto alla distanza nella Scheda e nel Percorso, e Claude ne tiene conto per il lavoro in salita — in bici e nel trail conta quanto la distanza — docs: modello-dati, integrazioni.
 
