@@ -73,6 +73,7 @@ export function profileErrors(now: Profile, saved: Profile | null | undefined, t
   (now.goals.target_events ?? []).forEach((r, i) => {
     if (races.has(raceText(r))) return;
     const name = r.name?.trim() || "Gara";
+    add(`races.${i}.elevation_m`, name, inRange(r.elevation_m, 0, 20000) ?? (typeof r.elevation_m === "number" && !Number.isInteger(r.elevation_m) ? "Un numero intero." : null));
     add(`races.${i}.taper_weeks`, name, inRange(r.taper_weeks, 0, 4));
     add(`races.${i}.taper_volume_decrease_pct`, name, inRange(r.taper_volume_decrease_pct, 0, 80));
   });

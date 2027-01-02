@@ -97,6 +97,7 @@ function wrongIn(n: number): Record<string, string> {
   if (n === 3 && race.value) {
     if (!race.value.name?.trim()) out.race = "Manca il nome.";
     if (!race.value.date) out.date = "Serve la data."; else if (race.value.date <= today.value) out.date = "La gara è già passata.";
+    const e = all["races.0.elevation_m"]; if (e) out.elevation = e;
   }
   if (n === 4) {
     if (!active.value.length) out.days = "Serve almeno un giorno.";
@@ -207,6 +208,7 @@ const time = computed(() => [[false, "lun–ven"], [true, "sab e dom"]].map(([en
               <FormField label="Data" type="date" path="date" :error="errors.date" :model-value="race.date" @update:model-value="race.date = $event" />
               <FormField label="Sport" type="select" :options="EVENT_DISCIPLINE_OPTIONS" :model-value="race.discipline" @update:model-value="race.discipline = $event" />
               <FormField label="Distanza o durata" :model-value="race.distance_or_duration" @update:model-value="race.distance_or_duration = $event" />
+              <FormField v-if="race.discipline !== 'swimming' || race.elevation_m" label="Dislivello" type="number" unit="m" placeholder="Facoltativo" path="elevation" :error="errors.elevation" :model-value="race.elevation_m" @update:model-value="race.elevation_m = $event" />
               <FormField label="Obiettivo" placeholder="Facoltativo" :model-value="race.target_result" @update:model-value="race.target_result = $event" />
             </div>
           </template>

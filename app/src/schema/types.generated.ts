@@ -269,6 +269,10 @@ export interface AthleteTrainingProfile {
        */
       discipline?: "running" | "cycling" | "swimming" | "triathlon" | "other";
       distance_or_duration?: string;
+      /**
+       * Dislivello positivo della gara, in metri. Lo legge Claude insieme alla distanza.
+       */
+      elevation_m?: number;
       priority?: "A" | "B" | "C";
       target_result?: string;
       /**

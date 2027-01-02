@@ -53,7 +53,7 @@ export function dropEmptyNumbers(profile: AthleteTrainingProfile): void {
   clean(profile.methodology_preferences, "load_increase_min_pct", "load_increase_max_pct", "deload_decrease_pct");
   for (const d of profile.disciplines ?? []) clean(d, "years_practice", "practicing_since");
   for (const d of [...(profile.constraints?.days_available ?? []), ...(profile.constraints?.second_week?.days_available ?? [])]) clean(d, "max_duration_minutes");
-  for (const e of profile.goals?.target_events ?? []) clean(e, "taper_weeks", "taper_volume_decrease_pct");
+  for (const e of profile.goals?.target_events ?? []) clean(e, "elevation_m", "taper_weeks", "taper_volume_decrease_pct");
   for (const sport of ["running", "cycling", "swimming"] as const) for (const e of (profile.physiological_thresholds?.[sport]?.thresholds_log ?? []) as object[]) clean(e, "lthr_bpm", "max_hr_bpm");
 }
 

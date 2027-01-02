@@ -3,6 +3,7 @@
 // destra il carico. Da qui si prosegue il piano, si ripianifica e si apre lo Storico.
 import { computed } from "vue";
 import { useRouter } from "vue-router";
+import { raceSize } from "../../domain/profileView";
 import { mainRace, pathWeeks } from "../../domain/pathWeeks";
 import { raceEvents } from "../../domain/planWeeks";
 import { isActiveStatus } from "../../domain/regeneration";
@@ -60,7 +61,7 @@ const hasKey = computed(() => !!profile.value?.integrations?.intervals_icu_api_k
         <header class="nx-goal">
           <h2><RaceBadge v-if="goal" priority="A" />{{ title }}</h2>
           <div class="nx-goal-line"><p v-if="goal" class="nx-session-facts">
-            <span>{{ formatLongDate(goal.date) }}</span><span v-if="event?.distance_or_duration">{{ event.distance_or_duration }}</span><span v-if="event?.target_result">obiettivo <b>{{ event.target_result }}</b></span>
+            <span>{{ formatLongDate(goal.date) }}</span><span v-if="raceSize(event)">{{ raceSize(event) }}</span><span v-if="event?.target_result">obiettivo <b>{{ event.target_result }}</b></span>
           </p>
           <div class="nx-command-row">
             <template v-if="hasSessions">

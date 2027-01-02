@@ -9,7 +9,7 @@ import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useToday } from "../../composables/useToday";
 import { isPastEvent } from "../../domain/athlete";
 import { DEFAULT_TAPER_WEEKS } from "../../domain/planWeeks";
-import { setObjective } from "../../domain/profileView";
+import { meters, setObjective } from "../../domain/profileView";
 import { useAthletesStore } from "../../stores/athletes";
 import { useSettingsStore } from "../../stores/settings";
 import { useRoute, useRouter } from "vue-router";
@@ -40,7 +40,7 @@ function step(by: number) {
 }
 const weeks = (n: number) => (n === 1 ? "1 settimana" : `${n} settimane`);
 const facts = computed(() => [
-  ["Data", formatDate(race.value.date)], ["Sport", disciplineLabel(race.value.discipline)], ["Distanza o durata", race.value.distance_or_duration], ["Priorità", race.value.priority],
+  ["Data", formatDate(race.value.date)], ["Sport", disciplineLabel(race.value.discipline)], ["Distanza o durata", race.value.distance_or_duration], ["Dislivello", race.value.elevation_m ? meters(race.value.elevation_m) : ""], ["Priorità", race.value.priority],
   ["Obiettivo", race.value.target_result], ["Tapering", taper.value ? `${weeks(taper.value)}${race.value.taper_volume_decrease_pct ? `, −${race.value.taper_volume_decrease_pct}%` : ""}` : ""]
 ].filter(([, v]) => v));
 const err = (k: string) => props.errors[`races.${props.index}.${k}`];
@@ -90,6 +90,7 @@ async function remove(e: Event) {
       </div>
       <div class="nx-fields">
         <FormField label="Distanza o durata" :model-value="race.distance_or_duration" @update:model-value="race.distance_or_duration = $event" />
+        <FormField v-if="race.discipline !== 'swimming' || race.elevation_m" label="Dislivello" type="number" unit="m" placeholder="Facoltativo" :path="`races.${index}.elevation_m`" :error="err('elevation_m')" :model-value="race.elevation_m" @update:model-value="race.elevation_m = $event" />
         <FormField label="Obiettivo" placeholder="per esempio 1:42:00" :model-value="race.target_result" @update:model-value="race.target_result = $event" />
       </div>
       <details class="nx-fold" :open="taperOpen" @toggle="taperOpen = ($event.target as HTMLDetailsElement).open">

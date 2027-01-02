@@ -108,6 +108,27 @@ test("una gara: con un altro obiettivo lo dice, e l'obiettivo lo cambia il coach
   await expect(title(page, "Mezza dei Colli")).toBeVisible();
 });
 
+test("il dislivello di una gara: si scrive, si legge nell'elenco e nel Percorso, e nel nuoto non c'è", async ({ page }) => {
+  const s = await start(page, `${P}?parte=gara-0`, (x) => { data(x).goals.target_events = [{ name: "Granfondo", date: "2027-04-11", discipline: "cycling", priority: "A", distance_or_duration: "102 km" }]; });
+  const field = page.getByLabel("Dislivello, m", { exact: true });
+  await field.fill("tanto");
+  await save(page).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await field.fill("1530");
+  await save(page).click();
+  await expect(page.locator(".toast").getByText("Scheda salvata.")).toBeVisible();
+  expect(data(s).goals.target_events[0].elevation_m).toBe(1530);
+  await page.goto(P);
+  await expect(page.getByRole("button", { name: /Granfondo/ })).toContainText("102 km, 1.530 m di dislivello");
+  await page.goto(`./#/atleta/${ATHLETE_ID}/panoramica`);
+  await expect(page.locator(".nx-goal")).toContainText("102 km, 1.530 m di dislivello");
+  await page.goto(`${P}?parte=gara-0`);
+  await field.fill("");
+  await page.getByLabel("Sport", { exact: true }).selectOption("swimming");
+  await expect(field).toHaveCount(0);
+});
+
 test("una gara passata si legge, e si corregge solo se lo si chiede", async ({ page }) => {
   await start(page, P, (x) => { data(x).goals.target_events = [{ name: "Cross", date: "2026-03-01", discipline: "running", priority: "C", target_result: "19:30" }]; });
   await page.getByRole("button", { name: "1 passata" }).click();

@@ -218,6 +218,7 @@
               "date": { "type": "string", "format": "date" },
               "discipline": { "type": "string", "enum": ["running", "cycling", "swimming", "triathlon", "other"], "description": "Qui 'triathlon' è corretto: è una categoria di evento, non un bucket di volume di allenamento." },
               "distance_or_duration": { "type": "string" },
+              "elevation_m": { "type": "integer", "minimum": 0, "maximum": 20000, "description": "Dislivello positivo della gara, in metri. Lo legge Claude insieme alla distanza." },
               "priority": { "type": "string", "enum": ["A", "B", "C"] },
               "target_result": { "type": "string" },
               "taper_weeks": { "type": "integer", "minimum": 0, "maximum": 4, "description": "Settimane di tapering prima della settimana di gara. Se assente vale il predefinito per priorità: A 1, B 0, C 0." },

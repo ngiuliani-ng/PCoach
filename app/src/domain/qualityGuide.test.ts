@@ -109,6 +109,9 @@ describe("gara e obiettivo", () => {
     expect(s.fasi_dopo_il_periodo).toEqual([{ settimana: "2027-02-01", fase: "carico 1 di 3" }, { settimana: "2027-02-08", fase: "tapering" }, { settimana: "2027-02-15", fase: "gara" }]);
     const bike = [{ date: "2027-03-27", name: "GF", priority: "A" as const, discipline: "cycling" as const, target_result: "", distance_or_duration: "110 Km" }];
     expect(seasonForPrompt({ fromDate: "2027-01-04", toDate: "2027-01-31", races: raceEvents(bike), events: bike, weeks: [], thresholdPace: 259, longestLong: null })!.gara).not.toHaveProperty("passo_obiettivo");
+    const hilly = seasonForPrompt({ fromDate: "2027-01-04", toDate: "2027-01-31", races: RACES, events: [{ ...EVENTS[0], elevation_m: 850 }], weeks: [], thresholdPace: 259, longestLong: null });
+    expect(hilly?.gara).toMatchObject({ dislivello_m: 850 });
+    expect(s?.gara).not.toHaveProperty("dislivello_m");
     expect(seasonForPrompt({ fromDate: "2027-05-04", toDate: "2027-05-31", races: RACES, events: EVENTS, weeks: [], thresholdPace: 259, longestLong: null })).toBeNull();
   });
 });

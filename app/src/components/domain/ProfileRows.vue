@@ -19,7 +19,7 @@ import { useMethodology } from "../../composables/useMethodology";
 import { useToday } from "../../composables/useToday";
 import { isPastEvent } from "../../domain/athlete";
 import { hasTwoWeeks, usualFinder, usualNames } from "../../domain/usualWeeks";
-import { changedRows, sportsWithThreshold, THRESHOLD_UNIT, thresholdCell, weekDays } from "../../domain/profileView";
+import { changedRows, raceSize, sportsWithThreshold, THRESHOLD_UNIT, thresholdCell, weekDays } from "../../domain/profileView";
 import { isAlready, proposalPart, raceNameOf } from "../../domain/proposals";
 import { isActiveStatus } from "../../domain/regeneration";
 import { hoursText } from "../../domain/sessionText";
@@ -84,7 +84,7 @@ const shownRaces = computed(() => races.value.filter((r) => !r.past || showPast.
 const raceRows = computed(() => {
   const list = shownRaces.value.map(({ e, part }) => ({
     part, priority: (e.priority ?? "C") as typeof e.priority, name: e.name?.trim() || "Gara senza nome", date: e.date ?? "",
-    facts: [e.distance_or_duration, e.target_result && `obiettivo ${e.target_result}`].filter(Boolean).join(", "), asked: asks.value.some((x) => x.race_id === e.id), late: lateOf(e.id)
+    facts: [raceSize(e), e.target_result && `obiettivo ${e.target_result}`].filter(Boolean).join(", "), asked: asks.value.some((x) => x.race_id === e.id), late: lateOf(e.id)
   }));
   for (const r of newRaces.value) {
     const at = list.findIndex((x) => x.date > r.date);

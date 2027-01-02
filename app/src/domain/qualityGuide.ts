@@ -175,6 +175,7 @@ export function seasonForPrompt(o: SeasonInput) {
     gara: {
       nome: race.name, data: race.date, priorita: race.priority, disciplina: race.discipline ?? null,
       ...(event?.distance_or_duration ? { distanza: event.distance_or_duration } : {}),
+      ...(event?.elevation_m ? { dislivello_m: event.elevation_m } : {}),
       ...(event?.target_result ? { risultato_obiettivo: event.target_result } : {}),
       settimane_dall_inizio: daysBetween(weekStartISO(o.fromDate), weekStartISO(race.date)) / 7,
       ...(pace ? { passo_obiettivo: `${formatPace(Math.round(pace))}/km` } : {}),

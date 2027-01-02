@@ -12,6 +12,15 @@ const base = () => {
 const paths = (now: ReturnType<typeof base>, saved: ReturnType<typeof base> | null = base()) => profileErrors(now, saved, TODAY).map((e) => e.path);
 
 describe("controlli della scheda prima di salvare (ADR 0095)", () => {
+  it("il dislivello di una gara è un numero intero di metri, o niente", () => {
+    const wrong = (elevation_m: unknown) => {
+      const p = blankProfile();
+      p.goals.target_events = [{ name: "Granfondo", date: "2027-03-21", discipline: "cycling", priority: "A", elevation_m }] as never;
+      return profileErrors(p, null, "2027-01-02").map((e) => e.path);
+    };
+    expect([wrong(1530), wrong(undefined), wrong(""), wrong("tanto"), wrong(-5), wrong(12.5), wrong(30000)].map((x) => x.length)).toEqual([0, 0, 0, 1, 1, 1, 1]);
+    expect(wrong("tanto")).toEqual(["races.0.elevation_m"]);
+  });
   it("una scheda vuota non ha niente da correggere", () => expect(profileErrors(base(), null, TODAY)).toEqual([]));
 
   it("un passo si scrive in minuti e secondi, l'FTP in watt, una data non è nel futuro", () => {

@@ -22,7 +22,10 @@ const openAllSections = async (page: Page) => {
 };
 const A = `./#/atleta/${ATHLETE_ID}`;
 const lived = (s: MockState) => { Object.assign(s, livedWeek()); };
-const season = (s: MockState) => { Object.assign(s, seasonState()); };
+const season = (s: MockState) => {
+  Object.assign(s, seasonState());
+  for (const e of (s.tables.athletes[0].data as { goals: { target_events: Record<string, unknown>[] } }).goals.target_events) e.elevation_m = 1530;
+};
 const plan = (s: MockState) => { Object.assign(s, planState()); };
 /** Due settimane tipo (ADR 0110), con i nomi più lunghi che si possono scrivere. */
 const alternating = (s: MockState) => {

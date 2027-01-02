@@ -281,7 +281,7 @@ Le preferenze uguali al predefinito si salvano vuote, così un miglioramento del
 
 <a id="scelta-della-qualita"></a>**Scelta della qualità** (`domain/qualityGuide.ts`, decisione in [decisioni/0080](decisioni/0080-qualita-dalla-metodologia-e-dall-obiettivo.md)): regole comuni al piano intero e alla sola qualità (`QUALITY_RULES`), con quattro dati in più nel messaggio:
 - `distribuzione_intensita`: la metodologia che vale per l'atleta, sua o per tutti ([decisioni/0095](decisioni/0095-scheda-e-impostazioni-da-leggere.md)), con la sua spiegazione (`methodForPrompt`);
-- `stagione`: la prossima gara A, o la prossima gara (`seasonForPrompt`), con le settimane che mancano, il passo del risultato obiettivo rispetto alla soglia di oggi e la zona in cui cade (solo corsa, se distanza e risultato si leggono), le fasi dopo il periodo e il lungo massimo previsto dalla tabella dei minuti;
+- `stagione`: la prossima gara A, o la prossima gara (`seasonForPrompt`), con le settimane che mancano, il dislivello se c'è (`dislivello_m`), il passo del risultato obiettivo rispetto alla soglia di oggi e la zona in cui cade (solo corsa, se distanza e risultato si leggono), le fasi dopo il periodo e il lungo massimo previsto dalla tabella dei minuti;
 - `ultime_qualita`: le ultime 6 sedute oltre la Z2 per disciplina negli ultimi 56 giorni, comprese quelle in programma, con struttura, esito e RPE (`lastQuality`);
 - `settimane_prudenti`: le settimane di carico dopo una settimana leggera o saltata con il motivo (`cautiousWeeks`), in cui sale una cosa sola per disciplina.
 

@@ -27,6 +27,10 @@ export const PART_TITLES = {
 export type NamedPart = keyof typeof PART_TITLES;
 export const isNamedPart = (p: string | null): p is NamedPart => !!p && p in PART_TITLES;
 export const sportOfPart = (p: string | null): ThresholdSport | null => THRESHOLD_SPORTS.find((s) => p === `soglia-${s}`) ?? null;
+/** «1.530 m»: il punto delle migliaia c'e' anche con quattro cifre. */
+export const meters = (n: number): string => `${n.toLocaleString("it-IT", { useGrouping: "always" } as never)} m`;
+/** Quanto e' lunga e quanto sale una gara: «102 km, 1.530 m di dislivello». */
+export const raceSize = (e: { distance_or_duration?: string; elevation_m?: number } | null | undefined): string => [e?.distance_or_duration?.trim(), typeof e?.elevation_m === "number" && e.elevation_m > 0 && `${meters(e.elevation_m)} di dislivello`].filter(Boolean).join(", ");
 /** Posizione della gara nell'elenco della scheda. */
 export const raceOfPart = (p: string | null): number | null => { const m = /^gara-(\d+)$/.exec(p ?? ""); return m ? Number(m[1]) : null; };
 

@@ -12,6 +12,9 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Una gara ha il dislivello, facoltativo: si vede accanto alla distanza nella Scheda e nel Percorso, e Claude ne tiene conto per il lavoro in salita — in bici e nel trail conta quanto la distanza — docs: modello-dati, integrazioni.
+
 ## [2.3.0] — 2027-01-02
 
 Due settimane tipo per chi alterna, da scegliere settimana per settimana nel piano.

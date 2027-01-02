@@ -283,7 +283,7 @@ export interface PlanPromptInput {
 }
 
 /** Versione delle istruzioni fisse e della forma del messaggio: salvata con ogni generazione. */
-export const PLAN_PROMPT_VERSION = "3.3.0";
+export const PLAN_PROMPT_VERSION = "3.4.0";
 
 // Regole e formato fissi nel codice (ADR 0020, decisione del coach D-01): il coach modifica solo le
 // preferenze metodologiche, che non possono togliere a Claude i dati dell'atleta, i vincoli o il formato.
@@ -310,6 +310,7 @@ const QUALITY_RULES = `- Ogni seduta di qualità serve all'obiettivo dell'atleta
 - Con una gara in "stagione" il lavoro sopra la soglia e quello a ritmo gara stanno prima di tutto nella disciplina della gara: la distribuzione deve tornare anche guardando solo quella. Metterli in un'altra disciplina non basta.
 - Alterna i tipi di qualità fra le settimane, dentro la distribuzione scelta: una progressione fatta solo di soglia, o sempre della stessa seduta, allena una cosa sola.
 - Il risultato obiettivo della gara ("passo_obiettivo") dà la direzione, non il ritmo da cui partire. Se è indicata, "zona_passo_obiettivo" è la sua zona di oggi: chiama «ritmo gara» solo un lavoro in quella zona. Avvicinandosi alla gara il lavoro le somiglia di più, per distanza e ritmo, fin dove il livello di oggi e le risposte dell'atleta lo permettono. "fasi_dopo_il_periodo" dice che cosa viene dopo: lascia spazio per crescere ancora.
+- Se la gara ha "dislivello_m", conta insieme alla distanza. Quando la salita è una parte importante della gara, avvicinandosi una parte delle ripetute e della seduta lunga nella sua disciplina si fa in salita: scrivilo nelle note o nel "cue", senza indicare percorso o pendenza, che sceglie l'atleta.
 - Una seduta di qualità di corsa o bici comincia con almeno i minuti facili indicati in "riscaldamento_minimo_min", prima di allunghi e ripetute. Se i minuti non bastano, togli ripetute o accorcia le sedute facili, non il riscaldamento.
 - Minuti, giorni, scarico e gli altri vincoli valgono più di queste regole sulla qualità.`;
 
