@@ -12,6 +12,10 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+## [2.3.0] — 2027-01-02
+
+Due settimane tipo per chi alterna, da scegliere settimana per settimana nel piano.
+
 ### Aggiunto
 - Nella Disponibilità si possono avere due settimane tipo, ognuna con nome, giorni, tempi e sport, e nella pagina del piano si sceglie quale vale per ogni settimana. Minuti, numero di sedute e controlli seguono la scelta, e Claude la legge; PCoach propone quella del ciclo prima — chi alterna bici e corsa aveva i minuti di tutte e due in ogni settimana — docs: modello-dati, integrazioni, design-ui, decisioni/0110.
 
