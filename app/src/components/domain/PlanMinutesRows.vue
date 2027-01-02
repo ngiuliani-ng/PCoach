@@ -13,7 +13,7 @@ import type { PlanWeek } from "../../domain/planWeeks";
 import { wasPhase } from "../../domain/planView";
 import { hoursText, minutesOf } from "../../domain/sessionText";
 import { weekMinutes } from "../../domain/weekResult";
-import { weekName } from "../../domain/weekMinutes";
+import { sportDays } from "../../domain/usualWeeks";
 import { useWorkoutsStore } from "../../stores/workouts";
 import PopMenu from "../ui/PopMenu.vue";
 import RaceBadge from "./RaceBadge.vue";
@@ -52,7 +52,7 @@ const rows = computed(() => props.m.planned.map((w) => {
   const cells = props.m.minutesTable.find((x) => x.weekStart === w.weekStart)?.cells ?? {};
   const known = Object.keys(cells).length > 0;
   const after = known ? props.m.plannedMinutes?.get(w.weekStart) ?? null : null;
-  const free = known ? props.m.disciplines.filter((d) => !cells[d]) : [];
+  const free = known ? props.m.disciplines.filter((d) => !cells[d] && sportDays(props.m.usual, w.usual, d)?.length !== 0) : [];
   return { week: w, before, after, cells, known, free };
 }));
 const scale = computed(() => Math.max(60, ...past.value.flatMap((w) => [w.planned, w.done ?? 0]), ...rows.value.flatMap((r) => [r.before ?? 0, r.after ?? 0])));
@@ -115,7 +115,7 @@ function notesOf(w: PlanWeek): Note[] {
       </li>
       <template v-for="r in rows" :key="r.week.weekStart">
         <li class="nx-plan-row" :data-week="r.week.weekStart">
-          <span class="nx-when">{{ day(r.week.from) }}<small>{{ weekName(r.week, m.minutesTable) }}<RaceBadge v-for="race in r.week.races ?? []" :key="race.name + race.date" :priority="race.priority" /></small></span>
+          <span class="nx-when">{{ day(r.week.from) }}<small>{{ m.weekTitle(r.week) }}<RaceBadge v-for="race in r.week.races ?? []" :key="race.name + race.date" :priority="race.priority" /></small></span>
           <span v-if="r.known || r.before !== null" class="nx-hours-bar" aria-hidden="true"><i v-if="r.before" class="planned" :style="width(r.before)"></i><i v-if="r.after" class="next" :class="{ over: r.before }" :style="width(r.after)"></i></span>
           <span v-else class="nx-hours-bar" aria-hidden="true"><i class="guess" :style="{ width: `${shape(r.week)}%` }"></i></span>
           <span class="nx-row-time">

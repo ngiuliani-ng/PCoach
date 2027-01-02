@@ -67,6 +67,44 @@ test("scelte: + sul livello cambia le settimane, una cella fissata resta com'è"
   await expect(dialog(page)).toHaveCount(0);
 });
 
+/** Bici il martedì e il giovedì, oppure corsa: la domenica corsa lunga in tutte e due. */
+function alternating(): MockState {
+  const s = planState(), d = s.tables.athletes[0].data as { constraints: Record<string, unknown> };
+  const week = (sport: string) => ["", sport, "", sport, "Palestra", "", "Corsa Lunga"].map((fixed_activity, i) => ({ day: ["lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato", "domenica"][i], active: true, fixed_activity }));
+  d.constraints = { ...d.constraints, days_available: week("Bici"), week_name: "Bici", second_week: { name: "Corsa", days_available: week("Corsa") } };
+  return s;
+}
+test("due settimane tipo: si sceglie per settimana, i minuti seguono, e Claude lo legge", async ({ page }) => {
+  const s = await open(page, alternating());
+  const pick = (monday: string, name: string) => page.getByRole("radiogroup", { name: `Settimana del ${monday}` }).getByRole("radio", { name });
+  const cell = (sport: string, monday: string) => page.getByRole("button", { name: new RegExp(`^${sport}, settimana del ${monday}`) });
+  for (const monday of ["26 ott", "2 nov"]) await pick(monday, "Corsa").check({ force: true });
+  const full = await cell("Corsa", "2 nov").getAttribute("aria-label");
+  await pick("2 nov", "Bici").check({ force: true });
+  await expect(cell("Corsa", "2 nov")).not.toHaveAccessibleName(full!);
+  await expect(page.locator(".nx-plan")).toContainText("Carico 1, Corsa");
+  await expect(page.locator(".nx-plan")).toContainText("Carico 2, Bici");
+  await main(page).click();
+  await expect(page.getByRole("heading", { name: "Proposta", exact: true })).toBeVisible();
+  const sent = String(request(s).user_prompt);
+  expect(sent).toContain('{"settimana":"2026-10-26","tipo":"Corsa"},{"settimana":"2026-11-02","tipo":"Bici"}');
+  expect(sent).not.toContain("second_week");
+  expect((request(s).targets as unknown as { usual: Record<string, number> }).usual).toMatchObject({ "2026-10-26": 2, "2026-11-02": 1 });
+  // Ricaricando, la proposta ritrova le scelte.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Proposta", exact: true })).toBeVisible();
+  await expect(week(page, "2026-11-02").locator(".nx-when")).toContainText("Carico 2, Bici");
+  await expect(week(page, "2026-10-26").locator(".nx-when")).toContainText("Carico 1, Corsa");
+});
+
+test("con una settimana tipo sola non c'è niente da scegliere", async ({ page }) => {
+  const s = await open(page);
+  await expect(page.getByRole("group", { name: /^Settimana tipo/ })).toHaveCount(0);
+  await main(page).click();
+  await expect(page.getByRole("heading", { name: "Proposta", exact: true })).toBeVisible();
+  expect(String(request(s).user_prompt)).not.toContain("ettimane tipo");
+});
+
 test("scelte: le sedute tenute restano, e contano nella richiesta", async ({ page }) => {
   const s = await open(page);
   await page.getByRole("button", { name: "Sedute", exact: true }).click();

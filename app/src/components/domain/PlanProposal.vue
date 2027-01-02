@@ -8,7 +8,6 @@ import { disciplineIcon, disciplineLabel, formatDate } from "../../constants";
 import { finalOf, qualityWords, wasText, type PlanItem, type PlanWeekView } from "../../domain/planView";
 import { dayText, hoursText, mainWork, minutesOf } from "../../domain/sessionText";
 import { weekScale } from "../../domain/sessionShape";
-import { weekName } from "../../domain/weekMinutes";
 import RaceBadge from "./RaceBadge.vue";
 import SessionShape from "./SessionShape.vue";
 
@@ -43,7 +42,7 @@ const wordsBefore = (w: PlanWeekView) => (w.before !== null && Math.abs(w.before
   <ol class="nx-plan-weeks">
     <li v-for="w in weeks" :key="w.start" :class="{ open: open === w.start }" :data-week="w.start">
       <button type="button" class="nx-plan-line" :aria-expanded="open === w.start" @click="emit('toggle', w.start)">
-        <span class="nx-when">{{ formatDate(w.week.from, false) }}<small>{{ weekName(w.week, m.minutesTable) }}</small></span>
+        <span class="nx-when">{{ formatDate(w.week.from, false) }}<small>{{ m.weekTitle(w.week) }}</small></span>
         <span class="nx-hours-bar" aria-hidden="true"><i v-if="w.before" class="planned" :style="width(w.before)"></i><i v-if="w.after" class="next" :class="{ over: w.before }" :style="width(w.after)"></i></span>
         <span class="nx-row-time"><small v-if="wordsBefore(w)">{{ wordsBefore(w) }}</small>{{ hoursText(w.after) }}</span>
         <ChevronDown :size="18" aria-hidden="true" />

@@ -5,7 +5,9 @@ import { flattenSteps, peakZone, type WorkoutContent } from "@shared/workouts/st
 import { entryOf, type LogEntry, type PaceContext } from "@shared/workouts/thresholds.ts";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { poolIssue, type PoolLength } from "@shared/workouts/pool.ts";
+import type { PlanWithWeeks } from "@shared/workouts/planWeek.ts";
 import { availabilityIssues } from "./availability";
+import { usualFinder } from "./usualWeeks";
 import { MAIN_THRESHOLD } from "./profileErrors";
 
 type Constraints = AthleteTrainingProfile["constraints"] | null | undefined;
@@ -15,10 +17,10 @@ type Planned = Pick<WorkoutContent, "planned_date" | "discipline" | "structure" 
  * Sedute da svolgere che non stanno piu' nei giorni o nelle durate dell'atleta dopo una modifica della scheda, con
  * il motivo. Quelle che non ci stavano gia' prima le ha accettate il coach; quelle gia' da verificare restano com'erano.
  */
-export function unfitWorkouts(before: Constraints, after: Constraints, workouts: Planned[], today: string, pace: PaceContext | null | undefined, off: TimeOff): { id: string; reason: string }[] {
+export function unfitWorkouts(before: Constraints, after: Constraints, workouts: Planned[], today: string, pace: PaceContext | null | undefined, off: TimeOff, plans: PlanWithWeeks[] = []): { id: string; reason: string }[] {
   const list = workouts.filter((w) => (w.status === "draft" || w.status === "approved") && w.planned_date >= today);
-  const was = availabilityIssues(list, before, pace, off);
-  const is = availabilityIssues(list, after, pace, off);
+  const was = availabilityIssues(list, before, pace, off, usualFinder(before, plans, workouts));
+  const is = availabilityIssues(list, after, pace, off, usualFinder(after, plans, workouts));
   return list.flatMap((w, i) => {
     const reason = is.get(i);
     return reason && reason !== was.get(i) && !w.completed_at && !w.needs_review ? [{ id: w.id, reason }] : [];

@@ -37,7 +37,7 @@ export interface AlignOptions<F extends Planned = Planned> {
   /** Sedute per disciplina decise nel dialogo: se ne mancano, e' il primo motivo dello scarto. */
   sessions?: (discipline: Endurance, weekStart: string) => number | null;
   /** Giorno abituale del lungo (0 = lunedi'), per disciplina. */
-  longDay?: (discipline: Endurance) => number | null;
+  longDay?: (discipline: Endurance, weekStart: string) => number | null;
   /** Scarto sotto cui non si tocca nulla (predefinito: il passo della tabella, 5'). */
   minDelta?: number;
 }
@@ -264,7 +264,7 @@ export function alignWorkouts<T extends Planned>(workouts: T[], opts: AlignOptio
       let long: Session<T> | null = null;
       const keptLong = Math.max(0, ...kept);
       if (target.long !== null && list.length) {
-        const day = opts.longDay?.(discipline) ?? null;
+        const day = opts.longDay?.(discipline, weekStart) ?? null;
         const onDay = (s: Session<T>) => Number(day !== null && dayIndex(s.w.planned_date) === day);
         const order = [...list].sort((a, b) => onDay(b) - onDay(a) || Number(b.easy) - Number(a.easy) || Math.round(b.minutes) - Math.round(a.minutes) || b.w.planned_date.localeCompare(a.w.planned_date));
         if (order[0].minutes >= keptLong) {

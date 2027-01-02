@@ -63,7 +63,7 @@ interface Stored {
   identity?: Record<string, unknown> | null;
   disciplines?: unknown;
   goals?: { target_events?: unknown } | null;
-  constraints?: { days_available?: unknown } | null;
+  constraints?: { days_available?: unknown; second_week?: { days_available?: unknown } | null } | null;
   training_status?: { lifestyle_factors?: unknown; lifestyle_factors_note?: unknown } | null;
 }
 const rows = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
@@ -71,7 +71,8 @@ const rows = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.fi
 /** Dalla scheda solo cio' che e' suo: niente livello, metodo, note del coach o chiave. */
 export function ownCard(p: Stored): OwnCard {
   const i = p.identity ?? {};
-  const days = rows(p.constraints?.days_available);
+  // Chi ha due settimane tipo (ADR 0110) vede un elenco solo: il giorno e' suo se lo e' in una delle due, con il tempo piu' lungo.
+  const weeks = [p.constraints?.days_available, p.constraints?.second_week?.days_available].map(rows).filter((w, i) => !i || w.length);
   const races = rows(p.goals?.target_events).map((r) => ({ ...r }) as Race & Record<string, unknown>);
   giveRaceIds(races);
   return {
@@ -81,9 +82,12 @@ export function ownCard(p: Stored): OwnCard {
     },
     sports: rows(p.disciplines).map((d) => line(d.sport, 40)).filter(Boolean),
     days: DAYS.map((day) => {
-      const d = days.find((x) => x.day === day);
+      const all = weeks.map((w) => w.find((x) => x.day === day));
+      const open = all.filter((d) => d?.active === true);
+      const mine = open.length ? open : all.slice(0, 1);
       // Zero vale come vuoto: nessun limite.
-      return { day, active: d?.active === true, minutes: number(d?.max_duration_minutes) || null, usual: line(d?.fixed_activity, 200) };
+      const minutes = mine.map((d) => number(d?.max_duration_minutes) || null);
+      return { day, active: open.length > 0, minutes: minutes.includes(null) ? null : Math.max(...minutes.map(Number)), usual: [...new Set(mine.map((d) => line(d?.fixed_activity, 200)).filter(Boolean))].join(" / ") };
     }),
     about: aboutOf(p.training_status?.lifestyle_factors, p.training_status?.lifestyle_factors_note),
     races: races.map((r) => ({

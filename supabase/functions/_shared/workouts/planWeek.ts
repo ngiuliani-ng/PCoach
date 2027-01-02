@@ -34,6 +34,8 @@ export interface StoredWeekMeta {
   reduced?: { on: string; kept_quality: boolean };
   /** Dopo una pausa il coach ha fatto proseguire il ciclo: non si ripropone di ripartire (ADR 0097). */
   went_on?: boolean;
+  /** Settimana tipo scelta: la prima o la seconda della scheda; assente con una sola (ADR 0110). */
+  usual_week?: 1 | 2;
 }
 
 export interface PlanWithWeeks {

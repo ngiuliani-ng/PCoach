@@ -7,6 +7,7 @@ import { knownWeeks, type PlanWithWeeks } from "@shared/workouts/planWeek.ts";
 import type { RaceEvent } from "./planWeeks";
 import { workoutTotals, type Discipline, type WorkoutContent } from "@shared/workouts/structure.ts";
 import type { LoadRules } from "./loadRules";
+import { sportDays, usualLongDay, type UsualFinder, type UsualWeek, type UsualWeeks } from "./usualWeeks";
 import type { PaceContext } from "@shared/workouts/thresholds.ts";
 
 /** Oltre questa quota persa la settimana di carico dopo ripete lo stesso gradino. */
@@ -56,6 +57,8 @@ export interface AbsencePlanInput {
   /** Le regole del rientro: dicono quando e' finito. */
   rules: Pick<LoadRules, "light_pct" | "comeback_growth_pct">;
   pace?: PaceContext | null;
+  /** Due settimane tipo (ADR 0110): che cosa dicono, e quale vale per un lunedi'. */
+  usual?: { weeks: UsualWeeks; of: UsualFinder } | null;
 }
 
 export interface SportReturn {
@@ -83,9 +86,10 @@ const touched = (off: TimeOff, monday: string, d: Discipline) => daysOf(monday).
 const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
 
 /** Com'e' fatta una settimana di carico: l'ultima prima del piano senza assenze, sport per sport; se non c'e', la prima dopo. */
-export function usualDays(o: Pick<AbsencePlanInput, "off" | "plans" | "workouts" | "disciplines" | "fromDate" | "pace">): DayMinutes {
+export function usualDays(o: Pick<AbsencePlanInput, "off" | "plans" | "workouts" | "disciplines" | "fromDate" | "pace" | "usual">, which: UsualWeek | null = null): DayMinutes {
   const start = weekStartISO(o.fromDate);
-  const loads = knownWeeks(o.plans).filter((m) => !m.is_deload && !m.reduced).map((m) => m.week_start);
+  // Con due settimane tipo il confronto e' con una dello stesso tipo.
+  const loads = knownWeeks(o.plans).filter((m) => !m.is_deload && !m.reduced && (!which || o.usual?.of(m.week_start) === which)).map((m) => m.week_start);
   const order = [...loads.filter((m) => m < start).reverse(), ...loads.filter((m) => m >= start)];
   const active = o.workouts.filter((w) => w.status === "draft" || w.status === "approved");
   const out: DayMinutes = {};
@@ -100,16 +104,18 @@ export function usualDays(o: Pick<AbsencePlanInput, "off" | "plans" | "workouts"
 }
 
 /** Quanto si perde in una settimana. Senza una settimana di riferimento si va in proporzione ai giorni. Null: niente. */
-export function weekLoss(monday: string, usual: DayMinutes, o: Pick<AbsencePlanInput, "off" | "disciplines" | "activeDays" | "longDay">): WeekLoss | null {
+export function weekLoss(monday: string, usual: DayMinutes, o: Pick<AbsencePlanInput, "off" | "disciplines" | "activeDays" | "longDay" | "usual">): WeekLoss | null {
   const dates = daysOf(monday);
   if (!o.disciplines.some((d) => touched(o.off, monday, d))) return null;
   const dayTotal = WEEK.map((i) => sum(Object.values(usual).map((u) => u.minutes[i])));
   const out: WeekLoss = { days: awayDays(o.off, monday, dates[6]).length, share: {}, sessions: {}, noLong: [], long: {}, gone: {}, unknown: [], total: 0 };
   let lostAll = 0, all = 0;
   const shares: number[] = [];
+  const which = o.usual?.of(monday);
   for (const d of o.disciplines) {
     const mine = usual[d];
-    const weight = mine?.minutes ?? WEEK.map((i) => (o.activeDays.includes(i) ? 1 : 0));
+    const open = sportDays(o.usual?.weeks, which, d) ?? o.activeDays;
+    const weight = mine?.minutes ?? WEEK.map((i) => (open.includes(i) ? 1 : 0));
     // Un giorno corto perde solo i minuti oltre il suo massimo.
     const part = dates.map((date, i) => {
       if (isAway(o.off, date, d)) return 1;
@@ -126,7 +132,7 @@ export function weekLoss(monday: string, usual: DayMinutes, o: Pick<AbsencePlanI
     if (!mine) out.unknown.push(d);
     const still = WEEK.filter((i) => part[i] === 1);
     if (still.length) out.gone[d] = still;
-    const long = o.longDay?.[d] ?? (mine ? mine.minutes.indexOf(Math.max(...mine.minutes)) : null);
+    const long = usualLongDay(o.usual?.weeks, which, d, o.longDay?.[d]) ?? (mine ? mine.minutes.indexOf(Math.max(...mine.minutes)) : null);
     if (long !== null && part[long] > 0) out.noLong.push(d);
     if (long !== null && total) out.long[d] = { weight: weight[long] / total, lost: (weight[long] * part[long]) / total, sessions: part[long] === 1 ? mine?.sessions[long] ?? 0 : 0 };
   }
@@ -148,12 +154,14 @@ function openPauses(pauses: string[], plans: PlanWithWeeks[], start: string): st
 export function absencePlan(o: AbsencePlanInput): AbsencePlan {
   const from = weekStartISO(addDaysISO(o.fromDate, -LOOK_BACK_DAYS));
   if (!o.off.absences.length && !o.off.limits.length) return NO_ABSENCES;
-  const usual = usualDays(o);
+  const byWeek = new Map<UsualWeek | null, DayMinutes>();
+  const usual = (which: UsualWeek | null) => { if (!byWeek.has(which)) byWeek.set(which, usualDays(o, which)); return byWeek.get(which)!; };
   const losses = new Map<string, WeekLoss>();
-  for (let m = from; m <= o.endDate; m = addDaysISO(m, 7)) { const l = weekLoss(m, usual, o); if (l) losses.set(m, l); }
+  for (let m = from; m <= o.endDate; m = addDaysISO(m, 7)) { const l = weekLoss(m, usual(o.usual?.of(m) ?? null), o); if (l) losses.set(m, l); }
+  const openOn = (date: string) => { const which = o.usual?.of(weekStartISO(date)); return (which ? o.usual!.weeks.active[which] : o.activeDays).includes(dayIndex(date)); };
   const trained = (d?: Discipline) => new Set(o.workouts.filter((w) => w.completed_at && (!d || w.discipline === d)).map((w) => w.planned_date));
   const raceDays = new Set((o.races ?? []).map((r) => r.date));
-  const pausesOf = (d?: Discipline): Pause[] => pausesIn({ off: o.off, from, to: o.endDate, discipline: d, trained: trained(d), isRest: (x) => raceDays.has(x) || !o.activeDays.includes(dayIndex(x)) });
+  const pausesOf = (d?: Discipline): Pause[] => pausesIn({ off: o.off, from, to: o.endDate, discipline: d, trained: trained(d), isRest: (x) => raceDays.has(x) || !openOn(x) });
   const runs = pausesOf().filter((p) => p.days >= PAUSE_DAYS);
   const pauses = [...losses].filter(([m, l]) => l.total > PAUSE_SHARE && runs.some((p) => p.from <= addDaysISO(m, 6) && p.to >= m)).map(([m]) => m);
   const returns: AbsencePlan["returns"] = {};

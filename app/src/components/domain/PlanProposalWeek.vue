@@ -9,7 +9,6 @@ import { disciplineIcon, disciplineLabel } from "../../constants";
 import { finalOf, type PlanWeekView } from "../../domain/planView";
 import { hoursText, minutesOf } from "../../domain/sessionText";
 import { weekSpan } from "../../domain/squad";
-import { weekName } from "../../domain/weekMinutes";
 import PopMenu from "../ui/PopMenu.vue";
 
 const props = defineProps<{ m: PlanMaker; week: PlanWeekView }>();
@@ -56,7 +55,7 @@ const hard = computed(() => props.m.hardWeeks.find((x) => x.start === props.week
   <article class="nx-session" :aria-label="`Settimana ${weekSpan(week.start)}`">
     <div class="nx-session-nav"><button type="button" class="nx-back" @click="emit('back')"><ChevronLeft :size="20" aria-hidden="true" />Proposta</button></div>
     <h2>{{ weekSpan(week.start) }}</h2>
-    <p class="nx-session-facts"><span v-if="weekName(week.week, m.minutesTable)">{{ weekName(week.week, m.minutesTable) }}</span>
+    <p class="nx-session-facts"><span v-if="m.weekTitle(week.week)">{{ m.weekTitle(week.week) }}</span>
       <span v-if="week.before !== null && Math.abs(week.before - week.after) >= 5" class="nx-turn"><span class="nx-gray">{{ hoursText(week.before) }}</span><ArrowRight :size="16" aria-label="diventa" /><b>{{ hoursText(week.after) }}</b></span><b v-else>{{ hoursText(week.after) }}</b></p>
     <p v-for="n in week.notes" :key="n" class="nx-reason"><CircleAlert :size="20" aria-hidden="true" />{{ n }}</p>
     <ul class="nx-levels">

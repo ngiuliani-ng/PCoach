@@ -105,7 +105,8 @@ export const FIELD_HELP = {
     text: "Disponibilità e durata massima sono vincoli: PCoach li controlla su ogni seduta.",
     points: [
       "Una seduta che non li rispetta arriva «Da verificare», anche se cambi i giorni con un piano in corso.",
-      "L'attività prevista è solo una preferenza per Claude: PCoach non la controlla."
+      "L'attività prevista è solo una preferenza per Claude: PCoach non la controlla.",
+      "Chi alterna può avere due settimane tipo: quale vale lo scegli per ogni settimana del piano, e minuti e sedute si adattano."
     ],
     claude: "constraints.days_available"
   },

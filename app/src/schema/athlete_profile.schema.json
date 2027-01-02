@@ -245,7 +245,29 @@
             }
           }
         },
-        "sessions_per_week_target": { "type": "integer" }
+        "sessions_per_week_target": { "type": "integer" },
+        "week_name": { "type": "string", "description": "Nome della prima settimana tipo ('days_available'); c'è solo insieme a 'second_week'." },
+        "second_week": {
+          "type": "object",
+          "required": ["name", "days_available"],
+          "description": "Seconda settimana tipo, per chi alterna (una settimana in bici e una di corsa, turni diversi): quale vale si sceglie settimana per settimana nel piano.",
+          "properties": {
+            "name": { "type": "string" },
+            "days_available": {
+              "type": "array",
+              "description": "Come 'constraints.days_available'.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "day": { "type": "string", "enum": ["lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato", "domenica"] },
+                  "active": { "type": "boolean" },
+                  "max_duration_minutes": { "type": "integer" },
+                  "fixed_activity": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
       }
     },
 

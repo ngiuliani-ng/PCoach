@@ -6,6 +6,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { ArrowRight, Check, CircleAlert, LoaderCircle, TriangleAlert, X } from "../ui/icons";
 import type { Choice, ReviewDecision, ReviewHold, ReviewRow } from "../../domain/sendReview";
 import { availabilityIssues } from "../../domain/availability";
+import { usualFinder } from "../../domain/usualWeeks";
 import { useAccessStore } from "../../stores/access";
 import { useAbsencesStore } from "../../stores/absences";
 import { daysSpan } from "../../domain/absenceChanges";
@@ -89,7 +90,7 @@ const changes = (r: ReviewRow) => (r.kind === "changed" && r.before ? versionCha
 /** Limiti dell'atleta superati: si leggono, e la conferma li accetta. */
 const issues = computed(() => {
   const active = store.workouts.filter((x) => isActiveStatus(x.status));
-  const found = availabilityIssues(active, athletes.athletes[props.athleteId]?.constraints, pace.value, useAbsencesStore().offOf(props.athleteId));
+  const found = availabilityIssues(active, athletes.athletes[props.athleteId]?.constraints, pace.value, useAbsencesStore().offOf(props.athleteId), usualFinder(athletes.athletes[props.athleteId]?.constraints, store.plans, store.workouts));
   const out = new Map([...found].map(([i, text]) => [active[i].id, text]));
   const pool = poolOf(athletes.athletes[props.athleteId]?.physiological_thresholds);
   for (const x of active) { const short = poolIssue(x, pool); if (short) out.set(x.id, [out.get(x.id), short].filter(Boolean).join(" ")); }

@@ -841,7 +841,7 @@ a.nx-button { box-sizing: border-box; }
 .nx-of { font-size: var(--t-axis); color: var(--gray); }
 .nx-plan-row.past + .nx-plan-row:not(.past) { border-top: 2px solid var(--ink); }
 .nx-plan .nx-when { white-space: nowrap; line-height: 1.2; }
-.nx-plan .nx-when small { font-size: var(--t-axis); white-space: normal; }
+.nx-plan .nx-when small { font-size: var(--t-axis); white-space: normal; overflow-wrap: anywhere; }
 .nx-plan .nx-when .nx-race, .nx-plan-words .nx-race { width: 20px; height: 20px; margin-left: 5px; border-width: 1.5px; font-size: 14px; vertical-align: middle; }
 .nx-plan-words .nx-race { margin-left: 0; }
 .nx-hours-bar .next { inset-block: 0; background: var(--neutral); }
@@ -911,6 +911,12 @@ div.nx-row.check .nx-shape { opacity: 0.45; }
 .nx-plan-when .nx-field { flex: 0 1 190px; min-width: 150px; }
 .nx-plan-when .nx-field input { min-height: 48px; }
 .nx-plan-when .nx-choices span { min-width: 20px; }
+/* Due settimane tipo (ADR 0110): una riga per settimana, i due nomi larghi uguale. */
+.nx-usual-week { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 12px; padding-bottom: 4px; }
+.nx-usual-week .nx-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 320px; }
+.nx-usual-week .nx-choices span, .nx-pick .nx-choices span { min-width: 0; overflow-wrap: anywhere; }
+.nx-usual-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px 16px; }
+.nx-usual-name .nx-link { overflow-wrap: anywhere; }
 .nx-effect { display: none; }
 .nx-levels { margin: 0; padding: 0; list-style: none; }
 .nx-levels > li { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; min-height: 60px; padding: 6px 0; }
@@ -1135,7 +1141,7 @@ div.nx-row.check .nx-shape { opacity: 0.45; }
 .nx-toggle-days input + span { display: grid; place-items: center; min-height: var(--touch); border: 1px dashed var(--edge); border-radius: var(--round); color: var(--gray); }
 .nx-toggle-days input:checked + span { border: 2px solid var(--ink); font-weight: 700; color: var(--ink); }
 .nx-toggle-days input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
-@container (max-width: 331px) { .nx-toggle-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } .nx-day-fields { grid-template-columns: auto 72px minmax(0, 1fr); gap: 8px 6px; } .nx-day-fields input:not([type="checkbox"]) { padding-inline: 6px; } .nx-inline .nx-field { grid-template-columns: minmax(0, 1fr) 104px; } .nx-profile .nx-stepper { gap: 8px; } .nx-profile .nx-stepper > span { flex: 1 0 100%; } .nx-profile .nx-stepper output, .nx-profile .nx-stepper.long output { flex: 1; min-width: 0; } }
+@container (max-width: 331px) { .nx-toggle-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } .nx-usual-name { grid-template-columns: minmax(0, 1fr); justify-items: start; } .nx-usual-name .nx-field { width: 100%; } .nx-day-fields { grid-template-columns: auto 72px minmax(0, 1fr); gap: 8px 6px; } .nx-day-fields input:not([type="checkbox"]) { padding-inline: 6px; } .nx-inline .nx-field { grid-template-columns: minmax(0, 1fr) 104px; } .nx-profile .nx-stepper { gap: 8px; } .nx-profile .nx-stepper > span { flex: 1 0 100%; } .nx-profile .nx-stepper output, .nx-profile .nx-stepper.long output { flex: 1; min-width: 0; } }
 .nx-secret { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 4px; }
 .nx-number { display: grid; grid-template-columns: minmax(0, 1fr); }
 .nx-number .nx-field { border-bottom: 0; }

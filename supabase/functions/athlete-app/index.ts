@@ -58,13 +58,13 @@ interface Card { thresholds: ThresholdsLike | null; races: unknown; key: string 
 /** Dalla scheda solo cio' che serve: il resto non passa nemmeno di qui. */
 async function cardOf(admin: SupabaseClient, athleteId: string): Promise<Card | null> {
   const { data, error } = await admin.from("athletes").select(
-    "identity:data->identity, disciplines:data->disciplines, thresholds:data->physiological_thresholds, races:data->goals->target_events, days:data->constraints->days_available, " +
+    "identity:data->identity, disciplines:data->disciplines, thresholds:data->physiological_thresholds, races:data->goals->target_events, days:data->constraints->days_available, second:data->constraints->second_week->days_available, " +
       "factors:data->training_status->lifestyle_factors, note:data->training_status->lifestyle_factors_note, log:data->training_status->load_metrics_log, key:data->integrations->>intervals_icu_api_key",
   ).eq("id", athleteId).maybeSingle();
   if (error || !data) return null;
   const d = data as unknown as Omit<Card, "me"> & Record<string, unknown>;
   const me = ownCard({
-    identity: d.identity as Record<string, unknown>, disciplines: d.disciplines, goals: { target_events: d.races }, constraints: { days_available: d.days },
+    identity: d.identity as Record<string, unknown>, disciplines: d.disciplines, goals: { target_events: d.races }, constraints: { days_available: d.days, second_week: { days_available: d.second } },
     training_status: { lifestyle_factors: d.factors, lifestyle_factors_note: d.note },
   });
   return { thresholds: d.thresholds, races: d.races, key: d.key, log: d.log, me };

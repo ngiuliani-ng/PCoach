@@ -24,7 +24,8 @@ function isFull(w: PlanWeek): boolean {
  * Avvisi sulle settimane complete del periodo: numero di sedute diverso da quello indicato per
  * l'atleta, e variazione di volume fra due settimane consecutive del ciclo fuori da quella attesa
  * (con le percentuali dell'atleta e una tolleranza). Tapering, gara, raccordo e settimane con un'assenza non si controllano. Una gara C
- * sostituisce una seduta, e di quella settimana il volume non si confronta: i minuti della gara non si conoscono.
+ * sostituisce una seduta, e di quella settimana il volume non si confronta: i minuti della gara non si conoscono. Nemmeno fra due
+ * settimane tipo diverse (ADR 0110).
  */
 export function weeklyNotes(weeks: PlanWeek[], workouts: Planned[], sessionsTarget: number | null | undefined, progression: LoadProgression, pace?: PaceContext | null): PlanNote[] {
   const issues: PlanNote[] = [];
@@ -43,7 +44,7 @@ export function weeklyNotes(weeks: PlanWeek[], workouts: Planned[], sessionsTarg
   for (let i = 1; i < weeks.length; i++) {
     const prev = weeks[i - 1];
     const cur = weeks[i];
-    if (!regular(prev) || !regular(cur) || prev.cycleWeek === null || cur.cycleWeek === null || prev.isDeload || prev.races || cur.races) continue;
+    if (!regular(prev) || !regular(cur) || prev.cycleWeek === null || cur.cycleWeek === null || prev.isDeload || prev.races || cur.races || prev.usual !== cur.usual) continue;
     const before = minutes(prev);
     if (before <= 0) continue;
     const change = Math.round(((minutes(cur) - before) / before) * 100);

@@ -10,7 +10,6 @@ import { isQuality } from "../../domain/qualityGuide";
 import { isForcedKeep } from "../../domain/regeneration";
 import { dayText, hoursText, mainWork, minutesOf } from "../../domain/sessionText";
 import { weekScale } from "../../domain/sessionShape";
-import { weekName } from "../../domain/weekMinutes";
 import { useWorkoutsStore, type WorkoutRecord } from "../../stores/workouts";
 import RaceBadge from "./RaceBadge.vue";
 import SessionShape from "./SessionShape.vue";
@@ -66,7 +65,7 @@ function stateOf(w: WorkoutRecord): string {
     <ol class="nx-plan-weeks">
       <li v-for="w in weeks" :key="w.week.weekStart" :class="{ open: open === w.week.weekStart && w.items.length }" :data-week="w.week.weekStart">
         <component :is="w.items.length ? 'button' : 'div'" class="nx-plan-line" :type="w.items.length ? 'button' : undefined" :aria-expanded="w.items.length ? open === w.week.weekStart : undefined" @click="w.items.length && toggle(w.week.weekStart)">
-          <span class="nx-when">{{ formatDate(w.week.from, false) }}<small>{{ weekName(w.week, m.minutesTable) }}</small></span>
+          <span class="nx-when">{{ formatDate(w.week.from, false) }}<small>{{ m.weekTitle(w.week) }}</small></span>
           <span class="nx-hours-bar" aria-hidden="true"><i class="planned" :style="{ width: `${(w.minutes / top) * 100}%` }"></i></span>
           <span class="nx-row-time">{{ w.minutes ? hoursText(w.minutes) : "" }}</span>
           <ChevronDown v-if="w.items.length" :size="18" aria-hidden="true" /><span v-else></span>

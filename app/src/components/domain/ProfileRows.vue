@@ -18,6 +18,7 @@ import { useIntervalsSync } from "../../composables/useIntervalsSync";
 import { useMethodology } from "../../composables/useMethodology";
 import { useToday } from "../../composables/useToday";
 import { isPastEvent } from "../../domain/athlete";
+import { hasTwoWeeks, usualFinder, usualNames } from "../../domain/usualWeeks";
 import { changedRows, sportsWithThreshold, THRESHOLD_UNIT, thresholdCell, weekDays } from "../../domain/profileView";
 import { isAlready, proposalPart, raceNameOf } from "../../domain/proposals";
 import { isActiveStatus } from "../../domain/regeneration";
@@ -98,8 +99,9 @@ const pace = computed(() => (athletes.currentId ? athletes.paceContexts[athletes
 const minutes = (w: WorkoutContent) => Math.round(workoutTotals(w, pace.value).seconds / 60);
 const week = computed(() => workouts.workouts.filter((w) => isActiveStatus(w.status) && w.planned_date >= monday.value && w.planned_date <= addDaysISO(monday.value, 6)));
 const scale = computed(() => Math.max(60, ...week.value.map(minutes)));
-const days = computed(() => weekDays(p.value, monday.value).map((d) => ({ ...d, sessions: week.value.filter((w) => w.planned_date === d.date) })));
+const days = computed(() => weekDays(p.value, monday.value, usualFinder(p.value.constraints, workouts.plans, workouts.workouts)(monday.value)).map((d) => ({ ...d, sessions: week.value.filter((w) => w.planned_date === d.date) })));
 const sessions = computed(() => p.value.constraints.sessions_per_week_target);
+const usual = computed(() => (hasTwoWeeks(p.value.constraints) ? Object.values(usualNames(p.value.constraints)) : null));
 
 const objective = computed(() => { const g = p.value.goals; return (g.primary_objective === "altro" && g.primary_objective_detail) || labelOf(OBJECTIVE_OPTIONS, g.primary_objective); });
 const second = computed(() => { const g = p.value.goals; return ((g.secondary_objective === "altro" && g.secondary_objective_detail) || labelOf(OBJECTIVE_OPTIONS, g.secondary_objective)).toLowerCase(); });
@@ -156,13 +158,13 @@ const DAY = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
     <FactRow name="Disponibilità" part="giorni" tall :asked="asked('days')" :open="open === 'giorni'" :changed="changed.has('giorni')" :wrong="wrong.has('giorni')" @open="emit('open', $event)">
       <template #info><InfoTip label="La disponibilità" text="Sotto ogni giorno il tempo massimo, sopra le sedute di questa settimana. Una seduta che non ci sta più torna da verificare." /></template>
       <ol class="nx-seven">
-        <li v-for="(d, i) in days" :key="d.day" :class="{ off: !d.limit?.active, now: d.date === today }">
+        <li v-for="(d, i) in days" :key="d.day" :class="{ off: !d.limit?.available, now: d.date === today }">
           <span>{{ d.date === today ? "oggi" : DAY[i] }} <b>{{ Number(d.date.slice(8)) }}</b></span>
           <span class="nx-seven-bars"><template v-for="w in d.sessions" :key="w.id"><span class="visually-hidden">{{ w.title }}, {{ hoursText(minutes(w)) }}. </span><SessionShape :workout="w" :scale="scale" :pace="pace" :height="26" fit /></template></span>
-          <small>{{ !d.limit?.active ? "no" : typeof d.limit.max_duration_minutes === "number" && d.limit.max_duration_minutes ? hoursText(d.limit.max_duration_minutes) : "libero" }}</small>
+          <small>{{ !d.limit?.available ? "no" : d.limit.maxMinutes ? hoursText(d.limit.maxMinutes) : "libero" }}</small>
         </li>
       </ol>
-      <span class="nx-gray">{{ sessions ? `${sessions} ${sessions === 1 ? "seduta" : "sedute"} a settimana` : "sedute a settimana: le decide Claude" }}</span>
+      <span class="nx-gray">{{ sessions ? `${sessions} ${sessions === 1 ? "seduta" : "sedute"} a settimana` : "sedute a settimana: le decide Claude" }}<template v-if="usual">; settimane tipo «{{ usual[0] }}» e «{{ usual[1] }}»</template></span>
     </FactRow>
 
     <FactRow name="Assenze e limiti" part="assenze" :tall="off.length > 1" :open="open === 'assenze'" @open="emit('open', $event)">

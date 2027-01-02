@@ -65,7 +65,7 @@ export function toEasy(w: WorkoutContent, pace?: PaceContext | null, wanted?: nu
   };
 }
 
-export interface MinutesOnlyInput extends Pick<AlignInput<WorkoutContent>, "targets" | "weeks" | "table" | "rules" | "dayMax" | "runs" | "pace"> {
+export interface MinutesOnlyInput extends Pick<AlignInput<WorkoutContent>, "targets" | "weeks" | "table" | "usual" | "rules" | "dayMax" | "runs" | "pace"> {
   /** Sedute attive del periodo. */
   workouts: EditableWorkout[];
   races: RaceEvent[];
@@ -87,9 +87,9 @@ export function minutesOnly(o: MinutesOnlyInput): UpdatePreview {
     return !!row && isEasySport(row, w.discipline) && !!row.cells[w.discipline] && (ENDURANCE as string[]).includes(w.discipline) && !!w.structure && !isEasy(w);
   };
   const start = editable.map((w) => (noQuality(w) ? toEasy(w, o.pace) : plain(w)));
-  const aligned = alignProposal({ workouts: start, fixed, targets: o.targets, weeks: o.weeks, table: o.table, rules: o.rules, dayMax: o.dayMax, runs: o.runs, pace: o.pace });
+  const aligned = alignProposal({ workouts: start, fixed, targets: o.targets, weeks: o.weeks, table: o.table, usual: o.usual, rules: o.rules, dayMax: o.dayMax, runs: o.runs, pace: o.pace });
   // Il motivo «da verificare» cambia solo se riguarda la durata del giorno: gli altri li ha visti il coach.
-  const issuesOf = (list: WorkoutContent[]) => (o.constraints || o.off ? availabilityIssues([...fixed, ...list], o.constraints, o.pace, o.off ?? NO_TIME_OFF) : new Map<number, string>());
+  const issuesOf = (list: WorkoutContent[]) => (o.constraints || o.off ? availabilityIssues([...fixed, ...list], o.constraints, o.pace, o.off ?? NO_TIME_OFF, (monday) => o.weeks.find((w) => w.weekStart === monday)?.usual ?? null) : new Map<number, string>());
   const now = issuesOf(aligned.workouts);
   const changes = editable.flatMap((old, i): WorkoutUpdate[] => {
     const neu = aligned.workouts[i];

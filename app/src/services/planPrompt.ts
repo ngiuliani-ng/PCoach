@@ -17,6 +17,7 @@ import { dayName, planningCalendar } from "../domain/availability";
 import { periodEnd, type PlanWeek } from "../domain/planWeeks";
 import { DEFAULT_LOAD_RULES, type LoadRules } from "../domain/loadRules";
 import type { minutesForPrompt } from "../domain/minutesPlan";
+import { hasTwoWeeks, usualNames } from "../domain/usualWeeks";
 import { methodForPrompt, structureText, type cautiousWeeks, type seasonForPrompt } from "../domain/qualityGuide";
 import { historyForPrompt, type TrainingHistory } from "../domain/trainingHistory";
 import { loadProgressionOf } from "@shared/feedback/params.ts";
@@ -220,13 +221,29 @@ export function buildAthleteContextForPrompt(profile: AthleteTrainingProfile, re
       carico_settimanale: weeklyLoad(profile.training_status?.load_metrics_log)
     },
     goals: { ...goals, target_events: goals.target_events?.map(({ id: _id, intervals_event_id: _event, ...race }) => withoutEmptyPct(race)) },
-    constraints: profile.constraints,
+    constraints: constraintsForPrompt(profile.constraints),
     methodology_preferences: withoutEmptyPct(profile.methodology_preferences),
     notes_free_text: profile.notes_free_text,
     recent_workouts: recent.map((w) => summarize(w, pace)),
     sedute_in_programma: upcoming.map((w) => summarize(w, pace)),
     recent_reviews: reviews.map(reviewSummaryForPrompt).filter((x) => x !== null)
   };
+}
+
+/** Con due settimane tipo (ADR 0110) giorni e attivita' stanno solo nel calendario, che sa gia' quale vale. */
+function constraintsForPrompt(c: AthleteTrainingProfile["constraints"]): Record<string, unknown> & { sessions_per_week_target?: number } {
+  if (!hasTwoWeeks(c)) return { ...c };
+  const { days_available: _days, week_name: _name, second_week: _second, ...rest } = c;
+  return { ...rest, settimane_tipo: Object.values(usualNames(c)) };
+}
+/** Quale settimana tipo ha scelto il coach, settimana per settimana; vuoto con una sola. */
+function usualForPrompt(c: AthleteTrainingProfile["constraints"], weeks: PlanWeek[] = []): string {
+  const names = usualNames(c);
+  const list = weeks.flatMap((w) => (w.usual ? [{ settimana: w.weekStart, tipo: names[w.usual] }] : []));
+  return hasTwoWeeks(c) && list.length ? `
+Settimane tipo: l'atleta ne ha due e il coach ha scelto quale vale in ogni settimana. Giorni, durate e "attivita_prevista" del calendario sono già quelli giusti. Uno sport va solo nelle settimane in cui il calendario lo prevede, salvo indicazioni diverse del coach:
+${JSON.stringify(list)}
+` : "";
 }
 
 export interface PlanPromptInput {
@@ -266,7 +283,7 @@ export interface PlanPromptInput {
 }
 
 /** Versione delle istruzioni fisse e della forma del messaggio: salvata con ogni generazione. */
-export const PLAN_PROMPT_VERSION = "3.2.0";
+export const PLAN_PROMPT_VERSION = "3.3.0";
 
 // Regole e formato fissi nel codice (ADR 0020, decisione del coach D-01): il coach modifica solo le
 // preferenze metodologiche, che non possono togliere a Claude i dati dell'atleta, i vincoli o il formato.
@@ -377,7 +394,7 @@ ${input.reason.trim() || "Nessun motivo indicato."}
 
 Calendario del periodo, già calcolato: per ogni data il giorno della settimana, se l'atleta è disponibile, la durata massima in minuti di quel giorno, l'attività prevista di norma e, se noti, il numero della settimana e la sua fase nel ciclo di carico e scarico${input.minutes ? "" : " e la variazione di carico attesa"}:
 ${JSON.stringify(calendar)}
-${input.minutes ? `
+${usualForPrompt(profile.constraints, input.planWeeks)}${input.minutes ? `
 Minuti decisi dal coach, per settimana e disciplina. Comprendono le sedute già fissate qui sotto:
 ${JSON.stringify(input.minutes)}
 ` : ""}

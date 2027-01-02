@@ -10,7 +10,8 @@ import { addDaysISO, dayKey, weekStartISO } from "@shared/workouts/calendar.ts";
 import { weekMetaOf } from "@shared/workouts/planWeek.ts";
 import type { Discipline } from "@shared/workouts/structure.ts";
 import { absenceItems, absenceRows, daysSpan, KIND_LABELS, limitText, minutesAfter, racesInside, restoredMinutes, restoreRows, type AbsenceChoice, type AbsenceRow, type RestoreRow, type ToSend } from "../../domain/absenceChanges";
-import { isDayIssue, rulesByDay } from "../../domain/availability";
+import { isDayIssue, rulesFor } from "../../domain/availability";
+import { usualFinder } from "../../domain/usualWeeks";
 import { raceEvents } from "../../domain/planWeeks";
 import { dayText, hoursText, minutesOf } from "../../domain/sessionText";
 import { isActiveStatus } from "../../domain/regeneration";
@@ -113,10 +114,10 @@ async function toChanges(remove = false) {
     busy.value = false;
   }
   const mine = store.workouts as WorkoutRecord[];
-  const rule = rulesByDay(profile.value?.constraints);
+  const rules = rulesFor(profile.value?.constraints), usual = usualFinder(profile.value?.constraints, store.plans, store.workouts);
   rows.value = remove || partOnly.value ? [] : absenceRows({
     absence: { ...(props.rowId ? { id: props.rowId } : {}), kind: props.limit ? "injury" : form.kind, start_date: form.start, end_date: form.end, max_minutes: maxMinutes.value, wasMax: old ? old.max_minutes : oldLimit && !oldLimit.avoid ? null : undefined, ...(props.limit ? { disciplines: form.sports } : {}) },
-    workouts: mine, today: today.value, off: others.value, isOpen: (d) => rule[dayKey(d)]?.available !== false, rules: settings.savedLoadRules, pace: pace.value
+    workouts: mine, today: today.value, off: others.value, isOpen: (d) => rules(usual(weekStartISO(d)))[dayKey(d)]?.available !== false, rules: settings.savedLoadRules, pace: pace.value
   });
   const was = old ?? (oldLimit && { id: oldLimit.id, kind: "injury" as const });
   restores.value = was ? restoreRows({ absence: was, now: remove || partOnly.value ? null : { start_date: form.start, end_date: form.end }, workouts: mine, today: today.value, off: others.value, rules: settings.savedLoadRules, reducedOn: (monday) => weekMetaOf(store.plans, monday)?.reduced, pace: pace.value }) : [];

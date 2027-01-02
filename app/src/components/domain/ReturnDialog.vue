@@ -6,9 +6,10 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { CircleAlert, X } from "../ui/icons";
 import type { AbsenceRow as StoredAbsence } from "@shared/workouts/absenceEvent.ts";
 import { pausesIn } from "@shared/workouts/absences.ts";
-import { addDaysISO, dayKey } from "@shared/workouts/calendar.ts";
+import { addDaysISO, dayKey, weekStartISO } from "@shared/workouts/calendar.ts";
 import { absenceItems, daysSpan, returnQuestion, returnRows, type ToSend } from "../../domain/absenceChanges";
-import { isDayIssue, rulesByDay } from "../../domain/availability";
+import { isDayIssue, rulesFor } from "../../domain/availability";
+import { usualFinder } from "../../domain/usualWeeks";
 import { raceEvents } from "../../domain/planWeeks";
 import { dayText, hoursText } from "../../domain/sessionText";
 import { disciplineIcon, disciplineLabel } from "../../constants";
@@ -44,10 +45,10 @@ const back = addDaysISO(props.absence.end_date, 1);
 const rows = ref(returnRows({ kind: props.absence.kind, back, workouts: store.workouts as WorkoutRecord[], today: today.value, pace: pace.value }));
 /** La pausa vera: riposi e gare non la spezzano, un'attivita' svolta si'. */
 const pause = computed(() => {
-  const rule = rulesByDay(profile?.constraints);
+  const rules = rulesFor(profile?.constraints), usual = usualFinder(profile?.constraints, store.plans, store.workouts);
   const races = new Set(raceEvents(profile?.goals?.target_events).map((r) => r.date));
   const trained = new Set(store.workouts.filter((w) => w.completed_at).map((w) => w.planned_date));
-  return pausesIn({ off: absences.offOf(id), from: addDaysISO(props.absence.start_date, -60), to: back, trained, isRest: (d) => races.has(d) || rule[dayKey(d)]?.available === false }).find((p) => p.from <= props.absence.end_date && p.to >= props.absence.start_date) ?? null;
+  return pausesIn({ off: absences.offOf(id), from: addDaysISO(props.absence.start_date, -60), to: back, trained, isRest: (d) => races.has(d) || rules(usual(weekStartISO(d)))[dayKey(d)]?.available === false }).find((p) => p.from <= props.absence.end_date && p.to >= props.absence.start_date) ?? null;
 });
 
 const askToSave = useSavedProfile();

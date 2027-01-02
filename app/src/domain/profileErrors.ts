@@ -77,12 +77,13 @@ export function profileErrors(now: Profile, saved: Profile | null | undefined, t
     add(`races.${i}.taper_volume_decrease_pct`, name, inRange(r.taper_volume_decrease_pct, 0, 80));
   });
 
-  now.constraints.days_available.forEach((d, i) => {
+  // La seconda settimana tipo (ADR 0110) si controlla come la prima.
+  for (const [group, days, was] of [["days", now.constraints.days_available, saved?.constraints.days_available], ["days2", now.constraints.second_week?.days_available ?? [], saved?.constraints.second_week?.days_available]] as const) days.forEach((d, i) => {
     // In un giorno spento il tempo non conta, e il campo non si puo' scrivere.
     if (!d.active) return;
-    const before = saved?.constraints.days_available.find((x) => x.day === d.day);
+    const before = was?.find((x) => x.day === d.day);
     // Zero vale come vuoto: nessun limite. Cio' che era rimasto in un giorno spento si controlla quando il giorno torna.
-    if (d.max_duration_minutes !== 0 && (before?.active === false || !same(d.max_duration_minutes, before?.max_duration_minutes))) add(`days.${i}.max_duration_minutes`, "Disponibilità", inRange(d.max_duration_minutes, 10, 720));
+    if (d.max_duration_minutes !== 0 && (before?.active === false || !same(d.max_duration_minutes, before?.max_duration_minutes))) add(`${group}.${i}.max_duration_minutes`, "Disponibilità", inRange(d.max_duration_minutes, 10, 720));
   });
   if (!same(now.constraints.sessions_per_week_target, saved?.constraints.sessions_per_week_target)) add("sessions", "Sedute a settimana", inRange(now.constraints.sessions_per_week_target, 0, 21));
 

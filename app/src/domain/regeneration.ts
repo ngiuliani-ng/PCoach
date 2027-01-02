@@ -149,7 +149,7 @@ export function parseProposal(raw: unknown, opts: ParseOptions): Proposal | { er
 
   if (opts.constraints || opts.off) {
     const fixed = opts.fixed ?? [];
-    const issues = availabilityIssues([...fixed, ...workouts], opts.constraints, opts.pace, opts.off ?? NO_TIME_OFF);
+    const issues = availabilityIssues([...fixed, ...workouts], opts.constraints, opts.pace, opts.off ?? NO_TIME_OFF, (monday) => opts.planWeeks?.find((w) => w.weekStart === monday)?.usual ?? null);
     let flagged = 0;
     workouts.forEach((w, i) => {
       const issue = issues.get(fixed.length + i);

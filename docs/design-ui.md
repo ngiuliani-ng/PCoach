@@ -211,7 +211,7 @@ Ogni componente interattivo gestisce: a riposo, al passaggio (solo dove c'è un 
 - **Accesso** (`ProfileAccessPart.vue`, [decisioni/0101](decisioni/0101-accesso-degli-atleti.md)): una frase dice a che punto è («nessun invito», «invito di oggi, non ancora usato», «entra dal 5 ott», «consenso ritirato»). «Copia l'invito» copia un messaggio già scritto e lo mostra, con «Manda» dove il dispositivo lo permette. Se manca qualcosa per invitare si dice una cosa alla volta, con dove scriverla. Poi «Copia un nuovo collegamento» e «Togli l'accesso». Sotto, che cosa vede l'atleta e se ha le notifiche accese. In Squadra «Consenso ritirato» sta davanti a tutto.
 - **Vasca**, nella soglia del nuoto: «25 m», «50 m», «Tutte e due». Cambiandola si legge quante sedute diventano da verificare.
 - **All'orologio**, in Intervals.icu: «acceso, Garmin», «non si sa» con il perché nella (i), o «invio spento» con chi lo accende e «Va bene così».
-- **Disponibilità** (`ProfileDaysPart.vue`): per ogni giorno se può, quanto al massimo e che cosa fa di solito; un riquadro dice le sedute che non ci stanno più.
+- **Disponibilità** (`ProfileDaysPart.vue`): per ogni giorno se può, quanto al massimo e che cosa fa di solito; un riquadro dice le sedute che non ci stanno più. Chi alterna ha due settimane tipo: una scelta in alto dice quale si sta cambiando ([decisioni/0110-](decisioni/0110-due-settimane-tipo.md)).
 - Le altre parti sono in `ProfileMorePart.vue`. I campi sono tutti `FormField.vue`: nome sopra, unità dentro, errore sotto, spiegazione nella (i) (`InfoTip.vue`).
 
 **Nuovo atleta** (`NewAthletePage.vue`): quattro passi, `?passo=`, con «Avanti» nella testata. Accanto, «Per il primo piano»: ogni dato, o che cosa comporta se manca. Alla fine «Genera il piano» e «Solo salva».

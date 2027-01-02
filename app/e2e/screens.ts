@@ -24,6 +24,13 @@ const A = `./#/atleta/${ATHLETE_ID}`;
 const lived = (s: MockState) => { Object.assign(s, livedWeek()); };
 const season = (s: MockState) => { Object.assign(s, seasonState()); };
 const plan = (s: MockState) => { Object.assign(s, planState()); };
+/** Due settimane tipo (ADR 0110), con i nomi più lunghi che si possono scrivere. */
+const alternating = (s: MockState) => {
+  plan(s);
+  const d = s.tables.athletes[0].data as { constraints: { days_available: Record<string, unknown>[] } & Record<string, unknown> };
+  const days = d.constraints.days_available;
+  Object.assign(d.constraints, { week_name: "Turno di mattina e bici", second_week: { name: "Pomeridianissimamenteeee", days_available: days.map((x, i) => ({ ...x, active: i !== 5, fixed_activity: i % 2 ? "Corsa Qualità" : "Nuoto di squadra" })) } });
+};
 /** Una gara da mandare, una spostata dopo l'invio, una tolta dalla scheda, e due scritte dall'atleta. */
 const told = (s: MockState) => { Object.assign(s, reportState((x) => { x.tables.athlete_reports = [reportRow(x, [RUN, SWIM], { to_day: "2026-10-13" })]; })); };
 /** L'atleta ha chiesto cinque cose, e il coach deve ancora rispondere. */
@@ -216,6 +223,9 @@ export const SCREENS: Screen[] = [
   },
   // Scheda, nuovo atleta e Impostazioni (ADR 0095): una parte alla volta, con gli errori.
   ...["soglia-running", "gara-1", "gara-0", "giorni", "obiettivo", "sapere", "discipline", "metodologia", "intervals", "gestione"].map((part) => ({ name: `Scheda, ${part}`, url: () => `${A}/profilo?parte=${part}`, state: season, monday: true, prep: openAllSections })),
+  { name: "Scheda, due settimane tipo", url: () => `${A}/profilo?parte=giorni`, state: alternating, monday: true, prep: async (p) => { await p.getByRole("radio", { name: "Pomeridianissimamenteeee" }).check({ force: true }); } },
+  { name: "Piano, due settimane tipo", url: REPLAN, state: alternating, monday: true, prep: async (p) => { await expect(p.getByRole("group", { name: /^Settimana tipo/ })).toBeVisible(); } },
+  { name: "Proposta, due settimane tipo", url: REPLAN, state: alternating, monday: true, prep: propose },
   { name: "Scheda, come funziona", url: () => `${A}/profilo?parte=giorni`, prep: async (p) => { await p.getByRole("button", { name: "Come funziona" }).click(); await expect(p.locator(".nx-how")).toBeVisible(); } },
   { name: "Scheda, metodologia solo sua", url: () => `${A}/profilo?parte=metodologia`, prep: async (p) => { await p.getByRole("switch", { name: "Come per tutti" }).uncheck(); await expect(p.getByLabel("Calo nello scarico")).toBeVisible(); } },
   { name: "Scheda, da leggere", url: () => `${A}/profilo`, state: season, monday: true },

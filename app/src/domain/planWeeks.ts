@@ -7,6 +7,7 @@
 import { addDaysISO, dayIndex, daysBetween, isISODate, weekStartISO } from "@shared/workouts/calendar.ts";
 import { knownWeeks, type PlanWithWeeks, type StoredWeekMeta } from "@shared/workouts/planWeek.ts";
 import type { LoadProgression } from "@shared/feedback/params.ts";
+import type { UsualWeek } from "./usualWeeks";
 
 export type { PlanWithWeeks, StoredWeekMeta };
 
@@ -137,6 +138,8 @@ export interface PlanWeek {
   wasDeload?: boolean;
   /** Tutte le gare della settimana, dalla piu' importante, comprese le C che non ne cambiano la fase. */
   races?: RaceEvent[];
+  /** Settimana tipo che vale, se l'atleta ne ha due (ADR 0110). */
+  usual?: UsualWeek;
 }
 
 /**
@@ -261,7 +264,7 @@ export function withPhases(fromClaude: StoredWeekMeta[], all: PlanWeek[]): Store
   return all.map((w) => {
     const claude = fromClaude.find((m) => m.week_start === w.weekStart);
     const label = claude?.label || (w.phase ? w.phase[0].toUpperCase() + w.phase.slice(1) : "");
-    const base = { week_start: w.weekStart, label, phase: w.phase, ...(w.races?.length ? { race_date: w.races[0].date } : {}), ...(w.wentOn ? { went_on: true } : {}) };
+    const base = { week_start: w.weekStart, label, phase: w.phase, ...(w.races?.length ? { race_date: w.races[0].date } : {}), ...(w.wentOn ? { went_on: true } : {}), ...(w.usual ? { usual_week: w.usual } : {}) };
     if (w.race) return { ...base, is_deload: true };
     if (w.phase === "pausa") return { ...base, is_deload: !!w.wasDeload };
     return w.cycleWeek === null

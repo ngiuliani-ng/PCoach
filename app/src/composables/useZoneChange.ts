@@ -77,7 +77,7 @@ export function useZoneChange() {
     // Giorni o durate cambiati e sedute non lette, o di un altro atleta aperto nel frattempo: resta da fare.
     const poolNow = poolOf(athletes.athletes[athleteId]?.physiological_thresholds);
     if (!workouts.isLoadedFor(athleteId) && (!sameData(before, limits) || pool !== poolNow)) return fail();
-    const list = workouts.isLoadedFor(athleteId) ? unfitWorkouts(before, limits, workouts.workouts, today, athletes.paceContexts[athleteId], useAbsencesStore().offOf(athleteId)) : [];
+    const list = workouts.isLoadedFor(athleteId) ? unfitWorkouts(before, limits, workouts.workouts, today, athletes.paceContexts[athleteId], useAbsencesStore().offOf(athleteId), workouts.plans) : [];
     const swims = workouts.isLoadedFor(athleteId) ? unfitPool(pool, poolNow, workouts.workouts, today).filter((x) => !list.some((y) => y.id === x.id)) : [];
     const unfit = list.length ? await workouts.markUnfit(list) : null;
     const short = swims.length ? await workouts.markUnfit(swims) : null;

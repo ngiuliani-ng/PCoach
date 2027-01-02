@@ -8,6 +8,7 @@ import { confirmDialog } from "../../composables/useConfirmDialog";
 import { useQueryLayer } from "../../composables/useQueryLayer";
 import { WEEK_CHOICES, type PlanMaker } from "../../composables/usePlanMaker";
 import { DAY_LABELS, disciplineIcon, disciplineLabel, formatDate, fromTo, todayISO } from "../../constants";
+import { USUAL } from "../../domain/usualWeeks";
 import type { ReplanScope } from "../../domain/replanScope";
 import { hoursText } from "../../domain/sessionText";
 import { useAbsencesStore } from "../../stores/absences";
@@ -96,6 +97,20 @@ const light = computed(() => 100 - settings.savedLoadRules.light_pct);
         <div class="nx-choices"><label v-for="n in WEEK_CHOICES" :key="n"><input v-model="m.weeks" type="radio" name="piano-settimane" :value="n" /><span>{{ n }}</span></label></div>
       </fieldset>
     </div>
+
+    <fieldset v-if="m.usual && m.scoped === 'all'" class="nx-pick">
+      <legend>Settimana tipo
+        <PopMenu kind="info" trigger-class="nx-info" label="Le settimane tipo">
+          <template #trigger><Info :size="16" aria-hidden="true" /></template>
+          <p>Giorni, tempi e sport di ogni settimana, dalla Disponibilità.</p>
+          <p>PCoach propone quella che la settimana ha già, o quella della stessa settimana del ciclo prima.</p>
+        </PopMenu>
+      </legend>
+      <div v-for="w in m.planned" :key="w.weekStart" class="nx-usual-week" role="radiogroup" :aria-label="`Settimana ${fromTo(w.weekStart, 'del')}`">
+        <span>{{ formatDate(w.from, false) }}</span>
+        <div class="nx-choices"><label v-for="n in USUAL" :key="n"><input type="radio" :name="`piano-tipo-${w.weekStart}`" :value="n" :checked="w.usual === n" @change="m.setUsual(w.weekStart, n)" /><span>{{ m.usualText[n] }}</span></label></div>
+      </div>
+    </fieldset>
 
     <p v-if="m.after.length && !m.candidates.length" class="nx-note">Dopo {{ fromTo(m.endDate, "il") }} non cambia nulla.</p>
 

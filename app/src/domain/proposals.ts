@@ -106,11 +106,15 @@ export function applyProposal(profile: Profile, p: Proposal): void {
   const { value, was } = asksNow(p, profile);
   if (p.kind === "days") {
     for (const [i, ask] of (value as DayAsk[]).entries()) {
-      if (sameValue([ask], [(was as DayAsk[])[i]])) continue;
-      let d = profile.constraints.days_available.find((x) => x.day === ask.day);
-      if (!d) profile.constraints.days_available.push(d = { day: ask.day as never });
-      d.active = ask.active;
-      if (ask.active) { if (ask.minutes) d.max_duration_minutes = ask.minutes; else delete d.max_duration_minutes; }
+      const before = (was as DayAsk[])[i];
+      if (sameValue([ask], [before])) continue;
+      // Con due settimane tipo (ADR 0110) chiede per tutte e due: un giorno nuovo si apre in entrambe, un tempo nuovo vale dove il giorno c'e' gia'.
+      for (const days of [profile.constraints.days_available, ...(profile.constraints.second_week ? [profile.constraints.second_week.days_available] : [])]) {
+        let d = days.find((x) => x.day === ask.day);
+        if (!d) days.push(d = { day: ask.day as never });
+        if (ask.active !== before.active) d.active = ask.active;
+        if (ask.active && d.active) { if (ask.minutes) d.max_duration_minutes = ask.minutes; else delete d.max_duration_minutes; }
+      }
     }
     return;
   }

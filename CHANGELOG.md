@@ -12,6 +12,12 @@ Ordine: più recente in cima. Versioni con [Semantic Versioning](https://semver.
 
 ## [Unreleased]
 
+### Aggiunto
+- Nella Disponibilità si possono avere due settimane tipo, ognuna con nome, giorni, tempi e sport, e nella pagina del piano si sceglie quale vale per ogni settimana. Minuti, numero di sedute e controlli seguono la scelta, e Claude la legge; PCoach propone quella del ciclo prima — chi alterna bici e corsa aveva i minuti di tutte e due in ogni settimana — docs: modello-dati, integrazioni, design-ui, decisioni/0110.
+
+### Interno
+- Le prove delle larghezze e dell'accessibilità guardano anche Scheda, piano e proposta con due settimane tipo dal nome lungo — docs: sviluppo-deploy.
+
 ## [2.2.1] — 2027-01-02
 
 Correzioni trovate ricontrollando ogni pagina nel tema scuro, sul tablet, su uno schermo grande e su un telefono stretto.

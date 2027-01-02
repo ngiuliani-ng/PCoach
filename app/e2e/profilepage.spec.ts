@@ -127,6 +127,42 @@ test("meno tempo in un giorno: la seduta che non ci sta si vede prima, e dopo è
   await expect.poll(() => s.tables.workouts.find((w) => w.title === "VO2max 5 × 4'")!.needs_review).toBeTruthy();
 });
 
+test("due settimane tipo: si divide «Bici / Corsa», si cambia una alla volta, e si torna a una", async ({ page }) => {
+  const s = await start(page, `${P}?parte=giorni`, (s) => {
+    const days = data(s).constraints.days_available;
+    days[0].fixed_activity = "Bici Easy / Corsa Easy";
+    days[1].fixed_activity = "Bici Qualità / Corsa Qualità";
+  });
+  const c = () => data(s).constraints, of = (i: number) => [c().days_available[i], c().second_week.days_available[i]];
+  await expect(side(page).getByRole("group", { name: /^Settimana tipo/ })).toHaveCount(0);
+  await side(page).getByRole("button", { name: "Aggiungi una seconda settimana tipo" }).click();
+  await expect(side(page).getByRole("radio", { name: "Settimana B" })).toBeChecked();
+  await expect(page.getByLabel("Lunedì, di solito fa")).toHaveValue("Corsa Easy");
+  await page.getByLabel("Lunedì, minuti al massimo").fill("70");
+  await page.getByLabel("Nome", { exact: true }).fill("Turno di notte");
+  await side(page).getByRole("radio", { name: "Settimana A" }).check({ force: true });
+  await expect(page.getByLabel("Lunedì, di solito fa")).toHaveValue("Bici Easy");
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Lunedì, minuti al massimo")).not.toHaveValue("70");
+  await save(page).click();
+  await expect(page.locator(".toast").getByText("Scheda salvata.")).toBeVisible();
+  expect([c().week_name ?? "", c().second_week.name]).toEqual(["", "Turno di notte"]);
+  expect(of(0).map((d: Any) => d.fixed_activity)).toEqual(["Bici Easy", "Corsa Easy"]);
+  expect(of(0)[1].max_duration_minutes).toBe(70);
+  // Un errore nella seconda si apre lì, anche se si guarda la prima.
+  await side(page).getByRole("radio", { name: "Turno di notte" }).check({ force: true });
+  await page.getByLabel("Martedì, minuti al massimo").fill("2000");
+  await side(page).getByRole("radio", { name: "Settimana A" }).check({ force: true });
+  await save(page).click();
+  await expect(page.getByLabel("Martedì, minuti al massimo")).toBeFocused();
+  await expect(side(page).getByRole("radio", { name: "Turno di notte" })).toBeChecked();
+  await side(page).getByRole("button", { name: "Togli «Turno di notte»" }).click();
+  await expect(side(page).getByRole("button", { name: "Aggiungi una seconda settimana tipo" })).toBeVisible();
+  await save(page).click();
+  await expect.poll(() => "second_week" in c()).toBe(false);
+  expect(c().days_available[0].fixed_activity).toBe("Bici Easy");
+});
+
 test("metodologia: come tutti, o solo sua", async ({ page }) => {
   const s = await start(page, `${P}?parte=metodologia`, (x) => { settings(x).load_rules = { methodology: { intensity_distribution_model: "piramidale", load_deload_pattern: "2:1", load_increase_min_pct: 5, load_increase_max_pct: 10, deload_decrease_pct: 40 } }; });
   const same = page.getByRole("switch", { name: "Come per tutti" });

@@ -301,6 +301,27 @@ export interface AthleteTrainingProfile {
       [k: string]: unknown;
     }[];
     sessions_per_week_target?: number;
+    /**
+     * Nome della prima settimana tipo ('days_available'); c'è solo insieme a 'second_week'.
+     */
+    week_name?: string;
+    /**
+     * Seconda settimana tipo, per chi alterna (una settimana in bici e una di corsa, turni diversi): quale vale si sceglie settimana per settimana nel piano.
+     */
+    second_week?: {
+      name: string;
+      /**
+       * Come 'constraints.days_available'.
+       */
+      days_available: {
+        day?: "lunedi" | "martedi" | "mercoledi" | "giovedi" | "venerdi" | "sabato" | "domenica";
+        active?: boolean;
+        max_duration_minutes?: number;
+        fixed_activity?: string;
+        [k: string]: unknown;
+      }[];
+      [k: string]: unknown;
+    };
     [k: string]: unknown;
   };
   methodology_preferences: {

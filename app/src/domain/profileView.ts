@@ -1,14 +1,16 @@
 // La Scheda da leggere (ADR 0095): le parti, le soglie di oggi in una riga, che cosa e' cambiato e dove si corregge un
 // errore. Funzioni pure.
-import { addDaysISO, daysBetween } from "@shared/workouts/calendar.ts";
+import { addDaysISO, DAY_KEYS, daysBetween } from "@shared/workouts/calendar.ts";
 import { entriesWith, heartOf, parsePace } from "@shared/workouts/thresholds.ts";
 import { measuresOf } from "@shared/workouts/measures.ts";
 import type { AthleteTrainingProfile } from "../schema/types.generated";
 import { formatDate } from "../constants";
 import { sortDatedLists } from "./athlete";
 import { MAIN_THRESHOLD, type ThresholdSport } from "./profileErrors";
+import { rulesByDay } from "./availability";
 import { byKey } from "./stableText";
 import { OLD_THRESHOLD_DAYS } from "./profileWarnings";
+import type { UsualWeek } from "./usualWeeks";
 
 type Profile = AthleteTrainingProfile;
 export type Entry = Record<string, unknown> & { date?: string; note?: string; source?: string };
@@ -45,7 +47,7 @@ export function partOfError(path: string): string {
   const [group, a] = path.split(".");
   if (group === "thresholds") return `soglia-${a}`;
   if (group === "races") return `gara-${a}`;
-  return group === "days" || group === "sessions" ? "giorni" : group === "disciplines" ? "discipline" : group === "method" ? "metodologia" : "dati";
+  return group === "days" || group === "days2" || group === "sessions" ? "giorni" : group === "disciplines" ? "discipline" : group === "method" ? "metodologia" : "dati";
 }
 
 /** La riga della Scheda che apre quella parte. */
@@ -92,10 +94,10 @@ export function changedRows(now: Profile, saved: Profile | null | undefined): Se
   return new Set(Object.keys(PARTS_DATA).filter((k) => plain(PARTS_DATA[k](a)) !== plain(PARTS_DATA[k](b))));
 }
 
-/** I sette giorni della settimana di `monday`, con quanto tempo ha l'atleta. */
-export function weekDays(p: Profile, monday: string) {
-  const order = ["lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato", "domenica"];
-  return order.map((day, i) => ({ date: addDaysISO(monday, i), day, limit: p.constraints.days_available.find((d) => d.day === day) ?? null }));
+/** I sette giorni della settimana di `monday`, con quanto tempo ha l'atleta in quella settimana tipo (ADR 0110). */
+export function weekDays(p: Profile, monday: string, which: UsualWeek | null = null) {
+  const rules = rulesByDay(p.constraints, which);
+  return DAY_KEYS.map((day, i) => ({ date: addDaysISO(monday, i), day, limit: rules[day] ?? null }));
 }
 
 /** Scegliere l'obiettivo decide anche la periodizzazione; il secondario non puo' essere lo stesso. */
